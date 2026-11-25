@@ -466,6 +466,27 @@ def test_without_the_mail_client_every_rule_set_folder_is_checked(
     assert fake.asked == ["INBOX"]
 
 
+def test_without_condstore_a_fetch_inbox_s_watch_heard_is_some_mark(
+    user_client: TestClient, db_session: Session, mailboxes: Mailboxes, user: User, account: int
+) -> None:
+    """STATUS gives no HIGHESTMODSEQ: only the watch on INBOX can tell a mark changed there."""
+    inbox = automatic(user_client, account)
+    read = automatic(user_client, account, IF_READ)
+    listed = automatic(user_client, account, IF_READ, folder=["Lists"])
+    fake = StatusServer()
+    fake.folders = {"INBOX": ("inbox", 9, VALIDITY, None), "Lists": (None, 3, VALIDITY, None)}
+    status = fake.mailboxes(mailboxes)
+    check_rule_folders(db_session, status, user.id, account)
+    clear(db_session)
+    # Nothing to tell a mark by on the timer, nor from a watch's reconnection.
+    check_rule_folders(db_session, status, user.id, account)
+    check_rule_folders(db_session, status, user.id, account, idle=True)
+    assert later(db_session) == []
+    check_rule_folders(db_session, status, user.id, account, idle=True, marked=True)
+    assert (waiting(db_session), later(db_session)) == ([], [(read, account)])
+    assert runs(db_session, inbox) == runs(db_session, listed) == []
+
+
 def test_on_gmail_the_labels_folders_are_all_mail_s_and_a_watch_syncs_it(
     user_client: TestClient, db_session: Session, mailboxes: Mailboxes, user: User, account: int
 ) -> None:

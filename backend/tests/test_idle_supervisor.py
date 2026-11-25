@@ -1,6 +1,6 @@
-"""The IDLE supervisor's reconciliation, with stand-in watches: the folders wanted by the rule sets
-and the index, the index's cap per account, one watch shared by both, and the viewing interests'
-listener. A real watch on real mail: ``test_filter_runner_mail``."""
+"""The IDLE supervisor's reconciliation, with stand-in watches: INBOX wanted by the rule sets and
+the index, the viewed folder, the cap per account, one watch shared by both, and the viewing
+interests' listener. A real watch on real mail: ``test_filter_runner_mail``."""
 
 from __future__ import annotations
 
@@ -21,14 +21,13 @@ from mailroom.mail.index import INTEREST_CHANNEL
 from mailroom.models import MailViewInterest
 from mailroom.worker import idle, tasks
 from mailroom.worker.idle import (
-    INDEX_WATCHES_PER_ACCOUNT,
     MAX_RETRY_SECONDS,
+    WATCHES_PER_ACCOUNT,
     FolderWatch,
     IdleSupervisor,
     Reactions,
     WatchedFolder,
     account_fingerprint,
-    folder_path,
     wanted_folders,
     watch_changes,
 )
@@ -73,12 +72,6 @@ def test_the_plan_restarts_the_changed_and_the_dead() -> None:
 def test_the_plan_leaves_what_matches() -> None:
     changes = watch_changes({INBOX: ("a", True)}, {INBOX: "a"})
     assert (changes.stop, changes.start) == (frozenset(), frozenset())
-
-
-def test_a_folder_is_named_with_the_server_delimiter() -> None:
-    assert folder_path(["INBOX"], None) == "INBOX"
-    assert folder_path(["Archive", "2026"], "/") == "Archive/2026"
-    assert folder_path(["Archive", "2026"], ".") == "Archive.2026"
 
 
 def stored_account(engine: Engine, user: User, account_id: int = 1) -> AccountConfig:
@@ -180,16 +173,18 @@ def supervisor(
     return IdleSupervisor(sessions, mailboxes, start_watch=watches)
 
 
-def test_the_supervisor_follows_the_rule_sets(
+def test_the_supervisor_follows_the_rule_sets_on_inbox(
     user_client: TestClient, user: User, supervisor: IdleSupervisor, watches: Watches
 ) -> None:
+    """Only INBOX is watched for them: the check every 5 minutes finds the other folders'
+    changes."""
     inbox = WatchedFolder(user.id, 1, "INBOX")
-    archive = WatchedFolder(user.id, 1, "Archive")
     add_account(user_client)
     first = add_rule_set(user_client, 1, trigger="automatic")
-    add_rule_set(user_client, 1, trigger="automatic")
-    add_rule_set(user_client, 1, trigger="scheduled", interval_minutes=5, folder=["Archive"])
-    add_rule_set(user_client, 1, trigger="manual", folder=["Archive"])
+    second = add_rule_set(user_client, 1, trigger="automatic")
+    add_rule_set(user_client, 1, trigger="automatic", folder=["Archive"])
+    add_rule_set(user_client, 1, trigger="scheduled", interval_minutes=5)
+    add_rule_set(user_client, 1, trigger="manual")
 
     supervisor.reconcile()
     assert supervisor.watched == {inbox}
@@ -199,29 +194,75 @@ def test_the_supervisor_follows_the_rule_sets(
     supervisor.reconcile()
     assert len(watches.started) == 1
 
-    # Another folder.
-    archived = add_rule_set(user_client, 1, trigger="automatic", folder=["Archive"])
-    supervisor.reconcile()
-    assert supervisor.watched == {inbox, archive}
-
-    # A disabled rule set, or one that no longer triggers on new mail, needs no watch.
-    user_client.patch(f"/api/v1/rule-sets/{archived}", json={"enabled": False})
-    supervisor.reconcile()
-    assert supervisor.watched == {inbox}
-    assert watches.latest(archive).joined
-
-    # A folder stays watched while any of its new-mail rule sets runs.
+    # INBOX stays watched while any of its automatic rule sets runs.
     user_client.patch(f"/api/v1/rule-sets/{first}", json={"trigger": "manual"})
     supervisor.reconcile()
     assert supervisor.watched == {inbox}
     assert watch.running
 
-    # Run filters off: nothing at all for the account.
+    # The last one disabled, or moved to another folder: the watch goes at the next reconcile.
+    user_client.patch(f"/api/v1/rule-sets/{second}", json={"enabled": False})
+    supervisor.reconcile()
+    assert supervisor.watched == frozenset()
+    assert watch.joined
+    user_client.patch(f"/api/v1/rule-sets/{second}", json={"enabled": True})
+    supervisor.reconcile()
+    assert supervisor.watched == {inbox}
+    response = user_client.patch(f"/api/v1/rule-sets/{second}", json={"folder": ["Lists"]})
+    assert response.status_code == 200, response.json()
+    supervisor.reconcile()
+    assert supervisor.watched == frozenset()
+
+    # An all-accounts rule set watches each account's INBOX; Run filters off, none of it.
+    add_rule_set(user_client, "all", trigger="automatic")
+    supervisor.reconcile()
+    assert supervisor.watched == {inbox}
+    watch = watches.latest(inbox)
     set_run_filters(user_client, 1, on=False)
     supervisor.reconcile()
     assert supervisor.watched == frozenset()
     assert not watch.running
     assert watch.joined
+
+
+def test_several_automatic_rule_sets_need_at_most_two_watches_per_account(
+    user_client: TestClient,
+    db_session: Session,
+    user: User,
+    supervisor: IdleSupervisor,
+    watches: Watches,
+) -> None:
+    """Rule sets on five folders of two accounts, one of them on the index: before, a watch per
+    folder (seven); now INBOX of each and the folder viewed."""
+    work, home = add_account(user_client), add_account(user_client, "home")
+    for folder in (["INBOX"], ["Lists"], ["Receipts"], ["Archive", "2026"]):
+        add_rule_set(user_client, work, trigger="automatic", folder=folder)
+    add_rule_set(user_client, home, trigger="automatic", folder=["Lists"])
+    add_rule_set(user_client, "all", trigger="automatic")
+    lists = index_folder(db_session, user, work, "Lists")
+    index_folder(db_session, user, work, "INBOX")
+    view(db_session, user, work, "Lists", datetime.now(UTC) + timedelta(minutes=5))
+
+    supervisor.reconcile()
+    assert supervisor.watched == {
+        WatchedFolder(user.id, work, "INBOX"),
+        WatchedFolder(user.id, work, "Lists"),
+        WatchedFolder(user.id, home, "INBOX"),
+    }
+    assert len(watches.started) == 3
+    per_account = {
+        account: len([folder for folder in supervisor.watched if folder.account_id == account])
+        for account in (work, home)
+    }
+    assert per_account == {work: WATCHES_PER_ACCOUNT, home: 1}
+    # The viewed folder's sync wakes its rule sets; the interest gone, so is the watch.
+    assert supervisor.reactions(WatchedFolder(user.id, work, "Lists")) == Reactions(
+        index_folder=lists
+    )
+    db_session.execute(text("DELETE FROM app.mail_view_interest"))
+    db_session.commit()
+    supervisor.reconcile()
+    assert len(supervisor.watched) == 2
 
 
 def test_the_supervisor_restarts_changed_and_dead_watches(
@@ -272,9 +313,9 @@ def test_the_supervisor_restarts_changed_and_dead_watches(
     assert not watches.latest(inbox).running
 
 
-def rule_folder_checks(db: Session) -> list[tuple[int, int, bool]]:
+def rule_folder_checks(db: Session) -> list[tuple[int, int, bool, bool]]:
     return [
-        (job["user_id"], job["account_id"], job["idle"])
+        (job["user_id"], job["account_id"], job["idle"], job["marked"])
         for job in jobs(db, tasks.CHECK_RULE_FOLDERS)
     ]
 
@@ -286,17 +327,25 @@ def test_a_change_off_the_index_queues_the_check_of_the_rule_sets_folders(
     supervisor: IdleSupervisor,
     watches: Watches,
 ) -> None:
-    """The check tells the app's own changes from others' before it wakes anything."""
+    """The check tells the app's own changes from others' before it wakes anything. A FETCH heard
+    tells it a mark changed, for a server without CONDSTORE."""
     add_account(user_client)
     rule_set_id = add_rule_set(user_client, 1, trigger="automatic")
+    inbox = WatchedFolder(user.id, 1, "INBOX")
     supervisor.reconcile()
-    watch = watches.latest(WatchedFolder(user.id, 1, "INBOX"))
+    assert supervisor.reactions(inbox) == Reactions(rules=True)
+    watch = watches.latest(inbox)
     watch.reactor.connected()
-    assert rule_folder_checks(db_session) == [(user.id, 1, True)]
-    # Coalesced: one check waits per account.
+    assert rule_folder_checks(db_session) == [(user.id, 1, True, False)]
+    # Coalesced: one check waits per account, told of the FETCH. Not one of \Recent alone, nor
+    # one with new mail: the new messages' own.
+    watch.reactor.changed(IdleChange(exists=4))
+    watch.reactor.changed(IdleChange(exists=5, flags={5: frozenset({"\\Seen"})}))
+    watch.reactor.changed(IdleChange(flags={5: frozenset({"\\Recent"})}))
+    assert rule_folder_checks(db_session) == [(user.id, 1, True, False)]
     watch.reactor.changed(IdleChange(flags={1: frozenset({"\\Seen"})}))
     watch.reactor.changed(IdleChange(responses=((b"OK", b"Still here"),)))
-    assert rule_folder_checks(db_session) == [(user.id, 1, True)]
+    assert rule_folder_checks(db_session) == [(user.id, 1, True, True)]
     assert runs(db_session, rule_set_id) == []
 
 
@@ -498,7 +547,7 @@ def test_the_index_watches_inbox_and_the_folder_viewed_last(
         (user.id, work, "INBOX"): inbox,
         (user.id, work, "Receipts"): receipts,
     }
-    assert len(wanted.index) == INDEX_WATCHES_PER_ACCOUNT
+    assert len(wanted.index) == WATCHES_PER_ACCOUNT
 
     # Once that interest expires, the one before it is the folder viewed last.
     wanted = wanted_folders(db_session, later, rules=True, index=True)
@@ -526,6 +575,39 @@ def test_on_gmail_all_mail_stands_for_inbox(
     view(db_session, user, work, "INBOX", NOW + timedelta(minutes=1))
     wanted = wanted_folders(db_session, NOW, rules=True, index=True)
     assert dict(wanted.index) == {(user.id, work, "[Gmail]/All Mail"): all_mail}
+    assert dict(wanted.inbox) == {(user.id, work): "[Gmail]/All Mail"}
+
+
+def test_on_gmail_all_mail_s_watch_stands_for_inbox_s_rule_sets(
+    user_client: TestClient,
+    db_session: Session,
+    user: User,
+    supervisor: IdleSupervisor,
+    watches: Watches,
+) -> None:
+    """Its sync wakes the rule sets on INBOX for the messages labelled ``\\Inbox``."""
+    work = add_account(user_client)
+    add_rule_set(user_client, work, trigger="automatic")
+    inbox = WatchedFolder(user.id, work, "INBOX")
+    supervisor.reconcile()
+    assert supervisor.watched == {inbox}
+    watch = watches.latest(inbox)
+
+    all_mail_id = index_folder(db_session, user, work, "[Gmail]/All Mail")
+    all_mail = WatchedFolder(user.id, work, "[Gmail]/All Mail")
+    supervisor.reconcile()
+    assert supervisor.watched == {all_mail}
+    assert watch.joined
+    assert supervisor.reactions(all_mail) == Reactions(rules=True, index_folder=all_mail_id)
+    watches.latest(all_mail).reactor.changed(IdleChange(flags={1: frozenset({"\\Flagged"})}))
+    assert sync_jobs(db_session) == [all_mail_id]
+    assert rule_folder_checks(db_session) == []
+
+    # All Mail off the index: INBOX is watched again, for the check.
+    db_session.execute(text("UPDATE app.mail_index_folder SET enabled = false"))
+    db_session.commit()
+    supervisor.reconcile()
+    assert supervisor.watched == {inbox}
 
 
 def test_a_folder_wanted_by_both_has_one_watch_doing_both(
@@ -548,7 +630,7 @@ def test_a_folder_wanted_by_both_has_one_watch_doing_both(
     rule_set_id = add_rule_set(user_client, work, trigger="automatic")
     supervisor.reconcile()
     assert watches.latest(inbox) is watch
-    assert supervisor.reactions(inbox) == Reactions(rule_folder=("INBOX",), index_folder=inbox_id)
+    assert supervisor.reactions(inbox) == Reactions(rules=True, index_folder=inbox_id)
 
     # A connection queues the sync, which wakes the rule set too: no run before it.
     watch.reactor.connected()
@@ -578,40 +660,7 @@ def test_a_folder_wanted_by_both_has_one_watch_doing_both(
     db_session.commit()
     supervisor.reconcile()
     assert watches.latest(inbox) is watch
-    assert supervisor.reactions(inbox) == Reactions(rule_folder=("INBOX",))
-
-
-def test_a_rule_set_folder_of_several_segments_joins_the_index_watch_once_named(
-    user_client: TestClient,
-    db_session: Session,
-    user: User,
-    supervisor: IdleSupervisor,
-    watches: Watches,
-) -> None:
-    work = add_account(user_client)
-    add_rule_set(user_client, work, trigger="automatic", folder=["Archive", "2026"])
-    unnamed = WatchedFolder(user.id, work, "", ("Archive", "2026"))
-    named = WatchedFolder(user.id, work, "Archive/2026")
-    supervisor.reconcile()
-    assert supervisor.watched == {unnamed}
-    watch = watches.latest(unnamed)
-
-    # The watch learns the delimiter: it keeps going under the server's name.
-    watch.reactor.delimiter("/")
-    supervisor.reconcile()
-    assert supervisor.watched == {named}
-    assert len(watches.started) == 1
-    assert watch.running
-
-    # A browser views it: the same watch keeps its index fresh too.
-    archive_id = index_folder(db_session, user, work, "Archive/2026")
-    view(db_session, user, work, "Archive/2026", datetime.now(UTC) + timedelta(minutes=5))
-    supervisor.reconcile()
-    assert supervisor.watched == {named}
-    assert len(watches.started) == 1
-    assert supervisor.reactions(named) == Reactions(
-        rule_folder=("Archive", "2026"), index_folder=archive_id
-    )
+    assert supervisor.reactions(inbox) == Reactions(rules=True)
 
 
 def test_expired_interests_are_deleted(
@@ -634,12 +683,12 @@ def test_only_the_features_on_are_watched(
     mailboxes: Mailboxes,
     watches: Watches,
 ) -> None:
-    work = add_account(user_client)
+    work, home = add_account(user_client), add_account(user_client, "home")
     index_folder(db_session, user, work, "INBOX")
-    add_rule_set(user_client, work, trigger="automatic", folder=["Archive"])
+    add_rule_set(user_client, home, trigger="automatic")
     filters_only = IdleSupervisor(sessions, mailboxes, index=False, start_watch=watches)
     filters_only.reconcile()
-    assert filters_only.watched == {WatchedFolder(user.id, work, "Archive")}
+    assert filters_only.watched == {WatchedFolder(user.id, home, "INBOX")}
     mail_only = IdleSupervisor(sessions, mailboxes, rules=False, start_watch=watches)
     mail_only.reconcile()
     assert mail_only.watched == {WatchedFolder(user.id, work, "INBOX")}

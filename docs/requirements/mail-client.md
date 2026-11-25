@@ -2147,8 +2147,9 @@ folder off the index is read live, as before the index.
   folder a browser viewed last, while that browser's interest lasts (`app.mail_view_interest`,
   each row with its expiry; the API holds them for its event streams, [Live
   updates](#live-updates)): new mail, a flag changed or a message expunged
-  there, by any client, syncs that folder at once (one sync waiting per folder). A folder an
-  `automatic` rule set watches shares that watch. Details:
+  there, by any client, syncs that folder at once (one sync waiting per folder). The `automatic`
+  rule sets on INBOX share its watch; those on other folders have none, and learn of a change
+  there within 5 minutes ([Filters](filters.md#automatic-rule-sets)). Details:
   [`nonfunctional-requirements.md`](nonfunctional-requirements.md) — *Filters* (the IDLE
   supervisor).
 - **Refresh.** A *Refresh* button above every list (a folder's, a search's, a view's), the palette's

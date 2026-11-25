@@ -17,7 +17,7 @@ from mailroom.models import AuditRecord, FilterRun, MailIndexFolder, RuleSet
 from mailroom.worker import tasks
 from mailroom.worker.app import PROCRASTINATE_SCHEMA
 from mailroom.worker.context import Mailboxes, WorkerContext
-from mailroom.worker.idle import rule_set_folders
+from mailroom.worker.idle import inbox_rule_sets
 from mailroom.worker.runs import (
     COPIED_NOT_REMOVED,
     COPIED_NOT_REMOVED_TEXT,
@@ -702,8 +702,8 @@ def test_a_rule_set_for_all_accounts_is_queued_on_each_running_account(
     [run_id] = wake_rule_sets(db_session, user.id, home, ["INBOX"], ARRIVED)
     assert [(run.id, run.account_id) for run in runs(db_session, new_mail)] == [(run_id, home)]
     assert wake_rule_sets(db_session, user.id, home, ["Archive"], ARRIVED) == []
-    watched = {folder for folder in rule_set_folders(db_session) if folder[0] == user.id}
-    assert watched == {(user.id, work, ("INBOX",)), (user.id, home, ("INBOX",))}
+    watched = {account for account in inbox_rule_sets(db_session) if account[0] == user.id}
+    assert watched == {(user.id, work), (user.id, home)}
 
 
 def test_a_rule_set_for_all_accounts_failing_on_one_account_runs_on_the_others(
