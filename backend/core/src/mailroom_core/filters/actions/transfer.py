@@ -8,6 +8,7 @@ from itertools import batched
 from typing import TYPE_CHECKING, ClassVar
 
 from mailroom_core.filters.actions.action import Action
+from mailroom_core.filters.selected import Landed
 from mailroom_core.filters.spec.nodes import PATH, codecs
 from mailroom_core.mail import (
     MAX_REFS,
@@ -95,11 +96,9 @@ class MoveToAccount(Action):
             for uid in uids
         ]
         taken = list(uids)
-        selected.defer(taken, lambda: self._transfer(taken, refs, selected.changed))
+        selected.defer(taken, lambda: self._transfer(taken, refs, selected))
 
-    def _transfer(
-        self, uids: list[int], refs: list[str], changed: set[tuple[int, str]]
-    ) -> TransferReport:
+    def _transfer(self, uids: list[int], refs: list[str], selected: Selected) -> TransferReport:
         report: TransferReport = {
             "account": self._account,
             "folder": list(self._folder.segments),
@@ -129,7 +128,8 @@ class MoveToAccount(Action):
                     copied=hook,
                 )
                 _note(report, result, noted)
-                changed.update(_changed(result))
+                selected.changed.update(_changed(result))
+                _landed(result, selected.moved)
                 if stopped:
                     raise stopped[0]
         except Exception as exc:
@@ -172,6 +172,21 @@ def _changed(result: OrganizeResult) -> Iterator[tuple[int, str]]:
         yield group.account, group.folder
         if group.trash is not None:
             yield group.account, group.trash
+
+
+def _landed(result: OrganizeResult, moved: dict[tuple[int, str], Landed]) -> None:
+    """Add to `moved` where `result`'s messages went, and how many: the copies' folder, and the
+    originals' Trash."""
+    for group in result.groups:
+        if group.destination is None or group.destination_account is None:
+            continue
+        new_refs = group.new_refs or ()
+        if group.count or new_refs:
+            copies = moved.setdefault((group.destination_account, group.destination), Landed())
+            copies.count += max(group.count, len(new_refs))
+            copies.refs.extend(new_refs)
+        if group.count and group.trash is not None:
+            moved.setdefault((group.account, group.trash), Landed()).count += group.count
 
 
 def _note(report: TransferReport, result: OrganizeResult, noted: set[int]) -> None:

@@ -34,6 +34,7 @@ from mailroom.accounts.store import AccountNotFound, user_store
 from mailroom.audit import AuditTrail, Origin
 from mailroom.auth.api_tokens import token_reach
 from mailroom.auth.users import time_zone_of
+from mailroom.filters.changes import wake_after
 from mailroom.mail.connections import PASSWORD_MISSING, PasswordMissing, unusable
 from mailroom.mail.index import writes as index_writes
 from mailroom.mail.service.scheduled import SENT, send_held
@@ -226,6 +227,7 @@ def _send(
             by=held.by,
             time_zone=zone,
             resync=partial(index_writes.resync, sessions, held.user_id, held.account_id),
+            wake=partial(wake_after, sessions, held.user_id),
             reach=reach,
         )
     except MailError as error:

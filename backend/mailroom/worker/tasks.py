@@ -2,8 +2,9 @@
 
 A run is queued as an ``app.filter_run`` row with no ``started_at`` plus the job
 ``run_rule_set(run_id)``, in one transaction: by Run now (the API), by the scheduled dispatcher
-below, and by the IDLE supervisor (``mailroom.worker.idle``) when a folder gets new mail. Those run
-only with the ``filters`` feature.
+below, by the IDLE supervisor (``mailroom.worker.idle``) when a folder gets new mail, and when the
+app's own actions changed a folder (``mailroom.filters.changes``). Those run only with the
+``filters`` feature. A mark waits first (``MARK_WAIT``), as a ``wake_rule_set`` job.
 
 With the ``mail`` feature, the index dispatcher queues ``sync_account`` for every account every 5
 minutes; it brings the account's index folders in step with its listing and queues one
@@ -32,13 +33,14 @@ from procrastinate import SyncPsycopgConnector
 from procrastinate.exceptions import AlreadyEnqueued
 from procrastinate.manager import JobManager
 from procrastinate.tasks import configure_task
-from sqlalchemy import and_, bindparam, func, or_, select, text
+from sqlalchemy import and_, bindparam, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import JSONB
 
 from mailroom.accounts.handled import handled_mark
 from mailroom.config.features import features_from_env
+from mailroom.filters.own import prune as prune_own
 from mailroom.filters.runs import prune_runs
-from mailroom.filters.wake import concerns
+from mailroom.filters.wake import MARK_WAIT, MAX_DEPTH, concerns
 from mailroom.models import AccountFilterSettings, Filter, FilterRun, RuleSet, ScheduledSend, Snooze
 from mailroom.worker.app import PROCRASTINATE_SCHEMA, app
 from mailroom.worker.context import worker_context
@@ -61,12 +63,14 @@ if TYPE_CHECKING:
     from sqlalchemy.engine import Engine
     from sqlalchemy.orm import Session
 
-    from mailroom.filters.wake import FolderChange
+    from mailroom.filters.wake import Cause, FolderChange
 
 logger = logging.getLogger(__name__)
 
 RUN_RULE_SET: Final = "run_rule_set"
 """The job running one queued ``app.filter_run`` (its ``run_id``) of a rule set."""
+WAKE_RULE_SET: Final = "wake_rule_set"
+"""The job queueing a run of an automatic rule set that a mark woke, once it waited."""
 DISPATCH_SCHEDULED: Final = "dispatch_scheduled"
 """The periodic job queueing the scheduled rule sets that are due."""
 DISPATCH_INDEX: Final = "dispatch_index"
@@ -122,14 +126,29 @@ def run_rule_set(run_id: int) -> None:
         execute_run(db, run_id, context.mailboxes)
 
 
-@app.periodic(cron="* * * * *")
-@app.task(name=DISPATCH_SCHEDULED, queueing_lock=DISPATCH_SCHEDULED)
-def dispatch_scheduled(timestamp: int) -> None:
-    """Every minute: queue a run of each scheduled rule set that is due."""
+@app.task(name=WAKE_RULE_SET)
+def wake_rule_set(
+    rule_set_id: int, account_id: int, woken_by: int | None = None, depth: int = 0
+) -> None:
+    """Queue the run a mark asked for of the rule set on the account, if it still runs there."""
     if not features_from_env().filters:
         return
     with worker_context().sessions() as db:
-        queue_scheduled_runs(db, datetime.fromtimestamp(timestamp, UTC))
+        queue_woken_run(db, rule_set_id, account_id, woken_by=woken_by, depth=depth)
+        db.commit()
+
+
+@app.periodic(cron="* * * * *")
+@app.task(name=DISPATCH_SCHEDULED, queueing_lock=DISPATCH_SCHEDULED)
+def dispatch_scheduled(timestamp: int) -> None:
+    """Every minute: queue a run of each scheduled rule set that is due, and forget the app's own
+    changes that expired (``mailroom.filters.own``)."""
+    if not features_from_env().filters:
+        return
+    now = datetime.fromtimestamp(timestamp, UTC)
+    with worker_context().sessions() as db:
+        queue_scheduled_runs(db, now)
+        prune_own(db, now)
         db.commit()
 
 
@@ -601,11 +620,27 @@ def folder_syncs_running(db: Session, folder_ids: Sequence[int]) -> set[int]:
     return set(db.scalars(query, {**names, "ids": list(folder_ids)}))
 
 
-def queue_run(db: Session, rule_set: RuleSet, account_id: int, trigger: str) -> int | None:
+def queue_run(
+    db: Session,
+    rule_set: RuleSet,
+    account_id: int,
+    trigger: str,
+    *,
+    woken_by: int | None = None,
+    depth: int = 0,
+) -> int | None:
     """Queue a run of ``rule_set`` on ``account_id`` (its own, or one of an all-accounts rule
-    set's) in ``db``'s transaction (the caller commits) and prune that account's history of it.
+    set's) in ``db``'s transaction (the caller commits) and prune that account's history of it;
+    ``woken_by`` and ``depth`` as the run keeps them.
     Returns the run's id, or None when a run of it on the account is already waiting."""
-    run = FilterRun(rule_set_id=rule_set.id, account_id=account_id, trigger=trigger, dry_run=False)
+    run = FilterRun(
+        rule_set_id=rule_set.id,
+        account_id=account_id,
+        trigger=trigger,
+        dry_run=False,
+        woken_by=woken_by,
+        depth=depth,
+    )
     try:
         with db.begin_nested():
             db.add(run)
@@ -629,6 +664,8 @@ def queue_run(db: Session, rule_set: RuleSet, account_id: int, trigger: str) -> 
             "account_id": account_id,
             "run_id": run.id,
             "trigger": trigger,
+            "woken_by": woken_by,
+            "depth": depth,
         },
     )
     return run.id
@@ -686,11 +723,15 @@ def queue_scheduled_runs(db: Session, now: datetime) -> list[int]:
 
 
 def wake_rule_sets(
-    db: Session, user_id: int, account_id: int, folder: Sequence[str], change: FolderChange
+    db: Session,
+    user_id: int,
+    account_id: int,
+    folder: Sequence[str],
+    change: FolderChange,
 ) -> list[int]:
-    """Queue a run on ``account_id`` of each runnable ``automatic`` rule set on the folder that
-    ``change`` concerns (``mailroom.filters.wake``), the user's all-accounts ones included (the
-    caller commits). Returns the queued runs' ids."""
+    """Wake each runnable ``automatic`` rule set on the folder of ``account_id`` that ``change``
+    concerns (``mailroom.filters.wake``), the user's all-accounts ones included, as ``wake`` does
+    (the caller commits). Returns the ids of the runs queued."""
     statement = (
         runnable_rule_sets("automatic")
         .where(
@@ -701,19 +742,162 @@ def wake_rule_sets(
         .order_by(RuleSet.id)
     )
     found = [rule_set for rule_set, _ in db.execute(statement).all()]
-    if not change.arrived and found:
-        handled = handled_mark(db, user_id, account_id)
-        specs: dict[int, list[dict[str, Any]]] = {rule_set.id: [] for rule_set in found}
-        for rule_set_id, spec in db.execute(
-            select(Filter.rule_set_id, Filter.spec).where(
-                Filter.rule_set_id.in_(specs), Filter.enabled
+    woken = (
+        wake(db, rule_set, account_id, arrived=change.arrived)
+        for rule_set in concerned_by(db, user_id, account_id, found, change)
+    )
+    return [run_id for run_id in woken if run_id is not None]
+
+
+def concerned_by(
+    db: Session,
+    user_id: int,
+    account_id: int,
+    rule_sets: Sequence[RuleSet],
+    change: FolderChange,
+) -> list[RuleSet]:
+    """Those of ``rule_sets``, on one folder of ``account_id``, that ``change`` there concerns."""
+    if change.arrived or not rule_sets:
+        return list(rule_sets)
+    handled = handled_mark(db, user_id, account_id)
+    specs: dict[int, list[dict[str, Any]]] = {rule_set.id: [] for rule_set in rule_sets}
+    for rule_set_id, spec in db.execute(
+        select(Filter.rule_set_id, Filter.spec).where(Filter.rule_set_id.in_(specs), Filter.enabled)
+    ):
+        specs[rule_set_id].append(spec)
+    return [each for each in rule_sets if concerns(change, each, specs[each.id], handled)]
+
+
+def wake(
+    db: Session, rule_set: RuleSet, account_id: int, *, arrived: bool, by: Cause | None = None
+) -> int | None:
+    """Queue a run of ``rule_set`` on ``account_id`` in ``db``'s transaction: at once for mail that
+    ``arrived``, in place of one a mark has waiting; for a mark, ``MARK_WAIT`` after the first one,
+    unless a run already waits. ``by``: the run whose actions ask for it; one at ``MAX_DEPTH``
+    queues nothing. A run already waiting keeps its time and takes the deeper place in the chain.
+    Returns the run's id, None when none was queued at once."""
+    woken_by = None if by is None else by.run_id
+    depth = 0 if by is None else min(by.depth + 1, MAX_DEPTH)
+    if by is not None and by.depth >= MAX_DEPTH:
+        _deepen_run(db, rule_set.id, account_id, woken_by, depth)
+        return None
+    if not arrived:
+        _wake_later(db, rule_set, account_id, woken_by, depth)
+        return None
+    waiting = db.execute(
+        text(
+            f"SELECT id, args FROM {PROCRASTINATE_SCHEMA}.procrastinate_jobs"
+            " WHERE queueing_lock = :queueing_lock AND status = 'todo' FOR UPDATE"
+        ),
+        {"queueing_lock": _wake_queueing_lock(rule_set.id, account_id)},
+    ).one_or_none()
+    # One the worker takes meanwhile queues a run that has nothing left to do.
+    if waiting is not None and cancel_job(db, waiting.id) and waiting.args["depth"] > depth:
+        woken_by, depth = waiting.args["woken_by"], waiting.args["depth"]
+    return _queue_woken(db, rule_set, account_id, woken_by, depth)
+
+
+def queue_woken_run(
+    db: Session, rule_set_id: int, account_id: int, *, woken_by: int | None, depth: int
+) -> int | None:
+    """Queue the run a mark woke, once it waited (the caller commits), if the rule set is still
+    ``automatic`` and runnable on the account. The run's id, None when none was queued."""
+    row = db.execute(
+        runnable_rule_sets("automatic").where(
+            RuleSet.id == rule_set_id, AccountFilterSettings.account_id == account_id
+        )
+    ).one_or_none()
+    if row is None:
+        return None
+    return _queue_woken(db, row[0], account_id, woken_by, depth)
+
+
+def _queue_woken(
+    db: Session, rule_set: RuleSet, account_id: int, woken_by: int | None, depth: int
+) -> int | None:
+    woken_by = _locked_run(db, woken_by)
+    run_id = queue_run(db, rule_set, account_id, "automatic", woken_by=woken_by, depth=depth)
+    if run_id is None:
+        _deepen_run(db, rule_set.id, account_id, woken_by, depth)
+    return run_id
+
+
+def _locked_run(db: Session, run_id: int | None) -> int | None:
+    """``run_id``, kept from being pruned until the transaction ends; None when it is gone."""
+    if run_id is None:
+        return None
+    return db.scalar(
+        select(FilterRun.id)
+        .where(FilterRun.id == run_id)
+        .with_for_update(read=True, key_share=True)
+    )
+
+
+def _wake_queueing_lock(rule_set_id: int, account_id: int) -> str:
+    return f"wake_rule_set:{rule_set_id}:{account_id}"
+
+
+def _wake_later(
+    db: Session, rule_set: RuleSet, account_id: int, woken_by: int | None, depth: int
+) -> None:
+    """Queue ``wake_rule_set`` ``MARK_WAIT`` from now, one waiting per rule set and account: one
+    that waits keeps its time. Without the mailbox's lock, as ``send_draft``: waiting, it would
+    hold back every later job of the mailbox. Nothing while a run waits: it reads the mark."""
+    run_waits = db.scalar(
+        text(
+            f"SELECT EXISTS (SELECT FROM {PROCRASTINATE_SCHEMA}.procrastinate_jobs"
+            " WHERE queueing_lock = :queueing_lock AND status = 'todo')"
+        ),
+        {"queueing_lock": rule_set_queueing_lock(rule_set.id, account_id)},
+    )
+    if run_waits:
+        _deepen_run(db, rule_set.id, account_id, woken_by, depth)
+        return
+    queueing_lock = _wake_queueing_lock(rule_set.id, account_id)
+    try:
+        with db.begin_nested():
+            _defer(
+                db,
+                WAKE_RULE_SET,
+                lock=None,
+                queueing_lock=queueing_lock,
+                schedule_at=datetime.now(UTC) + MARK_WAIT,
+                arguments={
+                    "rule_set_id": rule_set.id,
+                    "account_id": account_id,
+                    "woken_by": woken_by,
+                    "depth": depth,
+                },
             )
-        ):
-            specs[rule_set_id].append(spec)
-        found = [
-            rule_set
-            for rule_set in found
-            if concerns(change, rule_set, specs[rule_set.id], handled)
-        ]
-    queued = (queue_run(db, rule_set, account_id, "automatic") for rule_set in found)
-    return [run_id for run_id in queued if run_id is not None]
+    except AlreadyEnqueued:
+        if depth == 0:
+            return
+        deepen = text(
+            f"UPDATE {PROCRASTINATE_SCHEMA}.procrastinate_jobs"
+            " SET args = args || :deeper WHERE queueing_lock = :queueing_lock"
+            " AND status = 'todo' AND (args->>'depth')::int < :depth"
+        ).bindparams(bindparam("deeper", type_=JSONB))
+        deeper = {"woken_by": woken_by, "depth": depth}
+        # A trigger on the jobs with a time names its table unqualified.
+        with procrastinate_sql(db):
+            db.execute(deepen, {"deeper": deeper, "queueing_lock": queueing_lock, "depth": depth})
+
+
+def _deepen_run(
+    db: Session, rule_set_id: int, account_id: int, woken_by: int | None, depth: int
+) -> None:
+    """The run of the rule set waiting on the account takes ``depth`` when that is deeper: it also
+    does what ``woken_by`` asked for, so a chain through it ends all the same."""
+    if depth == 0:
+        return
+    woken_by = _locked_run(db, woken_by)
+    waiting = text(
+        f"SELECT (args->>'run_id')::bigint FROM {PROCRASTINATE_SCHEMA}.procrastinate_jobs"
+        " WHERE queueing_lock = :queueing_lock AND status = 'todo'"
+    )
+    run_id = db.scalar(waiting, {"queueing_lock": rule_set_queueing_lock(rule_set_id, account_id)})
+    db.execute(
+        update(FilterRun)
+        .where(FilterRun.id == run_id, FilterRun.depth < depth)
+        .values(depth=depth, woken_by=woken_by)
+    )

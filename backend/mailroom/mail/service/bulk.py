@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Final, cast
 from mailroom.accounts.service import require_subkey
 from mailroom.audit import WEB, AuditTrail, Origin
 from mailroom.errors import Refusal, mail_refusal
+from mailroom.filters import changes
 from mailroom.mail.index import writes as index_writes
 from mailroom.mail.service._shared import (
     _Accounts,
@@ -33,11 +34,14 @@ from mailroom_core import mail as core
 from mailroom_core.mail import BulkFlag, BulkMove, BulkResult, MatchCountError, Matching
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from mailroom.accounts.service import Via
     from mailroom.context import AppContext
     from mailroom_core.mail import (
         AuditItem,
         BulkAction,
+        GroupResult,
         MailConnections,
         PageFailure,
         SearchQuery,
@@ -122,7 +126,8 @@ def act_on_matching(
     with the ``remaining`` count until none remain. Recorded per message as ``bulk_flag``,
     ``bulk_move`` or ``bulk_trash``, refusals and failed accounts too; logged with counts and
     codes only. The thread that does the work brings the mail index in step with what it did
-    (``mailroom.mail.index.writes``)."""
+    (``mailroom.mail.index.writes``), and wakes the automatic rule sets it concerns
+    (``mailroom.filters.changes``)."""
     check_search(folder, query, subfolders=subfolders)
     event = "mail_bulk_acted"
     name = (
@@ -143,6 +148,7 @@ def act_on_matching(
 
     def work(connections: MailConnections) -> BulkResult:
         items: list[AuditItem] = []
+        groups: Sequence[GroupResult] = ()
         try:
             done = core.act_on_matching(
                 cast("MailConnections", _Stoppable(connections, stop)),
@@ -154,12 +160,14 @@ def act_on_matching(
                 subfolders=subfolders,
                 note=items.append,
             )
+            groups = done.groups
         except MatchCountError as error:
             raise Refusal(
                 "mail", error.code, error.message, extra={"matching": error.matching}
             ) from None
         finally:
             trail.notes(items)
+            changes.wake_after(ctx.session_maker, user_id, changes.organized(items, groups))
         index_writes.organized(ctx.session_maker, user_id, items, done.groups)
         return done
 

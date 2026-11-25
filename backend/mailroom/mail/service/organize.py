@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Final, cast
 
 from mailroom.audit import WEB, AuditTrail, Origin
 from mailroom.errors import Refusal, mail_refusal
+from mailroom.filters import changes
 from mailroom.mail.index import reads as index_reads
 from mailroom.mail.index import writes as index_writes
 from mailroom.mail.service._shared import (
@@ -67,7 +68,8 @@ def _organize(
     after the cut (``_Stoppable``); the ones done before it stay done, and are recorded once that
     thread finishes. The mail index is brought in step with the result
     (``mailroom.mail.index.writes``) once the call answered, outside its deadline; by that thread
-    when the deadline cut the call, as no one waits for it then. ``source_folder``: the folder the
+    when the deadline cut the call, as no one waits for it then. The automatic rule sets it concerns
+    are woken there too (``mailroom.filters.changes``). ``source_folder``: the folder the
     user acted from, where a Gmail label view's refs are acted on (``_from_label_views``);
     ``source_folders``: one per ref, over ``source_folder``, for rows a view or a search over
     several folders listed each under its own; ``work`` is given the refs it acts on."""
@@ -89,6 +91,7 @@ def _organize(
 
     def index(done: OrganizeResult, acting: Sequence[str]) -> None:
         index_writes.organized(ctx.session_maker, user_id, done.items, done.groups, refs=acting)
+        changes.wake_after(ctx.session_maker, user_id, changes.organized(done.items, done.groups))
 
     def act(connections: MailConnections) -> OrganizeResult:
         stoppable = cast("MailConnections", _Stoppable(connections, stop))

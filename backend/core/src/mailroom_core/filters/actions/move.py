@@ -28,7 +28,7 @@ def _move(selected: Selected, uids: Sequence[int], target: str) -> None:
         return
     found = move_target(context.path, target, selected.folders(), account=context.account)
     selected.changes(found.path)
-    move_uids(context, uids, found.path)
+    selected.landed(move_uids(context, uids, found.path), len(uids))
 
 
 def _same_folder(a: str, b: str) -> bool:

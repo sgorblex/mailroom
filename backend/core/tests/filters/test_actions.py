@@ -23,8 +23,8 @@ from mailroom_core.filters.actions.move import Junk, MoveTo, Trash
 from mailroom_core.filters.actions.noop import NoOp
 from mailroom_core.filters.flags import Flag
 from mailroom_core.filters.path import Path
-from mailroom_core.filters.selected import Selected
-from mailroom_core.mail import Folder, MailboxContext, MailError
+from mailroom_core.filters.selected import Landed, Selected
+from mailroom_core.mail import Folder, MailboxContext, MailError, Moved
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -268,6 +268,17 @@ class TestActionExecution:
         on = selected("INBOX", ".", *FOLDERS)
         action.execute(on, [1])
         assert on.changed == {(1, path) for path in changed}
+
+    def test_what_moves_took_is_counted_without_copyuid(self) -> None:
+        on = selected("INBOX", ".", *FOLDERS)
+        with patch(
+            "mailroom_core.filters.actions.move.move_uids",
+            side_effect=lambda _c, _uids, path: Moved(path, None),
+        ):
+            MoveTo(Path("Lists")).execute(on, [1, 2])
+            Trash().execute(on, [3])
+            MoveTo(Path("Lists")).execute(on, [4])
+        assert on.moved == {(1, "Lists"): Landed(3), (1, "Trash"): Landed(1)}
 
     def test_a_move_that_fails_may_have_changed_both_folders_and_a_refused_one_neither(
         self,

@@ -10,17 +10,23 @@ the next worker starts (``close_interrupted_runs``). A run whose move copied mes
 could not remove turns its rule set off (``COPIED_NOT_REMOVED``), so no trigger copies them again,
 as does one whose moves to another account left messages in both (``IN_BOTH``). With the mail
 client, the index folders whose mail a run changed are then synced, whatever became of the run.
+
+Before that, the other automatic rule sets that what it did concerns are woken, and what it did is
+kept a short while as the app's own, with its depth (``mailroom.filters.changes``), until a chain
+of runs waking one another reaches ``MAX_DEPTH``: the run there wakes none.
 """
 
 from __future__ import annotations
 
 import logging
+from contextlib import suppress
+from dataclasses import replace
 from datetime import UTC, datetime
 from email.utils import parseaddr
 from functools import partial
 from typing import TYPE_CHECKING, Any, Final
 
-from sqlalchemy import BigInteger, column, func, text, update
+from sqlalchemy import BigInteger, column, func, select, text, update
 from sqlalchemy.exc import SQLAlchemyError
 
 from mailroom.accounts.service import move_cap
@@ -28,6 +34,7 @@ from mailroom.accounts.store import AccountNotFound, load_accounts, user_store
 from mailroom.audit import Entry, write_records_in
 from mailroom.auth.users import time_zone_of
 from mailroom.config.features import features_from_env
+from mailroom.filters.changes import RunDone, wake_failed, wake_in
 from mailroom.filters.mute import NEWEST as MUTE_NEWEST
 from mailroom.filters.mute import ThreadJoins
 from mailroom.filters.runs import (
@@ -52,6 +59,7 @@ from mailroom.filters.transfers import (
     moves_only,
     transfer_records,
 )
+from mailroom.filters.wake import Cause
 from mailroom.mail.connections import (
     PASSWORD_MISSING,
     PASSWORD_MISSING_TEXT,
@@ -103,11 +111,12 @@ def execute_run(db: Session, run_id: int, mailboxes: Mailboxes) -> None:
         return
     trigger, user_id, rule_set_id = run.trigger, rule_set.user_id, rule_set.id
     account_id = run.account_id
+    depth, own_folder = run.depth, list(rule_set.folder)
     started_at = datetime.now(UTC)
     result: dict[str, Any] | None = None
     names: dict[int, str] = {}
     joins: ThreadJoins | None = None
-    changed: set[tuple[int, str]] = set()
+    done = RunDone(rule_set.marker, [])
     try:
         if not run_filters_on(db, user_id, account_id):
             msg = "Run filters is off for this account."
@@ -116,13 +125,14 @@ def execute_run(db: Session, run_id: int, mailboxes: Mailboxes) -> None:
             raise RunRefused("rule_set_disabled", "The rule set is disabled.")
         filters = enabled_filters(db, rule_set_id)
         names = {row.id: row.name for row in filters}
+        done.actions = [row.spec.get("action") for row in filters]
         zone = time_zone_of(db, user_id)
         if rule_set.kind == "mute":
             joins = ThreadJoins.of(db, user_id, account_id)
         db.execute(update(FilterRun).where(FilterRun.id == run_id).values(started_at=started_at))
         # Not idle in a transaction while the mailbox works.
         db.commit()
-        result, error = _run(db, rule_set, account_id, filters, mailboxes, zone, changed, joins)
+        result, error = _run(db, rule_set, account_id, filters, mailboxes, zone, done, joins)
     except RunRefused as refused:
         error = refused.error
     except Exception as exc:
@@ -140,8 +150,10 @@ def execute_run(db: Session, run_id: int, mailboxes: Mailboxes) -> None:
     if recorded and result is not None:
         _count_matches(db, user_id, result)
         _record_run(db, user_id, result, names, account_id, rule_set_id, run_id, error)
+    cause = Cause(run_id if recorded else None, rule_set_id, depth)
+    _wake(db, user_id, cause, done, account_id, own_folder)
     if features_from_env().mail:
-        folders = {(account, inbox_folded(path)) for account, path in changed}
+        folders = {(account, inbox_folded(path)) for account, path in done.changed}
         index_writes.resync_in(db, user_id, folders)
     outcome = "ok" if error is None else error.split(":", 1)[0]
     logger.info(
@@ -156,6 +168,49 @@ def execute_run(db: Session, run_id: int, mailboxes: Mailboxes) -> None:
             "outcome": outcome if recorded else "gone",
         },
     )
+
+
+def _wake(
+    db: Session,
+    user_id: int,
+    cause: Cause,
+    done: RunDone,
+    account_id: int,
+    folder: Sequence[str],
+) -> None:
+    """Wake the rule sets that what the run (``cause``) did in ``folder`` of ``account_id`` and
+    elsewhere concerns; one at ``MAX_DEPTH`` records that it stopped its chain. Commits ``db``; a
+    failure is logged, never fails the run."""
+    try:
+        changes = done.changes(account_id, folder)
+        if not changes:
+            return
+        if cause.run_id is not None:
+            # Deeper meanwhile, when another run asked for it too while it waited.
+            depth = db.scalar(select(FilterRun.depth).where(FilterRun.id == cause.run_id))
+            cause = replace(cause, depth=max(cause.depth, depth or 0))
+        stopped = wake_in(db, user_id, changes, by=cause)
+        if stopped and cause.run_id is not None:
+            db.execute(
+                update(FilterRun).where(FilterRun.id == cause.run_id).values(chain_stopped=True)
+            )
+        db.commit()
+        if stopped:
+            logger.warning(
+                "run_chain_stopped",
+                extra={
+                    "event": "run_chain_stopped",
+                    "user_id": user_id,
+                    "rule_set_id": cause.rule_set_id,
+                    "run_id": cause.run_id,
+                    "depth": cause.depth,
+                },
+            )
+    except Exception as exc:
+        # A rollback that fails too leaves nothing to undo.
+        with suppress(Exception):
+            db.rollback()
+        wake_failed(user_id, exc)
 
 
 def _turn_off(db: Session, user_id: int, rule_set_id: int, code: str, text: str) -> None:
@@ -373,13 +428,13 @@ def _run(
     filters: Sequence[Filter],
     mailboxes: Mailboxes,
     time_zone: TimeZoneName,
-    changed: set[tuple[int, str]],
+    done: RunDone,
     joins: ThreadJoins | None = None,
 ) -> tuple[dict[str, Any] | None, str | None]:
     """The run's ``result`` (``_bounded``) and ``error``: the rule set's filters on its
     folder of ``account_id``, on the user's connections from the worker's pool, today being
-    ``time_zone``'s, the folders whose mail it changed (or may have) added to ``changed``; a mute
-    rule set's with its ``joins``. The copies a move to another account left in the ledger are not
+    ``time_zone``'s, what it did noted in ``done``; a mute rule set's with its ``joins``.
+    The copies a move to another account left in the ledger are not
     matched, and the ones its moves make join it, both on ``db``, which holds no work in between.
     Raises ``RunRefused`` when it cannot start: ``account_not_found`` for an account
     that is not the user's."""
@@ -410,6 +465,7 @@ def _run(
         if joins is not None:
             loaded = joins.watched(loaded)
         report = folder.new_report(dry_run=False)
+        done.report = report
         error = None
         try:
             folder.run_into(
@@ -419,7 +475,8 @@ def _run(
                 newest=None if joins is None else MUTE_NEWEST,
                 time_zone=time_zone,
                 skip=partial(ledger_skip, db, user_id, account_id),
-                changed=changed,
+                changed=done.changed,
+                moved=done.moved,
             )
         except MatchTimeoutError as exc:
             # Its text quotes the user's pattern: the log names the kind only.
