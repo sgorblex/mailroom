@@ -13,6 +13,7 @@ from mailroom.models.filters import (
     FilterRun,
     MutedThread,
     OwnChange,
+    RuleFolderStatus,
     RuleSet,
     TransferLedger,
 )
@@ -49,6 +50,7 @@ __all__ = [
     "MutedThread",
     "OwnChange",
     "RemoteContentSender",
+    "RuleFolderStatus",
     "RuleSet",
     "SavedView",
     "ScheduledSend",

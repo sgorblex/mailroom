@@ -17,7 +17,12 @@ every read is under EXAMINE.
 Each commit that changed the folder's rows or its state announces it on ``NOTIFY_CHANNEL``
 (``notify``), a batch with the range of the new mail it stored: the UIDs from the folder's
 UIDNEXT at its last pass on, none on a first sync or a rebuild. The same new mail, in INBOX,
-queues the account's vacation replies (``mailroom.mail.vacation``).
+queues the account's vacation replies (``mailroom.mail.vacation``). It and the flags that really
+changed (on Gmail the labels too: a label added is mail arriving in its folder) wake the
+``automatic`` rule sets they concern, but what Mailroom did itself (``mailroom.filters.own``), a
+snoozed message brought back and a filter's copy from another account (the ledger's); in the same
+transaction, never failing the sync. A first pass or a rebuild tells no mail apart as new: once
+done, it wakes the folder's rule sets (and its labels' folders') once, as mail arriving.
 """
 
 from __future__ import annotations
@@ -26,17 +31,29 @@ import logging
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from typing import TYPE_CHECKING, Any, Final, Literal
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import BigInteger, any_, bindparam, delete, or_, select
+from sqlalchemy import BigInteger, any_, bindparam, delete, func, or_, select
 from sqlalchemy.dialects.postgresql import ARRAY
 
+from mailroom.accounts.handled import handled_mark
 from mailroom.auth.users import time_zone_of
+from mailroom.config.features import features_from_env
+from mailroom.filters.changes import Changes, wake_failed, wake_in
+from mailroom.filters.own import HANDLED, Seen, label_folders, message_id_hash, wake_found
+from mailroom.filters.transfers import ledger_message_ids, ledger_uids
 from mailroom.mail import vacation
 from mailroom.mail.connections import PASSWORD_MISSING, PasswordMissing
 from mailroom.mail.index import threads
-from mailroom.mail.index.rows import apply_flags, count_rows, flag_kinds, upsert_rows
+from mailroom.mail.index.rows import (
+    FlagChange,
+    apply_flags,
+    count_rows,
+    flag_kinds,
+    upsert_rows,
+)
 from mailroom.mail.index.settings import effective_max_age
 from mailroom.mail.index.writes import notify
 from mailroom.models import MailIndexFolder, MailIndexMessage, User
@@ -50,13 +67,19 @@ from mailroom_core.mail import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
     from datetime import date
 
     from sqlalchemy.orm import Session
 
     from mailroom_core.config import TimeZoneName
-    from mailroom_core.mail import FolderFlags, IndexedMessage, MailboxContext, MailConnections
+    from mailroom_core.mail import (
+        FolderFlags,
+        HandledMark,
+        IndexedMessage,
+        MailboxContext,
+        MailConnections,
+    )
     from mailroom_core.render import Address
 
 logger = logging.getLogger(__name__)
@@ -269,14 +292,19 @@ def _reconcile(
         gone = messages.where(MailIndexMessage.uid == any_(uids))
         removed = len(db.scalars(gone.returning(MailIndexMessage.uid)).all())
     changed = 0
+    flagged: list[FlagChange] = []
     if found.flags is not None and row.uid_validity == found.uid_validity:
-        changed = apply_flags(db, user_id, folder_id, found.flags.flags, found.flags.labels)
+        flags = found.flags
+        changed = apply_flags(db, user_id, folder_id, flags.flags, flags.labels, found=flagged)
     row.uid_validity = found.uid_validity
     if row.state != "ready":
         row.state, row.error = "syncing", None
     count_rows(db, row)
     if removed or changed or row.state != state:
         notify(db, user_id, account_id, folder_id)
+    if flagged:
+        remarks = partial(_remarks, db, user_id, account_id, row.path, flagged)
+        _wake(db, user_id, account_id, found.uid_validity, remarks)
     db.commit()
     return rebuilt, removed, changed
 
@@ -291,11 +319,15 @@ def _apply(
         db.rollback()
         return None
     changed = 0
+    flagged: list[FlagChange] = []
     if row.uid_validity == flags.uid_validity:
-        changed = apply_flags(db, user_id, folder_id, flags.flags, flags.labels)
+        changed = apply_flags(db, user_id, folder_id, flags.flags, flags.labels, found=flagged)
     if changed:
         count_rows(db, row)
         notify(db, user_id, account_id, folder_id)
+    if flagged:
+        remarks = partial(_remarks, db, user_id, account_id, row.path, flagged)
+        _wake(db, user_id, account_id, flags.uid_validity, remarks)
     db.commit()
     return changed
 
@@ -376,6 +408,9 @@ def _stored_batch(
     new = [message.uid for message in fresh]
     notify(db, user_id, account_id, folder_id, new=(min(new), max(new)) if new else None)
     _queue_replies(db, user_id, account_id, fresh)
+    if fresh:
+        arrivals = partial(_arrivals, db, user_id, account_id, path, found.uid_validity, fresh)
+        _wake(db, user_id, account_id, found.uid_validity, arrivals)
     db.commit()
     return "stored"
 
@@ -398,6 +433,86 @@ def _queue_replies(
                 "error_type": type(error).__name__,
             },
         )
+
+
+def _wake(
+    db: Session,
+    user_id: int,
+    account_id: int,
+    uid_validity: int,
+    seen: Callable[[], Sequence[Seen]],
+) -> None:
+    """``wake_found`` what ``seen`` gives, with filters, in a savepoint: one that fails costs those
+    wakes, never the sync."""
+    if not features_from_env().filters:
+        return
+    try:
+        with db.begin_nested():
+            wake_found(db, user_id, account_id, uid_validity, seen())
+    except Exception as error:
+        wake_failed(user_id, error)
+
+
+def _arrivals(
+    db: Session,
+    user_id: int,
+    account_id: int,
+    path: str,
+    uid_validity: int,
+    fresh: Sequence[IndexedMessage],
+) -> list[Seen]:
+    """The new mail of ``fresh`` (on Gmail, in its labels' folders too), but the ledger's."""
+    returned = ledger_uids(db, user_id, account_id, path, uid_validity)
+    return [
+        Seen(
+            path,
+            message.uid,
+            arrived=True,
+            message_id=message.message_id,
+            labels=label_folders(message.gmail_labels),
+        )
+        for message in fresh
+        if message.uid not in returned
+    ]
+
+
+def _remarks(
+    db: Session, user_id: int, account_id: int, path: str, flagged: Sequence[FlagChange]
+) -> list[Seen]:
+    """The marks set and cleared in ``flagged``; on Gmail, a label added is mail arriving in its
+    folder, but for a snoozed message brought back there (the ledger's, by Message-ID), and the
+    label the account keeps Handled as is that mark."""
+    found: list[Seen] = []
+    handled: HandledMark | None = None
+    ledgered: dict[str, set[str]] = {}
+
+    def returned(folder: str, message_id: str | None) -> bool:
+        if folder not in ledgered:
+            ledgered[folder] = ledger_message_ids(db, user_id, account_id, folder)
+        digest = message_id_hash(message_id)
+        return digest is not None and digest in ledgered[folder]
+
+    for change in flagged:
+        marks = dict.fromkeys(change.after - change.before, True)
+        marks |= dict.fromkeys(change.before - change.after, False)
+        added = change.labels_after - change.labels_before
+        taken = change.labels_before - change.labels_after
+        if added or taken:
+            handled = handled or handled_mark(db, user_id, account_id)
+            label = handled.name if handled.kind == "label" else None
+            if label in added:
+                marks[HANDLED] = True
+            if label in taken:
+                marks[HANDLED] = False
+            found.extend(
+                Seen(folder, arrived=True, message_id=change.message_id)
+                for folder in label_folders(sorted(added - {label}))
+                if not returned(folder, change.message_id)
+            )
+        if marks:
+            labels = label_folders(sorted(change.labels_before | change.labels_after))
+            found.append(Seen(path, change.uid, marks=marks, labels=labels))
+    return found
 
 
 def _stored_one_by_one(
@@ -455,8 +570,32 @@ def _finish(
         row.highest_modseq = found.highest_modseq
         row.oldest_indexed = since
         row.state, row.error, row.last_synced_at = "ready", None, now
+        if found.new_from is None and found.uid_next is not None:
+            _wake_built(db, user_id, account_id, row)
     db.commit()
     return True
+
+
+def _wake_built(db: Session, user_id: int, account_id: int, row: MailIndexFolder) -> None:
+    """The folder's first pass, or a rebuild's, is done (one without UIDNEXT tells no pass from
+    the next, and wakes nothing): it told no mail apart as new, so its ``automatic`` rule sets
+    (on Gmail's All Mail, its labels' folders' too) are woken once as mail arriving would, for
+    what came before it. In a savepoint, never failing the sync."""
+    if not features_from_env().filters:
+        return
+    try:
+        with db.begin_nested():
+            labels = db.scalars(
+                select(func.unnest(MailIndexMessage.labels))
+                .where(MailIndexMessage.folder_id == row.id, MailIndexMessage.user_id == user_id)
+                .distinct()
+            )
+            arrived = Changes()
+            for folder in (row.path, *label_folders(sorted(labels))):
+                arrived.arrive(account_id, folder)
+            wake_in(db, user_id, arrived, echo=True)
+    except Exception as error:
+        wake_failed(user_id, error)
 
 
 def fail_folder(db: Session, user_id: int, account_id: int, folder_id: int, code: str) -> None:

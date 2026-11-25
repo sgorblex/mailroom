@@ -22,14 +22,20 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Final
 
-from sqlalchemy import BigInteger, any_, bindparam, func, select
+from sqlalchemy import BigInteger, any_, bindparam, func, select, update
 from sqlalchemy.dialects.postgresql import ARRAY
 
 from mailroom.accounts.handled import handled_mark
 from mailroom.config.features import features_from_env
 from mailroom.filters.transfers import inbox_folded
 from mailroom.filters.wake import ARRIVED, MAX_DEPTH, FolderChange, Marks
-from mailroom.models import AccountFilterSettings, MailIndexFolder, MailIndexMessage, RuleSet
+from mailroom.models import (
+    AccountFilterSettings,
+    FilterRun,
+    MailIndexFolder,
+    MailIndexMessage,
+    RuleSet,
+)
 from mailroom_core.filters import Flag
 from mailroom_core.mail import parse_ref
 
@@ -90,10 +96,14 @@ class Marked:
     marked: set[str] = field(default_factory=set)
     cleared: set[str] = field(default_factory=set)
     uids: set[int] = field(default_factory=set)
+    some: bool = False
+    """Some mark changed too, which one unknown."""
 
     @property
     def change(self) -> FolderChange:
-        return FolderChange(marked=_marks(self.marked), cleared=_marks(self.cleared))
+        return FolderChange(
+            marked=_marks(self.marked), cleared=_marks(self.cleared), some_mark=self.some
+        )
 
 
 def _marks(names: set[str]) -> Marks:
@@ -106,6 +116,8 @@ class Changes:
 
     arrived: dict[Key, Arrived] = field(default_factory=dict)
     marked: dict[Key, Marked] = field(default_factory=dict)
+    left: set[Key] = field(default_factory=set)
+    """Folders messages were moved out of: kept, never woken for."""
 
     def __bool__(self) -> bool:
         return bool(self.arrived or self.marked)
@@ -156,6 +168,14 @@ class Changes:
             (here.marked if wanted else here.cleared).add(name)
         here.uids.update(uids)
 
+    def leave(self, account_id: int, path: str) -> None:
+        """Messages were moved out of the folder."""
+        self.left.add((account_id, inbox_folded(path)))
+
+    def mark_some(self, account_id: int, path: str) -> None:
+        """A mark of some kind changed in the folder, which one unknown."""
+        self.marked.setdefault((account_id, inbox_folded(path)), Marked()).some = True
+
 
 def organized(items: Iterable[AuditItem], groups: Iterable[GroupResult]) -> Changes:
     """What an organize or bulk call did: its audit ``items`` and its ``groups``."""
@@ -166,9 +186,10 @@ def organized(items: Iterable[AuditItem], groups: Iterable[GroupResult]) -> Chan
         if item.source_account is not None:  # the copy a move from another account made
             changes.arrive(item.account, item.folder, message_ids=[item.message_id])
         elif item.destination_account is not None:
-            continue
+            changes.leave(item.account, item.folder)
         elif item.destination is not None:
             changes.arrive(item.account, item.destination, message_ids=[item.message_id])
+            changes.leave(item.account, item.folder)
         elif item.uid is not None:
             asked = {_SEEN: item.seen, _FLAGGED: item.flagged, _HANDLED: item.handled}
             marks = {name: wanted for name, wanted in asked.items() if wanted is not None}
@@ -223,12 +244,22 @@ class RunDone:
         here = next((path for path in own if names(inbox_folded(path), folder)), None)
         if here is None:
             return changes
+        if self._took_some():
+            changes.leave(account_id, here)
         for entry, action in zip(self.report.get("filters", ()), self.actions, strict=False):
             matched = entry["matched"]
             if entry["executed"] and matched:
                 marks = _left_marks(action, self.marker)
                 changes.mark(account_id, here, marks, [summary["uid"] for summary in matched])
         return changes
+
+    def _took_some(self) -> bool:
+        """Whether the finished filters took messages out of the folder."""
+        entries = zip(self.report.get("filters", ()), self.actions, strict=False)
+        return any(
+            entry["executed"] and entry["matched"] and _LEAVING.intersection(_action_types(action))
+            for entry, action in entries
+        )
 
 
 def _left_marks(action: object, marker: str) -> dict[str, bool]:
@@ -285,11 +316,20 @@ def wake_failed(user_id: int, exc: Exception) -> None:
     )
 
 
-def wake_in(db: Session, user_id: int, changes: Changes, *, by: Cause | None = None) -> set[Key]:
+def wake_in(
+    db: Session,
+    user_id: int,
+    changes: Changes,
+    *,
+    by: Cause | None = None,
+    echo: bool = False,
+) -> set[Key]:
     """Wake each runnable ``automatic`` rule set that ``changes`` concern, but ``by``'s own (the
     caller commits), with the ``filters`` feature only, and keep ``changes`` as the app's own
-    (``mailroom.filters.own``) while the accounts have such a rule set. The folders whose rule sets
-    ``by`` did not wake, its chain having reached ``MAX_DEPTH``."""
+    (``mailroom.filters.own``) while the accounts have such a rule set. ``echo``: the index's sync
+    found ``changes`` on the server, made earlier: they are not kept, and a rule set ``by`` woke
+    already is not woken again. The folders whose rule sets ``by`` did not wake, its chain having
+    reached ``MAX_DEPTH``."""
     from mailroom.filters.own import record
     from mailroom.worker.tasks import concerned_by, runnable_rule_sets, wake
 
@@ -304,7 +344,18 @@ def wake_in(db: Session, user_id: int, changes: Changes, *, by: Cause | None = N
         runnable[account_id].append(rule_set)
     if not runnable:
         return set()
-    record(db, user_id, changes, by=by)
+    woken: set[tuple[int, int]] = set()
+    if not echo:
+        record(db, user_id, changes, by=by)
+    elif by is not None and by.run_id is not None:
+        woken = {
+            (rule_set_id, account_id)
+            for rule_set_id, account_id in db.execute(
+                select(FilterRun.rule_set_id, FilterRun.account_id).where(
+                    FilterRun.woken_by == by.run_id
+                )
+            )
+        }
     if by is not None:
         for rule_sets in runnable.values():
             rule_sets[:] = [r for r in rule_sets if r.id != by.rule_set_id]
@@ -331,9 +382,27 @@ def wake_in(db: Session, user_id: int, changes: Changes, *, by: Cause | None = N
             here += [r for r in others if labels is None or _gmail_label(r.folder) in labels]
         concern(key, here, marked.change)
     # In one order, whoever wakes them: each holds its waiting job.
-    for (_, account_id), (rule_set, mail) in sorted(found.items(), key=lambda each: each[0]):
-        wake(db, rule_set, account_id, arrived=mail, by=by)
+    for each, (rule_set, mail) in sorted(found.items(), key=lambda item: item[0]):
+        if each not in woken:
+            wake(db, rule_set, each[1], arrived=mail, by=by)
     return stopped
+
+
+def stop_chain(db: Session, user_id: int, cause: Cause) -> None:
+    """Record that the run ``cause`` stopped its chain, its actions concerning rule sets it did
+    not wake, and log it, ids only (the caller commits)."""
+    if cause.run_id is not None:
+        db.execute(update(FilterRun).where(FilterRun.id == cause.run_id).values(chain_stopped=True))
+    logger.warning(
+        "run_chain_stopped",
+        extra={
+            "event": "run_chain_stopped",
+            "user_id": user_id,
+            "rule_set_id": cause.rule_set_id,
+            "run_id": cause.run_id,
+            "depth": cause.depth,
+        },
+    )
 
 
 def _handled_labels(

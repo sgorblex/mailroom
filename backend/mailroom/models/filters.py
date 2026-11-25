@@ -189,6 +189,9 @@ class TransferLedger(Base):
     """As the server names it (``INBOX`` in capitals)."""
     uid_validity: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     uid: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    message_id_hash: Mapped[str | None] = mapped_column(Text)
+    """A snoozed message's Message-ID's SHA-256 (``mailroom.filters.own.message_id_hash``): on
+    Gmail its return is its label added on All Mail, which only this tells apart."""
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), index=True
     )
@@ -226,5 +229,24 @@ class OwnChange(Base):
     """As ``marked``, taken off."""
     marked_uids: Mapped[list[int] | None] = mapped_column(ARRAY(BigInteger))
     """The messages ``marked`` and ``cleared`` were changed on; null for every message there."""
+    left: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    """Messages were moved out of the folder."""
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
+class RuleFolderStatus(Base):
+    """What the last check of a folder of ``automatic`` rule sets off the mail index read of it
+    (``mailroom.worker.rule_folders``): STATUS's UIDVALIDITY, UIDNEXT and HIGHESTMODSEQ."""
+
+    __tablename__ = "rule_folder_status"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey(User.id, ondelete="CASCADE"), primary_key=True)
+    account_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    folder: Mapped[str] = mapped_column(Text, primary_key=True)
+    """As the server names it (``INBOX`` in capitals)."""
+    uid_validity: Mapped[int] = mapped_column(BigInteger)
+    uid_next: Mapped[int] = mapped_column(BigInteger)
+    highest_modseq: Mapped[int | None] = mapped_column(BigInteger)
+    """None without CONDSTORE."""
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

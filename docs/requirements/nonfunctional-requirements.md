@@ -988,6 +988,12 @@ keeps it, with `mail`:
   leaves or joins its views. It then stores UIDNEXT, HIGHESTMODSEQ and the age limit's day, and
   marks the folder `ready` with `last_synced_at`. A UIDVALIDITY that changed drops the folder's
   rows and builds them again (`syncing`).
+- With `filters`, a batch's new mail (UIDs from the last pass's UIDNEXT on, the ledger's left out)
+  and the flags and labels that changed on stored rows wake the `automatic` rule sets they
+  concern, in a savepoint of the transaction storing them, as the vacation replies are queued: a
+  wake that fails is logged (`rule_set_wake_failed`, its type) and costs the sync nothing. What
+  the app did itself is told apart first, from `own_change`
+  ([`filters.md`](filters.md#automatic-rule-sets)).
 - Each write locks the folder's row and stops if the user switched it off meanwhile. A mailbox
   failure marks the folder `failed` with its code (or the app's `password_missing` /
   `secrets_key_missing`), anything unexpected with `failed`, its exception's type logged; the
@@ -1012,10 +1018,13 @@ What they do and the route list: [`filters.md`](filters.md). How:
   most, and Gmail's thread id), and `rule_set.kind` (`user`, or the account's one hidden `mute`
   rule set, a partial unique index), `rule_set.disabled_reason` (why the app turned it off),
   `transfer_ledger` (the copies a filter's move to another account made, and the messages a
-  snooze brought back, keyed by user, account, folder, UIDVALIDITY and UID: the loop guard; 90 days, a folder's entries dropped when its
+  snooze brought back, keyed by user, account, folder, UIDVALIDITY and UID, a snoozed one's
+  Message-ID hash with it: the loop guard; 90 days, a folder's entries dropped when its
   UIDVALIDITY changes), `own_change` (what Mailroom itself changed in a folder, by ids and
-  Message-ID hashes only, for the index's sync; 15 minutes, pruned by `dispatch_scheduled`).
-  Removing an account removes its rule sets, muted threads, ledger entries and own changes,
+  Message-ID hashes only, for the index's sync; 15 minutes, pruned by `dispatch_scheduled`),
+  `rule_folder_status` (by user, account and folder: what the last status check read).
+  Removing an account removes its rule sets, muted threads, ledger entries, own changes and
+  folder statuses,
   and the runs on it of the rule sets for all accounts, and turns off the user's other rule sets
   moving to it; a rule set's removal removes its filters and runs; removing a user removes all of
   theirs, with their accounts. Each rule set keeps its newest 100 runs, and every run still queued
@@ -1081,6 +1090,16 @@ What they do and the route list: [`filters.md`](filters.md). How:
   - `dispatch_scheduled`, a procrastinate periodic task every minute, queues each runnable
     `scheduled` rule set whose last scheduled run was queued at least `interval_minutes` ago
     (30 s early, for the minute's start), or never, and deletes the expired `own_change` rows.
+  - `dispatch_rule_folders`, a periodic task every 5 minutes with `filters` (with or without
+    `mail`), queues `check_rule_folders(user_id, account_id, idle)` for each account with a
+    runnable `automatic` rule set, with the mailbox's `lock`, the `queueing_lock`
+    `rule_folders:<user id>:<account id>` and the routine priority; an IDLE watch on such a folder
+    queues it too (`idle` true, at the asked priority). On the worker's pool it lists the
+    account's folders and asks STATUS (UIDVALIDITY, UIDNEXT, HIGHESTMODSEQ with CONDSTORE) of each
+    rule set's folder the index does not keep, at most 1000 new UIDs told apart, and keeps what it
+    read in `rule_folder_status`; with `idle`, a Gmail folder All Mail's index stands for queues
+    All Mail's `sync_folder`. An account that cannot log in, or whose server fails, waits for the
+    next one (`rule_folders_check_failed`, with `error`: the code, or the exception's type).
   - The **IDLE supervisor**, a thread of the worker process, keeps one mailroom-core `IdleWatch`
     per (user, account, folder) it wants: with `filters` each folder of the runnable `automatic`
     rule sets; with `mail` the index's, at most 2 per account: INBOX when it is on the index (on
@@ -1105,11 +1124,11 @@ What they do and the route list: [`filters.md`](filters.md). How:
     the server refused the login, has no such folder or cannot IDLE: mailroom-core's code and
     fixed message): at once, then after 30 s, doubling up to 30 min while it keeps failing
     without reaching its folder; each new reason is logged once. A watch that loses its
-    connection reconnects by itself, backing off from 5 s to 5 min. New mail (an EXISTS), and
-    every (re)connection of a watch (for what came while unwatched), queues the folder's
-    `automatic` rule sets' runs (`wake_rule_sets`); any change (EXISTS, any FETCH, of flags or only of a MODSEQ or Gmail
-    labels, EXPUNGE) and every (re)connection queues the indexed folder's `sync_folder` (one
-    waiting per folder: its `queueing_lock`). The IDLE connection itself never acts. Filter edits
+    connection reconnects by itself, backing off from 5 s to 5 min. Any change (EXISTS, any
+    FETCH, of flags or only of a MODSEQ or Gmail labels, EXPUNGE) and every (re)connection of a
+    watch (for what came while unwatched) queues the indexed folder's `sync_folder` (one waiting
+    per folder: its `queueing_lock`), which wakes the `automatic` rule sets on it; on a folder
+    off the index, `check_rule_folders` for its account. The IDLE connection itself never acts. Filter edits
     need no restart: each run loads them, and a watched folder's reactions follow the rule sets
     and the index without one. The index's other folders keep the 5-minute resync.
   - The **mail index's sync** runs in this worker too, with `mail` and without filters:
@@ -1158,7 +1177,8 @@ What they do and the route list: [`filters.md`](filters.md). How:
   `rule_set_run` (with `account_id`, `trigger` and `outcome`: `ok`, the error's code, or `gone`) and
   `match_count_failed`, `thread_join_failed`, `ledger_write_failed` and `rule_set_wake_failed`
   (with `error`, the exception's type), `rule_set_turned_off` (with `reason`, its code),
-  `run_chain_stopped` (with `depth`; `run_queued` has `woken_by` and `depth` too);
+  `run_chain_stopped` (with `depth`; `run_queued` has `woken_by` and `depth` too),
+  `rule_folders_check_failed` (with `error`);
   `thread_muted` and `thread_unmuted` (with `account_id` and `muted_thread_id`, never an id of
   the message); with `user_id`
   and `rule_set_id`, `filter_id` or `run_id`, and from the API `via` as for accounts; never a spec

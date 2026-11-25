@@ -14,11 +14,19 @@ from sqlalchemy import select
 from mailroom.accounts.handled import handled_mark
 from mailroom.accounts.store import load_accounts, user_store
 from mailroom.context import app_context
+from mailroom.filters.own import message_id_hash
 from mailroom.filters.wake import ARRIVED
 from mailroom.mail import connections
 from mailroom.mail import service as mail_service
-from mailroom.models import AuditRecord, FilterRun, MutedThread
+from mailroom.models import (
+    AuditRecord,
+    FilterRun,
+    MutedThread,
+    RuleFolderStatus,
+    TransferLedger,
+)
 from mailroom.worker.idle import FolderWatch, WatchedFolder
+from mailroom.worker.rule_folders import check_rule_folders
 from mailroom.worker.runs import execute_run
 from mailroom.worker.snoozes import wake_snooze
 from mailroom.worker.tasks import wake_rule_sets
@@ -412,6 +420,11 @@ def test_a_woken_message_is_no_new_mail_to_the_rule_sets_or_the_muted_threads(
     until = datetime.now(UTC) + timedelta(hours=1)
     snoozed = mail_service.snooze(ctx, user.id, inbox()["Re: Plans"], until)
     assert wake_snooze(sessions, mailboxes, int(snoozed.snooze_id)) == "ok"
+    # By its Message-ID too: on Gmail its return is a label added on All Mail.
+    db_session.expire_all()
+    assert db_session.scalars(select(TransferLedger.message_id_hash)).all() == [
+        message_id_hash("<w@example.org>")
+    ]
     mailbox.append_raw("INBOX", mime("Sale", sender=SHOP).encode())
     mailbox.append_raw("INBOX", mime("Re: Re: Plans", in_reply_to=root, references=root).encode())
     set_run_filters(user_client, account, on=True)
@@ -508,6 +521,7 @@ def test_a_watch_on_a_missing_folder_ends_with_its_code(
     assert [event for event in heard.events if event != ("delimiter", "/")] == []
 
 
+@pytest.mark.parametrize("idle", [False, True], ids=["alone", "with IDLE"])
 def test_two_rule_sets_moving_a_message_back_and_forth_stop(
     user_client: TestClient,
     db_session: Session,
@@ -515,7 +529,10 @@ def test_two_rule_sets_moving_a_message_back_and_forth_stop(
     account: int,
     mailboxes: Mailboxes,
     user: User,
+    idle: bool,
 ) -> None:
+    """Also when a watch hears of every move, and the check of the folders it queues finds them
+    on the server before the run woken by it starts or after it ends."""
     set_run_filters(user_client, account, on=True)
     mailbox.append("INBOX", (SHOP, "Autumn sale", False))
     mailbox.append("Archive")
@@ -530,6 +547,11 @@ def test_two_rule_sets_moving_a_message_back_and_forth_stop(
         waiting = select(FilterRun).where(FilterRun.started_at.is_(None)).order_by(FilterRun.id)
         return db_session.scalars(waiting.limit(1)).first()
 
+    def heard() -> None:
+        if idle:
+            check_rule_folders(db_session, mailboxes, user.id, account, idle=True)
+
+    heard()
     wake_rule_sets(db_session, user.id, account, ["INBOX"], ARRIVED)
     db_session.commit()
     done: list[FilterRun] = []
@@ -538,12 +560,15 @@ def test_two_rule_sets_moving_a_message_back_and_forth_stop(
         execute_run(db_session, run.id, mailboxes)
         done.append(run)
         set_job_status(db_session, run.id, "succeeded")
+        heard()
     assert len(done) < 30
     acted = [run for run in done if any(f["matched"] for f in (run.result or {})["filters"])]
     assert len(acted) == 6
     assert [run.depth for run in acted] == list(range(6))
     assert [run.chain_stopped for run in acted] == [False] * 5 + [True]
     assert mailbox.subjects("INBOX") == ["Autumn sale"]
+    checked = db_session.scalars(select(RuleFolderStatus.folder)).all()
+    assert sorted(checked) == (["Archive", "INBOX"] if idle else [])
 
     # New mail begins a chain of its own, and nothing was put out of the rule sets' reach.
     mailbox.append("INBOX", (SHOP, "Winter sale", False))

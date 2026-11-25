@@ -17,7 +17,6 @@ from sqlalchemy import select, text
 
 from mailroom.accounts.store import load_accounts, user_store
 from mailroom.database import libpq_database_url
-from mailroom.filters.wake import ARRIVED
 from mailroom.mail.index import INTEREST_CHANNEL
 from mailroom.models import MailViewInterest
 from mailroom.worker import idle, tasks
@@ -273,18 +272,32 @@ def test_the_supervisor_restarts_changed_and_dead_watches(
     assert not watches.latest(inbox).running
 
 
-def test_new_mail_queues_runs(
+def rule_folder_checks(db: Session) -> list[tuple[int, int, bool]]:
+    return [
+        (job["user_id"], job["account_id"], job["idle"])
+        for job in jobs(db, tasks.CHECK_RULE_FOLDERS)
+    ]
+
+
+def test_a_change_off_the_index_queues_the_check_of_the_rule_sets_folders(
     user_client: TestClient,
     db_session: Session,
     user: User,
     supervisor: IdleSupervisor,
     watches: Watches,
 ) -> None:
+    """The check tells the app's own changes from others' before it wakes anything."""
     add_account(user_client)
     rule_set_id = add_rule_set(user_client, 1, trigger="automatic")
     supervisor.reconcile()
-    watches.latest(WatchedFolder(user.id, 1, "INBOX")).reactor.connected()
-    assert [run.trigger for run in runs(db_session, rule_set_id)] == ["automatic"]
+    watch = watches.latest(WatchedFolder(user.id, 1, "INBOX"))
+    watch.reactor.connected()
+    assert rule_folder_checks(db_session) == [(user.id, 1, True)]
+    # Coalesced: one check waits per account.
+    watch.reactor.changed(IdleChange(flags={1: frozenset({"\\Seen"})}))
+    watch.reactor.changed(IdleChange(responses=((b"OK", b"Still here"),)))
+    assert rule_folder_checks(db_session) == [(user.id, 1, True)]
+    assert runs(db_session, rule_set_id) == []
 
 
 def test_an_account_that_cannot_be_watched_is_logged_once(
@@ -537,18 +550,17 @@ def test_a_folder_wanted_by_both_has_one_watch_doing_both(
     assert watches.latest(inbox) is watch
     assert supervisor.reactions(inbox) == Reactions(rule_folder=("INBOX",), index_folder=inbox_id)
 
-    # A connection queues both.
+    # A connection queues the sync, which wakes the rule set too: no run before it.
     watch.reactor.connected()
-    assert [run.trigger for run in runs(db_session, rule_set_id)] == ["automatic"]
+    assert runs(db_session, rule_set_id) == []
     assert sync_jobs(db_session) == [inbox_id]
+    assert rule_folder_checks(db_session) == []
     # Coalesced: one sync waits per folder.
     watch.reactor.changed(IdleChange(exists=2))
     assert sync_jobs(db_session) == [inbox_id]
 
-    # New mail queues both; a flag change, any other FETCH or an expunge the sync alone; a mere
-    # OK nothing.
+    # New mail, a flag change, any other FETCH or an expunge queue the sync; a mere OK nothing.
     queued: list[tuple[str, object]] = []
-    monkeypatch.setattr(idle, "wake_rule_sets", lambda _db, *args: queued.append(("runs", args)))
     monkeypatch.setattr(idle, "queue_folder_sync", lambda _db, *args: queued.append(("sync", args)))
     changes = [
         IdleChange(exists=3),
@@ -559,8 +571,7 @@ def test_a_folder_wanted_by_both_has_one_watch_doing_both(
     ]
     for change in changes:
         watch.reactor.changed(change)
-    runs_args, sync_args = (user.id, work, ("INBOX",), ARRIVED), (user.id, work, inbox_id)
-    assert queued == [("runs", runs_args)] + [("sync", sync_args)] * 4
+    assert queued == [("sync", (user.id, work, inbox_id))] * 4
 
     # The folder off the index: the watch goes on for the rule set alone.
     db_session.execute(text("UPDATE app.mail_index_folder SET enabled = false"))

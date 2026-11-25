@@ -4,7 +4,8 @@
 Mail arriving concerns every one. A mark concerns a rule set only when it can bring one of its
 enabled filters, limited to the rule set's marker, a match it did not have: setting one where the
 marker or a criterion asks for it, clearing one where a criterion asks for its absence (a ``not``
-turns the one into the other). Mute rule sets follow arrivals only.
+turns the one into the other); a mark of unknown kind, one whose marker or a criterion reads any
+mark. Mute rule sets follow arrivals only.
 
 Specification: ``docs/requirements/filters.md`` (*Automatic rule sets*).
 """
@@ -49,9 +50,12 @@ class FolderChange:
     """Set on messages already there."""
     cleared: Marks = Marks()
     """Taken off messages still there."""
+    some_mark: bool = False
+    """A mark of some kind changed, set or cleared, which one unknown."""
 
 
 ARRIVED: Final = FolderChange(arrived=True)
+SOME_MARK: Final = FolderChange(some_mark=True)
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,6 +95,16 @@ for it or for its absence. ``has_flag`` and ``lacks_flag`` name theirs."""
 _MARKERS: Final[dict[str, str]] = {"starred": _FLAGGED, "handled": _HANDLED}
 
 
+class _Every(frozenset[str]):
+    """Holds every mark."""
+
+    def __contains__(self, _name: object) -> bool:
+        return True
+
+
+_ANY: Final = _Every()
+
+
 def concerns(
     change: FolderChange, rule_set: RuleSet, specs: Iterable[Spec], handled: HandledMark
 ) -> bool:
@@ -105,8 +119,10 @@ def concerns(
     if not criteria:
         return False  # nothing to run
     marker = _MARKERS.get(rule_set.marker)
-    if marker is not None and marker in marked:
+    if marker is not None and (marker in marked or change.some_mark):
         return True
+    if change.some_mark:
+        return any(_asks(criterion, _ANY, _ANY) for criterion in criteria)
     return any(_asks(criterion, marked, cleared) for criterion in criteria)
 
 

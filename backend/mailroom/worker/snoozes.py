@@ -20,6 +20,7 @@ from sqlalchemy import delete, select
 
 from mailroom.accounts.store import AccountNotFound, load_accounts, user_store
 from mailroom.audit import AuditTrail, Entry, Origin, write_records
+from mailroom.filters.own import message_id_hash
 from mailroom.filters.transfers import ledger_copies
 from mailroom.mail.connections import PASSWORD_MISSING, PasswordMissing, unusable
 from mailroom.mail.index import writes as index_writes
@@ -164,7 +165,7 @@ def _not_new(sessions: sessionmaker[Session], due: _Due, refs: Sequence[str]) ->
         return
     with sessions() as db:
         try:
-            ledger_copies(db, due.user_id, refs)
+            ledger_copies(db, due.user_id, refs, message_id_hash=message_id_hash(due.message_id))
         except MailError:
             logger.warning(
                 "mail_snooze_woken_unguarded",
