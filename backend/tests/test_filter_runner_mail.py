@@ -14,13 +14,14 @@ from sqlalchemy import select
 from mailroom.accounts.handled import handled_mark
 from mailroom.accounts.store import load_accounts, user_store
 from mailroom.context import app_context
+from mailroom.filters.wake import ARRIVED
 from mailroom.mail import connections
 from mailroom.mail import service as mail_service
 from mailroom.models import AuditRecord, FilterRun, MutedThread
 from mailroom.worker.idle import FolderWatch, WatchedFolder
 from mailroom.worker.runs import execute_run
 from mailroom.worker.snoozes import wake_snooze
-from mailroom.worker.tasks import queue_new_mail_runs
+from mailroom.worker.tasks import wake_rule_sets
 from mailroom_core.mail import TO_SORT, IdleChange, subject_sha256
 from mailroom_core.testing import mime
 from tests.support.mail import mail_servers_ssl_context
@@ -349,9 +350,9 @@ def test_a_muted_threads_new_mail_arrives_read_once_run_filters_is_on(
         mailbox.append_raw("INBOX", raw.encode())
 
     # Muting rides on the account's runs: with Run filters off, nothing runs.
-    assert queue_new_mail_runs(db_session, user.id, account, ["INBOX"]) == []
+    assert wake_rule_sets(db_session, user.id, account, ["INBOX"], ARRIVED) == []
     set_run_filters(user_client, account, on=True)
-    [run_id] = queue_new_mail_runs(db_session, user.id, account, ["INBOX"])
+    [run_id] = wake_rule_sets(db_session, user.id, account, ["INBOX"], ARRIVED)
     db_session.commit()
     execute_run(db_session, run_id, mailboxes)
 
@@ -414,10 +415,10 @@ def test_a_woken_message_is_no_new_mail_to_the_rule_sets_or_the_muted_threads(
     mailbox.append_raw("INBOX", mime("Re: Re: Plans", in_reply_to=root, references=root).encode())
     set_run_filters(user_client, account, on=True)
     add_filter(
-        user_client, add_rule_set(user_client, account, trigger="new_mail"), "Shop", SHOP_SPEC
+        user_client, add_rule_set(user_client, account, trigger="automatic"), "Shop", SHOP_SPEC
     )
 
-    run_ids = queue_new_mail_runs(db_session, user.id, account, ["INBOX"])
+    run_ids = wake_rule_sets(db_session, user.id, account, ["INBOX"], ARRIVED)
     db_session.commit()
     assert len(run_ids) == 2  # the muted threads' and the shop's
     for run_id in run_ids:
@@ -439,7 +440,7 @@ def test_a_watched_folder_queues_runs_that_move_new_mail(
     """mailroom-core's IdleWatch on the folder: once on connecting, then on new mail. The runs are
     queued and carried out here, as the supervisor and the worker's jobs would."""
     set_run_filters(user_client, account, on=True)
-    rule_set_id = add_rule_set(user_client, account, trigger="new_mail")
+    rule_set_id = add_rule_set(user_client, account, trigger="automatic")
     add_filter(user_client, rule_set_id, "Shop", SHOP_SPEC)
     folder = WatchedFolder(user.id, account, "INBOX")
     mailbox.append("Archive")
@@ -483,10 +484,10 @@ def test_a_watched_folder_queues_runs_that_move_new_mail(
     assert not watch.alive
     assert watch.failure is None
 
-    [run_id] = queue_new_mail_runs(db_session, user.id, account, [folder.path])
+    [run_id] = wake_rule_sets(db_session, user.id, account, [folder.path], ARRIVED)
     execute_run(db_session, run_id, mailboxes)
     run = run_out(user_client, rule_set_id, run_id)
-    assert (run["trigger"], run["error"]) == ("new_mail", None)
+    assert (run["trigger"], run["error"]) == ("automatic", None)
     assert mailbox.subjects("INBOX") == ["Statement"]
     assert mailbox.subjects("Archive") == ["Autumn sale"]
 

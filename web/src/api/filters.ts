@@ -3,7 +3,7 @@ import { type AccountId, accountIdSchema } from './accounts.ts'
 import { apiDelete, apiGetJson, apiPatchJson, apiPostJson, apiPutJson } from './http.ts'
 import { matchBody, type SearchQuery } from './mail.ts'
 
-export const TRIGGERS = ['new_mail', 'scheduled', 'manual'] as const
+export const TRIGGERS = ['automatic', 'scheduled', 'manual'] as const
 export type Trigger = (typeof TRIGGERS)[number]
 
 /** The mark a rule set limits itself to, cleared once a message is handled: none is every message. */

@@ -22,7 +22,7 @@ export interface FakeRuleSet {
   account_id: number | 'all'
   folder: string[]
   name: string
-  trigger: 'new_mail' | 'scheduled' | 'manual'
+  trigger: 'automatic' | 'scheduled' | 'manual'
   interval_minutes: number | null
   marker: 'none' | 'starred' | 'handled'
   enabled: boolean

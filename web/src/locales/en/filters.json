@@ -61,17 +61,17 @@
     "folderTyped": "e.g. Archive/2026",
     "folderDefault": "The account's default",
     "triggers": {
-      "new_mail": "On new mail",
+      "automatic": "On new mail",
       "scheduled": "On a schedule",
       "manual": "Only on Run now"
     },
     "triggerHints": {
-      "new_mail": "Runs as soon as mail arrives in the folder.",
+      "automatic": "Runs as soon as mail arrives in the folder.",
       "scheduled": "Runs every so many minutes.",
       "manual": "Runs only when you press Run now."
     },
     "triggerSummary": {
-      "new_mail": "on new mail",
+      "automatic": "on new mail",
       "scheduled_one": "every minute",
       "scheduled_other": "every {{count}} minutes",
       "manual": "only on Run now"
@@ -238,6 +238,7 @@
       "failed": "Failed",
       "dryRun": "Dry run",
       "triggers": {
+        "automatic": "New mail",
         "new_mail": "New mail",
         "scheduled": "Scheduled",
         "manual": "Run now"

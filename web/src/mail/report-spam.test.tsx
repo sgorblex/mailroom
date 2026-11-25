@@ -20,7 +20,7 @@ const inboxRules: RuleSet = {
   account_id: WORK,
   folder: ['INBOX'],
   name: 'Inbox rules',
-  trigger: 'new_mail',
+  trigger: 'automatic',
   interval_minutes: null,
   marker: 'none',
   enabled: true,
@@ -121,7 +121,7 @@ describe('the filter offered after a report of spam', () => {
     // Listed, then made.
     expect(bodiesTo(fetchMock, `/api/v1/accounts/${String(WORK)}/rule-sets`)).toEqual([
       null,
-      { name: 'Inbox', folder: ['INBOX'], trigger: 'new_mail', interval_minutes: null, marker: 'none', enabled: false },
+      { name: 'Inbox', folder: ['INBOX'], trigger: 'automatic', interval_minutes: null, marker: 'none', enabled: false },
     ])
     expect(fake.filters).toMatchObject([{ rule_set_id: fake.ruleSets?.[0]?.id, enabled: true, spec: SPEC }])
     expect(region).toHaveTextContent('The rule set “Inbox” is disabled')

@@ -27,11 +27,11 @@ from sqlalchemy.orm import Mapped, mapped_column
 from mailroom.models.base import Base
 from mailroom.models.user import User
 
-TRIGGERS: Final = ("new_mail", "scheduled", "manual")
-"""What starts a rule set's runs; a run records the one that started it (``manual``: Run now or
-a dry run)."""
-
-_TRIGGER_CHECK: Final = "trigger IN ('new_mail', 'scheduled', 'manual')"
+_TRIGGER_CHECK: Final = "trigger IN ('automatic', 'scheduled', 'manual')"
+"""What starts a rule set's runs."""
+_RUN_TRIGGER_CHECK: Final = "trigger IN ('automatic', 'scheduled', 'manual', 'new_mail')"
+"""What started a run (``manual``: Run now or a dry run); ``new_mail`` is what ``automatic`` was
+called, kept by the runs that recorded it."""
 
 _MARKER_CHECK: Final = "mark IN ('none', 'starred', 'handled')"
 
@@ -131,7 +131,7 @@ class FilterRun(Base):
     finishes it."""
 
     __tablename__ = "filter_run"
-    __table_args__ = (CheckConstraint(_TRIGGER_CHECK, name="trigger"),)
+    __table_args__ = (CheckConstraint(_RUN_TRIGGER_CHECK, name="trigger"),)
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     rule_set_id: Mapped[int] = mapped_column(ForeignKey(RuleSet.id, ondelete="CASCADE"), index=True)

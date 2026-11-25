@@ -731,7 +731,7 @@ Code: `mailroom.auth.api_tokens`, `mailroom.api.deps`, `mailroom.api.token_acces
   ([Mail client](#mail-client); a dry run's is 30 s, *Filters* below); the worker's runs and IDLE
   watches and the index's sync use the worker's own pool (below). **Connection budget per
   account:** the API's pool (2), the worker's pool (1), one IDLE connection per folder of its
-  `new_mail` rule sets, and at most 2 for the index (INBOX or Gmail's All Mail, and the folder
+  `automatic` rule sets, and at most 2 for the index (INBOX or Gmail's All Mail, and the folder
   viewed last), a folder both watch counting once; a server that caps an account's connections
   (Gmail 15, Dovecot's default 10 per user and IP) leaves room for the user's other clients. TLS is verified against the system CAs plus
   `MAILROOM_MAIL_CA_FILE` (the dev mail CA in dev). A failure carries mailroom-core's mail error
@@ -1075,7 +1075,7 @@ What they do and the route list: [`filters.md`](filters.md). How:
     `scheduled` rule set whose last scheduled run was queued at least `interval_minutes` ago
     (30 s early, for the minute's start), or never.
   - The **IDLE supervisor**, a thread of the worker process, keeps one mailroom-core `IdleWatch`
-    per (user, account, folder) it wants: with `filters` each folder of the runnable `new_mail`
+    per (user, account, folder) it wants: with `filters` each folder of the runnable `automatic`
     rule sets; with `mail` the index's, at most 2 per account: INBOX when it is on the index (on
     Gmail, where All Mail is the account's only row, All Mail) and the indexed folder a browser
     viewed last (`app.mail_view_interest`: user, account, folder, `expires_at`, written by the
@@ -1100,7 +1100,7 @@ What they do and the route list: [`filters.md`](filters.md). How:
     without reaching its folder; each new reason is logged once. A watch that loses its
     connection reconnects by itself, backing off from 5 s to 5 min. New mail (an EXISTS), and
     every (re)connection of a watch (for what came while unwatched), queues the folder's
-    `new_mail` runs; any change (EXISTS, any FETCH, of flags or only of a MODSEQ or Gmail
+    `automatic` rule sets' runs (`wake_rule_sets`); any change (EXISTS, any FETCH, of flags or only of a MODSEQ or Gmail
     labels, EXPUNGE) and every (re)connection queues the indexed folder's `sync_folder` (one
     waiting per folder: its `queueing_lock`). The IDLE connection itself never acts. Filter edits
     need no restart: each run loads them, and a watched folder's reactions follow the rule sets

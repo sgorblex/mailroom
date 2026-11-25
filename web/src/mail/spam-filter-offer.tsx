@@ -20,7 +20,7 @@ function inboxRuleSet(ruleSets: RuleSet[]): RuleSet | undefined {
   const inbox = ruleSets.filter(
     (ruleSet) => ruleSet.folder.length === 1 && ruleSet.folder[0]?.toUpperCase() === 'INBOX' && ruleSet.trigger !== 'manual',
   )
-  const rank = (ruleSet: RuleSet): number => (ruleSet.trigger === 'new_mail' ? 0 : 2) + (ruleSet.enabled ? 0 : 1)
+  const rank = (ruleSet: RuleSet): number => (ruleSet.trigger === 'automatic' ? 0 : 2) + (ruleSet.enabled ? 0 : 1)
   return [...inbox].sort((a, b) => rank(a) - rank(b))[0]
 }
 
@@ -84,7 +84,7 @@ function Offer({ offer, onClose }: { offer: SpamOffer; onClose: () => void }): R
       target = await addRuleSet(offer.account, {
         name: t('spamOffer.newRuleSet'),
         folder: ['INBOX'],
-        trigger: 'new_mail',
+        trigger: 'automatic',
         interval_minutes: null,
         marker: 'none',
         enabled: false,
