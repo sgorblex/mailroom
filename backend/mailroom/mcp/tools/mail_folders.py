@@ -192,8 +192,9 @@ MAIL_FOLDERS_TOOLS: Final[tuple[Tool[Any], ...]] = (
             "(move_to, trash) that names the folder or one under it is pointed at the new path, "
             "enabled rule sets included, since they keep acting on the same folder: the answer "
             "lists their ids (`rule_sets`, `filters`), and `rule_sets_updated` is false when "
-            "they could not be updated (the folder is renamed all the same). Refs to messages "
-            "in the folder stop working."
+            "they could not be updated (the folder is renamed all the same). The user's saved "
+            "views and the saved searches scoped to it follow it to the new path too. Refs to "
+            "messages in the folder stop working."
         ),
         group="mail_folders",
         arguments=FolderRenameArguments,
@@ -210,8 +211,9 @@ MAIL_FOLDERS_TOOLS: Final[tuple[Tool[Any], ...]] = (
             "user confirmed. Refused, deleting nothing, when the count changed (the refusal "
             "gives the new one: confirm it with the user, then call again), when the folder has "
             "subfolders, is INBOX or has a role, or while a rule set or filter names it or a "
-            "folder under it (the refusal names them). On Gmail a folder is a label: its mail "
-            "stays in All Mail."
+            "folder under it (the refusal names them). Once deleted, it leaves the user's saved "
+            "views, and the user's saved searches scoped to it alone are deleted. On Gmail a "
+            "folder is a label: its mail stays in All Mail."
         ),
         group="mail_folders",
         arguments=FolderDeleteArguments,

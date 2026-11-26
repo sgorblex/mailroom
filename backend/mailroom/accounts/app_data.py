@@ -3,7 +3,7 @@ filters switch, and forgetting all of it when an account or its user goes (the u
 remote-content senders and senders read as text, muted threads, ledger of copies moved between
 accounts, the app's own recent changes, the rule sets' folders' last status, mail index,
 notification folders, new mail waiting to be pushed, signatures, held sends, snoozes and vacation
-replies, and its folders in the saved views too)."""
+replies, and its folders in the saved views and the saved searches reading it alone too)."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from mailroom.accounts.store import core_user_id, load_accounts, remove_account
 from mailroom.filters.transfers import forget_target
+from mailroom.mail import view_scopes
 from mailroom.mail.vacation import forget_vacation
 from mailroom.models import (
     AccountFilterSettings,
@@ -71,7 +72,8 @@ def forget_account(store: AccountStore, db: Session, user_id: int, account_id: i
     user's rule sets for all accounts included. The app's rows go first, so none is left behind
     if removing the account then fails; the user's other rule sets moving to it are turned off
     (``forget_target``). Raises ``AccountNotFound``, or ``RevisionConflict`` / ``SettingsBusy``."""
-    load_accounts(store).account(account_id)
+    loaded = load_accounts(store)
+    loaded.account(account_id)
     db.execute(
         delete(AccountFilterSettings).where(
             AccountFilterSettings.user_id == user_id,
@@ -125,7 +127,7 @@ def forget_account(store: AccountStore, db: Session, user_id: int, account_id: i
         )
     )
     _drop_from_grants(db, user_id, account_id)
-    _drop_from_views(db, user_id, account_id)
+    view_scopes.forget_account(db, user_id, account_id, loaded.settings.account)
     _forget_scheduled(db, user_id, account_id)
     _forget_snoozes(db, user_id, account_id)
     forget_vacation(db, user_id, account_id)
@@ -142,17 +144,6 @@ def _drop_from_grants(db: Session, user_id: int, account_id: int) -> None:
             .where(holder.user_id == user_id, holder.account_ids.contains([account_id]))
             .values(account_ids=func.array_remove(holder.account_ids, account_id))
         )
-
-
-def _drop_from_views(db: Session, user_id: int, account_id: int) -> None:
-    """Take the account's folders out of the user's saved views; a view left without one lists
-    nothing."""
-    for view in db.scalars(
-        select(SavedView).where(SavedView.user_id == user_id, SavedView.sources.is_not(None))
-    ):
-        kept = [source for source in view.sources or () if source[0] != account_id]
-        if len(kept) != len(view.sources or ()):
-            view.sources = kept
 
 
 def _forget_scheduled(db: Session, user_id: int, account_id: int | None = None) -> None:

@@ -25,7 +25,7 @@ from mailroom.filters.folders import (
     segments,
 )
 from mailroom.filters.transfers import rename_in_ledger
-from mailroom.mail import notifications
+from mailroom.mail import notifications, view_scopes
 from mailroom.mail.index import reads as index_reads
 from mailroom.mail.index import writes as index_writes
 from mailroom.mail.service._shared import _Accounts, _accounts, _run, _Stoppable, _usable
@@ -214,6 +214,42 @@ def _follow_in_notifications(
         )
 
 
+def _follow_in_views(
+    ctx: AppContext,
+    user_id: int,
+    accounts: _Accounts,
+    account_id: int,
+    change: FolderChange,
+    *,
+    deleted: bool,
+) -> None:
+    """Points the user's saved views' folders naming the renamed folder, or one under it, and the
+    ``in:`` of the saved searches reading its account alone, at its new path, or drops them once
+    it is ``deleted``; a database failure is logged, and the folder change stands."""
+    configs = accounts.loaded.settings.account
+    try:
+        with ctx.session_maker() as db:
+            if deleted:
+                view_scopes.forget_folder(
+                    db, user_id, account_id, configs, change.path, change.delimiter
+                )
+            else:
+                destination = change.destination if change.destination is not None else change.path
+                view_scopes.rename_folder(
+                    db, user_id, account_id, configs, change.path, destination, change.delimiter
+                )
+    except Exception as exc:
+        logger.warning(
+            "folder_views_failed",
+            extra={
+                "event": "folder_views_failed",
+                "user_id": user_id,
+                "account_id": account_id,
+                "error": type(exc).__name__,
+            },
+        )
+
+
 def _follow_in_snoozes(
     ctx: AppContext, user_id: int, account_id: int, change: FolderChange
 ) -> None:
@@ -293,11 +329,12 @@ def rename_folder(
     actions that name it, or a folder under it, at the new path, and the other accounts' filters
     moving there (``move_to_account``): enabled ones too; the rule sets for all accounts naming it
     are left, and listed (``all_accounts_rule_sets``); the account's desktop-notification
-    folders and snoozes follow it too, and so does the label it keeps Handled as, with the rule
-    sets; a path that label could not have is refused first (``folder_is_handled``). These run on
-    the pool's thread, so they follow a rename the server did after the call's deadline. A failure
-    of the rule sets' database step does not fail the call: ``rule_sets_updated`` is False.
-    Recorded as ``folder_rename``, with the rule sets and filters changed."""
+    folders and snoozes follow it too, as do the saved views (``view_scopes``), and so does the
+    label it keeps Handled as, with the rule sets; a path that label could not have is refused
+    first (``folder_is_handled``). These run on the pool's thread, so they follow a rename the
+    server did after the call's deadline. A failure of the rule sets' database step does not fail
+    the call: ``rule_sets_updated`` is False. Recorded as ``folder_rename``, with the rule sets
+    and filters changed."""
     accounts = _accounts(ctx, user_id)
     _usable(ctx, user_id, accounts, account_id)
     trail = AuditTrail(ctx.session_maker, user_id, origin, "folder_rename")
@@ -315,6 +352,7 @@ def rename_folder(
             raise
         rewritten = _rewrite_rule_sets(ctx, user_id, account_id, change)
         _follow_in_notifications(ctx, user_id, account_id, change, deleted=False)
+        _follow_in_views(ctx, user_id, accounts, account_id, change, deleted=False)
         _follow_in_snoozes(ctx, user_id, account_id, change)
         extra: dict[str, object] = (
             {"rule_sets_error": True}
@@ -390,7 +428,8 @@ def delete_folder(
     touched, while a rule set or a filter's action names it or a folder under it
     (``folder_in_use``, listing them), or it is the label the account keeps Handled as, or holds
     it (``folder_is_handled``). Once deleted, it and the folders under it leave the
-    account's desktop-notification folders. Recorded as ``folder_delete``, refusals too."""
+    account's desktop-notification folders and the saved views (``view_scopes``). Recorded as
+    ``folder_delete``, refusals too."""
     accounts = _accounts(ctx, user_id)
     _usable(ctx, user_id, accounts, account_id)
     trail = AuditTrail(ctx.session_maker, user_id, origin, "folder_delete")
@@ -424,6 +463,7 @@ def delete_folder(
                 "mail", "folder_changed", error.message, extra={"messages": error.messages}
             ) from None
         _follow_in_notifications(ctx, user_id, account_id, deleted, deleted=True)
+        _follow_in_views(ctx, user_id, accounts, account_id, deleted, deleted=True)
         return deleted
 
     with _logged_folder_call("mail_folder_deleted", user_id, origin.via, account_id) as logged:

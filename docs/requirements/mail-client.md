@@ -2544,7 +2544,16 @@ or a search in the [search syntax](#search-syntax), read from the [index](#index
 inboxes* is built in: INBOX of every account (on Gmail, All Mail's rows labelled INBOX). The
 others are the user's saved views (`app.saved_view`: name, folders or search, position), theirs
 alone and gone with them; removing an account takes its folders out of every view (one left
-with none lists nothing).
+with none lists nothing) and deletes the searches whose `account:` names it, as its rule sets go.
+A folder renamed in Mailroom ([Folder management](#folder-management)) stays in the views under
+its new path, its subfolders too, and so does it in the `in:` of a search whose `account:` names
+its account (by id, name or login; a search of every account names a path, and is left); one
+deleted leaves the views with its subfolders, and such a search scoped to it (or one under it)
+is deleted, the rest closing up: never widened to INBOX. A new path the syntax cannot write (one
+holding a `"`) leaves such a search's `in:` on the old path, which then lists nothing; so does
+a name shared by two of the user's accounts, which names neither. Best-effort, as for the
+[notification folders](#desktop-notifications): a failure is logged (`folder_views_failed`) and
+the folder change stands.
 
 *Include subfolders*, a button above *All inboxes*' list, off until chosen and kept per user
 (`inbox_subfolders`, [`nonfunctional-requirements.md`](nonfunctional-requirements.md) —
@@ -2564,8 +2573,9 @@ labels are All Mail's.
   or another search, which it then is; `DELETE` removes it, `204`, the rest closing up; `PUT
   /api/v1/mail/views/order` `{"view_ids": [...]}`, every view once, orders them (else 400
   `invalid_order`). A name is 1-100 characters, trimmed, one per user (else 409
-  `view_name_taken`); 1-100 folders, of the user's own accounts (else 404 `not_found`); at most
-  100 views (else 400 `too_many_views`). A search must parse and must not search the text (bare
+  `view_name_taken`); 1-100 folders, of the user's own accounts (else 404 `not_found`, as for a
+  search's `account:` naming by number an account not theirs); at most 100 views (else 400
+  `too_many_views`). A search must parse and must not search the text (bare
   words), which the index cannot answer (400 `invalid_argument`). Another user's view is 404.
 - `GET /api/v1/mail/views/{id}/messages?limit=25&cursor=` (`id` `all_inboxes` for the built-in,
   with INBOX's subfolders by `subfolders=true`, 400 `invalid_argument` on a saved view)
@@ -2574,8 +2584,9 @@ labels are All Mail's.
   (`folder` `*`: an account's every folder). Its folders' rows are merged newest first on the
   index's cursor; nothing is read live, not even what an age limit leaves out. A search reads
   `in:`'s folder (`*`: every folder, as a search's), else INBOX, of `account:`'s account, else of
-  every account, as `POST /search` does; an `account:` that no longer names one is 404
-  `not_found`, a line that no longer parses (the syntax changed since) 400 `invalid_argument`.
+  every account, as `POST /search` does; an `account:` that no longer names one, or names by
+  number an account not the user's, is 404 `not_found` (never an empty list), a line that no
+  longer parses (the syntax changed since) 400 `invalid_argument`.
   The server is asked only what the index cannot say (which folder is Gmail's All
   Mail, which label a folder is; a search's every folder): an account that cannot answer is a
   failure of the page for that folder. A cursor whose folder changed is 409 `stale_reference`.

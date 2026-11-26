@@ -2842,6 +2842,57 @@ def test_the_notification_folders_follow_a_rename_and_a_delete(
     }
 
 
+def test_the_saved_views_follow_a_rename_and_a_delete(
+    mailbox: Mailbox, audited: Callable[[int], list[AuditRecord]]
+) -> None:
+    create_folders(mailbox.server, mailbox.login, "Old", "Old/Sub", "Older", "Gone")
+    views = [
+        {
+            "name": "Folders",
+            "sources": [{"account_id": 1, "folder": f} for f in ("Old/Sub", "Gone")],
+        },
+        {"name": "Moved", "query": "account:1 in:Old/Sub is:unread"},
+        {"name": "Gone", "query": "in:Gone account:1"},
+        {"name": "Kept", "query": "account:1 is:flagged"},
+    ]
+    for view in views:
+        assert mailbox.client.post(f"{MAIL}/views", json=view).status_code == 201
+
+    renamed = folder_call(mailbox, "rename", folder="Old", parent="Older", name="New")
+    assert renamed.status_code == 200, renamed.text
+    deleted = folder_call(mailbox, "delete", folder="Gone", messages=0)
+    assert deleted.status_code == 200, deleted.text
+    kept = mailbox.client.get(f"{MAIL}/views").json()["views"]
+    assert [(v["sources"], v["query"]) for v in kept] == [
+        ([{"account_id": 1, "folder": "Older/New/Sub"}], None),
+        (None, "account:1 in:Older/New/Sub is:unread"),
+        (None, "account:1 is:flagged"),
+    ]
+    assert [v["position"] for v in kept] == [0, 1, 2]
+
+
+def test_a_rename_stands_when_the_views_cannot_follow(
+    mailbox: Mailbox,
+    audited: Callable[[int], list[AuditRecord]],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    from mailroom.mail import view_scopes
+
+    def broken(*_args: object) -> None:
+        raise RuntimeError("UPDATE … 'Old' …")
+
+    create_folders(mailbox.server, mailbox.login, "Old")
+    monkeypatch.setattr(view_scopes, "rename_folder", broken)
+    with caplog.at_level(logging.INFO, logger="mailroom.mail.service"):
+        answer = folder_call(mailbox, "rename", folder="Old", parent=None, name="New")
+    assert answer.status_code == 200, answer.text
+    assert "New" in server_folders(mailbox)
+    failed = next(r for r in caplog.records if r.msg == "folder_views_failed")
+    assert failed.__dict__["error"] == "RuntimeError"
+    assert "Old" not in str(failed.__dict__)
+
+
 def test_a_rename_stands_when_the_notification_folders_cannot_follow(
     mailbox: Mailbox,
     audited: Callable[[int], list[AuditRecord]],

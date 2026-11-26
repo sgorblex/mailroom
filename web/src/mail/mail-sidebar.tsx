@@ -16,7 +16,7 @@ import { FolderTree } from './folder-tree-view.tsx'
 import { MAIL_NS } from './i18n.ts'
 import { MARK_READ_CONFIRM_ABOVE, markReadError, markScopeRead, type MarkReadOutcome, type MarkReadScope } from './mark-folder-read.ts'
 import { ACCOUNT_NOT_FOUND, mailErrorMessage } from './messages.ts'
-import { NOTIFICATIONS_KEY } from './queries.ts'
+import { NOTIFICATIONS_KEY, VIEWS_KEY } from './queries.ts'
 import { ViewsSection } from './saved-views.tsx'
 import { ScheduledEntry } from './scheduled-sends.tsx'
 import { SnoozedEntry } from './snoozed-list.tsx'
@@ -121,8 +121,9 @@ function FolderList({
         const { answer } = result
         setReveal(answer.path)
         renameStoredSubfolders(accountId, answer.folder, answer.path, delimiter)
-        // The server moved the desktop-notification choice along with the folder.
+        // The server moved the desktop-notification choice and the views along with the folder.
         void queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_KEY })
+        void queryClient.invalidateQueries({ queryKey: VIEWS_KEY })
         if (folder !== null && isWithin(folder, answer.folder, delimiter)) {
           show(renamedPath(folder, answer.folder, answer.path, delimiter))
         }
@@ -145,6 +146,7 @@ function FolderList({
       case 'deleted':
         forgetStoredSubfolders(accountId, result.path, delimiter)
         void queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_KEY })
+        void queryClient.invalidateQueries({ queryKey: VIEWS_KEY })
         if (folder !== null && isSameFolder(folder, result.path)) {
           show(null)
         }

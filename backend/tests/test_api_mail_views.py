@@ -15,6 +15,7 @@ import pytest
 from sqlalchemy import select
 
 from mailroom.auth.sessions import SESSION_COOKIE_NAME, create_session
+from mailroom.mail import view_scopes
 from mailroom.mail.index import reads
 from mailroom.mail.index.reads import IndexCursor, decode_cursor
 from mailroom.mail.saved_views import MAX_VIEWS
@@ -577,3 +578,128 @@ def test_folders_and_views_read_by_conversation(
         ref[1],
     ]
     assert viewed["not_indexed"] == []
+
+
+def _views(db_session: Session, user_id: int) -> dict[str, Any]:
+    db_session.expire_all()
+    rows = db_session.scalars(
+        select(SavedView).where(SavedView.user_id == user_id).order_by(SavedView.position)
+    )
+    return {view.name: view.sources if view.query is None else view.query for view in rows}
+
+
+def _account(account_id: int, name: str | None, login: str) -> Any:
+    return SimpleNamespace(id=account_id, name=name, login=login)
+
+
+def test_the_views_follow_a_folder_renamed_or_deleted(
+    db_session: Session, user: User, admin: User
+) -> None:
+    accounts = [_account(1, "Work", "w@example.org"), _account(2, None, "h@example.org")]
+    for position, (name, sources, query) in enumerate(
+        [
+            ("Folders", [[1, "INBOX"], [1, "Old"], [1, "Old.Sub"], [1, "Older"], [2, "Old"]], None),
+            ("Gone", [[1, "Gone"], [1, "Gone.In"]], None),
+            ("By id", None, "is:unread in:Old.Sub account:1"),
+            ("By name", None, "account:work in:Old"),
+            ("By login", None, "in:Gone account:W@example.org"),
+            ("Under", None, "account:1 in:Gone.In IN:Gone.In"),
+            ("Beside", None, "account:1 in:Gonely"),
+            ("Everywhere", None, "in:Old"),
+            ("Every account", None, "in:Old account:*"),
+            ("Other account", None, "in:Old account:2"),
+            ("Every folder", None, "in:* account:1"),
+        ]
+    ):
+        db_session.add(
+            SavedView(user_id=user.id, name=name, sources=sources, query=query, position=position)
+        )
+    db_session.add(SavedView(user_id=admin.id, name="Theirs", sources=[[1, "Old"]], position=0))
+    db_session.commit()
+
+    view_scopes.rename_folder(db_session, user.id, 1, accounts, "Old", "Older.New", ".")
+    view_scopes.forget_folder(db_session, user.id, 1, accounts, "Gone", ".")
+    assert _views(db_session, user.id) == {
+        "Folders": [[1, "INBOX"], [1, "Older.New"], [1, "Older.New.Sub"], [1, "Older"], [2, "Old"]],
+        # A view left with no folder stays, listing nothing.
+        "Gone": [],
+        "By id": "is:unread in:Older.New.Sub account:1",
+        "By name": "account:work in:Older.New",
+        # A search scoped to the deleted folder alone goes, never widened to INBOX.
+        "Beside": "account:1 in:Gonely",
+        "Everywhere": "in:Old",
+        "Every account": "in:Old account:*",
+        "Other account": "in:Old account:2",
+        "Every folder": "in:* account:1",
+    }
+    assert _views(db_session, admin.id) == {"Theirs": [[1, "Old"]]}
+    positions = db_session.scalars(
+        select(SavedView.position).where(SavedView.user_id == user.id).order_by(SavedView.position)
+    )
+    assert positions.all() == list(range(9))
+
+    # Renamed onto a folder the view has already, it is listed once; INBOX in any case.
+    view = db_session.scalars(select(SavedView).where(SavedView.name == "Folders")).one()
+    view.sources = [[1, "INBOX/Lists"], [1, "Lists"], [1, "INBOX"]]
+    db_session.commit()
+    view_scopes.rename_folder(db_session, user.id, 1, accounts, "Inbox/Lists", "Lists", "/")
+    assert _views(db_session, user.id)["Folders"] == [[1, "Lists"], [1, "INBOX"]]
+
+
+def test_a_name_two_accounts_share_names_neither_on_rename_or_delete(
+    db_session: Session, user: User
+) -> None:
+    accounts = [_account(1, "Shared", "a@example.org"), _account(2, "shared", "b@example.org")]
+    for position, query in enumerate(["account:shared in:Old", "account:SHARED in:Gone"]):
+        db_session.add(SavedView(user_id=user.id, name=query, query=query, position=position))
+    db_session.commit()
+
+    view_scopes.rename_folder(db_session, user.id, 1, accounts, "Old", "New", ".")
+    view_scopes.forget_folder(db_session, user.id, 1, accounts, "Gone", ".")
+    assert _views(db_session, user.id) == {
+        "account:shared in:Old": "account:shared in:Old",
+        "account:SHARED in:Gone": "account:SHARED in:Gone",
+    }
+
+
+def test_a_removed_accounts_saved_searches_go(
+    user_client: TestClient, db_session: Session, user: User
+) -> None:
+    work = added(user_client, new_account("work"))
+    home = added(user_client, new_account("home"))
+    _create(user_client, name="Work id", query=f"account:{work} is:unread")
+    _create(user_client, name="Every", query="is:flagged")
+    _create(user_client, name="Work login", query="account:work@example.org in:Archive")
+    _create(user_client, name="Home", query=f"account:{home}")
+    _create(user_client, name="Folders", sources=[{"account_id": work, "folder": "INBOX"}])
+    assert user_client.delete(f"/api/v1/accounts/{work}").status_code == 204
+    views = user_client.get(VIEWS).json()["views"]
+    assert [(v["name"], v["position"]) for v in views] == [
+        ("Every", 0),
+        ("Home", 1),
+        ("Folders", 2),
+    ]
+    assert views[2]["sources"] == []
+
+
+def test_an_account_number_not_the_users_is_refused(
+    api_client: TestClient, db_session: Session, user: User, admin: User
+) -> None:
+    api_client.cookies.set(SESSION_COOKIE_NAME, create_session(db_session, admin))
+    theirs = added(api_client, new_account("admin"))
+    api_client.cookies.set(SESSION_COOKIE_NAME, create_session(db_session, user))
+    mine = added(api_client, new_account("work"))
+    for number in (theirs, mine + 100):
+        status, body = _create(api_client, name="x", query=f"account:{number} is:unread")
+        assert (status, body["detail"]["code"]) == (404, "not_found")
+    _, view = _create(api_client, name="Mine", query=f"account:{mine} is:unread")
+    changed = api_client.patch(f"{VIEWS}/{view['id']}", json={"query": f"account:{theirs}"})
+    assert (changed.status_code, _code(changed)) == (404, "not_found")
+
+    # One saved before, or kept since the account went, is refused when read, not empty.
+    stored = db_session.get(SavedView, view["id"])
+    assert stored is not None
+    stored.query = f"account:{theirs} is:unread"
+    db_session.commit()
+    refused = api_client.get(f"{VIEWS}/{view['id']}/messages")
+    assert (refused.status_code, _code(refused)) == (404, "not_found")

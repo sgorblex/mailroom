@@ -12,6 +12,7 @@ import { AccountQuotaBars } from '@/accounts/account-quota.tsx'
 import { KEYWORDS_KEY } from '@/accounts/keywords.ts'
 import { accountErrorMessage, loginTestMessage } from '@/accounts/messages.ts'
 import { useFeature } from '@/auth/auth-context.ts'
+import { VIEWS_KEY } from '@/mail/queries.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Switch } from '@/components/ui/switch.tsx'
 
@@ -34,6 +35,8 @@ export function AccountsScreen(): ReactElement {
   const changed = useCallback(() => {
     // An answer of the server an account had before: not known again, rather than shown meanwhile.
     void queryClient.resetQueries({ queryKey: KEYWORDS_KEY })
+    // A removed account's folders leave the views, and its searches go.
+    void queryClient.invalidateQueries({ queryKey: VIEWS_KEY })
     reload()
   }, [queryClient, reload])
 
