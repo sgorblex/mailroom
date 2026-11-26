@@ -364,7 +364,8 @@ def test_the_mark_s_run_is_queued_once_it_waited_if_the_rule_set_still_runs(
     made = automatic(user_client, account, IF_READ)
     run_id = queue_woken_run(db_session, made, account, woken_by=None, depth=0)
     [run] = runs(db_session, made)
-    assert (run.id, run.trigger, run.woken_by, run.depth) == (run_id, "automatic", None, 0)
+    assert (run.id, run.trigger, run.cause) == (run_id, "automatic", "mark")
+    assert (run.woken_by, run.depth) == (None, 0)
     finish_jobs(db_session)
     set_run_filters(user_client, account, on=False)
     assert queue_woken_run(db_session, made, account, woken_by=None, depth=0) is None
@@ -388,20 +389,68 @@ def test_a_chain_keeps_the_deepest_place_asked_of_a_run(
     assert (job["woken_by"], job["depth"]) == (run_id, 3)
     wake_rule_sets(db_session, user.id, account, ["INBOX"], ARRIVED)
     [run] = runs(db_session, made)
-    assert (run.woken_by, run.depth) == (run_id, 3)
+    assert (run.woken_by, run.depth, run.cause) == (run_id, 3, "rule_set")
     # One the IDLE watch queued first takes the chain's place.
     db_session.delete(run)
     finish_jobs(db_session)
     wake_rule_sets(db_session, user.id, account, ["INBOX"], ARRIVED)
+    assert runs(db_session, made)[0].cause == "arrival"
     wake(db_session, woken, account, arrived=True, by=by)
     db_session.expire_all()
     [run] = runs(db_session, made)
-    assert (run.woken_by, run.depth) == (run_id, 3)
+    assert (run.woken_by, run.depth, run.cause) == (run_id, 3, "rule_set")
     # Gone with the run that woke it.
     db_session.delete(db_session.get_one(FilterRun, run_id))
     db_session.flush()
     db_session.expire_all()
     assert runs(db_session, made)[0].woken_by is None
+
+
+def test_a_run_now_a_run_joins_keeps_its_cause(
+    user_client: TestClient, db_session: Session, user: User, account: int
+) -> None:
+    waker = automatic(user_client, add_account(user_client, "home"))
+    made = automatic(user_client, account)
+    run_id = queued_run(user_client, waker)
+    mine = queued_run(user_client, made)
+    wake(
+        db_session,
+        db_session.get_one(RuleSet, made),
+        account,
+        arrived=True,
+        by=Cause(run_id, waker, 0),
+    )
+    db_session.expire_all()
+    [run] = runs(db_session, made)
+    assert (run.id, run.cause, run.woken_by, run.depth) == (mine, "user", run_id, 1)
+
+
+def test_the_runs_list_names_the_rule_set_whose_run_woke_one(
+    user_client: TestClient, db_session: Session, user: User, account: int
+) -> None:
+    waker = automatic(user_client, add_account(user_client, "home"))
+    name = user_client.get(f"/api/v1/rule-sets/{waker}").json()["name"]
+    made = automatic(user_client, account)
+    run_id = queued_run(user_client, waker)
+    wake(
+        db_session,
+        db_session.get_one(RuleSet, made),
+        account,
+        arrived=True,
+        by=Cause(run_id, waker, 0),
+    )
+    db_session.commit()
+    [listed] = user_client.get(f"/api/v1/rule-sets/{made}/runs").json()
+    assert (listed["trigger"], listed["cause"], listed["depth"]) == ("automatic", "rule_set", 1)
+    assert (listed["woken_by_rule_set"], listed["chain_stopped"]) == (
+        {"id": waker, "name": name},
+        False,
+    )
+    # Not once that run is gone.
+    db_session.delete(db_session.get_one(FilterRun, run_id))
+    db_session.commit()
+    [listed] = user_client.get(f"/api/v1/rule-sets/{made}/runs").json()
+    assert (listed["cause"], listed["woken_by_rule_set"]) == ("rule_set", None)
 
 
 def acting(
@@ -463,7 +512,9 @@ def test_a_run_wakes_others_by_what_it_did_however_it_ended(
     execute_run(db_session, run_id, mailboxes)
     assert waiting(db_session) == [(archive, account, 2), (copies, home, 2)]
     assert later(db_session) == [(read, account)]
-    assert [run.woken_by for run in runs(db_session, archive)] == [run_id]
+    assert [(run.woken_by, run.cause) for run in runs(db_session, archive)] == [
+        (run_id, "rule_set")
+    ]
     assert (runs(db_session, own)[0].error is None) == (error is None)
 
 
@@ -700,3 +751,84 @@ def test_what_the_app_did_is_kept_as_its_own_by_ids_only(
     assert prune(db_session, later) == 3
     db_session.commit()
     assert db_session.scalars(select(OwnChange)).all() == []
+
+
+def test_switching_an_enabled_rule_set_to_automatic_runs_it_once(
+    user_client: TestClient, db_session: Session, account: int
+) -> None:
+    """It wakes for what changes from now on: the mail already there is run on at once."""
+    made = automatic(user_client, account, trigger="scheduled", interval_minutes=30)
+    path = f"/api/v1/rule-sets/{made}"
+    assert user_client.patch(path, json={"trigger": "automatic"}).status_code == 200
+    [run] = runs(db_session, made)
+    assert (run.trigger, run.cause, run.started_at) == ("manual", "user", None)
+    finish_jobs(db_session)
+    assert user_client.patch(path, json={"name": "Again"}).status_code == 200
+    assert len(runs(db_session, made)) == 1
+    # Not while disabled, nor from another trigger than to Automatic.
+    assert user_client.patch(path, json={"trigger": "manual"}).status_code == 200
+    assert user_client.patch(path, json={"enabled": False}).status_code == 200
+    assert user_client.patch(path, json={"trigger": "automatic"}).status_code == 200
+    assert len(runs(db_session, made)) == 1
+
+
+def test_turning_an_automatic_rule_set_on_runs_it_once(
+    user_client: TestClient, db_session: Session, account: int
+) -> None:
+    """Mail that came while it was off would otherwise wait for the next change."""
+    made = automatic(user_client, account, enabled=False)
+    path = f"/api/v1/rule-sets/{made}"
+    assert user_client.patch(path, json={"enabled": True}).status_code == 200
+    [run] = runs(db_session, made)
+    assert (run.trigger, run.cause, run.account_id, run.started_at) == (
+        "manual",
+        "user",
+        account,
+        None,
+    )
+    # The folder check goes first: its first look joins the run instead of queuing another.
+    order = db_session.execute(
+        text(
+            f"SELECT task_name FROM {PROCRASTINATE_SCHEMA}.procrastinate_jobs"
+            " WHERE status = 'todo' ORDER BY priority DESC, id"
+        )
+    ).scalars()
+    assert list(order) == [tasks.CHECK_RULE_FOLDERS, tasks.RUN_RULE_SET]
+    finish_jobs(db_session)
+    # Already on, or turned on as another trigger: nothing.
+    assert user_client.patch(path, json={"enabled": True}).status_code == 200
+    assert user_client.patch(path, json={"enabled": False}).status_code == 200
+    assert user_client.patch(path, json={"trigger": "manual"}).status_code == 200
+    assert user_client.patch(path, json={"enabled": True}).status_code == 200
+    assert len(runs(db_session, made)) == 1
+
+
+def test_a_scheduled_rule_set_turned_on_is_not_run_at_once(
+    user_client: TestClient, db_session: Session, account: int
+) -> None:
+    made = automatic(user_client, account, trigger="scheduled", interval_minutes=30, enabled=False)
+    assert user_client.patch(f"/api/v1/rule-sets/{made}", json={"enabled": True}).status_code == 200
+    assert runs(db_session, made) == []
+
+
+def test_turned_on_and_switched_at_once_it_runs_once(
+    user_client: TestClient, db_session: Session, account: int
+) -> None:
+    made = automatic(user_client, account, trigger="manual", enabled=False)
+    path = f"/api/v1/rule-sets/{made}"
+    changed = user_client.patch(path, json={"enabled": True, "trigger": "automatic"})
+    assert changed.status_code == 200
+    [run] = runs(db_session, made)
+    assert (run.trigger, run.cause) == ("manual", "user")
+    assert len(jobs(db_session, tasks.RUN_RULE_SET)) == 1
+
+
+def test_an_all_accounts_rule_set_turned_on_runs_on_each_running_account(
+    user_client: TestClient, db_session: Session, account: int
+) -> None:
+    home = add_account(user_client, "home")
+    add_account(user_client, "off", run_filters=False)
+    made = automatic(user_client, "all", enabled=False)
+    assert user_client.patch(f"/api/v1/rule-sets/{made}", json={"enabled": True}).status_code == 200
+    assert sorted(run.account_id for run in runs(db_session, made)) == sorted([account, home])
+    assert {run.cause for run in runs(db_session, made)} == {"user"}

@@ -16,6 +16,29 @@ in the browser, tried with a dry run, and run by the worker. Product scope:
   - `scheduled` — runs every `interval_minutes`;
   - `manual` — runs only on *Run now*.
 
+  The web calls `automatic` *Automatic*, with a line on when it runs and, off INBOX, that other
+  apps' and the server's changes are found within 5 minutes. A rule set's detail says whether
+  *Automatic* would miss marks other apps set that it reads (`automatic_misses_marks`: its marker,
+  or a criterion, disabled filters' included, reads a mark, on a folder but INBOX that the mail
+  index does not keep, of an account whose server is not known to offer CONDSTORE, no
+  HIGHESTMODSEQ having been read of any of its folders): there only its new mail is seen, which
+  the web's line on the trigger then says. A `scheduled` rule set with filters, none of whose
+  criteria reads a message's age (`older_than`, `older_than_days`, anywhere in it, disabled
+  filters included), and that would miss no mark, is offered a switch to *Automatic*: its matches
+  change only when its mail does, so it needs no schedule. The web only offers it; the user's
+  click switches it, and *Keep the schedule* stops the offer for that rule set
+  (`schedule_kept`).
+
+  An `automatic` rule set turned on (on the web, by `rule_set_enable` or by an API token), or
+  switched to `automatic` from another trigger while enabled (on the web, or by an agent turning a
+  disabled one on with it), is run once at once, as a *Run now* by that user or agent (cause
+  `user` or `agent`; on each account whose Run filters is on, for all accounts; once when one
+  change does both): *Automatic* wakes for what changes from then on, and the mail already in its
+  folder, arrived while it was off say, would otherwise wait for that. Turning on a `scheduled`
+  or `manual` one queues nothing. The account's folder check is queued ahead of that run, so its
+  first look at the folder (below), which wakes the folder's rule sets as mail arriving, finds the
+  run waiting and joins it: one run, not two back to back.
+
   Any enabled rule set can also be run now. **Only marked** restricts a rule set to the messages
   with its **marker**, which it clears once its filters acted (the filter engine's
   `marked_only`): `handled`, [**Handled**](#handled) as the account keeps it when the rule set
@@ -108,8 +131,14 @@ in the browser, tried with a dry run, and run by the worker. Product scope:
   match timeout (1 s on one message), and the run — dry or not — fails with the error code
   `match_timeout` in its history.
 - **Run history**: every run — automatic, scheduled, run now or dry — records its trigger
-  (`manual` for run now and dry runs), start and end, the report (what each filter matched and
-  did) and any error. A real run also writes to the user's audit trail: a record per message a
+  (`manual` for run now and dry runs), its **cause** (`arrival`: mail arriving; `mark`; `rule_set`:
+  another rule set's run, [`woken_by`](#automatic-rule-sets); `schedule`; `user` or `agent`: who
+  asked for a run now or dry run, the web or MCP and API tokens), start and end, the report (what
+  each filter matched and did) and any error. The API and MCP answer the cause with the waking
+  rule set's id and name (`woken_by_rule_set`, while its run is kept and the caller may see it),
+  `depth` and `chain_stopped`; the web names it (*After “Lists”, step 2*, *Stopped after 5
+  steps*). Runs from before the cause was kept have it from their trigger and depth, a run now or
+  dry run none. A real run also writes to the user's audit trail: a record per message a
   filter acted on, as the report lists it, the subject only as its hash
   ([`nonfunctional-requirements.md`](nonfunctional-requirements.md) — *Audit trail*).
 - **Match counts**: each filter carries `matches_30d`, the messages it acted on in real runs over
@@ -466,7 +495,7 @@ Schema `app`; every row belongs to the user who owns the account.
 | `filter` | `id`, `rule_set_id`, `position`, `name`, `enabled`, `spec` (`jsonb`, a filter spec), timestamps |
 | `transfer_ledger` | `user_id`, `account_id`, `folder` (as the server names it), `uid_validity`, `uid` (the key), `message_id_hash` (a snoozed message's, else null), `created_at`: a copy a `move_to_account` made, or a snoozed message brought back |
 | `muted_thread` | `id`, `user_id`, `account_id`, `message_ids` (`jsonb`, at most 200), `gm_thrid` (Gmail's thread id, or null), `created_at` |
-| `filter_run` | `id`, `rule_set_id`, `account_id` (the account it ran on), `trigger`, `created_at`, `started_at` (null while queued), `finished_at`, `dry_run`, `result` (`jsonb`, the filter engine's run report), `error`, `woken_by` (the run whose actions woke it; null once that is gone), `depth`, `chain_stopped` |
+| `filter_run` | `id`, `rule_set_id`, `account_id` (the account it ran on), `trigger`, `created_at`, `started_at` (null while queued), `finished_at`, `dry_run`, `result` (`jsonb`, the filter engine's run report), `error`, `cause` (`arrival` \| `mark` \| `rule_set` \| `schedule` \| `user` \| `agent`; null for an older run now or dry run), `woken_by` (the run whose actions woke it; null once that is gone), `depth`, `chain_stopped` |
 | `own_change` | `user_id`, `account_id`, `folder`, `run_id`, `rule_set_id`, `depth` (null but for a run's), `uid_validity`, `uids`, `message_ids` (SHA-256), `arrivals`, `marked`, `cleared`, `marked_uids` (null: every message), `left`, `created_at`, `expires_at`: a change of Mailroom's own, [kept 15 minutes](#automatic-rule-sets) |
 | `rule_folder_status` | `user_id`, `account_id`, `folder` (the key), `uid_validity`, `uid_next`, `highest_modseq`, `checked_at`: what the last [status check](#automatic-rule-sets) of a folder off the index read |
 
@@ -494,7 +523,7 @@ Under `/api/v1`, signed-in user's own data only (another user's id is a 404).
 | `POST /rule-sets/{id}/dry-run` | Dry run, synchronous and bounded; returns the run, with its report; `?account_id=` for a rule set for all accounts |
 | `POST /rule-sets/{id}/run` | Run now: enqueues a run, `202` with the queued run; for a rule set for all accounts, `202` with the list of runs queued (one per account without `?account_id=`) |
 | `GET /me/export/rule-sets` | [Export](#export) |
-| `GET /rule-sets/{id}/runs` | Run history, newest first, each run with its `account_id` |
+| `GET /rule-sets/{id}/runs` | Run history, newest first, each run with its `account_id`, `cause`, `woken_by_rule_set`, `depth` and `chain_stopped` |
 
 An unknown or foreign id is a `404` with a plain `detail` (`"No such rule set"`). Refusals answer
 `{"detail": {"code": …, "message": …}}`:

@@ -26,7 +26,7 @@ from mailroom.config.features import ALL_FEATURES, Features
 from mailroom.context import app_context
 from mailroom.mail import service as mail_service
 from mailroom.mcp.groups import GROUPS, offered_groups
-from mailroom.models import ApiToken, AuditRecord, RuleSet, ScheduledSend, User
+from mailroom.models import ApiToken, AuditRecord, FilterRun, RuleSet, ScheduledSend, User
 from mailroom.oauth.grants import GrantRefusal
 from mailroom.reach import WHOLE, Reach
 from mailroom.worker.sends import send_scheduled
@@ -36,6 +36,7 @@ from tests.conftest import PASSWORD
 from tests.test_api_accounts import MAILBOX_PASSWORD, new_account
 from tests.test_api_compose import MAIL, PDF, PNG, Composer, detail, post_import
 from tests.test_api_filters import SHOP_SPEC
+from tests.test_filter_runner import set_run_filters
 from tests.test_mcp import _mcp_application, ctx, mcp  # noqa: F401
 from tests.test_scheduled_sends import composer, draft_to, stranger  # noqa: F401
 
@@ -667,6 +668,38 @@ def test_an_enabled_rule_set_is_not_a_tokens_to_change(
         assert detail(refused) == (409, "rule_set_enabled"), (method, url)
     # The user on the web may.
     assert user_client.patch(path, json={"name": "y"}).status_code == 200
+
+
+def test_a_rule_set_a_token_turns_on_as_automatic_runs_once_as_an_agent_s(
+    application: FastAPI, user_client: TestClient, db_session: Session, user: User
+) -> None:
+    add_accounts(user_client, "work")
+    set_run_filters(user_client, 1, on=True)
+    client = script(application, made(db_session, user)[1])
+    rule_set_id = rule_set(db_session, user, enabled=False)
+    path = f"{V1}/rule-sets/{rule_set_id}"
+    assert client.post(f"{path}/filters", json={"name": "f", "spec": SHOP_SPEC}).status_code == 201
+    changed = client.patch(path, json={"trigger": "automatic", "enabled": True})
+    assert changed.status_code == 200, changed.text
+    [run] = db_session.scalars(select(FilterRun).where(FilterRun.rule_set_id == rule_set_id))
+    assert (run.trigger, run.cause) == ("manual", "agent")
+
+
+def test_an_automatic_rule_set_a_token_turns_on_runs_once_as_an_agent_s(
+    application: FastAPI, user_client: TestClient, db_session: Session, user: User
+) -> None:
+    add_accounts(user_client, "work")
+    set_run_filters(user_client, 1, on=True)
+    client = script(application, made(db_session, user)[1])
+    rule_set_id = rule_set(db_session, user, enabled=False)
+    db_session.get_one(RuleSet, rule_set_id).trigger = "automatic"
+    db_session.flush()
+    path = f"{V1}/rule-sets/{rule_set_id}"
+    assert client.post(f"{path}/filters", json={"name": "f", "spec": SHOP_SPEC}).status_code == 201
+    changed = client.patch(path, json={"enabled": True})
+    assert changed.status_code == 200, changed.text
+    [run] = db_session.scalars(select(FilterRun).where(FilterRun.rule_set_id == rule_set_id))
+    assert (run.trigger, run.cause) == ("manual", "agent")
 
 
 # The audit trail

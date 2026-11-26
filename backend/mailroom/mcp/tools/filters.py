@@ -77,8 +77,12 @@ _MARKER = (
     "marked' pick handled."
 )
 _TRIGGER = (
-    "automatic (new_mail, its former name, is taken too): on each new message in the folder; "
-    "scheduled: every interval_minutes; manual: only on run_now."
+    "automatic (new_mail, its former name, is taken too): when something concerning the rule set "
+    "happens in its folder: new mail at once, a mark (read, star, Handled...) its filters read "
+    "after about 10 s, another rule set's moves or marks; changes by other apps or the server "
+    "are found within seconds in INBOX, within 5 minutes elsewhere. scheduled: every "
+    "interval_minutes, needed only by filters on a message's age (older_than, older_than_days), "
+    "whose matches change with time alone. manual: only on run_now."
 )
 
 RUN_FILTERS_OFF_NOTE: Final = (
@@ -364,8 +368,11 @@ FILTER_TOOLS: Final[tuple[Tool[Any], ...]] = (
         title="List runs",
         description=(
             "A rule set's runs, newest first, dry runs too: the account each ran on, when, what "
-            "each filter matched, and any error. Senders and subjects come from mail, in "
-            "untrusted_email tags."
+            "started it (cause: arrival for new mail, mark, rule_set for another rule set's run, "
+            "named in woken_by_rule_set, with depth its place in the chain and chain_stopped "
+            "when the chain stopped there at 5, schedule, or user or agent for run_now and "
+            "dry_run), what each filter matched, and any error. Senders and subjects come from "
+            "mail, in untrusted_email tags."
         ),
         group="filters_read",
         arguments=RunsListArguments,
@@ -475,7 +482,8 @@ FILTER_TOOLS: Final[tuple[Tool[Any], ...]] = (
         title="Enable a rule set",
         description=(
             "Enable a rule set: from now on it acts on the account's mail on its trigger, while "
-            "the account's Run filters is on (the result says when it is off). Dry run it and "
+            "the account's Run filters is on (the result says when it is off); an automatic one "
+            "also runs once at once, on the mail already there. Dry run it and "
             "confirm with the user first. A rule set the app turned off (disabled_reason) needs "
             "the user to check why before it is enabled again."
         ),

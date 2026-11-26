@@ -5,7 +5,7 @@ import { TRIGGERS, type Marker, type RuleSet, type RuleSetFields, type Trigger }
 import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
 
-import { folderLabel } from './describe.ts'
+import { folderLabel, isInbox } from './describe.ts'
 import { FolderPicker } from './folder-picker.tsx'
 import type { FoldersState } from './folders.ts'
 import { filterErrorMessage } from './messages.ts'
@@ -33,6 +33,7 @@ export function RuleSetForm({
   folders,
   handledUnsupported = false,
   ruleSet,
+  missesMarks = false,
   save,
   onCancel,
 }: {
@@ -41,6 +42,8 @@ export function RuleSetForm({
   /** The account's server cannot keep its Handled mark (`cannotKeepHandled`). */
   handledUnsupported?: boolean
   ruleSet?: RuleSet
+  /** Automatic misses the marks other apps set that `ruleSet` reads, in its folder. */
+  missesMarks?: boolean
   save: (fields: RuleSetFields) => Promise<unknown>
   onCancel: () => void
 }): ReactElement {
@@ -165,6 +168,16 @@ export function RuleSetForm({
               <label htmlFor={id(`trigger-${option}`)}>{t(`filters.triggers.${option}`)}</label>
               <span id={id(`trigger-${option}-hint`)} className="text-muted-foreground">
                 {t(`filters.triggerHints.${option}`)}
+                {option === 'automatic' && folder !== null && !isInbox(folder) && (
+                  <> {t('filters.triggerHints.notInbox')}</>
+                )}
+                {option === 'automatic' &&
+                  missesMarks &&
+                  folder !== null &&
+                  !isInbox(folder) &&
+                  folder.join('\u0000') === ruleSet?.folder.join('\u0000') && (
+                    <> {t('filters.triggerHints.marksMissed')}</>
+                  )}
               </span>
             </div>
           </div>

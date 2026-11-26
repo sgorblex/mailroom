@@ -32,6 +32,11 @@ export function folderLabel(path: readonly string[]): string {
   return path.join(' / ')
 }
 
+/** Whether path segments name INBOX, whatever its case. */
+export function isInbox(folder: readonly string[]): boolean {
+  return folder.length === 1 && folder[0]?.toUpperCase() === 'INBOX'
+}
+
 /** A `YYYY-MM-DD` date in the reader's language; anything else as it is. */
 function formatDate(language: string, value: string): string {
   const date = new Date(`${value}T00:00:00Z`)

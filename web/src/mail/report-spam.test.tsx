@@ -24,6 +24,7 @@ const inboxRules: RuleSet = {
   interval_minutes: null,
   marker: 'none',
   enabled: true,
+  schedule_kept: false,
 }
 
 function state(overrides: Partial<FakeMailState> = {}): FakeMailState {

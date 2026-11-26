@@ -1,7 +1,7 @@
 {
   "filters": {
     "title": "Filtri",
-    "intro": "Le regole smistano una cartella di un account: i loro filtri girano in ordine, all'arrivo di posta, a intervalli o quando lo chiedi tu. Provale con una simulazione prima di lasciarle agire.",
+    "intro": "Le regole smistano una cartella di un account: i loro filtri girano in ordine, in automatico, a intervalli o quando lo chiedi tu. Provale con una simulazione prima di lasciarle agire.",
     "noAccounts": "Prima aggiungi un account di posta.",
     "goToAccounts": "Vai agli account",
     "runFiltersOn": "Esegui filtri è attivo: le regole abilitate girano.",
@@ -61,17 +61,19 @@
     "folderTyped": "es. Archivio/2026",
     "folderDefault": "Quella predefinita dell'account",
     "triggers": {
-      "automatic": "All'arrivo di posta",
+      "automatic": "In automatico",
       "scheduled": "A intervalli",
       "manual": "Solo con Esegui ora"
     },
     "triggerHints": {
-      "automatic": "Gira appena arriva posta nella cartella.",
+      "automatic": "Gira quando nella cartella succede qualcosa che la riguarda: subito all'arrivo di posta, dopo qualche secondo per un segno che i suoi filtri leggono, dopo le modifiche di un'altra regola.",
       "scheduled": "Gira ogni tot minuti.",
-      "manual": "Gira solo quando premi Esegui ora."
+      "manual": "Gira solo quando premi Esegui ora.",
+      "notInbox": "Fuori da INBOX, le modifiche fatte da altre app o dal server vengono notate entro 5 minuti.",
+      "marksMissed": "Su questo account, fuori da INBOX i segni messi da altre app non vengono notati: qui gira solo per la posta nuova."
     },
     "triggerSummary": {
-      "automatic": "all'arrivo di posta",
+      "automatic": "in automatico",
       "scheduled_one": "ogni minuto",
       "scheduled_other": "ogni {{count}} minuti",
       "manual": "solo con Esegui ora"
@@ -238,11 +240,22 @@
       "failed": "Non riuscita",
       "dryRun": "Simulazione",
       "triggers": {
-        "automatic": "Posta in arrivo",
+        "automatic": "In automatico",
         "new_mail": "Posta in arrivo",
         "scheduled": "Programmata",
         "manual": "Esegui ora"
-      }
+      },
+      "causes": {
+        "arrival": "Posta nuova",
+        "mark": "Un segno",
+        "ruleSet": "Dopo “{{name}}”, passo {{depth}}",
+        "ruleSetGone": "Dopo un'altra regola, passo {{depth}}",
+        "schedule": "Programmata",
+        "user": "Esegui ora",
+        "agent": "Esegui ora da un'app collegata"
+      },
+      "dryRunAgent": "Simulazione da un'app collegata",
+      "chainStopped": "Fermata dopo 5 passi"
     },
     "draft": {
       "fromMessage": "Filtra i messaggi come questo",
@@ -274,6 +287,11 @@
       "startsOff": "Una nuova regola parte disabilitata: provala con una simulazione, poi abilitala.",
       "ruleSetOff": "Questa regola è disabilitata: il filtro gira quando la abiliti.",
       "actsAtOnce": "Questa regola è abilitata: il filtro agisce sulla nuova posta appena lo aggiungi."
+    },
+    "scheduleOffer": {
+      "text": "Nessuno di questi filtri guarda quanto è vecchio un messaggio, quindi a questa regola non serve un intervallo: in automatico gira appena nella cartella succede qualcosa che la riguarda.",
+      "switch": "Passa a In automatico",
+      "keep": "Mantieni l'intervallo"
     }
   },
   "filterTypes": {

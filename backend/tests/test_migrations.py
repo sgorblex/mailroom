@@ -779,3 +779,58 @@ def test_new_mail_becomes_automatic_and_past_runs_keep_it(
             "scheduled",
             "new_mail",
         ]
+
+
+def test_past_runs_get_the_cause_their_trigger_tells(
+    throwaway_databases: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``202611261000``: a past Run now or dry run has none, who asked for it being unknown."""
+    from alembic import command
+    from alembic.config import Config
+
+    from mailroom.db_migrations import alembic_ini_path
+    from mailroom_core.store import upgrade
+
+    with throwaway_databases.migrated(lambda _: None) as engine:
+        monkeypatch.setenv("DATABASE_URL", engine.url.render_as_string(hide_password=False))
+        config = Config(str(alembic_ini_path()))
+        config.attributes["quiet"] = True
+        upgrade(engine, CORE_MIGRATIONS)
+        command.upgrade(config, "202611252000")
+        user = _insert(
+            engine, "insert into app.user (username, password_hash) values ('u', 'x') returning id"
+        )
+        rule_set = _insert(
+            engine,
+            "insert into app.rule_set (user_id, account_id, folder, name, trigger) "
+            "values (:u, 1, '{INBOX}', 'r', 'manual') returning id",
+            u=user,
+        )
+        for trigger, depth, dry in (
+            ("scheduled", 0, False),
+            ("automatic", 0, False),
+            ("automatic", 2, False),
+            ("new_mail", 0, False),
+            ("manual", 0, False),
+            ("manual", 0, True),
+        ):
+            _insert(
+                engine,
+                "insert into app.filter_run (rule_set_id, account_id, trigger, dry_run, depth) "
+                "values (:r, 1, :t, :d, :n)",
+                r=rule_set,
+                t=trigger,
+                d=dry,
+                n=depth,
+            )
+        ran = "select * from app.filter_run order by id"
+        before = _rows(engine, ran)
+
+        command.upgrade(config, "202611261000")
+        causes = [row[0] for row in _rows(engine, "select cause from app.filter_run order by id")]
+        assert causes == ["schedule", "arrival", "rule_set", "arrival", None, None]
+        with pytest.raises(IntegrityError), engine.begin() as connection:
+            connection.execute(text("update app.filter_run set cause = 'new_mail'"))
+
+        command.downgrade(config, "202611252000")
+        assert _rows(engine, ran) == before

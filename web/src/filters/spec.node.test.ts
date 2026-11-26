@@ -3,11 +3,13 @@ import { describe, expect, it } from 'vitest'
 import schema from '@/test/filter-schema.json'
 
 import {
+  AGE_CRITERIA,
   changeKind,
   freshLeaf,
   missingArgs,
   newSpecModel,
   readSpec,
+  readsAge,
   SpecShapeError,
   writeSpec,
   type CriterionNode,
@@ -102,5 +104,29 @@ describe('missingArgs', () => {
       readSpec({ criterion: { type: 'anything' }, action: { type: 'move_to_account', args } })
     expect(missingArgs(model({ folder: ['Family'] }), vocabulary)).toBe(true)
     expect(missingArgs(model({ account: 2, folder: ['Family'] }), vocabulary)).toBe(false)
+  })
+})
+
+describe('readsAge', () => {
+  const trash = { type: 'trash' }
+
+  it('names criteria the filter engine has', () => {
+    const types = vocabulary.criteria.map((def) => def.type)
+    expect(AGE_CRITERIA.every((type) => types.includes(type))).toBe(true)
+  })
+
+  it('finds an age criterion anywhere in the criterion, under not too', () => {
+    const days = { type: 'older_than_days', args: { days: 30 } }
+    expect(readsAge({ criterion: days, action: trash })).toBe(true)
+    expect(readsAge({ criterion: { not: { type: 'older_than', args: { cutoff_date: '2026-01-01' } } }, action: trash })).toBe(true)
+    expect(readsAge({ criterion: { or: [{ type: 'is_read' }, { and: [{ type: 'anything' }, days] }] }, action: trash })).toBe(true)
+    expect(readsAge(NERDS)).toBe(false)
+    expect(readsAge({ criterion: { type: 'anything' }, action: trash })).toBe(false)
+  })
+
+  it('counts a spec it cannot read as reading an age', () => {
+    expect(readsAge(null)).toBe(true)
+    expect(readsAge({ action: trash })).toBe(true)
+    expect(readsAge({ criterion: { and: 'x' }, action: trash })).toBe(true)
   })
 })

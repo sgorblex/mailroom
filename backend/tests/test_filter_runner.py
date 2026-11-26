@@ -87,8 +87,11 @@ def finish_jobs(db: Session) -> None:
     """As a worker would: procrastinate's triggers name its types unqualified."""
     path = db.execute(text("SELECT current_setting('search_path')")).scalar_one()
     db.execute(text(f"SET LOCAL search_path = {PROCRASTINATE_SCHEMA}, {path}"))
-    db.execute(text("UPDATE procrastinate_jobs SET status = 'doing' WHERE status = 'todo'"))
-    db.execute(text("UPDATE procrastinate_jobs SET status = 'succeeded' WHERE status = 'doing'"))
+    # One at a time: two jobs of one mailbox's lock are never doing at once.
+    for job_id in db.scalars(text("SELECT id FROM procrastinate_jobs WHERE status = 'todo'")).all():
+        for status in ("doing", "succeeded"):
+            done = text("UPDATE procrastinate_jobs SET status = :status WHERE id = :id")
+            db.execute(done, {"status": status, "id": job_id})
     db.execute(text(f"SET LOCAL search_path = {path}"))
 
 
@@ -105,6 +108,7 @@ def test_scheduled_rule_sets_are_queued_when_due(
     [run_id] = queue_scheduled_runs(db_session, now)
     [run] = runs(db_session, due)
     assert (run.id, run.trigger, run.dry_run, run.started_at) == (run_id, "scheduled", False, None)
+    assert run.cause == "schedule"
     assert jobs(db_session) == [
         {
             "task_name": "run_rule_set",
@@ -151,7 +155,9 @@ def test_new_mail_queues_the_folders_new_mail_rule_sets(
     add_rule_set(user_client, home, trigger="automatic")
 
     [run_id] = wake_rule_sets(db_session, user.id, work, ["INBOX"], ARRIVED)
-    assert [(run.id, run.trigger) for run in runs(db_session, inbox)] == [(run_id, "automatic")]
+    assert [(run.id, run.trigger, run.cause) for run in runs(db_session, inbox)] == [
+        (run_id, "automatic", "arrival")
+    ]
     # More new mail while that run waits: it will see that mail too.
     assert wake_rule_sets(db_session, user.id, work, ["INBOX"], ARRIVED) == []
     assert len(jobs(db_session)) == 1

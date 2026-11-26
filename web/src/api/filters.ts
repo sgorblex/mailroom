@@ -44,10 +44,16 @@ export const ruleSetSchema = z.object({
   interval_minutes: z.number().nullable().optional(),
   marker: z.enum(MARKERS),
   enabled: z.boolean(),
+  /** The user chose to keep its schedule: no offer to switch it to Automatic. */
+  schedule_kept: z.boolean().default(false),
 })
 export type RuleSet = z.infer<typeof ruleSetSchema>
 
-const ruleSetWithFiltersSchema = ruleSetSchema.extend({ filters: z.array(filterSchema) })
+const ruleSetWithFiltersSchema = ruleSetSchema.extend({
+  filters: z.array(filterSchema),
+  /** Automatic would miss marks other apps set that it reads: its folder's are not seen. */
+  automatic_misses_marks: z.boolean(),
+})
 export type RuleSetWithFilters = z.infer<typeof ruleSetWithFiltersSchema>
 
 /** What a rule set is made or edited with; `interval_minutes` only for a `scheduled` one. */
@@ -104,6 +110,17 @@ const runSchema = z.object({
   /** The account it ran on: its rule set's, or one of a rule set for all accounts. */
   account_id: accountIdSchema,
   trigger: z.string(),
+  /**
+   * What queued it: `arrival`, `mark`, `rule_set` (another rule set's run), `schedule`, `user` or
+   * `agent` (Run now or a dry run); `null` for a Run now or dry run older than it.
+   */
+  cause: z.string().nullable().default(null),
+  /** For `rule_set`: that rule set, while its run is kept. */
+  woken_by_rule_set: z.object({ id: z.number(), name: z.string() }).nullable().default(null),
+  /** Its place in a chain of runs waking one another: 0 unless a run woke it. */
+  depth: z.number().default(0),
+  /** Its actions concerned rule sets it did not wake, its chain having reached the limit. */
+  chain_stopped: z.boolean().default(false),
   dry_run: z.boolean(),
   created_at: z.string(),
   /** `null` while queued. */
@@ -180,7 +197,10 @@ export function getRuleSet(id: number, signal?: AbortSignal): Promise<RuleSetWit
   return apiGetJson(ruleSet(id), { init: { signal }, schema: ruleSetWithFiltersSchema })
 }
 
-export function changeRuleSet(id: number, fields: Partial<RuleSetFields>): Promise<RuleSet> {
+export function changeRuleSet(
+  id: number,
+  fields: Partial<RuleSetFields & { schedule_kept: boolean }>,
+): Promise<RuleSet> {
   return apiPatchJson(ruleSet(id), fields, { schema: ruleSetSchema })
 }
 

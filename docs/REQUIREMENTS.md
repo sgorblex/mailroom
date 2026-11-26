@@ -228,8 +228,10 @@ the index and live updates; tier 3 items arrive one at a time.
 **Maturity: Done** — as specified in [`requirements/filters.md`](requirements/filters.md).
 
 - Per account, **rule sets** of filters, one folder each, stored through the filter engine's own
-  rule serialisation, triggered on new mail, on a schedule or by hand, optionally
-  for marked mail only (Handled or the star).
+  rule serialisation, run automatically (new mail, a mark, another rule set's changes), on a
+  schedule or by hand, optionally for marked mail only (Handled or the star). A scheduled rule set
+  none of whose filters reads a message's age, nor a mark Automatic would miss there, is offered,
+  never switched to, *Automatic*; one switched to it runs once at once.
 - **Rule sets for all accounts**, on INBOX of each account whose Run filters is on; a move to a
   folder an account lacks fails there and is reported in its run.
 - A filter can **move mail to a folder of another of the user's accounts**, picked in the editor;
@@ -246,7 +248,7 @@ the index and live updates; tier 3 items arrive one at a time.
   ([`requirements/filters.md`](requirements/filters.md#muted-threads)).
 - The worker runs them through the filter engine's runner, only for accounts whose user turned
   **Run filters** on (off by default), one run at a time per account; each run is kept in
-  the rule set's history.
+  the rule set's history with what started it.
 
 ## Filter suggestions (learning)
 

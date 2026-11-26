@@ -33,6 +33,8 @@ _TRIGGER_CHECK: Final = "trigger IN ('automatic', 'scheduled', 'manual')"
 _RUN_TRIGGER_CHECK: Final = "trigger IN ('automatic', 'scheduled', 'manual', 'new_mail')"
 """What started a run (``manual``: Run now or a dry run); ``new_mail`` is what ``automatic`` was
 called, kept by the runs that recorded it."""
+_RUN_CAUSE_CHECK: Final = "cause IN ('arrival', 'mark', 'rule_set', 'schedule', 'user', 'agent')"
+"""What happened that queued a run (``FilterRun.cause``)."""
 
 _MARKER_CHECK: Final = "mark IN ('none', 'starred', 'handled')"
 
@@ -82,6 +84,9 @@ class RuleSet(Base):
     left out of every listing and edit."""
     disabled_reason: Mapped[str | None] = mapped_column(Text)
     """Why the app turned it off, ``<code>: <message>``; cleared when the user turns it on."""
+    schedule_kept: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    """The user chose to keep its schedule: the web no longer offers to switch it to
+    ``automatic``."""
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -132,13 +137,21 @@ class FilterRun(Base):
     finishes it."""
 
     __tablename__ = "filter_run"
-    __table_args__ = (CheckConstraint(_RUN_TRIGGER_CHECK, name="trigger"),)
+    __table_args__ = (
+        CheckConstraint(_RUN_TRIGGER_CHECK, name="trigger"),
+        CheckConstraint(_RUN_CAUSE_CHECK, name="cause"),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     rule_set_id: Mapped[int] = mapped_column(ForeignKey(RuleSet.id, ondelete="CASCADE"), index=True)
     account_id: Mapped[int] = mapped_column(BigInteger)
     """The account the run acted on: its rule set's, or one of an all-accounts rule set's."""
     trigger: Mapped[str] = mapped_column(Text)
+    cause: Mapped[str | None] = mapped_column(Text)
+    """What queued it: ``arrival`` (mail arriving in the folder), ``mark`` (one set or cleared
+    there), ``rule_set`` (another run's actions: ``woken_by``), ``schedule``, ``user`` (Run now
+    or a dry run at the web) or ``agent`` (the same over MCP or an API token). Null for a Run now
+    or dry run from before it was kept."""
     dry_run: Mapped[bool] = mapped_column(Boolean)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

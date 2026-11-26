@@ -25,7 +25,7 @@ import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
 import { useLoad } from '@/lib/use-load.ts'
 
-import { describeCriterion, type Wording } from './describe.ts'
+import { describeCriterion, isInbox, type Wording } from './describe.ts'
 import type { FilterDraftSearch } from './draft-search.ts'
 import { FilterEditor, type FilterStart } from './filter-editor.tsx'
 import { useFolders } from './folders.ts'
@@ -255,10 +255,6 @@ function DraftEditor({ draft, accounts, vocabulary, source }: Loaded & { source:
       />
     </div>
   )
-}
-
-function isInbox(folder: readonly string[]): boolean {
-  return folder.length === 1 && folder[0]?.toUpperCase() === 'INBOX'
 }
 
 /**

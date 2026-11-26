@@ -518,10 +518,39 @@ def test_run_now_and_the_run_filters_switch(
     assert pending == "A run of this rule set is already waiting."
     runs = mcp.call(token, "runs_list", rule_set_id=rule_set_id)["runs"]
     assert [run["id"] for run in runs] == [queued["id"]]
+    [run] = runs
+    assert (run["cause"], run["woken_by_rule_set"], run["depth"], run["chain_stopped"]) == (
+        "agent",
+        None,
+        0,
+        False,
+    )
 
     off = mcp.call(token, "account_run_filters", account_id=account, on=False)
     assert off["run_filters"] is False
     assert "Invalid arguments" in mcp.error(token, "account_run_filters", account_id=account, on=1)
+
+
+def test_an_automatic_rule_set_an_agent_enables_runs_once(
+    mcp: Mcp, token: str, account: int
+) -> None:
+    created = mcp.call(
+        token,
+        "rule_set_create",
+        account_id=account,
+        name="Shop",
+        folder=["INBOX"],
+        trigger="automatic",
+    )
+    rule_set_id = created["id"]
+    mcp.call(token, "filter_add", rule_set_id=rule_set_id, name="Shop", spec=SHOP_SPEC)
+    mcp.call(token, "account_run_filters", account_id=account, on=True)
+    assert mcp.call(token, "rule_set_enable", rule_set_id=rule_set_id)["rule_set"]["enabled"]
+    [run] = mcp.call(token, "runs_list", rule_set_id=rule_set_id)["runs"]
+    assert (run["trigger"], run["cause"], run["account_id"]) == ("manual", "agent", account)
+    # Enabled again while on: nothing more.
+    mcp.call(token, "rule_set_enable", rule_set_id=rule_set_id)
+    assert len(mcp.call(token, "runs_list", rule_set_id=rule_set_id)["runs"]) == 1
 
 
 def test_a_rule_set_for_all_accounts_over_mcp(mcp: Mcp, token: str, account: int) -> None:
