@@ -25,7 +25,7 @@ import { useSnoozing } from './snooze-context.ts'
 import { addressLabel, formatListDate } from './format.ts'
 import { MAIL_NS } from './i18n.ts'
 import { endMessageDrag, startMessageDrag } from './message-drag.ts'
-import { ACCOUNT_NOT_FOUND, mailCodeMessage, mailErrorMessage } from './messages.ts'
+import { ACCOUNT_NOT_FOUND, folderName, mailCodeMessage, mailErrorMessage } from './messages.ts'
 import { keptRows, keptTail, withKept, type Kept, type Tail } from './list-tail.ts'
 import { useLongPress } from './long-press.ts'
 import { fetchPage, LIST_KEPT, messagesKey, prefetchMessage } from './queries.ts'
@@ -35,7 +35,7 @@ import { SwipeRow } from './swipe-row.tsx'
 import { TOAST_RETURN_ID } from './toast.tsx'
 import { useTriageActions } from './triage-actions.ts'
 import { useToday } from './today.ts'
-import { useTriage, type Flags, type Target } from './triage-context.ts'
+import { isSameFolder, loadedFolders, useTriage, type Flags, type Target } from './triage-context.ts'
 
 type More = { kind: 'idle' } | { kind: 'loading' } | { kind: 'failed'; message: string }
 
@@ -614,8 +614,14 @@ function MessageRow({
   // A conversation stays the current row while another of its messages is read. Only whether it
   // is: opening a message draws its row and the one before again, not every row.
   const current = useSearch({ from: '/mail', select: (search) => message.ref === currentRow(search) })
-  const flags = useTriage().flagsOf(message)
+  const triage = useTriage()
+  const flags = triage.flagsOf(message)
   const unread = !flags.seen
+  // A Gmail row read from All Mail names the folder it was listed under (its label's), by the
+  // sidebar's name for it where the account's folders are listed.
+  const shownPath = message.listed_folder ?? message.folder
+  const shownFolder = loadedFolders(triage.folders[message.account_id])?.find((each) => isSameFolder(each.path, shownPath))
+  const folderLabel = shownFolder === undefined ? shownPath : folderName(t, shownFolder)
   const subject = message.subject === '' ? t('message.noSubject') : message.subject
   const conversation = isConversation(message) ? message.conversation : undefined
   const sender = conversation === undefined ? addressLabel(message.from) : conversation.participants.join(', ')
@@ -686,7 +692,7 @@ function MessageRow({
               <span aria-hidden="true">·</span>
             </>
           )}
-          <span className="truncate">{message.folder}</span>
+          <span className="truncate">{folderLabel}</span>
         </span>
       )}
     </Link>

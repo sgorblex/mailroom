@@ -49,7 +49,9 @@ notifications](#desktop-notifications).
 - **Views** below the account switcher: *All inboxes* and the user's saved [views](#views), in
   their order, each with the unread count of its folders when every one is listed already (none
   for a search). Opening one (`view` in the URL) lists it as a folder is listed, each row naming
-  its account and folder, with selection, the row and toolbar actions and live updates (a change
+  its account and folder (a Gmail row the folder it was listed under, `listed_folder`, never All
+  Mail; by the sidebar's name, *Inbox* for INBOX), with selection, the row and toolbar actions and
+  live updates (a change
   to one of its folders, or one getting ready, reads it again). Its actions send each row's
   `listed_folder` as its own source folder (`source_folders`), so a Gmail row (an All Mail ref)
   is acted on in the label folder it was listed under and leaves that one only, in a view of

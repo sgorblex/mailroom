@@ -1,26 +1,29 @@
 """Saved views and *All inboxes* (``docs/requirements/mail-client.md``, *Views*): creating,
 renaming, changing, ordering and deleting them, only the user's own; their messages read from the
 index only, merged newest first across folders with a cursor, the folders off the index named;
-Gmail's INBOX and labels read from All Mail's rows; an account's folders dropped with it."""
+Gmail's INBOX and labels read from All Mail's rows, each listed under its own; an account's
+folders dropped with it."""
 
 from __future__ import annotations
 
 import logging
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 from sqlalchemy import select
 
 from mailroom.auth.sessions import SESSION_COOKIE_NAME, create_session
+from mailroom.mail.index import reads
+from mailroom.mail.index.reads import IndexCursor, decode_cursor
 from mailroom.mail.saved_views import MAX_VIEWS
 from mailroom.mail.service.views import view_sources
 from mailroom.models import MailIndexFolder, SavedView
 from mailroom_core.mail import MailError, MessageRef, Source, format_ref
 from tests.test_api_accounts import added, new_account
 from tests.test_api_mail import MAIL
-from tests.test_mail_index_reads import ALL_MAIL, GMAIL, ready
+from tests.test_mail_index_reads import ALL_MAIL, GMAIL, UTC_ZONE, ready
 from tests.test_mail_index_rows import message
 
 if TYPE_CHECKING:
@@ -423,14 +426,81 @@ def test_gmail_folders_are_read_from_all_mail_by_their_labels(
     )
     wanted = [Source(1, "INBOX"), Source(1, "Work"), Source(1, "[Gmail]/Spam"), Source(2, "*")]
     picked, failures, not_indexed = view_sources(db_session, connections, user.id, wanted)
-    assert [(s.folder_id, s.labels, s.live) for s in picked] == [
-        (every, ("Work", "\\Inbox"), ("INBOX", "Work"))
+    assert [(s.folder_id, s.labels, s.live, s.listed) for s in picked] == [
+        (every, ("Work", "\\Inbox"), ("INBOX", "Work"), (("\\Inbox", "INBOX"), ("Work", "Work")))
     ]
     assert not_indexed == [Source(1, "[Gmail]/Spam")]
     assert [(f.account, f.folder, f.code) for f in failures] == [(2, "*", "unreachable")]
 
     whole, _, _ = view_sources(db_session, connections, user.id, [Source(1, "*")])
     assert [(s.folder, s.labels) for s in whole] == [(ALL_MAIL, None)]
+
+
+def test_a_view_of_gmail_labels_lists_each_row_under_its_label(
+    db_session: Session, user: User
+) -> None:
+    every = ready(db_session, user, 1, ALL_MAIL)
+    inbox = ready(db_session, user, 2, "INBOX")
+    db_session.add_all(
+        [
+            message(every, user.id, 1, labels=["\\Inbox"], received=DAY),
+            message(every, user.id, 2, labels=["Work"], received=DAY + timedelta(hours=1)),
+            message(
+                every, user.id, 3, labels=["\\Inbox", "Work"], received=DAY + timedelta(hours=2)
+            ),
+            message(every, user.id, 4, labels=[], received=DAY + timedelta(hours=3)),
+            message(inbox, user.id, 5, received=DAY + timedelta(hours=4)),
+        ]
+    )
+    db_session.commit()
+    connections: Any = SimpleNamespace(
+        folders=lambda _: GMAIL, capabilities=lambda account: SimpleNamespace(gmail=account == 1)
+    )
+
+    def rows(*wanted: Source, group: bool = False) -> list[Any]:
+        picked, _, _ = view_sources(db_session, connections, user.id, wanted)
+        return reads.read_page_rows(
+            db_session, user.id, picked, None, zone=UTC_ZONE, limit=10, group=group
+        )
+
+    def listed(found: list[Any]) -> list[tuple[int, str, str | None]]:
+        return [
+            (summary.uid, summary.folder, cast("reads.ListedSummary", summary).listed_folder)
+            for summary, _, _ in found
+        ]
+
+    # Two labels and another account's folder: each label's row under its own, one carrying
+    # both under the first the view names; its ref All Mail's, acted on in that folder.
+    wanted = (Source(1, "Work"), Source(1, "INBOX"), Source(2, "INBOX"))
+    picked, _, _ = view_sources(db_session, connections, user.id, wanted)
+    assert [(s.account, s.listed) for s in picked] == [
+        (1, (("Work", "Work"), ("\\Inbox", "INBOX"))),
+        (2, ()),
+    ]
+    assert listed(rows(*wanted)) == [
+        (5, "INBOX", None),
+        (3, ALL_MAIL, "Work"),
+        (2, ALL_MAIL, "Work"),
+        (1, ALL_MAIL, "INBOX"),
+    ]
+    grouped = {c.refs[0]: c.listed_folders for _, _, c in rows(*wanted, group=True)}
+    assert grouped[format_ref(MessageRef(1, ALL_MAIL, 7, 1))] == {
+        format_ref(MessageRef(1, ALL_MAIL, 7, 1)): "INBOX"
+    }
+    assert grouped[format_ref(MessageRef(2, "INBOX", 7, 5))] == {}
+    # The next page's cursor keeps where each row is listed.
+    resumed = decode_cursor(IndexCursor.index(picked, (DAY, every, 3), [], {}).encode())
+    assert resumed is not None
+    assert resumed.sources == tuple(picked)
+
+    # With All Mail itself, every row comes, listed under none.
+    for both in [
+        (Source(1, "Work"), Source(1, ALL_MAIL)),
+        (Source(1, ALL_MAIL), Source(1, "Work")),
+    ]:
+        [whole], _, _ = view_sources(db_session, connections, user.id, both)
+        assert (whole.labels, whole.listed) == (None, ())
+        assert listed(rows(*both)) == [(uid, ALL_MAIL, None) for uid in (4, 3, 2, 1)]
 
 
 def test_folders_and_views_read_by_conversation(
