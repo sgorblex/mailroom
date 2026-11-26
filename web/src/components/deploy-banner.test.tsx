@@ -5,13 +5,13 @@ import { bannerEnv } from '@/lib/deploy-env.ts'
 
 import { DeployBanner } from './deploy-banner.tsx'
 
-function serve(deployEnv: string): void {
+function serve(deployEnv: string, gitSha = 'abc'): void {
   vi.stubGlobal(
     'fetch',
     vi.fn(() =>
       Promise.resolve(
         new Response(
-          JSON.stringify({ version: '1.0.0', git_sha: 'abc', git_branch: 'main', deploy_env: deployEnv }),
+          JSON.stringify({ version: '1.0.0', git_sha: gitSha, git_branch: 'main', deploy_env: deployEnv }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         ),
       ),
@@ -75,6 +75,14 @@ describe('DeployBanner', () => {
     renderBanner()
     expect(await screen.findByRole('note')).toHaveTextContent('STAGING')
     await waitFor(() => { expect(document.title).toBe('[STAGING] Mailroom'); })
+  })
+
+  it("names the server's version and short commit", async () => {
+    serve('staging', '90fbd4a6a89d85c2e7555298a1895969e0997bf6')
+    renderBanner()
+    expect(await screen.findByRole('note')).toHaveTextContent(
+      'STAGING: a test instance, not your real Mailroom. · 1.0.0 · 90fbd4a',
+    )
   })
 
   it('sticks to the top of the window over the page, its height left to what sticks under it', async () => {
