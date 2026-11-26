@@ -1026,7 +1026,8 @@ on there, and the instance sends nothing but to the devices so turned on.
   instance's own origin when `MAILROOM_PUBLIC_URL` is `https://`, else none (some push services
   refuse a token without one).
 - **Payload**: compact JSON `{"kind", "title", "body", "tag", "url", "hidden", "data"}`
-  (`mailroom.push.payload`), `kind` `test` or `new_mail`, `url` a path of the app's. A device
+  (`mailroom.push.payload`), `kind` `test`, `new_mail` or `new_mail_summary`, `url` a path of
+  the app's. A device
   with *hide content* gets `hidden: true`, an empty title and body and no `data`: never a sender
   or subject. Kept within 3993 octets (a 4096-octet message less the header, the delimiter and
   the tag): the body is cut first, then the title, each ending with `…`.
@@ -1035,6 +1036,50 @@ on there, and the instance sends nothing but to the devices so turned on.
   `push_device_signed_out` for a device whose session expired: 202 with the job's id, the device
   and `queued_at`; the outcome is the device's `last_ok_at` or `last_error_at` in the devices list
   once later than that.
+- **New mail** (`mailroom.push.new_mail`; behaviour in
+  [`mail-client.md`](mail-client.md#push-notifications)). **Candidates**
+  (`app.push_candidate`, revision `202611261400`): the index's sync records the new mail of each
+  batch it stores, in the same transaction, after the rule sets it woke, in a savepoint that never
+  fails the sync (`push_candidates_failed`, the exception's type only), and only for a user with a
+  device whose session is live: account, folder, UIDVALIDITY and UID, the Message-ID's SHA-256,
+  Gmail's `X-GM-MSGID`, the arrival time on the server, the runs it waits for and its state; never
+  a sender, subject or Message-ID in clear (but for a message off the index: its sender's name and
+  address and subject, 500 characters each, as settling fetched them, for its push). Who made an
+  arrival comes from the record of the app's own changes (`mailroom.filters.own`), which keeps
+  the web's and an agent's arrivals for a user with such a device even without the filters
+  feature or an automatic rule set: they are not recorded. The rule folders' check (every 5
+  minutes, `check_rule_folders`) watches the chosen folders the index does not keep for such a
+  user: STATUS's UIDNEXT against its last look (`app.rule_folder_status`; a first look records
+  nothing), the newest 20 new UIDs fetched under EXAMINE, recorded as a sync's
+  (`push_folder_fetch_failed`, the error's code, when the fetch fails). A snoozed
+  message brought back is recorded by `wake_snooze`. **Settling**: a candidate waits for the runs
+  on its account not yet started when it was found, of the rule sets on its folder (on Gmail, its
+  labels' folders), and for every run they woke (`filter_run.woken_by`) or a mark of theirs still
+  waits to queue (`wake_rule_set`), and for a run still open on a folder they changed that a
+  deeper chain had waiting (it takes no `woken_by` from them; added to the candidate's runs), at
+  most 10 minutes (`MAX_WAIT`). The worker's
+  `settle_new_mail` job settles an account's, under the mailbox's lock and behind the syncs the
+  runs queued: queued at once for a candidate with nothing to wait for, at the end of every run,
+  and by `settle_new_mail_later`, 2 minutes after candidates are recorded and again, with its
+  first commit, by every settle that finds some waiting (no mailbox lock while it waits), so that
+  a run that never ends its own way (a worker stopped) or a settle that fails loses none; one still
+  waiting 16 minutes after it was found (`STALE`) is done without a push, never news of old mail. **At send** a candidate is looked for on the index where it was, else by
+  its arrival time and Message-ID's hash among its account's indexed rows (on Gmail by
+  `X-GM-MSGID`); else, where it was found when that folder is off the index, and in a chosen
+  folder off the index a run moved mail into, among the UIDs its moves landed (COPYUID), 20 at
+  most per candidate, one fetch per folder under EXAMINE; a candidate without a Message-ID is
+  followed only where it was found. Then the choice, `\Seen` and the muted threads decide.
+  Each push is a `send_push` job naming the message by ref (`new_mail`) or the folder and a count
+  (`new_mail_summary`), at most 3 messages and one summary per folder and settling; the payload
+  is read from the index when it runs: the sender's name as the title, the subject as the body,
+  `data` the account, folder, ref, sender's name and address and subject (120 characters each),
+  `tag` `mailroom:<ref>` (the desktop notification's own, hashed past 64 characters), `url` the
+  web's `/mail?account=…&folder=…&message=…`; nothing once the message is read or gone. A message
+  in a folder off the index is pushed with the sender and subject its candidate keeps (the job
+  names the candidate by id). Candidates go a day after they
+  were found (pruned by `dispatch_index`), with their account or user; a decided one stays so
+  long to keep the same message from being pushed twice. Logs: `push_new_mail_settled` (counts),
+  `push_follow_failed` (the error's code), ids only.
 - **Logs** (`mailroom.push.sender`): `push_sent`, `push_retry` (with `retry_after`),
   `push_error`, `push_gone`, each with `user_id`, `device_id`, `attempt` and the short `code`;
   `push_failed` with the error's type alone (its text may name the host);
@@ -1098,7 +1143,8 @@ keeps it, with `mail`:
   concern, in a savepoint of the transaction storing them, as the vacation replies are queued: a
   wake that fails is logged (`rule_set_wake_failed`, its type) and costs the sync nothing. What
   the app did itself is told apart first, from `own_change`
-  ([`filters.md`](filters.md#automatic-rule-sets)).
+  ([`filters.md`](filters.md#automatic-rule-sets)). After them the batch's new mail is recorded
+  for the push to the user's devices, in a savepoint likewise (*Web Push*, *New mail*).
 - Each write locks the folder's row and stops if the user switched it off meanwhile. A mailbox
   failure marks the folder `failed` with its code (or the app's `password_missing` /
   `secrets_key_missing`), anything unexpected with `failed`, its exception's type logged; the
@@ -1197,7 +1243,9 @@ What they do and the route list: [`filters.md`](filters.md). How:
     (30 s early, for the minute's start), or never, and deletes the expired `own_change` rows.
   - `dispatch_rule_folders`, a periodic task every 5 minutes with `filters` (with or without
     `mail`), queues `check_rule_folders(user_id, account_id, idle)` for each account with a
-    runnable `automatic` rule set, with the mailbox's `lock`, the `queueing_lock`
+    runnable `automatic` rule set, and with `mail` for each account with notification folders of a
+    user with a push device whose session is live (the check watches those off the index for the
+    push: *Web Push*, *New mail*), with the mailbox's `lock`, the `queueing_lock`
     `rule_folders:<user id>:<account id>` and the routine priority; the IDLE watch on INBOX off
     the index queues it too (`idle` true, at the asked priority; `marked` true too when it heard a
     FETCH of flags but `\Recent` alone, without new mail, or one without flags when none carried

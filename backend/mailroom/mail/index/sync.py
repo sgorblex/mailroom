@@ -21,8 +21,10 @@ queues the account's vacation replies (``mailroom.mail.vacation``). It and the f
 changed (on Gmail the labels too: a label added is mail arriving in its folder) wake the
 ``automatic`` rule sets they concern, but what Mailroom did itself (``mailroom.filters.own``), a
 snoozed message brought back and a filter's copy from another account (the ledger's); in the same
-transaction, never failing the sync. A first pass or a rebuild tells no mail apart as new: once
-done, it wakes the folder's rule sets (and its labels' folders') once, as mail arriving.
+transaction, never failing the sync. So is the new mail recorded for the push to the user's
+devices, after those wakes (``mailroom.push.new_mail``). A first pass or a rebuild tells no mail
+apart as new: once done, it wakes the folder's rule sets (and its labels' folders') once, as mail
+arriving.
 """
 
 from __future__ import annotations
@@ -42,7 +44,14 @@ from mailroom.accounts.handled import handled_mark
 from mailroom.auth.users import time_zone_of
 from mailroom.config.features import features_from_env
 from mailroom.filters.changes import Changes, wake_failed, wake_in
-from mailroom.filters.own import HANDLED, Seen, label_folders, message_id_hash, wake_found
+from mailroom.filters.own import (
+    HANDLED,
+    Maker,
+    Seen,
+    label_folders,
+    message_id_hash,
+    wake_found,
+)
 from mailroom.filters.transfers import ledger_message_ids, ledger_uids
 from mailroom.mail import vacation
 from mailroom.mail.connections import PASSWORD_MISSING, PasswordMissing
@@ -57,6 +66,7 @@ from mailroom.mail.index.rows import (
 from mailroom.mail.index.settings import effective_max_age
 from mailroom.mail.index.writes import notify
 from mailroom.models import MailIndexFolder, MailIndexMessage, User
+from mailroom.push import new_mail
 from mailroom_core.mail import (
     INDEX_BATCH,
     MailError,
@@ -67,7 +77,7 @@ from mailroom_core.mail import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Mapping, Sequence
     from datetime import date
 
     from sqlalchemy.orm import Session
@@ -189,7 +199,7 @@ def sync_folder(
         if rebuilt is None:
             return False
         fetched = _fetch(
-            db, connections, user_id, account_id, folder_id, path, found, capacity, until
+            db, connections, user_id, account_id, folder_id, path, found, capacity, until, now
         )
         if fetched is None:
             return False
@@ -342,6 +352,7 @@ def _fetch(
     found: _Survey,
     capacity: int,
     until: float | None,
+    now: datetime,
 ) -> int | None:
     """Fetch and store the job's share of the missing UIDs, batch by batch, each committed; how
     many UIDs were asked (short of the share when its time ran out, or when UIDVALIDITY changed
@@ -358,14 +369,14 @@ def _fetch(
         batch = share[start : start + INDEX_BATCH]
         try:
             outcome = _stored_batch(
-                db, connections, user_id, account_id, folder_id, path, found, batch
+                db, connections, user_id, account_id, folder_id, path, found, batch, now
             )
         except Exception as exc:
             if isinstance(exc, MailError):
                 raise
             db.rollback()
             outcome = _stored_one_by_one(
-                db, connections, user_id, account_id, folder_id, path, found, batch
+                db, connections, user_id, account_id, folder_id, path, found, batch, now
             )
         if outcome == "stale":
             return asked
@@ -388,6 +399,7 @@ def _stored_batch(
     path: str,
     found: _Survey,
     batch: Sequence[int],
+    now: datetime,
 ) -> _Outcome:
     try:
         messages = indexed_messages(
@@ -410,7 +422,8 @@ def _stored_batch(
     _queue_replies(db, user_id, account_id, fresh)
     if fresh:
         arrivals = partial(_arrivals, db, user_id, account_id, path, found.uid_validity, fresh)
-        _wake(db, user_id, account_id, found.uid_validity, arrivals)
+        makers = _wake(db, user_id, account_id, found.uid_validity, arrivals)
+        _record_push(db, user_id, account_id, path, found.uid_validity, fresh, makers, now)
     db.commit()
     return "stored"
 
@@ -435,22 +448,48 @@ def _queue_replies(
         )
 
 
+def _record_push(
+    db: Session,
+    user_id: int,
+    account_id: int,
+    path: str,
+    uid_validity: int,
+    fresh: Sequence[IndexedMessage],
+    makers: Mapping[int, Maker],
+    now: datetime,
+) -> None:
+    """``new_mail.record_arrivals`` in a savepoint: one that fails costs those pushes, never the
+    batch's rows."""
+    try:
+        with db.begin_nested():
+            new_mail.record_arrivals(
+                db, user_id, account_id, path, uid_validity, fresh, makers, now=now
+            )
+    except Exception as error:
+        new_mail.record_failed(user_id, account_id, error)
+
+
 def _wake(
     db: Session,
     user_id: int,
     account_id: int,
     uid_validity: int,
     seen: Callable[[], Sequence[Seen]],
-) -> None:
-    """``wake_found`` what ``seen`` gives, with filters, in a savepoint: one that fails costs those
-    wakes, never the sync."""
-    if not features_from_env().filters:
-        return
+) -> dict[int, Maker]:
+    """``wake_found`` what ``seen`` gives, in a savepoint: one that fails costs those wakes, never
+    the sync. Who made each arrival, by its UID, for the push: none known after a failure."""
     try:
         with db.begin_nested():
-            wake_found(db, user_id, account_id, uid_validity, seen())
+            found = seen()
+            makers = wake_found(db, user_id, account_id, uid_validity, found)
     except Exception as error:
         wake_failed(user_id, error)
+        return {}
+    return {
+        each.uid: maker
+        for each, maker in zip(found, makers, strict=True)
+        if each.arrived and each.uid is not None
+    }
 
 
 def _arrivals(
@@ -524,6 +563,7 @@ def _stored_one_by_one(
     path: str,
     found: _Survey,
     batch: Sequence[int],
+    now: datetime,
 ) -> _Outcome:
     """``batch`` stored a UID at a time, so a message that cannot be fetched or stored (a parsing
     edge case, a value the database refuses) holds up no other: it is skipped, logged by its UID
@@ -531,7 +571,7 @@ def _stored_one_by_one(
     for uid in batch:
         try:
             outcome = _stored_batch(
-                db, connections, user_id, account_id, folder_id, path, found, (uid,)
+                db, connections, user_id, account_id, folder_id, path, found, (uid,), now
             )
         except Exception as exc:
             if isinstance(exc, MailError):

@@ -9,13 +9,16 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Identity,
+    Index,
     LargeBinary,
     SmallInteger,
     String,
+    Text,
     false,
     func,
     text,
 )
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
 from mailroom.models.base import Base
@@ -71,3 +74,57 @@ class PushSubscription(Base):
     last_error: Mapped[str | None] = mapped_column(String(64))
     """A short code for the last refusal (``gone``, ``http_413``): never the endpoint."""
     last_error_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PushCandidate(Base):
+    """New mail the user's devices may be told of (``mailroom.push.new_mail``): where the index's
+    sync or the rule folders' check found it (or a snooze brought it back), ids only, but for the
+    sender and subject of one off the index, which its push shows and the index cannot. ``waiting``
+    while a filter run its arrival woke, or one such a run woke in turn, is still open; ``done``
+    once it was pushed or not, kept until ``arrived_at`` is a day old, so that the same message
+    found again (moved by a run, say) is not pushed twice."""
+
+    __tablename__ = "push_candidate"
+    __table_args__ = (
+        CheckConstraint("state IN ('waiting', 'done')", name="state"),
+        Index(
+            "ix_app_push_candidate_waiting",
+            "user_id",
+            "account_id",
+            postgresql_where=text("state = 'waiting'"),
+        ),
+        Index("ix_app_push_candidate_message_id_hash", "user_id", "account_id", "message_id_hash"),
+        Index(
+            "ix_app_push_candidate_gm_msgid",
+            "user_id",
+            "account_id",
+            "gm_msgid",
+            postgresql_where=text("gm_msgid IS NOT NULL"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey(User.id, ondelete="CASCADE"))
+    account_id: Mapped[int] = mapped_column(BigInteger)
+    """The account lives in mailroom-core's schema ``core``, keyed by its id there."""
+    folder: Mapped[str] = mapped_column(Text)
+    """Where it was found, as the server names it; on Gmail All Mail."""
+    uid_validity: Mapped[int] = mapped_column(BigInteger)
+    uid: Mapped[int] = mapped_column(BigInteger)
+    message_id_hash: Mapped[str | None] = mapped_column(Text)
+    """The SHA-256 of its Message-ID, to follow it when a run moved it."""
+    gm_msgid: Mapped[int | None] = mapped_column(BigInteger)
+    """Gmail's ``X-GM-MSGID``."""
+    received: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """Its arrival time on the server (INTERNALDATE), which a move keeps: where to look for it."""
+    awaited: Mapped[list[int]] = mapped_column(ARRAY(BigInteger), server_default="{}")
+    """The filter runs it waits for (``app.filter_run`` ids), besides those they wake."""
+    state: Mapped[str] = mapped_column(Text, server_default="waiting")
+    arrived_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
+    settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    sender_name: Mapped[str | None] = mapped_column(Text)
+    """Off the index only, as settling fetched it: the sender's name, which its push shows."""
+    sender_address: Mapped[str | None] = mapped_column(Text)
+    subject: Mapped[str | None] = mapped_column(Text)

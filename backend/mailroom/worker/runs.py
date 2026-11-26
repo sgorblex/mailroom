@@ -9,7 +9,9 @@ created). A run whose job is gone (a worker stopped during it) is closed as ``in
 the next worker starts (``close_interrupted_runs``). A run whose move copied messages it then
 could not remove turns its rule set off (``COPIED_NOT_REMOVED``), so no trigger copies them again,
 as does one whose moves to another account left messages in both (``IN_BOTH``). With the mail
-client, the index folders whose mail a run changed are then synced, whatever became of the run.
+client, the index folders whose mail a run changed are then synced, whatever became of the run,
+and the new mail waiting for it to be pushed is settled behind those syncs
+(``mailroom.push.new_mail``).
 
 Before that, the other automatic rule sets that what it did concerns are woken, and what it did is
 kept a short while as the app's own, with its depth (``mailroom.filters.changes``), until a chain
@@ -68,6 +70,7 @@ from mailroom.mail.connections import (
 )
 from mailroom.mail.index import writes as index_writes
 from mailroom.models import FilterRun, RuleSet
+from mailroom.push import new_mail
 from mailroom.worker.app import PROCRASTINATE_SCHEMA
 from mailroom_core.filters import MatchTimeoutError
 from mailroom_core.mail import CopiedNotRemovedError, MailError, subject_sha256
@@ -155,6 +158,7 @@ def execute_run(db: Session, run_id: int, mailboxes: Mailboxes) -> None:
     if features_from_env().mail:
         folders = {(account, inbox_folded(path)) for account, path in done.changed}
         index_writes.resync_in(db, user_id, folders)
+        new_mail.after_run(db, user_id)
     outcome = "ok" if error is None else error.split(":", 1)[0]
     logger.info(
         "rule_set_run",

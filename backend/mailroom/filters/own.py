@@ -18,7 +18,8 @@ Mail looks in its labels' folders too, by Message-ID, count and mark name. The w
 agent's changes woke what they concern already, and wake nothing again; a run's wake the rule sets
 it concerns at the run's depth, never the run's own, nor one that run woke already
 (``wake_in``'s ``echo``), so that a chain stops at ``MAX_DEPTH`` through what IDLE and the turn
-see too; anything else wakes at depth 0.
+see too; anything else wakes at depth 0. Who made each arrival is told the caller too (``Maker``),
+for the new-mail push (``mailroom.push.new_mail``).
 
 Specification: ``docs/requirements/filters.md`` (*Automatic rule sets*).
 """
@@ -29,7 +30,7 @@ import hashlib
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Any, Final, Literal
 
 from sqlalchemy import bindparam, delete, insert, select, update
 
@@ -39,6 +40,7 @@ from mailroom.filters.changes import Changes, stop_chain, wake_in
 from mailroom.filters.transfers import inbox_folded
 from mailroom.filters.wake import Cause
 from mailroom.models import AccountFilterSettings, OwnChange, RuleSet
+from mailroom.push.devices import has_live_device
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
@@ -181,24 +183,31 @@ _OTHERS: Final = "others"
 """``wake_found``'s owner of what no row explains."""
 
 type _Owner = Cause | str | None
+type Maker = Literal["run", "app", "others"]
+"""Who made an arrival the sync found: a filter run, the web or an agent (``app``), or none of the
+app's (``others``: the mail server's delivery or sorting, another client)."""
 
 
 def wake_found(
     db: Session, user_id: int, account_id: int, uid_validity: int, found: Sequence[Seen]
-) -> None:
+) -> list[Maker]:
     """Wake the rule sets that ``found``, in folders of the account (of UIDVALIDITY
     ``uid_validity`` where ``Seen.uid`` is given), concerns, but what the app did itself, as this
-    module says (the caller commits). Nothing without the ``filters`` feature, or without a
-    runnable ``automatic`` rule set on the account."""
+    module says (the caller commits); who made each of ``found``'s arrivals (``others`` for one
+    that is no arrival). Without the ``filters`` feature or a runnable ``automatic`` rule set on
+    the account nothing is woken, and the makers are told only while the user has a device the
+    new-mail push reaches (``wake_in`` then keeps the app's changes); else every arrival is
+    ``others``."""
     from mailroom.worker.tasks import runnable_rule_sets
 
-    if not found or not features_from_env().filters:
-        return
+    if not found:
+        return []
     any_rule_set = runnable_rule_sets("automatic").where(
         RuleSet.user_id == user_id, AccountFilterSettings.account_id == account_id
     )
-    if db.execute(any_rule_set.limit(1)).first() is None:
-        return
+    runnable = features_from_env().filters and db.execute(any_rule_set.limit(1)).first() is not None
+    if not runnable and not has_live_device(db, user_id):
+        return [_OTHERS] * len(found)
     folders = {inbox_folded(each.folder) for each in found}
     folders.update(inbox_folded(label) for each in found for label in each.labels)
     rows: dict[str, list[_Row]] = defaultdict(list)
@@ -215,8 +224,7 @@ def wake_found(
         rows[row.folder].append(_Row(row, row.arrivals))
     handled = handled_mark(db, user_id, account_id)
     told: dict[_Owner, Changes] = defaultdict(Changes)
-    for seen in found:
-        _tell(seen, rows, handled, uid_validity, account_id, told)
+    makers = [_maker(_tell(seen, rows, handled, uid_validity, account_id, told)) for seen in found]
     used = [
         {"at": each.row.id, "remaining": each.pending}
         for kept in rows.values()
@@ -230,11 +238,18 @@ def wake_found(
             .values(arrivals=bindparam("remaining"))
         )
         db.connection().execute(statement, used)
-    for owner, changes in told.items():
+    for owner, changes in told.items() if runnable else ():
         if owner == _OTHERS:
             wake_in(db, user_id, changes, echo=True)
         elif isinstance(owner, Cause) and wake_in(db, user_id, changes, by=owner, echo=True):
             stop_chain(db, user_id, owner)
+    return makers
+
+
+def _maker(owner: _Owner) -> Maker:
+    if isinstance(owner, Cause):
+        return "run"
+    return "app" if owner is None else _OTHERS
 
 
 def _tell(
@@ -244,14 +259,16 @@ def _tell(
     uid_validity: int,
     account_id: int,
     told: dict[_Owner, Changes],
-) -> None:
-    """Add ``seen`` to ``told``, under who made it."""
+) -> _Owner:
+    """Add ``seen`` to ``told``, under who made it; who made its arrival (``_OTHERS`` for no
+    arrival)."""
     here = rows.get(inbox_folded(seen.folder), [])
     elsewhere = [each for label in seen.labels for each in rows.get(inbox_folded(label), [])]
     # Without its UID there, the folder's rows explain it as the labels' do.
     direct, elsewhere = ([], [*here, *elsewhere]) if seen.uid is None else (here, elsewhere)
+    arrival: _Owner = _OTHERS
     if seen.arrived:
-        owner = _arrival_owner(seen, direct, elsewhere, uid_validity)
+        owner = arrival = _arrival_owner(seen, direct, elsewhere, uid_validity)
         changes = told[owner]
         changes.arrive(account_id, seen.folder)
         for label in seen.labels:
@@ -272,6 +289,7 @@ def _tell(
         }
         for owner in owners or {_OTHERS}:
             told[owner].mark_some(account_id, seen.folder)
+    return arrival
 
 
 def _arrived(row: OwnChange) -> bool:

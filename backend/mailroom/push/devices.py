@@ -237,6 +237,17 @@ def _replaced(
     return row
 
 
+def has_live_device(db: Session, user_id: int) -> bool:
+    """Whether a device of the user's would get a push now: its session is live."""
+    query = (
+        select(PushSubscription.id)
+        .join(UserSession, UserSession.id == PushSubscription.session_id)
+        .where(PushSubscription.user_id == user_id, UserSession.expires_at > datetime.now(UTC))
+        .limit(1)
+    )
+    return db.scalar(query) is not None
+
+
 def user_devices(db: Session, user_id: int) -> list[Device]:
     """The user's devices, the newest first."""
     now = datetime.now(UTC)
