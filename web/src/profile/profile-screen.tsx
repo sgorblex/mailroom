@@ -155,7 +155,7 @@ export function ProfileScreen(): ReactElement {
               id={group.id}
               tabIndex={-1}
               aria-labelledby={`${group.id}-group`}
-              className="flex scroll-mt-16 flex-col gap-4 outline-none lg:scroll-mt-6"
+              className="flex scroll-mt-[calc(var(--deploy-banner)+4rem)] flex-col gap-4 outline-none lg:scroll-mt-[calc(var(--deploy-banner)+1.5rem)]"
             >
               <h2 id={`${group.id}-group`} className="text-lg font-semibold tracking-tight">
                 {t(`profile.sections.${group.id}`)}
