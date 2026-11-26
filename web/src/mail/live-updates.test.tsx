@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 
 import { FakeEventSource, stubEventSource } from '@/test/fake-event-source.ts'
 import { HOME, indexFolder, messageItem, messageView, queriesTo, stubMailApi, WORK, type FakeMailState } from '@/test/fake-mail-api.ts'
@@ -40,6 +40,13 @@ async function opened(): Promise<FakeEventSource> {
   return source
 }
 
+/** The bodies of the stream's moves to another folder, oldest first. */
+function interestsSent(fetchMock: Mock): unknown[] {
+  return fetchMock.mock.calls
+    .filter(([path]) => new URL(path as string, 'http://mailroom.test').pathname === '/api/v1/mail/events/interest')
+    .map(([, init]) => JSON.parse((init as RequestInit).body as string) as unknown)
+}
+
 function send(source: FakeEventSource, type: string, data: unknown): void {
   act(() => {
     source.send(type, data)
@@ -58,32 +65,66 @@ afterEach(() => {
 })
 
 describe('live updates', () => {
-  it('opens one stream with the folder shown, again when it changes, and with none for a search', async () => {
+  it('opens one stream and points it at the folder shown in place, at none for a search', async () => {
     const sources = stubEventSource()
-    stubMailApi(state())
+    const fetchMock = stubMailApi(state())
     const history = renderMailApp('/mail')
 
     await messagesList()
+    const source = await opened()
+    expect(source.url).toMatch(/^\/api\/v1\/mail\/events\?(account=1&folder=INBOX&)?name=[0-9a-f]{32}$/)
+    expect(source.withCredentials).toBe(true)
+    const name = new URL(source.url, 'http://mailroom.test').searchParams.get('name')
     await waitFor(() => {
-      expect(FakeEventSource.current()?.url).toBe('/api/v1/mail/events?account=1&folder=INBOX')
+      expect(source.url.includes('folder=INBOX') || interestsSent(fetchMock).length > 0).toBe(true)
     })
-    expect(FakeEventSource.current()?.withCredentials).toBe(true)
+    expect(interestsSent(fetchMock).every((sent) => JSON.stringify(sent).includes('"folder":"INBOX"'))).toBe(true)
+    await waitFor(() => {
+      expect(screen.getByRole('list', { name: 'Messages' })).toBeInTheDocument()
+    })
 
     act(() => {
       history.push('/mail?account=1&folder=Archive')
     })
     await screen.findByText('Filed')
     await waitFor(() => {
-      expect(FakeEventSource.current()?.url).toBe('/api/v1/mail/events?account=1&folder=Archive')
+      expect(interestsSent(fetchMock).at(-1)).toEqual({ stream: name, account: 1, folder: 'Archive' })
     })
 
     act(() => {
       history.push(`/mail?q=${encodeURIComponent(JSON.stringify({ from: 'someone' }))}`)
     })
     await waitFor(() => {
-      expect(FakeEventSource.current()?.url).toBe('/api/v1/mail/events')
+      expect(interestsSent(fetchMock).at(-1)).toEqual({ stream: name, account: null, folder: null })
     })
-    expect(sources.instances.filter((source) => source.readyState !== FakeEventSource.CLOSED)).toHaveLength(1)
+    expect(sources.instances).toEqual([source])
+    expect(source.readyState).toBe(FakeEventSource.OPEN)
+  })
+
+  it('opens the stream again, from the last event it received, when the server no longer knows it', async () => {
+    const sources = stubEventSource()
+    const fake = state()
+    const fetchMock = stubMailApi(fake)
+    const history = renderMailApp('/mail?account=1&folder=INBOX')
+
+    await messagesList()
+    const first = await opened()
+    await waitFor(() => {
+      expect(first.url.includes('folder=INBOX') || interestsSent(fetchMock).length > 0).toBe(true)
+    })
+    fake.streamGone = true
+    act(() => {
+      first.send('folder_changed', { account: WORK, folder: 'INBOX', unread: 0, total: 30 }, 'e1:41')
+    })
+    act(() => {
+      history.push('/mail?account=1&folder=Archive')
+    })
+    await screen.findByText('Filed')
+    await waitFor(() => {
+      expect(first.readyState).toBe(FakeEventSource.CLOSED)
+    })
+    const again = sources.instances.at(-1)
+    expect(again?.url).toMatch(/^\/api\/v1\/mail\/events\?account=1&folder=Archive&name=[0-9a-f]{32}&since=e1%3A41$/)
   })
 
   it("sets a folder's counts from the event, without reading the folders again", async () => {
@@ -301,25 +342,25 @@ describe('live updates', () => {
     })
   })
 
-  it("reads the folders' counts again once opened for another folder", async () => {
-    stubEventSource()
-    const fetchMock = stubMailApi(state())
-    const history = renderMailApp('/mail')
+  it('opens again after a failure with the id of the last event it received', async () => {
+    const sources = stubEventSource()
+    stubMailApi(state())
+    renderMailApp('/mail?account=1&folder=INBOX')
 
     await messagesList()
-    await opened()
+    const first = await opened()
     act(() => {
-      history.push('/mail?account=1&folder=Archive')
+      first.send('folder_changed', { account: WORK, folder: 'Archive', unread: 1, total: 1 }, 'e1:7')
+      first.send('folder_changed', { account: WORK, folder: 'Archive', unread: 2, total: 2 }, 'e1:8')
+      first.fail()
     })
-    await screen.findByText('Filed')
-    await waitFor(() => {
-      expect(FakeEventSource.current()?.url).toBe('/api/v1/mail/events?account=1&folder=Archive')
-    })
-    const reads = queriesTo(fetchMock, '/api/v1/mail/accounts/1/folders').length
-    await opened()
-    await waitFor(() => {
-      expect(queriesTo(fetchMock, '/api/v1/mail/accounts/1/folders').length).toBeGreaterThan(reads)
-    })
+    await waitFor(
+      () => {
+        expect(sources.instances).toHaveLength(2)
+      },
+      { timeout: 2000 },
+    )
+    expect(sources.instances[1]?.url).toMatch(/&since=e1%3A8$/)
   })
 
   it("reads the account's counts again for an All Mail change, which a guess from an earlier request leaves alone", async () => {

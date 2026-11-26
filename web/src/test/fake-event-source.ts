@@ -35,9 +35,9 @@ export class FakeEventSource extends EventTarget {
     this.dispatchEvent(new Event('open'))
   }
 
-  /** An event of `type` with `data` as its JSON. */
-  send(type: string, data: unknown): void {
-    this.dispatchEvent(new MessageEvent(type, { data: JSON.stringify(data) }))
+  /** An event of `type` with `data` as its JSON, and `id` as the server numbers it. */
+  send(type: string, data: unknown, id = ''): void {
+    this.dispatchEvent(new MessageEvent(type, { data: JSON.stringify(data), lastEventId: id }))
   }
 
   /** The connection failed, or the server refused it. */

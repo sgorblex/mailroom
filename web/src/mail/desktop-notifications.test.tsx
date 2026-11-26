@@ -8,6 +8,13 @@ import { HOME, messageItem, messageView, queriesTo, stubMailApi, WORK, type Fake
 import { renderMailApp } from '@/test/mail-app.tsx'
 
 import { notificationAccess } from './notification-choice.ts'
+import { ANSWER_MS } from './viewing-channel.ts'
+
+const push = vi.hoisted(() => ({ active: false, hideContent: false }))
+vi.mock('@/push/push.ts', async (original) => ({
+  ...(await original<typeof import('@/push/push.ts')>()),
+  pushHere: () => Promise.resolve({ active: push.active, hideContent: push.hideContent }),
+}))
 
 const fresh = [messageItem(WORK, 'INBOX', 12), messageItem(WORK, 'INBOX', 11)]
 const archived = messageItem(WORK, 'Archive', 3, { subject: 'Filed' })
@@ -35,21 +42,42 @@ const newMail = (folder = 'INBOX', count = 2): Record<string, unknown> => ({
   messages: fresh.map((item) => ({ ref: item.ref, sender: item.from.name, subject: item.subject })),
 })
 
-/** The mail screen at `path`, its stream open. */
+/** The mail screen at `path`, its stream open and on the folder shown. */
 async function streaming(path: string): Promise<FakeEventSource> {
   renderMailApp(path)
   await screen.findByRole('list', { name: 'Messages' })
   const source = await waitFor(() => {
     const current = FakeEventSource.current()
-    if (current?.url.includes('folder=') !== true) {
-      throw new Error('no stream open on the folder')
+    if (current === undefined) {
+      throw new Error('no stream open')
     }
     return current
   })
   act(() => {
     source.open()
   })
+  const folder = new URL(path, 'http://mailroom.test').searchParams.get('folder') ?? ''
+  await waitFor(() => {
+    const moved = vi.mocked(fetch).mock.calls.some(
+      ([url, init]) =>
+        typeof url === 'string' && url.endsWith('/events/interest') && typeof init?.body === 'string' && init.body.includes(`"folder":"${folder}"`),
+    )
+    expect(source.url.includes(`folder=${folder}`) || moved).toBe(true)
+  })
   return source
+}
+
+/** Another tab on the channel, which says it shows `shows()` when asked. */
+function otherTab(shows: () => { account: number; folder: string } | null): FakeBroadcastChannel {
+  const other = new FakeBroadcastChannel('mailroom-viewing')
+  other.addEventListener('message', (message) => {
+    const asked = (message as MessageEvent<{ ask?: string; account?: number; folder?: string }>).data
+    const shown = shows()
+    if (asked.ask !== undefined && shown !== null && shown.account === asked.account && shown.folder === asked.folder) {
+      other.postMessage({ answer: asked.ask })
+    }
+  })
+  return other
 }
 
 function send(source: FakeEventSource, data: Record<string, unknown>): void {
@@ -65,6 +93,8 @@ let focused = false
 
 beforeEach(() => {
   focused = false
+  push.active = false
+  push.hideContent = false
   vi.spyOn(document, 'hasFocus').mockImplementation(() => focused)
   stubEventSource()
   stubBroadcastChannel()
@@ -86,6 +116,21 @@ describe('desktop notifications', () => {
       expect(shown()).toEqual([
         { title: 'Sender 12', body: 'Message 12', tag: `mailroom:${fresh[0]?.ref ?? ''}` },
         { title: 'Sender 11', body: 'Message 11', tag: `mailroom:${fresh[1]?.ref ?? ''}` },
+      ])
+    })
+  })
+
+  it("says only that mail came where this browser's device hides content", async () => {
+    stubNotification('granted')
+    push.hideContent = true
+    stubMailApi(state())
+    const source = await streaming('/mail?account=1&folder=Archive')
+
+    send(source, { account: WORK, folder: 'INBOX', count: 7, messages: [{ ref: fresh[0]?.ref, sender: 'Ada', subject: 'Plans' }] })
+    await waitFor(() => {
+      expect(shown().map(({ title, body }) => [title, body])).toEqual([
+        ['New message', undefined],
+        ['New messages', undefined],
       ])
     })
   })
@@ -124,49 +169,45 @@ describe('desktop notifications', () => {
     })
   })
 
-  it('stays quiet for the folder another focused tab announces, not once that tab blurs', async () => {
+  it('stays quiet for the folder another focused tab says it shows, asking again for each event', async () => {
     stubNotification('granted')
     const fetchMock = stubMailApi(state())
-    const other = new FakeBroadcastChannel('mailroom-viewing')
+    let showing: { account: number; folder: string } | null = { account: WORK, folder: 'INBOX' }
+    otherTab(() => showing)
     const source = await streaming('/mail?account=1&folder=Archive')
 
-    act(() => {
-      other.postMessage({ tab: 'other', viewing: { account: WORK, folder: 'INBOX' } })
-    })
     send(source, newMail())
     send(source, newMail('Archive'))
     await waitFor(() => {
       expect(queriesTo(fetchMock, '/api/v1/mail/notifications')).toHaveLength(1)
     })
+    await act(() => new Promise((resolve) => setTimeout(resolve, ANSWER_MS + 50)))
     expect(shown()).toEqual([])
 
-    act(() => {
-      other.postMessage({ tab: 'other', viewing: null })
-    })
+    // It went quiet (blurred, closed, crashed, asleep): nothing it said before holds.
+    showing = null
     send(source, newMail())
     await waitFor(() => {
       expect(shown()).toHaveLength(2)
     })
   })
 
-  it('announces the folder it shows while focused, and null once it blurs', async () => {
+  it("answers another tab's question only while focused on that folder", async () => {
     stubNotification('granted')
     stubMailApi(state())
     const other = new FakeBroadcastChannel('mailroom-viewing')
     await streaming('/mail?account=1&folder=INBOX')
 
+    const ask = (id: string, folder: string): void => {
+      act(() => {
+        other.postMessage({ ask: id, account: WORK, folder })
+      })
+    }
+    ask('blurred', 'INBOX')
     focused = true
-    act(() => {
-      window.dispatchEvent(new Event('focus'))
-    })
-    focused = false
-    act(() => {
-      window.dispatchEvent(new Event('blur'))
-    })
-    expect(other.received.map((data) => (data as { viewing: unknown }).viewing)).toEqual([
-      { account: WORK, folder: 'INBOX' },
-      null,
-    ])
+    ask('focused', 'INBOX')
+    ask('another', 'Archive')
+    expect(other.received).toEqual([{ answer: 'focused' }])
   })
 
   it('keeps to the focused tab alone without BroadcastChannel', async () => {
@@ -255,5 +296,45 @@ describe('desktop notifications', () => {
     await waitFor(() => {
       expect(screen.getByRole('article')).toHaveTextContent('Body of Message 11')
     })
+  })
+
+  it('leaves new mail to the service worker while pushes reach this browser', async () => {
+    stubNotification('granted')
+    push.active = true
+    const fetchMock = stubMailApi(state())
+    const source = await streaming('/mail?account=1&folder=Archive')
+
+    send(source, newMail())
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+    expect(shown()).toEqual([])
+    expect(queriesTo(fetchMock, '/api/v1/mail/notifications')).toHaveLength(0)
+  })
+
+  it('shows them through the service worker where the page cannot construct one (Chrome for Android)', async () => {
+    stubRefusingNotification('granted')
+    const showNotification = vi.fn(() => Promise.resolve())
+    vi.stubGlobal('isSecureContext', true)
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: { getRegistration: () => Promise.resolve({ showNotification }) },
+    })
+    try {
+      stubMailApi(state())
+      expect(notificationAccess()).toBe('granted')
+      const source = await streaming('/mail?account=1&folder=Archive')
+
+      send(source, newMail())
+      await waitFor(() => {
+        expect(showNotification).toHaveBeenCalledTimes(2)
+      })
+      const ref = fresh[0]?.ref ?? ''
+      expect(showNotification).toHaveBeenNthCalledWith(1, 'Sender 12', {
+        body: 'Message 12',
+        tag: `mailroom:${ref}`,
+        data: { url: `/mail?account=1&folder=INBOX&message=${encodeURIComponent(ref)}` },
+      })
+    } finally {
+      Reflect.deleteProperty(navigator, 'serviceWorker')
+    }
   })
 })

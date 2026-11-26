@@ -7,28 +7,34 @@ import { isSameFolder } from './triage-context.ts'
 
 const CHANNEL = 'mailroom-viewing'
 
-/** This tab's name on the channel. */
+/** How long the other tabs have to say they show the folder before this one notifies. */
+export const ANSWER_MS = 150
+
+/** This tab's questions are told apart by this and a count. */
 const TAB = Math.random().toString(36).slice(2)
 
-/** What a tab says over the channel: the folder it shows while focused, null otherwise. */
-interface Announcement {
-  tab: string
-  viewing: Viewing | null
+/** What a tab asks over the channel before it notifies: does a focused tab show this folder? */
+interface Question {
+  ask: string
+  account: AccountId
+  folder: string
 }
 
-function isAnnouncement(data: unknown): data is Announcement {
+/** The answer of the tab that does, while it is visible and focused; the others say nothing. */
+interface Answer {
+  answer: string
+}
+
+function isQuestion(data: unknown): data is Question {
   if (typeof data !== 'object' || data === null) {
     return false
   }
-  const { tab, viewing } = data as Record<string, unknown>
-  if (typeof tab !== 'string') {
-    return false
-  }
-  if (typeof viewing !== 'object' || viewing === null) {
-    return viewing === null
-  }
-  const { account, folder } = viewing as { account?: unknown; folder?: unknown }
-  return typeof account === 'number' && typeof folder === 'string'
+  const { ask, account, folder } = data as Record<string, unknown>
+  return typeof ask === 'string' && typeof account === 'number' && typeof folder === 'string'
+}
+
+function isAnswer(data: unknown): data is Answer {
+  return typeof data === 'object' && data !== null && typeof (data as Record<string, unknown>)['answer'] === 'string'
 }
 
 /** Whether this tab is the one the user looks at. */
@@ -38,24 +44,26 @@ function focusedHere(): boolean {
 
 /**
  * Whether the user sees `account`'s `folder` in the focused Mailroom tab, this one or another.
- * This tab announces `viewing` over `BroadcastChannel('mailroom-viewing')` while it is visible and
- * focused (null on blur, when hidden, on unload) and keeps what the focused tab announces. Without
- * BroadcastChannel only this tab counts.
+ * Asked when it matters: this tab asks the others over `BroadcastChannel('mailroom-viewing')`,
+ * and the one that shows the folder while visible and focused answers within `ANSWER_MS`. Nothing
+ * is kept between questions, so a tab that closed, crashed or lost focus unseen never silences
+ * another. Without BroadcastChannel only this tab counts.
  */
-export function useFocusedViewing(viewing: Viewing | null): (account: AccountId, folder: string) => boolean {
+export function useFocusedViewing(viewing: Viewing | null): (account: AccountId, folder: string) => Promise<boolean> {
   const channel = useRef<BroadcastChannel | null>(null)
-  const other = useRef<Announcement | null>(null)
   const latest = useRef(viewing)
-  const announced = useRef<string | null>(null)
+  const waiting = useRef(new Map<string, (shown: boolean) => void>())
+  const asked = useRef(0)
 
-  const announce = useCallback((leaving = false) => {
-    const shown = !leaving && focusedHere() ? latest.current : null
-    const key = shown === null ? null : `${String(shown.account)}/${shown.folder}`
-    if (channel.current === null || key === announced.current) {
-      return
-    }
-    announced.current = key
-    channel.current.postMessage({ tab: TAB, viewing: shown } satisfies Announcement)
+  const account = viewing?.account
+  const folder = viewing?.folder
+  useEffect(() => {
+    latest.current = account === undefined || folder === undefined ? null : { account, folder }
+  }, [account, folder])
+
+  const showsHere = useCallback((account: AccountId, folder: string): boolean => {
+    const here = latest.current
+    return focusedHere() && here !== null && here.account === account && isSameFolder(here.folder, folder)
   }, [])
 
   useEffect(() => {
@@ -64,51 +72,51 @@ export function useFocusedViewing(viewing: Viewing | null): (account: AccountId,
     }
     const opened = new BroadcastChannel(CHANNEL)
     channel.current = opened
+    const pending = waiting.current
     opened.addEventListener('message', (message: MessageEvent<unknown>) => {
       const data = message.data
-      if (!isAnnouncement(data)) {
-        return
-      }
-      if (data.viewing !== null) {
-        other.current = data
-      } else if (other.current?.tab === data.tab) {
-        // Only the tab that announced a folder takes it back: another's blur may come after.
-        other.current = null
+      if (isQuestion(data)) {
+        if (showsHere(data.account, data.folder)) {
+          opened.postMessage({ answer: data.ask } satisfies Answer)
+        }
+      } else if (isAnswer(data)) {
+        pending.get(data.answer)?.(true)
       }
     })
-    const changed = (): void => {
-      announce()
-    }
-    const leave = (): void => {
-      announce(true)
-    }
-    window.addEventListener('focus', changed)
-    window.addEventListener('blur', leave)
-    document.addEventListener('visibilitychange', changed)
-    window.addEventListener('pagehide', leave)
-    announce()
     return () => {
-      announce(true)
-      window.removeEventListener('focus', changed)
-      window.removeEventListener('blur', leave)
-      document.removeEventListener('visibilitychange', changed)
-      window.removeEventListener('pagehide', leave)
       opened.close()
       channel.current = null
-      announced.current = null
+      for (const resolve of pending.values()) {
+        resolve(false)
+      }
     }
-  }, [announce])
+  }, [showsHere])
 
-  const account = viewing?.account
-  const folder = viewing?.folder
-  useEffect(() => {
-    latest.current = account === undefined || folder === undefined ? null : { account, folder }
-    announce()
-  }, [announce, account, folder])
-
-  return useCallback((account: AccountId, folder: string): boolean => {
-    const here = focusedHere() ? latest.current : null
-    const shown = [here, other.current?.viewing ?? null]
-    return shown.some((seen) => seen?.account === account && isSameFolder(seen.folder, folder))
-  }, [])
+  return useCallback(
+    (account: AccountId, folder: string): Promise<boolean> => {
+      if (showsHere(account, folder)) {
+        return Promise.resolve(true)
+      }
+      const opened = channel.current
+      if (opened === null) {
+        return Promise.resolve(false)
+      }
+      asked.current += 1
+      const ask = `${TAB}:${String(asked.current)}`
+      const pending = waiting.current
+      return new Promise((resolve) => {
+        const done = (shown: boolean): void => {
+          clearTimeout(timer)
+          pending.delete(ask)
+          resolve(shown)
+        }
+        const timer = setTimeout(() => {
+          done(false)
+        }, ANSWER_MS)
+        pending.set(ask, done)
+        opened.postMessage({ ask, account, folder } satisfies Question)
+      })
+    },
+    [showsHere],
+  )
 }

@@ -137,6 +137,7 @@ run = [
   "rsvg-convert -w 512 -h 512 public/icon-staging.svg -o public/icon-staging-512.png",
   "rsvg-convert -w 512 -h 512 icons/icon-staging-maskable.svg -o public/icon-staging-maskable-512.png",
   "rsvg-convert -w 180 -h 180 icons/icon-staging-maskable.svg -o public/apple-touch-icon-staging.png",
+  "rsvg-convert -w 96 -h 96 icons/badge.svg -o public/badge-96.png",
 ]
 
 [tasks.check-web-types]

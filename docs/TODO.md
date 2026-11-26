@@ -285,7 +285,7 @@ First, fixes carried over from 0.14.0 testing:
       sender.
 - [x] **Mobile and installable** — a layout pass for phones, and a web app manifest (with
       *Theme and design pass*).
-  - [x] **Installable** — a web app manifest and icons; no service worker, no offline.
+  - [x] **Installable** — a web app manifest and icons; no offline (the service worker shows pushes only).
   - [x] **Phone layout** — a Mail header (☰ folders drawer, search, compose), the list full
         width, a message in full view with its action bar at the foot.
 - [x] **Swipe actions** — on phones, archive and trash by swiping, the actions configurable.

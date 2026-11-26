@@ -2291,8 +2291,18 @@ Mailroom tab is open: no push service.
   (`app.mail_view_interest`, 90 s past each heartbeat, announced on `mailroom_interest`), so the
   worker watches it over IDLE ([Index](#index), *Freshness*), and its close deletes it unless
   another of the user's streams on that API process views the same folder. A folder that is not
-  one of the user's own on the index is not held, and the stream works as without one. Viewing
-  another folder is a new stream.
+  one of the user's own on the index is not held, and the stream works as without one. `name`
+  (16 to 64 of `A-Z a-z 0-9 _ -`, the browser's own for the stream) lets the browser point the
+  open stream at another folder: `POST /api/v1/mail/events/interest` `{"stream", "account",
+  "folder"}` (both null: none) answers 204 once the stream holds the new folder's interest and has
+  let the old one go (unless another of the user's streams views it); 404 `stream_not_found` when
+  no stream of the user's on that API process has that name (it closed), and the browser opens a
+  new one; 400 `invalid_interest` for half a folder.
+- Each event carries an id (`id: <epoch>:<seq>`, the API process's and a count). The process keeps
+  each user's last 50 events while the user has a stream open there and 5 minutes after the last
+  one closed: a stream opened with `since=` the last id its browser received gets the events it
+  missed first, when the process holds all of them (the same process, none dropped since);
+  otherwise none, and the browser reads what it shows again as before.
 - Events, each the user's own, their data JSON (mail-derived text raw, never HTML):
   - `folder_changed` `{"account", "folder", "unread", "total"}`: an indexed folder's rows changed
     (new mail, flags, expunges, the app's own writes) or its sync was queued; its counts as the
@@ -2309,12 +2319,12 @@ Mailroom tab is open: no push service.
 - Refusals: 400 `invalid_interest` for `account` without `folder` or the other way round; 503
   `events_unavailable` without the database; 429 `too_many_streams` past 10 open streams of one
   user on one API process. A stream that falls 100 events behind is closed. Events are not
-  replayed: a browser that connects again (EventSource does by itself) reads what it shows
-  again.
+  replayed but as above: a browser that connects again reads what it shows again.
 - The web client opens one stream while a user is signed in on an instance with the mail client
-  (closed at sign-out), naming the folder the mail screen shows (none for a search), and opens it
-  again when that changes, then reads the folders' counts again (events are not replayed across the
-  switch). A failure closes it and opens it again after 1 s, doubled each time up to a minute;
+  (closed at sign-out), named by the page, naming the folder the mail screen shows (none for a
+  search), and points it at another folder in place when that changes (one request at a time;
+  a `stream_not_found` opens it again, with `since`). A failure closes it and opens it again,
+  with `since`, after 1 s, doubled each time up to a minute;
   meanwhile a quiet line above the list says *Reconnecting to live updates…*, and once open again
   it reads the folders, lists and index statuses again. `folder_changed` sets the folder's counts
   in the sidebar (on Gmail, All Mail's: the account's folders are read again), and they stand over
@@ -2338,9 +2348,15 @@ Mailroom tab is open: no push service.
 
 ## Desktop notifications
 
-New mail shows as the browser's own notifications (the Notification API) while a Mailroom tab is
-open: no push service, no service worker. They come from the [live updates](#live-updates)'
-`new_mail` events.
+New mail shows as the browser's own notifications while a Mailroom tab is open, drawn by the page
+from the [live updates](#live-updates)' `new_mail` events, on a browser that does not get [push
+notifications](#push-notifications): where this browser holds a push subscription made with the
+instance's key and the server keeps it as this session's device (`GET /api/v1/me/push`, the
+devices list's `current`), the pages draw none and leave new mail to the [service
+worker](#service-worker) (checked when an event first needs it, again after a minute, and at once
+after subscribing or unsubscribing here; a check that fails is not kept). Where this browser's
+device *hides content*, the pages' own say only *New message* or *New messages*, as its pushes
+do.
 
 - Which folders notify is kept per user and account on the server
   (`app.mail_notification_folders`; no row: INBOX alone, so every account's INBOX notifies until
@@ -2357,23 +2373,25 @@ open: no push service, no service worker. They come from the [live updates](#liv
   no longer notifies. Removing the account forgets its choice.
 - The Profile's *Desktop notifications* section asks the browser's permission only from its
   *Allow desktop notifications* button, never on load, or says the browser shows them, blocks
-  them (to allow in its site settings) or cannot: no Notification API, or one whose constructor
-  throws (Chrome for Android leaves notifications to a service worker, which Mailroom has none
-  of), tried before the permission is granted, when it shows nothing, or learnt from a
-  notification that failed. Per account it lists the folders whose new mail can notify, each
+  them (to allow in its site settings) or cannot: no Notification API, or, where service workers
+  do not run (not a secure context), one whose constructor throws, tried before the permission is
+  granted, when it shows nothing, or learnt from a notification that failed. A notification is
+  shown through the service worker's registration (`showNotification`) where one is registered,
+  which is how Chrome for Android shows any (its constructor throws), else with the constructor. Per account it lists the folders whose new mail can notify, each
   with a checkbox: those on the index (another server's `\All` folder too), and on Gmail INBOX
   instead of All Mail (read from All Mail, whose `new_mail` is INBOX's).
 - With the permission granted, a `new_mail` event for a chosen folder shows one notification per
   message it names (the newest 3): the sender as its title and the subject as its body, nothing
   else (*(unknown sender)*, *(no subject)* when empty), tagged with the ref so that two open tabs
   show it once; when `count` is more, one more says *N new messages*. None shows for the folder
-  the focused tab shows, this tab or another: the tab that is visible and focused announces the
-  account and folder it shows over `BroadcastChannel('mailroom-viewing')` on focus, on a
-  visibility change and when it opens another folder, and null on blur, when hidden or unloaded
-  (only the tab that announced a folder takes it back); every tab skips that folder as well as its
-  own while focused. Without BroadcastChannel only the tab's own counts. Clicking one focuses the
-  tab and opens the message in its folder (the summary, the folder). The choice is read when an
-  event first needs it, and again after a minute.
+  the focused tab shows, this tab or another: before it notifies, a tab asks the others over
+  `BroadcastChannel('mailroom-viewing')` (`{ask, account, folder}`), and the one that shows that
+  folder while visible and focused answers (`{answer}`) within 150 ms; nothing is kept between
+  questions, so a tab that closed, crashed or lost focus unseen never silences another. Without
+  BroadcastChannel only the tab's own counts. Clicking one focuses the tab and opens the message
+  in its folder (the summary, the folder): the page's own handles the click, one shown through the
+  service worker is opened as a push is (below). The choice is read when an event first needs it,
+  and again after a minute.
 
 ### Push notifications
 
@@ -2381,9 +2399,15 @@ Under way (milestone G): the same folders' new mail pushed to a [device](../GLOS
 Mailroom tab open, through its browser vendor's push service, opt-in per device, the sender and
 subject unless the device hides them. In so far: the instance's key, the devices
 (`/api/v1/me/push`: the status and public key, `GET`/`POST …/devices`, `PATCH`/`DELETE
-…/devices/{id}`), the sender, with a test push to a device (`POST …/devices/{id}/test`), and new
-mail pushed ([`nonfunctional-requirements.md`](nonfunctional-requirements.md) — *Web Push*). The
-web does not offer it yet, nor shows what it gets (its service worker is the next step).
+…/devices/{id}`), the sender, with a test push to a device (`POST …/devices/{id}/test`), new
+mail pushed ([`nonfunctional-requirements.md`](nonfunctional-requirements.md) — *Web Push*), and
+the web's [service worker](#service-worker), which shows what is pushed. The web does not offer
+subscribing yet (`web/src/push/push.ts` holds `subscribe`, `unsubscribe`, `currentSubscription`
+for it). At sign-in a subscription this browser holds is kept only for a user who turned push on
+here (remembered in the browser, `mailroom.push.wanted`), made again when the instance's key
+changed; another's, left behind, is dropped. A subscribe names the key the browser used, and
+one the server refuses as replaced meanwhile (409 `push_key_changed`) is made again with the new
+key.
 
 - **What is pushed**: new mail in a folder the user's [notification
   choice](#desktop-notifications) covers (one choice, for the desktop notifications and every
@@ -2411,6 +2435,42 @@ web does not offer it yet, nor shows what it gets (its service worker is the nex
   as the body, then one *N new messages* when more came at once, as the desktop notifications
   do; a click opens the message (the folder, for the summary). A device that *hides content* is
   told only that mail came. Mail read before its push goes is not pushed.
+
+### Service worker
+
+`/sw.js` (`web/src/sw/`), registered for the whole origin on every load once the API said which
+environment it is (`/sw.js?env=staging` on an instance that is not production, for staging's
+icon); a browser without service workers, or one that refuses it, runs the app as before. It
+handles pushes and notification clicks only: no fetch handler, no cache (offline is milestone H).
+
+- **What a push shows** (always something, as `userVisibleOnly` requires; the browser's language
+  as the pages pick it, English or Italian; the app's 192 px icon, staging's there, and the mark
+  alone as the status bar's badge): `new_mail`, the sender as the title and the subject as the body (*(unknown sender)*, *(no subject)*);
+  `new_mail_summary`, *N new messages in <folder>* (INBOX as *Inbox*); a hidden one (a device
+  that *hides content*) *New message* or *New messages* alone; `test`, *Mailroom* (*Mailroom
+  staging*) and *Notifications reach this device.*; anything else *Mailroom* and *Something new
+  in Mailroom*. Tagged as the payload says (`mailroom:<ref>`, the page's own tag), so a repeat
+  replaces it.
+- **Not shown for the folder a focused window shows**: the worker asks each visible window of the
+  app which folder it shows while focused (the mail screen's viewing, the same as the live
+  updates'), reading the payload's folder from its page (`/mail?account=…&folder=…`, a hidden one
+  included); a window that does not answer within 300 ms counts as showing nothing. Chromium and
+  Firefox then show nothing (neither counts a push against the site while one of its windows is
+  visible, Firefox's quota being reset by notifications shown); on WebKit (Safari, every iOS
+  browser), which ends a subscription that pushes without showing, it is shown silently and closed
+  at once.
+- **A click** closes it and opens its page (the message, the folder for the summary, the app for
+  a test) in a window of the app's already open that shows a page of the app (not an API answer
+  or an attachment open on its own), the focused one first, else a visible one, else any:
+  focused, and told to go there (the page navigates without loading again, and says so within
+  300 ms, else the worker navigates the window, else opens a new one); with none open, in a new
+  window. Only a path of the app's is opened, as the URL parser reads it.
+- **A renewed subscription** (`pushsubscriptionchange`, which Firefox fires when its push service
+  renews one, and Chromium may): the worker subscribes again with the key the old one was made
+  with (the instance's, when the browser gives none) and posts the new endpoint as this browser's
+  device with the session's cookie, naming the endpoint it replaces, whose device keeps its name
+  and choices. Failing that (offline, signed out), the page subscribes again when push is wanted
+  here.
 
 ## Views
 

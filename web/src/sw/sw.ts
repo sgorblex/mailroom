@@ -1,0 +1,200 @@
+/**
+ * Mailroom's service worker, served as `/sw.js` for the whole origin
+ * (`docs/requirements/mail-client.md`, *Notifications*): it shows pushed new mail and opens a
+ * notification's page on a click, and keeps a subscription its push service renewed
+ * (`renewal.ts`). Nothing else: no fetch handler and no cache (offline is a
+ * later milestone), so the app's requests never pass through it.
+ *
+ * Its texts are the locales' `push.json`, in the browser's language as the pages pick it
+ * (`resolveLanguage` on `navigator.languages`); its icon is staging's when it was registered as
+ * `/sw.js?env=staging`.
+ */
+import { resolveLanguage } from '@/i18n/language.ts'
+
+import {
+  appPath,
+  ASK_SHOWN,
+  isPlace,
+  notificationFor,
+  OPEN_PAGE,
+  OPENED,
+  parsePayload,
+  payloadPlace,
+  pickWindow,
+  PUSH_STRINGS,
+  strictUserVisibleOnly,
+  suppression,
+  type AskShown,
+  type OpenPage,
+  type Place,
+} from './notifications.ts'
+import { DEVICES_PATH, renewalBody } from './renewal.ts'
+
+declare const self: ServiceWorkerGlobalScope
+
+/** How long a window has to say which folder it shows before the notification shows anyway. */
+const ANSWER_MS = 300
+
+const staging = new URL(self.location.href).searchParams.get('env') === 'staging'
+
+self.addEventListener('install', () => {
+  void self.skipWaiting()
+})
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(self.clients.claim())
+})
+
+self.addEventListener('push', (event) => {
+  event.waitUntil(showPush(event.data?.text() ?? null))
+})
+
+/** `pushsubscriptionchange`, which TypeScript's library does not declare. */
+interface SubscriptionChange extends ExtendableEvent {
+  readonly oldSubscription?: PushSubscription | null
+  readonly newSubscription?: PushSubscription | null
+}
+
+self.addEventListener('pushsubscriptionchange', (event) => {
+  const change = event as SubscriptionChange
+  change.waitUntil(renew(change.oldSubscription ?? null, change.newSubscription ?? null))
+})
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const data: unknown = event.notification.data
+  const url = typeof data === 'object' && data !== null ? (data as { url?: unknown }).url : undefined
+  event.waitUntil(openPage(appPath(url) ?? '/'))
+})
+
+async function showPush(raw: string | null): Promise<void> {
+  const payload = parsePayload(raw)
+  const strings = PUSH_STRINGS[resolveLanguage(self.navigator.languages)]
+  const icon = staging ? '/icon-staging-192.png' : '/icon-192.png'
+  const { title, options } = notificationFor(payload, { strings, icon, staging })
+  const place = payloadPlace(payload)
+  const decision = suppression(place, place === null ? [] : await shownPlaces(), strictUserVisibleOnly(self.navigator.userAgent))
+  if (decision === 'skip') {
+    return
+  }
+  if (decision !== 'flash') {
+    await self.registration.showNotification(title, options)
+    return
+  }
+  // Closed by its own tag alone: without one, every notification of the app's would be.
+  const tag = options.tag ?? `mailroom:flash:${crypto.randomUUID()}`
+  await self.registration.showNotification(title, { ...options, tag, silent: true })
+  for (const notification of await self.registration.getNotifications({ tag })) {
+    notification.close()
+  }
+}
+
+/** The folders the app's visible windows show while focused, as each says within `ANSWER_MS`. */
+async function shownPlaces(): Promise<(Place | null)[]> {
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+  return Promise.all(windows.filter((each) => each.visibilityState === 'visible').map(askShown))
+}
+
+function askShown(client: WindowClient): Promise<Place | null> {
+  return new Promise((resolve) => {
+    const channel = new MessageChannel()
+    const timer = setTimeout(() => {
+      channel.port1.close()
+      resolve(null)
+    }, ANSWER_MS)
+    channel.port1.onmessage = (message: MessageEvent<unknown>): void => {
+      clearTimeout(timer)
+      channel.port1.close()
+      const shown = typeof message.data === 'object' && message.data !== null ? (message.data as { shown?: unknown }).shown : null
+      resolve(isPlace(shown) ? shown : null)
+    }
+    client.postMessage({ type: ASK_SHOWN } satisfies AskShown, [channel.port2])
+  })
+}
+
+/** Opens `url` in a window of the app's already open (the page navigates itself, keeping its
+ * state; one that does not say so within `ANSWER_MS` is navigated, else a new window opens), else
+ * in a new one. */
+async function openPage(url: string): Promise<void> {
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+  const target = pickWindow(windows, self.location.origin)
+  if (target === null) {
+    await self.clients.openWindow(url)
+    return
+  }
+  let focused: WindowClient = target
+  try {
+    focused = await target.focus()
+  } catch {
+    // Not allowed to focus it (no click of the user's in reach): it navigates all the same.
+  }
+  if (await askOpen(focused, url)) {
+    return
+  }
+  try {
+    if ((await focused.navigate(url)) !== null) {
+      return
+    }
+  } catch {
+    // Not a window this worker controls.
+  }
+  await self.clients.openWindow(url)
+}
+
+/** Tells `client` to open `url`; whether it says it does within `ANSWER_MS`. */
+function askOpen(client: WindowClient, url: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const channel = new MessageChannel()
+    const timer = setTimeout(() => {
+      channel.port1.close()
+      resolve(false)
+    }, ANSWER_MS)
+    channel.port1.onmessage = (message: MessageEvent<unknown>): void => {
+      clearTimeout(timer)
+      channel.port1.close()
+      resolve(typeof message.data === 'object' && message.data !== null && (message.data as { type?: unknown }).type === OPENED)
+    }
+    client.postMessage({ type: OPEN_PAGE, url } satisfies OpenPage, [channel.port2])
+  })
+}
+
+/** Subscribes again with the key the old subscription was made with (the instance's, when the
+ * browser gives none) and posts the new one as the device it replaces. A failure leaves it to the
+ * page, which subscribes again when the user wants push here. */
+async function renew(old: PushSubscription | null, renewed: PushSubscription | null): Promise<void> {
+  try {
+    const key = old?.options.applicationServerKey ?? (await instanceKey())
+    const subscription =
+      renewed ?? (key === null ? null : await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }))
+    if (subscription === null) {
+      return
+    }
+    const body = renewalBody(subscription.toJSON(), subscription.options.applicationServerKey ?? key, old?.endpoint ?? null)
+    if (body === null) {
+      return
+    }
+    await self.fetch(DEVICES_PATH, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  } catch {
+    // Offline, or signed out: the page takes it up.
+  }
+}
+
+/** The instance's public key, as `GET /api/v1/me/push` gives it; null when it does not push. */
+async function instanceKey(): Promise<ArrayBuffer | null> {
+  const response = await self.fetch('/api/v1/me/push', { credentials: 'same-origin' })
+  if (!response.ok) {
+    return null
+  }
+  const status = (await response.json()) as { public_key?: unknown }
+  if (typeof status.public_key !== 'string') {
+    return null
+  }
+  const base64 = status.public_key.replace(/-/g, '+').replace(/_/g, '/')
+  const binary = atob(base64 + '='.repeat((4 - (base64.length % 4)) % 4))
+  return Uint8Array.from(binary, (char) => char.charCodeAt(0)).buffer
+}

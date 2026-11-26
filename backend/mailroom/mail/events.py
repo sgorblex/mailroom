@@ -12,6 +12,14 @@ and how many messages it holds, while it is not ready and when it becomes ready)
 (how many unread messages arrived, with the ref, sender and subject of the newest
 ``NEW_MAIL_SHOWN``, for the user's own browser to notify). Mail-derived text goes to the stream
 only, never to a log.
+
+Each event handed out gets an id, ``<epoch>:<seq>`` (``epoch`` drawn as the hub starts, ``seq``
+counting up), and the hub keeps a user's last ``REPLAY_BOUND`` events in memory while the user
+has a stream open and ``REPLAY_SECONDS`` after the last one closed: a stream opened again with the
+last id its browser received (``since``) gets those it missed first, when the hub holds all of
+them (same epoch, none dropped since); otherwise none, and the browser reads afresh. A stream
+opened with a name of its browser's (``name``) can be pointed at another folder in place
+(``EventHub.find``), without closing it.
 """
 
 from __future__ import annotations
@@ -20,7 +28,10 @@ import asyncio
 import contextlib
 import json
 import logging
-from dataclasses import dataclass, field
+import secrets
+import time
+from collections import deque
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Final, Literal
 
 import anyio.to_thread
@@ -50,6 +61,10 @@ TEXT_SHOWN: Final = 200
 """Characters of a sender or subject a ``new_mail`` event carries at most."""
 RELISTEN_SECONDS: Final = 5.0
 """The pause before a lost LISTEN connection is opened again."""
+REPLAY_BOUND: Final = 50
+"""A user's latest events kept for a stream that connects again."""
+REPLAY_SECONDS: Final = 300.0
+"""How long a user's events are kept after their last stream closed."""
 _TOO_MANY: Final = "Too many live update streams are open; close a tab and try again."
 _SEEN: Final = "\\Seen"
 
@@ -62,11 +77,14 @@ type Interest = tuple[int, str]
 class MailEvent:
     name: EventName
     data: dict[str, Any]
+    id: str | None = None
+    """``<epoch>:<seq>``, given by the hub as it hands the event out."""
 
     def encode(self) -> bytes:
         """As a server-sent event; JSON escapes every line break the data holds."""
         data = json.dumps(self.data, ensure_ascii=False, separators=(",", ":"))
-        return f"event: {self.name}\ndata: {data}\n\n".encode()
+        named = "" if self.id is None else f"id: {self.id}\n"
+        return f"{named}event: {self.name}\ndata: {data}\n\n".encode()
 
 
 @dataclass(frozen=True, slots=True)
@@ -190,10 +208,12 @@ def _sender(message: MailIndexMessage) -> str:
 
 @dataclass(eq=False, slots=True)
 class Stream:
-    """One open stream of ``user_id``'s; ``interest``, the folder its browser views."""
+    """One open stream of ``user_id``'s; ``interest``, the folder its browser views; ``name``,
+    what its browser calls it, to change ``interest`` in place."""
 
     user_id: int
     interest: Interest | None
+    name: str | None = None
     queue: asyncio.Queue[MailEvent | None] = field(
         default_factory=lambda: asyncio.Queue(QUEUE_BOUND)
     )
@@ -204,6 +224,29 @@ class Stream:
         self.ended = True
         with contextlib.suppress(asyncio.QueueFull):
             self.queue.put_nowait(None)
+
+
+@dataclass(eq=False, slots=True)
+class _Replay:
+    """A user's latest events, ``(seq, event)``; ``after``: every event of the user's with a
+    greater ``seq`` is here or was dropped, the greatest dropped being ``dropped``."""
+
+    after: int
+    events: deque[tuple[int, MailEvent]] = field(default_factory=lambda: deque(maxlen=REPLAY_BOUND))
+    dropped: int = 0
+    left_at: float | None = None
+    """When the user's last stream closed (``time.monotonic``); None while one is open."""
+
+    def add(self, seq: int, event: MailEvent) -> None:
+        if len(self.events) == self.events.maxlen:
+            self.dropped = self.events[0][0]
+        self.events.append((seq, event))
+
+    def since(self, seq: int) -> list[MailEvent] | None:
+        """The events after ``seq``; None when some may be missing."""
+        if seq < self.after or seq < self.dropped:
+            return None
+        return [event for each, event in self.events if each > seq]
 
 
 class EventHub:
@@ -219,7 +262,10 @@ class EventHub:
         self._sessions = sessions
         self._connect = connect
         self._streams: dict[int, list[Stream]] = {}
+        self._replays: dict[int, _Replay] = {}
         self._states: dict[int, str] = {}
+        self._epoch = secrets.token_hex(4)
+        self._seq = 0
         self._task: asyncio.Task[None] | None = None
         self.listening = asyncio.Event()
         """Set while the LISTEN connection is open."""
@@ -243,12 +289,43 @@ class EventHub:
         if len(self._streams.get(user_id, ())) >= STREAMS_PER_USER:
             raise Refusal("busy", "too_many_streams", _TOO_MANY)
 
-    def open(self, user_id: int, interest: Interest | None) -> Stream:
-        """A new stream of the user's; ``busy`` past ``STREAMS_PER_USER``."""
+    def open(
+        self,
+        user_id: int,
+        interest: Interest | None,
+        *,
+        name: str | None = None,
+        since: str | None = None,
+    ) -> Stream:
+        """A new stream of the user's, holding first what the user missed after the event
+        ``since`` when the hub kept all of it; ``busy`` past ``STREAMS_PER_USER``. A stream of
+        the user's already called ``name`` loses it."""
         self.check_capacity(user_id)
-        stream = Stream(user_id, interest)
-        self._streams.setdefault(user_id, []).append(stream)
+        self._prune()
+        stream = Stream(user_id, interest, name)
+        streams = self._streams.setdefault(user_id, [])
+        for other in streams:
+            if name is not None and other.name == name:
+                other.name = None
+        streams.append(stream)
+        replay = self._replays.get(user_id)
+        if replay is None:
+            self._replays[user_id] = _Replay(after=self._seq)
+        else:
+            replay.left_at = None
+            for event in self._missed(replay, since):
+                stream.queue.put_nowait(event)
         return stream
+
+    def _missed(self, replay: _Replay, since: str | None) -> list[MailEvent]:
+        epoch, _, seq = (since or "").partition(":")
+        if epoch != self._epoch or not seq.isdecimal():
+            return []
+        return replay.since(int(seq)) or []
+
+    def find(self, user_id: int, name: str) -> Stream | None:
+        """The user's open stream called ``name``."""
+        return next((s for s in self._streams.get(user_id, ()) if s.name == name), None)
 
     def close_stream(self, stream: Stream) -> None:
         streams = self._streams.get(stream.user_id, [])
@@ -256,15 +333,34 @@ class EventHub:
             streams.remove(stream)
         if not streams:
             self._streams.pop(stream.user_id, None)
+            replay = self._replays.get(stream.user_id)
+            if replay is not None:
+                replay.left_at = time.monotonic()
+
+    def _prune(self) -> None:
+        """Forget the events of the users whose last stream closed ``REPLAY_SECONDS`` ago."""
+        now = time.monotonic()
+        for user_id, replay in list(self._replays.items()):
+            if replay.left_at is not None and now - replay.left_at > REPLAY_SECONDS:
+                del self._replays[user_id]
 
     def viewing(self, user_id: int, interest: Interest) -> bool:
         """Whether one of the user's open streams views ``interest``."""
         return any(stream.interest == interest for stream in self._streams.get(user_id, ()))
 
     def publish(self, user_id: int, events: Sequence[MailEvent]) -> None:
-        """Hand ``events`` to each of the user's streams; drop one whose queue is full."""
+        """Hand ``events`` to each of the user's streams, each with its id, and keep them for a
+        stream that connects again; drop a stream whose queue is full."""
+        replay = self._replays.get(user_id)
+        if replay is None:
+            return
+        numbered = []
+        for event in events:
+            self._seq += 1
+            numbered.append(replace(event, id=f"{self._epoch}:{self._seq}"))
+            replay.add(self._seq, numbered[-1])
         for stream in list(self._streams.get(user_id, ())):
-            for event in events:
+            for event in numbered:
                 try:
                     stream.queue.put_nowait(event)
                 except asyncio.QueueFull:
@@ -297,7 +393,8 @@ class EventHub:
 
     async def _dispatch(self, payload: str) -> None:
         note = IndexNote.parse(payload)
-        if note is None or note.user_id not in self._streams:
+        self._prune()
+        if note is None or note.user_id not in self._replays:
             return
         sessions = self._sessions()
         if sessions is None:

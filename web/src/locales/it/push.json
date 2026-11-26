@@ -1,0 +1,12 @@
+{
+  "app": "Mailroom",
+  "appStaging": "Mailroom staging",
+  "testBody": "Le notifiche arrivano a questo dispositivo.",
+  "newMessage": "Nuovo messaggio",
+  "newMessages": "Nuovi messaggi",
+  "unknownSender": "(mittente sconosciuto)",
+  "noSubject": "(nessun oggetto)",
+  "summaryIn": "{{count}} nuovi messaggi in {{folder}}",
+  "inbox": "Posta in arrivo",
+  "generic": "Novità in Mailroom"
+}

@@ -1,5 +1,6 @@
 import type { AccountId } from '@/api/accounts.ts'
 import type { AccountNotifications } from '@/api/mail.ts'
+import { serviceWorkerRegistration, serviceWorkerSupported } from '@/push/service-worker.ts'
 
 import { isSameFolder } from './triage-context.ts'
 
@@ -7,17 +8,21 @@ export type NotificationAccess = NotificationPermission | 'unsupported'
 
 /**
  * Whether each `Notification` class met lets a page construct one: Chrome for Android has the
- * API but throws, leaving notifications to a service worker, which Mailroom does not have.
+ * API but throws, leaving notifications to a service worker (`showNotification`).
  */
 const constructs = new WeakMap<object, boolean>()
 
 /**
- * Whether this browser shows Mailroom's notifications: `default` until the user is asked. The
- * constructor is tried only before the permission is granted, when nothing can show.
+ * Whether this browser shows Mailroom's notifications: `default` until the user is asked. Where
+ * service workers run they show them; elsewhere the constructor is tried, only before the
+ * permission is granted, when nothing can show.
  */
 export function notificationAccess(): NotificationAccess {
   if (typeof Notification === 'undefined') {
     return 'unsupported'
+  }
+  if (serviceWorkerSupported()) {
+    return Notification.permission
   }
   if (!constructs.has(Notification) && Notification.permission !== 'granted') {
     try {
@@ -32,11 +37,31 @@ export function notificationAccess(): NotificationAccess {
 
 /** Whether a notification can show now, without trying the constructor. */
 export function mayNotify(): boolean {
-  return typeof Notification !== 'undefined' && Notification.permission === 'granted' && constructs.get(Notification) !== false
+  return (
+    typeof Notification !== 'undefined' &&
+    Notification.permission === 'granted' &&
+    (serviceWorkerSupported() || constructs.get(Notification) !== false)
+  )
 }
 
-/** A notification shown, or null when this browser refuses to construct one (from then on `unsupported`). */
-export function showNotification(title: string, options: NotificationOptions): Notification | null {
+/**
+ * Shows a notification: through the service worker's registration where there is one (`worker`:
+ * its click opens `options.data.url`, the worker's way), else as the page's own `Notification`;
+ * null when neither can (from then on `unsupported`, where the page alone could have).
+ */
+export async function showNotification(
+  title: string,
+  options: NotificationOptions & { data: { url: string } },
+): Promise<Notification | 'worker' | null> {
+  const registration = await serviceWorkerRegistration()
+  if (registration !== null) {
+    try {
+      await registration.showNotification(title, options)
+      return 'worker'
+    } catch {
+      // A worker not active yet, say: the page's own may still show.
+    }
+  }
   try {
     return new Notification(title, options)
   } catch {

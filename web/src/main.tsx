@@ -10,6 +10,7 @@ import { preloadMailOpening } from '@/auth/opening.ts'
 import { OpeningSync } from '@/auth/opening-sync.tsx'
 import i18n, { i18nReady } from '@/i18n/i18n.ts'
 import { createQueryClient } from '@/lib/query-client.ts'
+import { ServiceWorkerSync } from '@/push/service-worker-sync.tsx'
 import { router } from '@/router.tsx'
 import { LookSync } from '@/theme/look-sync.tsx'
 import { startLook } from '@/theme/look.ts'
@@ -29,6 +30,11 @@ preloadMailOpening(window.location.pathname, !router.history.canGoBack())
 
 const queryClient = createQueryClient()
 
+/** A notification's page, opened by the service worker in this window (a path of the app's). */
+const openPage = (url: string): void => {
+  router.history.push(url)
+}
+
 void i18nReady.then(() => {
   createRoot(rootElement).render(
     <StrictMode>
@@ -38,6 +44,7 @@ void i18nReady.then(() => {
             <ClearOnSignOut />
             <LookSync />
             <OpeningSync />
+            <ServiceWorkerSync navigate={openPage} />
             <RouterProvider router={router} />
           </AuthProvider>
         </QueryClientProvider>

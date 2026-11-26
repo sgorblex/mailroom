@@ -4,6 +4,7 @@ import path from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
+import { BADGE } from '@/sw/notifications.ts'
 import { BACKGROUNDS } from '@/theme/look.ts'
 
 const web = (file: string): string => path.resolve(import.meta.dirname, '..', file)
@@ -85,5 +86,9 @@ describe('the web app manifest', () => {
       expect(policy).toMatch(/^default-src 'self';/)
       expect(policy).not.toContain('manifest-src')
     }
+  })
+
+  it("has the notifications' status-bar badge at 96 pixels", () => {
+    expect(pngSize(web(`public${BADGE}`))).toBe('96x96')
   })
 })
