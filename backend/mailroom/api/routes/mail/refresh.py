@@ -64,6 +64,14 @@ def refresh(
     if isinstance(body, RefreshView):
         view = saved_views.shown_view(db, user.id, body.view, subfolders=body.subfolders)
         sources, _ = saved_views.reading(ctx, db, user.id, view, subfolders=body.subfolders)
+        if view is not None and view.subfolders:
+            sources = [
+                with_subfolders
+                for source in sources
+                for with_subfolders in service.listed_sources(
+                    ctx, user.id, source.account, source.folder, subfolders=True
+                )
+            ]
     else:
         sources = service.listed_sources(
             ctx, user.id, body.account, body.folder, subfolders=body.subfolders

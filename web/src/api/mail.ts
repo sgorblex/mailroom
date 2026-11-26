@@ -255,6 +255,21 @@ function withQuery(path: string, query: Record<string, string | number | boolean
   return text === '' ? path : `${path}?${text}`
 }
 
+const foldersUnreadSchema = z.object({ account_id: accountIdSchema, unread: z.number().nullable() })
+
+/**
+ * The unread messages in any of the account's `folders`, one in several counted once: on Gmail, a
+ * view's labels, read from All Mail; `null` where the folders' own counts add up, or cannot be told apart.
+ */
+export async function foldersUnread(accountId: AccountId, folders: readonly string[], signal?: AbortSignal): Promise<number | null> {
+  const params = new URLSearchParams(folders.map((folder) => ['folder', folder]))
+  const answer = await apiGetJson(`${accountPath(accountId)}/folders/unread?${params.toString()}`, {
+    init: { signal },
+    schema: foldersUnreadSchema,
+  })
+  return answer.unread
+}
+
 /** Every folder of the account, the levels that hold only folders too (`selectable: false`). */
 export async function listMailFolders(accountId: AccountId, signal?: AbortSignal): Promise<MailFolder[]> {
   const list = await apiGetJson(`${accountPath(accountId)}/folders?all=true`, {
@@ -377,6 +392,8 @@ const savedViewSchema = z.object({
   name: z.string(),
   sources: z.array(viewSourceSchema).nullable(),
   query: z.string().nullable(),
+  /** A search reads its folder's subfolders too; absent from an older API, which has none. */
+  subfolders: z.boolean().default(false),
   position: z.number(),
 })
 export type SavedView = z.infer<typeof savedViewSchema>
@@ -403,9 +420,9 @@ export async function listViews(signal?: AbortSignal): Promise<SavedView[]> {
   return answer.views
 }
 
-/** Saves a search line (in the search syntax) as a view, last. */
-export function createView(name: string, query: string): Promise<SavedView> {
-  return apiPostJson(viewsPath, { name, query }, { schema: savedViewSchema })
+/** Saves a search line (in the search syntax) as a view, last; `subfolders`, its folder's subfolders searched too. */
+export function createView(name: string, query: string, subfolders = false): Promise<SavedView> {
+  return apiPostJson(viewsPath, { name, query, ...(subfolders ? { subfolders } : {}) }, { schema: savedViewSchema })
 }
 
 export function renameView(id: number, name: string): Promise<SavedView> {
@@ -422,15 +439,25 @@ export async function reorderViews(ids: number[]): Promise<SavedView[]> {
   return answer.views
 }
 
-/** A page of the view's messages, newest first, read from the index only; `grouped`, by conversation; `subfolders`, *All inboxes* with INBOX's subfolders. */
+/**
+ * A page of the view's messages, newest first, read from the index only; `grouped`, by
+ * conversation; `subfolders`, *All inboxes* with INBOX's subfolders; `only`, the quick filters on.
+ */
 export function viewMessages(
   view: ViewKey,
   cursor: string | null,
   signal?: AbortSignal,
-  { grouped = false, subfolders = false }: { grouped?: boolean; subfolders?: boolean } = {},
+  {
+    grouped = false,
+    subfolders = false,
+    only = [],
+  }: { grouped?: boolean; subfolders?: boolean; only?: readonly ('unread' | 'flagged' | 'has_attachment')[] } = {},
 ): Promise<ViewPage> {
   const path = withQuery(`${viewsPath}/${String(view)}/messages`, {
     subfolders: subfolders ? true : undefined,
+    unread: only.includes('unread') ? true : undefined,
+    flagged: only.includes('flagged') ? true : undefined,
+    has_attachment: only.includes('has_attachment') ? true : undefined,
     cursor: cursor ?? undefined,
     group: grouped ? 'thread' : undefined,
   })
@@ -717,12 +744,20 @@ export function mailEventsUrl(
   return `${getApiBaseUrl()}${withQuery(`${base}/events`, query)}`
 }
 
-/** Points the open stream `name` at another folder (null: none) without closing it; 404 `stream_not_found` once it closed. */
-export function changeLiveViewing(name: string, viewing: { account: AccountId; folder: string } | null): Promise<null> {
+/**
+ * Points the open stream `name` at another folder (null: none), and a view's `folders`, without
+ * closing it; 404 `stream_not_found` once it closed.
+ */
+export function changeLiveViewing(
+  name: string,
+  viewing: { account: AccountId; folder: string } | null,
+  folders: readonly { account: AccountId; folder: string }[] = [],
+): Promise<null> {
   return apiPostJson(`${base}/events/interest`, {
     stream: name,
     account: viewing?.account ?? null,
     folder: viewing?.folder ?? null,
+    ...(folders.length > 0 ? { folders: folders.map(({ account, folder }) => ({ account, folder })) } : {}),
   })
 }
 

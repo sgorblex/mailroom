@@ -61,11 +61,24 @@ function streamName(): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
+/** What the stream holds the interest of: the folder shown, and the folders of a view shown. */
+interface Interest {
+  viewing: Viewing | null
+  viewed: readonly Viewing[]
+}
+
 /** Read through a call: a ref another callback changes while this one awaits. */
-const streamOpen = (held: { current: Viewing | null | undefined }): boolean => held.current !== undefined
+const streamOpen = (held: { current: Interest | undefined }): boolean => held.current !== undefined
 
 const sameViewing = (a: Viewing | null, b: Viewing | null): boolean =>
   a === b || (a !== null && b !== null && a.account === b.account && a.folder === b.folder)
+
+const sameFolders = (a: readonly Viewing[], b: readonly Viewing[]): boolean =>
+  a.length === b.length && a.every((each, i) => sameViewing(each, b[i] ?? null))
+
+const sameInterest = (a: Interest, b: Interest): boolean => sameViewing(a.viewing, b.viewing) && sameFolders(a.viewed, b.viewed)
+
+const NO_FOLDERS: readonly Viewing[] = []
 
 /**
  * The signed-in user's live updates stream: one EventSource to `/mail/events`, named by this
@@ -78,13 +91,14 @@ const sameViewing = (a: Viewing | null, b: Viewing | null): boolean =>
 export function LiveUpdatesProvider({ children }: { children: ReactNode }): ReactElement {
   const queryClient = useQueryClient()
   const [viewing, setViewingState] = useState<Viewing | null>(null)
+  const [viewed, setViewedState] = useState<readonly Viewing[]>(NO_FOLDERS)
   const [status, setStatus] = useState<LiveStatus>(() => (typeof EventSource === 'undefined' ? 'off' : 'connecting'))
   const listeners = useRef(new Set<(event: LiveEvent) => void>())
   const failures = useRef(0)
-  // The folder the page views now, and the one the server holds for the open stream (null
-  // while none is open).
-  const wanted = useRef<Viewing | null>(null)
-  const held = useRef<Viewing | null | undefined>(undefined)
+  // What the page views now, and what the server holds for the open stream (undefined while
+  // none is open).
+  const wanted = useRef<Interest>({ viewing: null, viewed: NO_FOLDERS })
+  const held = useRef<Interest | undefined>(undefined)
   const moving = useRef(false)
   const reopen = useRef<() => void>(() => undefined)
   const [name] = useState(streamName)
@@ -93,6 +107,9 @@ export function LiveUpdatesProvider({ children }: { children: ReactNode }): Reac
     setViewingState((current) =>
       current?.account === next?.account && current?.folder === next?.folder ? current : next,
     )
+  }, [])
+  const setViewedFolders = useCallback((next: readonly Viewing[]) => {
+    setViewedState((current) => (sameFolders(current, next) ? current : next.length === 0 ? NO_FOLDERS : next))
   }, [])
   const subscribe = useCallback((listener: (event: LiveEvent) => void) => {
     listeners.current.add(listener)
@@ -109,10 +126,10 @@ export function LiveUpdatesProvider({ children }: { children: ReactNode }): Reac
     }
     moving.current = true
     try {
-      while (held.current !== undefined && !sameViewing(held.current, wanted.current)) {
+      while (held.current !== undefined && !sameInterest(held.current, wanted.current)) {
         const next = wanted.current
         try {
-          await changeLiveViewing(name, next)
+          await changeLiveViewing(name, next.viewing, next.viewed)
         } catch {
           reopen.current()
           return
@@ -126,13 +143,16 @@ export function LiveUpdatesProvider({ children }: { children: ReactNode }): Reac
   }, [name])
 
   useEffect(() => {
-    wanted.current = viewing
-    setShownPlace(viewing)
+    wanted.current = { viewing, viewed }
     void follow()
+  }, [viewing, viewed, follow])
+
+  useEffect(() => {
+    setShownPlace(viewing)
     return () => {
       setShownPlace(null)
     }
-  }, [viewing, follow])
+  }, [viewing])
 
   useEffect(() => {
     if (typeof EventSource === 'undefined') {
@@ -142,7 +162,8 @@ export function LiveUpdatesProvider({ children }: { children: ReactNode }): Reac
     let retry: ReturnType<typeof setTimeout> | undefined
     let lastId = ''
     const open = (): void => {
-      const opening = wanted.current
+      // Opened on the folder shown: a view's folders follow in place once it is open.
+      const opening = wanted.current.viewing
       const stream = new EventSource(mailEventsUrl(opening, { name, since: lastId }), { withCredentials: true })
       source = stream
       stream.addEventListener('open', () => {
@@ -152,7 +173,7 @@ export function LiveUpdatesProvider({ children }: { children: ReactNode }): Reac
           void queryClient.invalidateQueries({ queryKey: INDEX_KEY })
         }
         failures.current = 0
-        held.current = opening
+        held.current = { viewing: opening, viewed: NO_FOLDERS }
         setStatus('open')
         void follow()
       })
@@ -198,7 +219,10 @@ export function LiveUpdatesProvider({ children }: { children: ReactNode }): Reac
     }
   }, [queryClient, name, follow])
 
-  const value = useMemo<LiveUpdates>(() => ({ status, setViewing, subscribe }), [status, setViewing, subscribe])
+  const value = useMemo<LiveUpdates>(
+    () => ({ status, setViewing, setViewedFolders, subscribe }),
+    [status, setViewing, setViewedFolders, subscribe],
+  )
   return (
     <LiveUpdatesContext value={value}>
       <DesktopNotifications viewing={viewing} />

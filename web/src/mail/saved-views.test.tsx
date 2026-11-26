@@ -7,8 +7,8 @@ import { FakeEventSource, stubEventSource } from '@/test/fake-event-source.ts'
 import { bodiesTo, HOME, messageItem, queriesTo, stubMailApi, WORK, type FakeMailState } from '@/test/fake-mail-api.ts'
 import { renderMailApp } from '@/test/mail-app.tsx'
 
-const LISTS: SavedView = { id: 4, name: 'Lists', sources: [{ account_id: WORK, folder: 'Lists' }], query: null, position: 0 }
-const UNREAD: SavedView = { id: 5, name: 'Unread from Ada', sources: null, query: 'from:ada is:unread', position: 1 }
+const LISTS: SavedView = { id: 4, name: 'Lists', sources: [{ account_id: WORK, folder: 'Lists' }], query: null, subfolders: false, position: 0 }
+const UNREAD: SavedView = { id: 5, name: 'Unread from Ada', sources: null, query: 'from:ada is:unread', subfolders: false, position: 1 }
 
 function state(fields: Partial<FakeMailState> = {}): FakeMailState {
   return {
@@ -44,16 +44,18 @@ afterEach(() => {
 })
 
 describe('the views in the sidebar', () => {
-  it('list All inboxes and the saved views in order, with the unread count of folders already listed', async () => {
-    stubMailApi(state())
+  it("list All inboxes and the saved views in order, with the unread count of every account's folders", async () => {
+    const listed = state()
+    listed.folders[HOME] = [{ path: 'INBOX', role: 'inbox', unread: 3, total: 3 }]
+    stubMailApi(listed)
     renderMailApp('/mail')
 
     await screen.findByRole('list', { name: 'Messages' })
+    // HOME's folders are listed for the counts though HOME is not open: All inboxes counts both.
     await waitFor(() => {
-      expect(viewNames()).toEqual(['All inboxes', 'Lists4', 'Unread from Ada'])
+      expect(viewNames()).toEqual(['All inboxes4', 'Lists4', 'Unread from Ada'])
     })
-    // HOME's folders are not listed yet: All inboxes says no count rather than a wrong one.
-    expect(within(views()).getByRole('link', { name: 'All inboxes' })).toBeInTheDocument()
+    expect(within(views()).getByRole('link', { name: 'All inboxes, 4 unread' })).toBeInTheDocument()
     expect(within(views()).getByRole('link', { name: 'Lists, 4 unread' })).toBeInTheDocument()
   })
 
@@ -64,7 +66,7 @@ describe('the views in the sidebar', () => {
     renderMailApp('/mail')
 
     await screen.findByRole('list', { name: 'Messages' })
-    await userEvent.click(within(views()).getByRole('link', { name: 'All inboxes' }))
+    await userEvent.click(within(views()).getByRole('link', { name: /^All inboxes/ }))
 
     const list = await screen.findByRole('list', { name: 'Messages' })
     await within(list).findByRole('link', { name: /From home/ })
@@ -75,7 +77,6 @@ describe('the views in the sidebar', () => {
     expect(within(views()).getByRole('link', { name: /^All inboxes/ })).toHaveAttribute('aria-current', 'page')
     const folders = screen.getByRole('tree', { name: 'Folders of work' })
     expect(within(folders).getByRole('treeitem', { name: /Inbox/ })).not.toHaveAttribute('aria-current')
-    expect(screen.queryByRole('group', { name: 'Show only' })).not.toBeInTheDocument()
 
     // The row's actions act on it as anywhere else.
     const home = within(list).getByRole('link', { name: /From home/ }).closest('li')
@@ -103,6 +104,7 @@ describe('the views in the sidebar', () => {
         { account_id: WORK, folder: 'Work' },
       ],
       query: null,
+      subfolders: false,
       position: 2,
     }
     const fetchMock = stubMailApi(
@@ -199,13 +201,13 @@ describe('the views in the sidebar', () => {
     await userEvent.type(name, '  Mailing lists ')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Rename' }))
     await waitFor(() => {
-      expect(viewNames()).toEqual(['All inboxes', 'Mailing lists4', 'Unread from Ada'])
+      expect(viewNames()).toEqual(['All inboxes1', 'Mailing lists4', 'Unread from Ada'])
     })
     expect(bodiesTo(fetchMock, '/api/v1/mail/views/4').at(-1)).toEqual({ name: 'Mailing lists' })
 
     await userEvent.click(within(await openMenu('Mailing lists')).getByRole('menuitem', { name: 'Move down' }))
     await waitFor(() => {
-      expect(viewNames()).toEqual(['All inboxes', 'Unread from Ada', 'Mailing lists4'])
+      expect(viewNames()).toEqual(['All inboxes1', 'Unread from Ada', 'Mailing lists4'])
     })
     expect(bodiesTo(fetchMock, '/api/v1/mail/views/order')).toEqual([{ view_ids: [5, 4] }])
     const menu = await openMenu('Mailing lists')
@@ -215,7 +217,7 @@ describe('the views in the sidebar', () => {
     dialog = screen.getByRole('dialog', { name: 'Delete the view “Mailing lists”' })
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
     await waitFor(() => {
-      expect(viewNames()).toEqual(['All inboxes', 'Unread from Ada'])
+      expect(viewNames()).toEqual(['All inboxes1', 'Unread from Ada'])
     })
     expect(await screen.findByRole('link', { name: /From work/ })).toBeInTheDocument()
   })
@@ -227,7 +229,7 @@ describe('the views in the sidebar', () => {
     await screen.findByRole('link', { name: /A list post/ })
     await userEvent.click(within(await openMenu('Lists')).getByRole('menuitem', { name: 'Move down' }))
     expect(await screen.findByText('Could not change the view.')).toBeInTheDocument()
-    expect(viewNames()).toEqual(['All inboxes', 'Lists4', 'Unread from Ada'])
+    expect(viewNames()).toEqual(['All inboxes1', 'Lists4', 'Unread from Ada'])
   })
 
   it('say a view opened from the URL is gone', async () => {
@@ -238,7 +240,75 @@ describe('the views in the sidebar', () => {
   })
 })
 
+describe("a view's unread count", () => {
+  it('counts a Gmail message under two of its labels once, as the server counts them', async () => {
+    const gmail: SavedView = {
+      id: 7,
+      name: 'Labels',
+      sources: [
+        { account_id: WORK, folder: 'INBOX' },
+        { account_id: WORK, folder: 'Work' },
+      ],
+      query: null,
+      subfolders: false,
+      position: 0,
+    }
+    const listed = state({ savedViews: [gmail], foldersUnread: { [WORK]: 2 } })
+    listed.folders[WORK] = [
+      { path: 'INBOX', role: 'inbox', unread: 1, total: 1 },
+      { path: '[Gmail]/All Mail', role: 'all', unread: 3, total: 3 },
+      { path: 'Work', role: null, unread: 2, total: 2 },
+    ]
+    const fetchMock = stubMailApi(listed)
+    renderMailApp('/mail')
+
+    await screen.findByRole('list', { name: 'Messages' })
+    expect(await within(views()).findByRole('link', { name: 'Labels, 2 unread' })).toBeInTheDocument()
+    expect(queriesTo(fetchMock, '/api/v1/mail/accounts/1/folders/unread').map((query) => query.getAll('folder'))).toEqual([['INBOX', 'Work']])
+  })
+})
+
+describe('the quick filters in a view', () => {
+  it('narrow its list as the server reads it, kept until another list is opened', async () => {
+    const listed = state()
+    listed.messages['1/Lists'] = [
+      messageItem(WORK, 'Lists', 2, { subject: 'Unread post', flags: { seen: false, flagged: false, answered: false, forwarded: false, draft: false, handled: false } }),
+      messageItem(WORK, 'Lists', 1, { subject: 'A list post' }),
+    ]
+    const fetchMock = stubMailApi(listed)
+    renderMailApp('/mail?view=4')
+
+    const list = await screen.findByRole('list', { name: 'Messages' })
+    await within(list).findByRole('link', { name: /A list post/ })
+    await userEvent.click(within(screen.getByRole('group', { name: 'Show only' })).getByRole('button', { name: 'Unread' }))
+
+    await waitFor(() => {
+      expect(within(screen.getByRole('list', { name: 'Messages' })).queryByRole('link', { name: /A list post/ })).not.toBeInTheDocument()
+    })
+    expect(within(screen.getByRole('list', { name: 'Messages' })).getByRole('link', { name: /Unread post/ })).toBeInTheDocument()
+    expect(queriesTo(fetchMock, '/api/v1/mail/views/4/messages').map((query) => query.get('unread'))).toEqual([null, 'true'])
+  })
+})
+
 describe('Save as view', () => {
+  it("keeps a search of a folder with its subfolders so", async () => {
+    const listed = state({ savedViews: [] })
+    listed.folders[WORK]?.push({ path: 'Lists/Deep', role: null, unread: 0, total: 0 })
+    const fetchMock = stubMailApi(listed)
+    renderMailApp(`/mail?account=1&folder=Lists&sub=true&q=${encodeURIComponent(JSON.stringify({ account: '1', folder: 'Lists', from: 'ada' }))}`)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Save as view' }))
+    const dialog = screen.getByRole('dialog', { name: 'Save this search as a view' })
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Ada in lists')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => {
+      expect(bodiesTo(fetchMock, '/api/v1/mail/views').filter(Boolean)).toEqual([
+        { name: 'Ada in lists', query: 'from:ada in:Lists account:1', subfolders: true },
+      ])
+    })
+  })
+
   it('keeps the search shown as a view, named, and opens it', async () => {
     const fetchMock = stubMailApi(
       state({ savedViews: [], searchResult: { messages: [messageItem(WORK, 'INBOX', 3, { subject: 'From Ada' })], next_cursor: null, failures: [] } }),

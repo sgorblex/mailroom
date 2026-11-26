@@ -23,6 +23,11 @@ export function foldersKey(account: AccountId): readonly unknown[] {
   return [...ALL_FOLDERS_KEY, account]
 }
 
+/** The unread messages of some of the account's folders, each once: read again with its folders. */
+export function foldersUnreadKey(account: AccountId, folders: readonly string[]): readonly unknown[] {
+  return [...foldersKey(account), 'unread', [...folders].sort()]
+}
+
 /** Every page of every list. */
 export const ALL_MESSAGES_KEY = ['messages'] as const
 
@@ -282,9 +287,9 @@ export function fetchPage<T>(
 }
 
 /** Each account's folders as already listed, read from the cache only: nothing is asked for them here. */
-export function useListedFolders(accounts: readonly AccountId[]): (account: AccountId) => MailFolder[] | undefined {
+export function useListedFolders(accounts: readonly AccountId[], load = false): (account: AccountId) => MailFolder[] | undefined {
   const lists = useQueries({
-    queries: accounts.map((account) => ({ ...foldersQuery(account), enabled: false })),
+    queries: accounts.map((account) => ({ ...foldersQuery(account), enabled: load })),
   })
   return (account) => lists[accounts.indexOf(account)]?.data
 }

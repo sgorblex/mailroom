@@ -8,6 +8,7 @@ from mailroom.mail.index.interest import (
     INTEREST_LASTS,
     drop_interest,
     hold_interest,
+    hold_interests,
     prune_interest,
 )
 from mailroom.mail.index.settings import (
@@ -40,6 +41,7 @@ __all__ = [
     "effective_max_age",
     "fail_folder",
     "hold_interest",
+    "hold_interests",
     "index_status",
     "max_age_cap",
     "notify",

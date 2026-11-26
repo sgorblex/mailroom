@@ -357,7 +357,7 @@ def test_an_open_stream_views_another_folder_in_place(
         url, json={"stream": STREAM_NAME, "account": ACCOUNT, "folder": "Archive"}
     )
     assert moved.status_code == 204
-    assert stream.interest == (ACCOUNT, "Archive")
+    assert stream.interests == ((ACCOUNT, "Archive"),)
     # Another stream still views INBOX: its interest stays.
     assert sorted(_interests(db_session)) == [
         (user.id, ACCOUNT, "Archive"),
@@ -369,11 +369,11 @@ def test_an_open_stream_views_another_folder_in_place(
         url, json={"stream": STREAM_NAME, "account": ACCOUNT, "folder": "inbox"}
     )
     assert back.status_code == 204
-    assert stream.interest == (ACCOUNT, "INBOX")
+    assert stream.interests == ((ACCOUNT, "INBOX"),)
     assert _interests(db_session) == [(user.id, ACCOUNT, "INBOX")]
     cleared = user_client.post(url, json={"stream": STREAM_NAME, "account": None, "folder": None})
     assert cleared.status_code == 204
-    assert stream.interest is None
+    assert stream.interests == ()
     assert _interests(db_session) == []
     assert not stream.ended
 
@@ -387,6 +387,48 @@ def test_an_open_stream_views_another_folder_in_place(
         user_client.post(url, json={"stream": "short", "account": None, "folder": None}).status_code
         == 422
     )
+
+
+def test_a_stream_holds_the_folders_of_the_view_shown(
+    user_client: TestClient,
+    application: FastAPI,
+    db_session: Session,
+    user: User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for path in ("INBOX", "Archive", "Lists"):
+        _folder(db_session, user, path)
+    hub = _hub()
+    monkeypatch.setattr(application.state, "mail_events", hub)
+    stream = hub.open(user.id, None, name=STREAM_NAME)
+    url = f"{EVENTS}/interest"
+
+    def viewing(*folders: str) -> int:
+        body = {
+            "stream": STREAM_NAME,
+            "account": None,
+            "folder": None,
+            "folders": [{"account": ACCOUNT, "folder": f} for f in folders],
+        }
+        return user_client.post(url, json=body).status_code
+
+    # Off the index ("Gone") nothing is held; the stream knows it all the same.
+    assert viewing("Archive", "Lists", "Gone") == 204
+    assert stream.interests == ((ACCOUNT, "Archive"), (ACCOUNT, "Lists"), (ACCOUNT, "Gone"))
+    assert sorted(_interests(db_session)) == [
+        (user.id, ACCOUNT, "Archive"),
+        (user.id, ACCOUNT, "Lists"),
+    ]
+    expiries = db_session.scalars(select(MailViewInterest.expires_at)).all()
+    assert len(set(expiries)) == 1
+    assert viewing("Lists", "inbox") == 204
+    db_session.expire_all()
+    assert sorted(_interests(db_session)) == [
+        (user.id, ACCOUNT, "INBOX"),
+        (user.id, ACCOUNT, "Lists"),
+    ]
+    assert viewing(*(f"Folder {n}" for n in range(events_route.VIEWED_FOLDERS + 1))) == 422
+    hub.close_stream(stream)
 
 
 def test_a_stream_closing_while_its_new_folder_is_held_leaves_no_interest(
@@ -403,13 +445,13 @@ def test_a_stream_closing_while_its_new_folder_is_held_leaves_no_interest(
     hub = _hub()
     monkeypatch.setattr(application.state, "mail_events", hub)
     stream = hub.open(user.id, None, name=STREAM_NAME)
-    hold_one = events_route._hold_one  # noqa: SLF001
+    hold_some = events_route._hold_some  # noqa: SLF001
 
-    def closed_meanwhile(db: Session, user_id: int, interest: Any) -> None:
-        hub.close_stream(stream)  # its ``finally`` dropped the interest not held yet
-        hold_one(db, user_id, interest)
+    def closed_meanwhile(db: Session, user_id: int, interests: Any) -> None:
+        hub.close_stream(stream)  # its ``finally`` dropped the interests not held yet
+        hold_some(db, user_id, interests)
 
-    monkeypatch.setattr(events_route, "_hold_one", closed_meanwhile)
+    monkeypatch.setattr(events_route, "_hold_some", closed_meanwhile)
     moved = user_client.post(
         f"{EVENTS}/interest", json={"stream": STREAM_NAME, "account": ACCOUNT, "folder": "Archive"}
     )
@@ -686,7 +728,7 @@ def test_an_interest_that_cannot_be_held_is_logged_and_the_stream_goes_on(
     def fail(*_args: object, **_kwargs: object) -> None:
         raise RuntimeError("Quarterly report from ann@example.org")
 
-    monkeypatch.setattr(events_route, "hold_interest", fail)
+    monkeypatch.setattr(events_route, "hold_interests", fail)
 
     async def scenario(application: FastAPI, hub: EventHub, cookie: str) -> None:
         stream = await open_stream(application, cookie, f"account={ACCOUNT}&folder=INBOX")

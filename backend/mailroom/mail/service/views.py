@@ -56,10 +56,12 @@ def view_messages(
     limit: int = 25,
     cursor: str | None = None,
     group: bool = False,
+    subfolders: bool = False,
     via: Via = "web",
 ) -> ViewPage:
     """The messages of ``sources`` (a folder ``ALL_FOLDERS``: every folder of its account, as a
-    search reads them) matching ``query``, newest first, from the index only. Sources of an
+    search reads them; with ``subfolders``, each folder's subfolders too) matching ``query``,
+    newest first, from the index only. Sources of an
     account that is not the user's are left out. A source the server must be asked about and
     cannot be is a failure of the page; a cursor whose folder changed is ``stale_reference``.
     ``group``: by conversation (a ``ConversationPage``)."""
@@ -85,7 +87,9 @@ def view_messages(
                 failures = resumed.failures(HOST_CODES)
                 not_indexed: list[Source] = []
             else:
-                picked, failures, not_indexed = view_sources(db, connections, user_id, mine)
+                picked, failures, not_indexed = view_sources(
+                    db, connections, user_id, mine, subfolders=subfolders
+                )
                 after = None
             rows = index_reads.read_page_rows(
                 db,
@@ -116,10 +120,16 @@ def view_messages(
 
 
 def view_sources(
-    db: Session, connections: MailConnections, user_id: int, sources: Sequence[Source]
+    db: Session,
+    connections: MailConnections,
+    user_id: int,
+    sources: Sequence[Source],
+    *,
+    subfolders: bool = False,
 ) -> tuple[list[IndexSource], list[PageFailure], list[Source]]:
-    """``sources`` as the index reads them, one by one, merged per indexed folder; with the
-    failures of those the server could not answer for, and the sources left out."""
+    """``sources`` as the index reads them (with ``subfolders``, each one's subfolders too, as
+    the server lists them), one by one, merged per indexed folder; with the failures of those
+    the server could not answer for, and the sources left out."""
     ready = index_reads.ready_rows(db, user_id, [source.account for source in sources])
     indexed = {account for account, _ in ready}
     listed: dict[int, list[Folder]] = {}
@@ -141,7 +151,12 @@ def view_sources(
                 not_indexed.append(source)
                 continue
             wanted = [source]
-            if source.folder == ALL_FOLDERS:
+            if subfolders and source.folder != ALL_FOLDERS:
+                paths = core.read_folders(
+                    connections, source.account, source.folder, subfolders=True
+                )
+                wanted = [Source(source.account, path) for path in paths]
+            elif source.folder == ALL_FOLDERS:
                 paths = core.searchable_folders(connections, source.account)
                 wanted = index_reads.every_folder_sources(
                     db,
@@ -179,7 +194,9 @@ def _merged(found: Sequence[IndexSource]) -> list[IndexSource]:
             continue
         live = tuple(dict.fromkeys((*held.live, *source.live)))
         if held.labels is None or source.labels is None:
-            out[source.folder_id] = replace(held, labels=None, live=live, listed=())
+            # All Mail read whole: its live tail is All Mail's alone, not a label's again.
+            whole = held if held.labels is None else source
+            out[source.folder_id] = replace(held, labels=None, live=whole.live, listed=())
             continue
         labels = tuple(sorted({*held.labels, *source.labels}))
         listed = dict(held.listed)

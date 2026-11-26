@@ -208,11 +208,11 @@ def _sender(message: MailIndexMessage) -> str:
 
 @dataclass(eq=False, slots=True)
 class Stream:
-    """One open stream of ``user_id``'s; ``interest``, the folder its browser views; ``name``,
-    what its browser calls it, to change ``interest`` in place."""
+    """One open stream of ``user_id``'s; ``interests``, the folders its browser views (the one
+    shown, or a view's); ``name``, what its browser calls it, to change them in place."""
 
     user_id: int
-    interest: Interest | None
+    interests: tuple[Interest, ...]
     name: str | None = None
     queue: asyncio.Queue[MailEvent | None] = field(
         default_factory=lambda: asyncio.Queue(QUEUE_BOUND)
@@ -302,7 +302,7 @@ class EventHub:
         the user's already called ``name`` loses it."""
         self.check_capacity(user_id)
         self._prune()
-        stream = Stream(user_id, interest, name)
+        stream = Stream(user_id, () if interest is None else (interest,), name)
         streams = self._streams.setdefault(user_id, [])
         for other in streams:
             if name is not None and other.name == name:
@@ -346,7 +346,7 @@ class EventHub:
 
     def viewing(self, user_id: int, interest: Interest) -> bool:
         """Whether one of the user's open streams views ``interest``."""
-        return any(stream.interest == interest for stream in self._streams.get(user_id, ()))
+        return any(interest in stream.interests for stream in self._streams.get(user_id, ()))
 
     def publish(self, user_id: int, events: Sequence[MailEvent]) -> None:
         """Hand ``events`` to each of the user's streams, each with its id, and keep them for a

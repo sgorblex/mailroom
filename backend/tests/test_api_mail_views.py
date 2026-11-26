@@ -6,6 +6,8 @@ folders dropped with it."""
 
 from __future__ import annotations
 
+import base64
+import json
 import logging
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -19,12 +21,27 @@ from mailroom.mail import view_scopes
 from mailroom.mail.index import reads
 from mailroom.mail.index.reads import IndexCursor, decode_cursor
 from mailroom.mail.saved_views import MAX_VIEWS
+from mailroom.mail.service import read as read_service
 from mailroom.mail.service.views import view_sources
 from mailroom.models import MailIndexFolder, SavedView
-from mailroom_core.mail import MailError, MessageRef, Source, format_ref
+from mailroom_core.mail import (
+    MailError,
+    MessageRef,
+    MessageSummary,
+    Page,
+    PageFailure,
+    Position,
+    Source,
+    cursor_failures,
+    format_ref,
+)
+from mailroom_core.mail import decode_cursor as decode_live_cursor
+from mailroom_core.mail import encode_cursor as encode_live_cursor
+from mailroom_core.testing import mime, seed
 from tests.test_api_accounts import added, new_account
-from tests.test_api_mail import MAIL
-from tests.test_mail_index_reads import ALL_MAIL, GMAIL, UTC_ZONE, ready
+from tests.test_api_mail import MAIL, Mailbox, create_archive
+from tests.test_api_mail import mailbox as mailbox  # the fixture
+from tests.test_mail_index_reads import ALL_MAIL, GMAIL, UTC_ZONE, folder, ready
 from tests.test_mail_index_rows import message
 
 if TYPE_CHECKING:
@@ -87,6 +104,7 @@ def test_a_user_keeps_names_orders_and_deletes_views(
             {"account_id": work, "folder": "Lists/Secret"},
         ],
         "query": None,
+        "subfolders": False,
         "position": 0,
     }
     status, unread = _create(user_client, name="Unread", query="is:unread from:ada")
@@ -703,3 +721,447 @@ def test_an_account_number_not_the_users_is_refused(
     db_session.commit()
     refused = api_client.get(f"{VIEWS}/{view['id']}/messages")
     assert (refused.status_code, _code(refused)) == (404, "not_found")
+
+
+def test_quick_filters_narrow_a_view(
+    user_client: TestClient, db_session: Session, user: User
+) -> None:
+    work = added(user_client, new_account("work"))
+    inbox = ready(db_session, user, work, "INBOX")
+    db_session.add_all(
+        [
+            message(inbox, user.id, 1, received=DAY, subject="read", flags=["\\Seen"]),
+            message(
+                inbox,
+                user.id,
+                2,
+                received=DAY + timedelta(hours=1),
+                subject="starred",
+                flags=["\\Seen", "\\Flagged"],
+            ),
+            message(
+                inbox,
+                user.id,
+                3,
+                received=DAY + timedelta(hours=2),
+                subject="attached",
+                has_attachments=True,
+            ),
+        ]
+    )
+    db_session.commit()
+    _, folders = _create(
+        user_client, name="Work", sources=[{"account_id": work, "folder": "INBOX"}]
+    )
+    _, read = _create(user_client, name="Read", query="is:read")
+
+    def subjects(view: object, **only: bool) -> list[str]:
+        return _subjects(user_client.get(f"{VIEWS}/{view}/messages", params=only).json())
+
+    assert subjects(folders["id"], unread=True) == ["attached"]
+    assert subjects(folders["id"], flagged=True) == ["starred"]
+    assert subjects(folders["id"], has_attachment=True) == ["attached"]
+    assert subjects("all_inboxes", unread=True, has_attachment=True) == ["attached"]
+    # A view's own criteria stand: read mail only, and unread mail only, is nothing.
+    assert subjects(read["id"], flagged=True) == ["starred"]
+    assert subjects(read["id"], unread=True) == []
+    grouped = user_client.get(
+        f"{VIEWS}/{read['id']}/messages", params={"unread": True, "group": "thread"}
+    ).json()
+    assert (grouped["messages"], grouped["conversations"]) == ([], [])
+
+
+def test_a_saved_search_keeps_its_subfolders(
+    user_client: TestClient, db_session: Session, user: User
+) -> None:
+    work = added(user_client, new_account("work"))
+    status, view = _create(user_client, name="Projects", query="in:Projects", subfolders=True)
+    assert (status, view["subfolders"]) == (201, True)
+    refused = [
+        {
+            "name": "Folders",
+            "sources": [{"account_id": work, "folder": "INBOX"}],
+            "subfolders": True,
+        },
+        {"name": "Everywhere", "query": "in:* is:unread", "subfolders": True},
+    ]
+    for body in refused:
+        response = user_client.post(VIEWS, json=body)
+        assert (response.status_code, _code(response)) == (400, "invalid_argument")
+    url = f"{VIEWS}/{view['id']}"
+    assert user_client.patch(url, json={"subfolders": False}).json()["subfolders"] is False
+    assert user_client.patch(url, json={"subfolders": True}).json()["subfolders"] is True
+    # Another search, or folders, take the view's choice back.
+    assert user_client.patch(url, json={"query": "in:Work"}).json()["subfolders"] is False
+    changed = user_client.patch(url, json={"query": "in:Work", "subfolders": True}).json()
+    assert changed["subfolders"] is True
+    sources = [{"account_id": work, "folder": "INBOX"}]
+    assert user_client.patch(url, json={"sources": sources}).json()["subfolders"] is False
+    folders = user_client.patch(url, json={"subfolders": True})
+    assert (folders.status_code, _code(folders)) == (400, "invalid_argument")
+    listed = user_client.get(VIEWS).json()["views"]
+    assert [v["subfolders"] for v in listed] == [False]
+
+
+def test_a_saved_search_reads_its_folders_subfolders_from_the_index(
+    db_session: Session, user: User
+) -> None:
+    work = ready(db_session, user, 1, "Work")
+    sub = ready(db_session, user, 1, "Work/Sub")
+    ready(db_session, user, 1, "Home")
+    listing = [folder("INBOX", role="inbox"), folder("Work"), folder("Work/Sub"), folder("Home")]
+    connections: Any = SimpleNamespace(
+        folders=lambda _: listing, capabilities=lambda _: SimpleNamespace(gmail=False)
+    )
+    picked, failures, _ = view_sources(
+        db_session, connections, user.id, [Source(1, "Work")], subfolders=True
+    )
+    assert (sorted(s.folder_id for s in picked), failures) == (sorted([work, sub]), [])
+    alone, _, _ = view_sources(db_session, connections, user.id, [Source(1, "Work")])
+    assert [s.folder_id for s in alone] == [work]
+
+
+def test_all_mail_with_a_label_reads_all_mail_alone_live(db_session: Session, user: User) -> None:
+    every = ready(db_session, user, 1, ALL_MAIL)
+    connections: Any = SimpleNamespace(
+        folders=lambda _: GMAIL, capabilities=lambda _: SimpleNamespace(gmail=True)
+    )
+    for both in [
+        [Source(1, "Work"), Source(1, ALL_MAIL)],
+        [Source(1, ALL_MAIL), Source(1, "Work")],
+    ]:
+        [merged], _, _ = view_sources(db_session, connections, user.id, both)
+        [together] = reads.index_sources(
+            db_session, user.id, both, gmail=lambda _: True, listing=lambda _: GMAIL
+        ) or [None]
+        for source in (merged, together):
+            assert (source.folder_id, source.labels, source.live) == (every, None, (ALL_MAIL,))
+
+
+def test_a_search_in_a_view_reads_only_its_folders_off_the_index_live(
+    user_client: TestClient, db_session: Session, user: User
+) -> None:
+    work = added(user_client, new_account("work"))
+    home = added(user_client, new_account("home"))
+    inbox = ready(db_session, user, work, "INBOX")
+    db_session.add_all(
+        [
+            message(inbox, user.id, 1, received=DAY, subject="older"),
+            message(inbox, user.id, 2, received=DAY + timedelta(hours=1), subject="newer"),
+        ]
+    )
+    db_session.commit()
+    sources = [{"account_id": work, "folder": "INBOX"}, {"account_id": home, "folder": "Archive"}]
+    _, both = _create(user_client, name="Both", sources=sources)
+
+    first = _search(user_client, view=both["id"], unread=True, limit=1).json()
+    # The indexed INBOX from the index; only Archive, off it, was read live (and failed).
+    failed = [{"account_id": home, "folder": "Archive", "code": "unreachable"}]
+    assert (_subjects(first), first["failures"]) == (["newer"], failed)
+    rest = _search(user_client, view=both["id"], unread=True, cursor=first["next_cursor"]).json()
+    assert (_subjects(rest), rest["next_cursor"], rest["failures"]) == (["older"], None, failed)
+
+
+def _live_reader(
+    held: dict[Source, list[tuple[int, datetime]]], failing: frozenset[Source] = frozenset()
+) -> Any:
+    """mailroom-core's ``read_page`` over ``held`` (each folder's UIDs and arrivals, highest UID
+    first), its cursor the same; the ``failing`` folders fail, carried on by the cursor."""
+
+    def read(
+        sources: list[Source], _criteria: Any, *, limit: int, cursor: str | None, **_: Any
+    ) -> Page:
+        positions = None if cursor is None else decode_live_cursor(cursor)
+        failures = [] if cursor is None else cursor_failures(cursor)
+        found: list[tuple[datetime, Source, int]] = []
+        more: dict[Source, bool] = {}
+        for source in sources:
+            if positions is None and source in failing:
+                failures.append(PageFailure(source.account, source.folder, "unreachable", "x"))
+                continue
+            at = None
+            if positions is not None:
+                at = next(
+                    (
+                        p
+                        for p in positions
+                        if (p.account, p.folder) == (source.account, source.folder)
+                    ),
+                    None,
+                )
+                if at is None:
+                    continue
+            below = None if at is None or at.before_uid == 0 else at.before_uid
+            own = [(uid, when) for uid, when in held[source] if below is None or uid < below]
+            more[source] = len(own) > limit
+            found += [(when, source, uid) for uid, when in own[:limit]]
+        taken = sorted(found, key=lambda each: each[0], reverse=True)[:limit]
+        following = []
+        for source, beyond in more.items():
+            mine = [uid for _, s, uid in taken if s == source]
+            left = [uid for _, s, uid in found if s == source and uid not in mine]
+            if mine and (left or beyond):
+                following.append(Position(source.account, source.folder, "7", min(mine)))
+            elif not mine and (left or beyond):
+                following.append(Position(source.account, source.folder, "", 0))
+        messages = tuple(
+            MessageSummary(
+                ref=format_ref(MessageRef(source.account, source.folder, 7, uid)),
+                account=source.account,
+                folder=source.folder,
+                uid=uid,
+                uid_validity=7,
+                date=when,
+                received=when,
+                sender=(),
+                subject=f"live {uid}",
+                flags=frozenset(),
+                has_attachments=False,
+                preview=None,
+                size=1,
+            )
+            for when, source, uid in taken
+        )
+        following_cursor = encode_live_cursor(following, failures) if following else None
+        return Page(messages, following_cursor, tuple(failures))
+
+    return read
+
+
+def _mixed_pages(
+    db_session: Session,
+    sessions: sessionmaker[Session],
+    user: User,
+    live: Any,
+    tail: list[Any],
+    limit: int,
+) -> list[Page]:
+    """Every page of INBOX (account 1, from the index) merged with ``tail`` read by ``live``."""
+    connections: Any = SimpleNamespace(folders=lambda _: [], capabilities=lambda _: None)
+    ctx: Any = SimpleNamespace(session_maker=sessions)
+    picked = reads.index_sources(
+        db_session, user.id, [Source(1, "INBOX")], gmail=lambda _: False, listing=lambda _: []
+    )
+    assert picked is not None
+    pages: list[Page] = []
+    key, cursor, failures = None, None, []
+    while len(pages) < 10:
+        page = read_service._mixed_page(  # noqa: SLF001
+            ctx,
+            connections,
+            live,
+            user.id,
+            picked,
+            tail,
+            None,
+            UTC_ZONE,
+            limit,
+            key=key,
+            cursor=cursor,
+            failures=failures,
+            group=False,
+        )
+        pages.append(page)
+        resumed = decode_cursor(page.next_cursor)
+        if resumed is None:
+            break
+        picked, key, tail, cursor = (
+            list(resumed.sources),
+            resumed.key,
+            list(resumed.tail),
+            resumed.live,
+        )
+        failures = resumed.failures(read_service.HOST_CODES)
+    return pages
+
+
+def _seen(pages: list[Page]) -> list[list[tuple[str, int]]]:
+    return [[(m.folder, m.uid) for m in page.messages] for page in pages]
+
+
+def _inbox_at(db_session: Session, user: User, hours: tuple[int, ...]) -> None:
+    inbox = ready(db_session, user, 1, "INBOX")
+    db_session.add_all(
+        [message(inbox, user.id, uid, received=DAY + timedelta(hours=uid)) for uid in hours]
+    )
+    db_session.commit()
+
+
+def _at(*uids_hours: tuple[int, int]) -> list[tuple[int, datetime]]:
+    return [(uid, DAY + timedelta(hours=hour)) for uid, hour in uids_hours]
+
+
+def test_a_mixed_read_merges_the_index_and_the_live_folders_by_date(
+    db_session: Session, user: User, sessions: sessionmaker[Session]
+) -> None:
+    _inbox_at(db_session, user, (0, 2, 4))
+    live = _live_reader({Source(1, "Archive"): _at((12, 5), (11, 3), (10, 1))})
+    pages = _mixed_pages(db_session, sessions, user, live, [(1, "Archive", None)], 2)
+    assert _seen(pages) == [
+        [("Archive", 12), ("INBOX", 4)],
+        [("Archive", 11), ("INBOX", 2)],
+        [("Archive", 10), ("INBOX", 0)],
+    ]
+
+
+def test_a_mixed_read_goes_on_in_several_live_folders_partly_read(
+    db_session: Session, user: User, sessions: sessionmaker[Session]
+) -> None:
+    _inbox_at(db_session, user, (0, 3, 6))
+    live = _live_reader(
+        {Source(1, "Archive"): _at((12, 5), (11, 2)), Source(1, "Lists"): _at((22, 4), (21, 1))}
+    )
+    tail = [(1, "Archive", None), (1, "Lists", None)]
+    pages = _mixed_pages(db_session, sessions, user, live, tail, 2)
+    assert _seen(pages) == [
+        [("INBOX", 6), ("Archive", 12)],
+        [("Lists", 22), ("INBOX", 3)],
+        [("Archive", 11), ("Lists", 21)],
+        [("INBOX", 0)],
+    ]
+
+
+def test_a_row_comes_before_a_live_message_that_arrived_at_the_same_time(
+    db_session: Session, user: User, sessions: sessionmaker[Session]
+) -> None:
+    _inbox_at(db_session, user, (2,))
+    live = _live_reader({Source(1, "Archive"): _at((10, 2))})
+    pages = _mixed_pages(db_session, sessions, user, live, [(1, "Archive", None)], 1)
+    assert _seen(pages) == [[("INBOX", 2)], [("Archive", 10)]]
+
+
+def test_a_live_folder_failing_stays_a_failure_on_every_page(
+    db_session: Session, user: User, sessions: sessionmaker[Session]
+) -> None:
+    _inbox_at(db_session, user, (0, 2, 4))
+    broken = Source(1, "Broken")
+    # Archive is read whole on the first page (no cursor of mailroom-core's) but only partly
+    # shown: the failure must go on in the cursor made in its place.
+    live = _live_reader(
+        {Source(1, "Archive"): _at((11, 3), (10, 1)), broken: []}, failing=frozenset({broken})
+    )
+    tail = [(1, "Archive", None), (1, "Broken", None)]
+    pages = _mixed_pages(db_session, sessions, user, live, tail, 2)
+    assert _seen(pages) == [
+        [("INBOX", 4), ("Archive", 11)],
+        [("INBOX", 2), ("Archive", 10)],
+        [("INBOX", 0)],
+    ]
+    for page in pages:
+        assert [(f.account, f.folder) for f in page.failures] == [(1, "Broken")]
+
+
+def _forged(*body: Any) -> str:
+    text = json.dumps([reads.CURSOR_VERSION, reads.MIXED, *body]).encode()
+    return base64.urlsafe_b64encode(text).rstrip(b"=").decode("ascii")
+
+
+def test_a_forged_mixed_cursor_is_refused(
+    user_client: TestClient, db_session: Session, user: User
+) -> None:
+    work = added(user_client, new_account("work"))
+    home = added(user_client, new_account("home"))
+    ready(db_session, user, work, "INBOX")
+    sources = [{"account_id": work, "folder": "INBOX"}, {"account_id": home, "folder": "Archive"}]
+    _, view = _create(user_client, name="Both", sources=sources)
+
+    def search(cursor: str) -> tuple[int, str]:
+        response = _search(user_client, view=view["id"], unread=True, cursor=cursor)
+        return response.status_code, _code(response)
+
+    for malformed in (
+        _forged([], None, [[home, "Archive", "not a day"]], None, None),
+        _forged([], None, "tail", None, None),
+        _forged([], None, [], None),
+    ):
+        assert search(malformed) == (400, "invalid_argument")
+    # A cursor of folders not of this search's accounts: another account's.
+    other = home + work + 100
+    assert search(_forged([], None, [[other, "Archive", None]], None, None)) == (
+        409,
+        "stale_reference",
+    )
+    theirs = [[other, "INBOX", 1, 1, None, ["INBOX"], []]]
+    assert search(_forged(theirs, None, [], None, None)) == (409, "stale_reference")
+
+
+def test_a_views_gmail_labels_count_a_message_once(
+    user_client: TestClient, db_session: Session, user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gmail = added(user_client, new_account("gmail"))
+    every = ready(db_session, user, gmail, ALL_MAIL)
+    db_session.add_all(
+        [
+            message(every, user.id, 1, labels=["\\Inbox"]),
+            message(every, user.id, 2, labels=["\\Inbox", "Work"]),
+            message(every, user.id, 3, labels=["Work"], flags=["\\Seen"]),
+            message(every, user.id, 4, labels=["Home"]),
+            message(every, user.id, 5, labels=[]),
+        ]
+    )
+    db_session.commit()
+    server: Any = SimpleNamespace(
+        folders=lambda _: GMAIL, capabilities=lambda _: SimpleNamespace(gmail=True)
+    )
+    monkeypatch.setattr(read_service, "_call", lambda *args, **_: args[6](server))
+    url = f"{MAIL}/accounts/{gmail}/folders/unread"
+
+    def unread(*folders: str) -> Any:
+        return user_client.get(url, params={"folder": list(folders)}).json()["unread"]
+
+    assert unread("INBOX", "Work") == 2
+    assert unread("Work", "Home") == 2
+    assert unread("INBOX", ALL_MAIL) == 4
+    # Spam is none of All Mail's: the folders' own counts add up.
+    assert unread("INBOX", "[Gmail]/Spam") is None
+    off: Any = SimpleNamespace(
+        folders=lambda _: GMAIL, capabilities=lambda _: SimpleNamespace(gmail=False)
+    )
+    monkeypatch.setattr(read_service, "_call", lambda *args, **_: args[6](off))
+    assert unread("INBOX", "Work") is None
+    assert user_client.get(url).status_code == 422
+
+
+def test_the_unread_of_folders_is_the_users_own_accounts_only(
+    api_client: TestClient, db_session: Session, user: User, admin: User
+) -> None:
+    api_client.cookies.set(SESSION_COOKIE_NAME, create_session(db_session, admin))
+    theirs = added(api_client, new_account("admin"))
+    api_client.cookies.set(SESSION_COOKIE_NAME, create_session(db_session, user))
+    response = api_client.get(
+        f"{MAIL}/accounts/{theirs}/folders/unread", params={"folder": ["INBOX"]}
+    )
+    assert response.status_code == 404
+
+
+def test_a_search_in_a_view_merges_the_index_with_its_folders_read_live(
+    mailbox: Mailbox, db_session: Session, user: User
+) -> None:
+    create_archive(mailbox)
+    inbox = ready(db_session, user, 1, "INBOX")
+    at = {day: datetime(2026, 10, day, 9, tzinfo=UTC) for day in range(1, 6)}
+    db_session.add_all(
+        [
+            message(inbox, user.id, 1, received=at[2], subject="indexed 2"),
+            message(inbox, user.id, 2, received=at[4], subject="indexed 4"),
+        ]
+    )
+    db_session.commit()
+    for day in (1, 3, 5):
+        seed(mailbox.server, mailbox.login, "Archive", mime(f"live {day}"), (), at[day])
+    sources = [{"account_id": 1, "folder": "INBOX"}, {"account_id": 1, "folder": "Archive"}]
+    _, view = _create(mailbox.client, name="Both", sources=sources)
+
+    found: list[list[str]] = []
+    cursor = None
+    for _ in range(5):
+        page = mailbox.search(view=view["id"], unread=True, limit=2, cursor=cursor)
+        assert page["failures"] == []
+        found.append(_subjects(page))
+        cursor = page["next_cursor"]
+        if cursor is None:
+            break
+    assert (found, cursor) == (
+        [["live 5", "indexed 4"], ["live 3", "indexed 2"], ["live 1"]],
+        None,
+    )

@@ -13,6 +13,7 @@ import {
   listMessages,
   searchMessages,
   viewMessages,
+  type MailFolder,
   type MatchScope,
   type MessagePage,
   type RefreshScope,
@@ -34,14 +35,14 @@ import { findNode, folderTree, hasListedSubfolders } from './folder-tree.ts'
 import { MAIL_NS } from './i18n.ts'
 import { indexScope, scopeReads } from './index-progress.ts'
 import { IndexingNotice } from './indexing-notice.tsx'
-import { useLiveEvents, useLiveStatus, useLiveViewing } from './live-context.ts'
+import { useLiveEvents, useLiveStatus, useLiveViewedFolders, useLiveViewing, VIEWED_FOLDERS } from './live-context.ts'
 import { ListPane } from './list-pane.tsx'
 import { MailHeader } from './mail-header.tsx'
 import { MessageList } from './message-list.tsx'
 import { useReadingPane } from './reading-pane.ts'
 import { ReadingView } from './reading-view.tsx'
 import { SearchForm } from './search-form.tsx'
-import { useSearchScope } from './search-scope.ts'
+import { useSearchScope, viewScope } from './search-scope.ts'
 import { BulkHost } from './select-matching.tsx'
 import { NewSenderHost } from './new-sender-dialog.tsx'
 import { ScheduledList } from './scheduled-sends.tsx'
@@ -62,11 +63,11 @@ import { ToastHost } from './toast.tsx'
 import { SpamFilterOffer } from './spam-filter-offer.tsx'
 import { OutcomeAnnouncer, Toolbar } from './toolbar.tsx'
 import { QuickFilters } from './quick-filters.tsx'
-import { listQuery, shownView, type MailSearch } from './route-search.ts'
+import { listQuery, shownView, type MailSearch, type QuickFilter } from './route-search.ts'
 import { NotIndexedNotice } from './saved-views.tsx'
 import { isSameFolder, loadedFolders, roleFolder, useTriage } from './triage-context.ts'
 import { TriageProvider } from './triage-provider.tsx'
-import { viewFolder, viewScopes, viewSource, type ShownView } from './views.ts'
+import { viewFolder, viewInterest, viewScopes, viewSource, type ShownView } from './views.ts'
 
 const DEFAULT_FOLDER = 'INBOX'
 /** The account last shown on this device, whose folders `/mail` without one shows. */
@@ -96,6 +97,7 @@ export function MailScreen(): ReactElement {
   // Read once: another tab switching account must not change the one this tab shows.
   const [remembered] = useState(() => readDevicePref<AccountId | null>(ACCOUNT_PREF, null, isAccountId))
   const { included } = useInboxSubfolders()
+  const viewed = useViewSubfolders(search.view)
   useListAhead(accounts.status === 'pending', search, remembered, grouped, included)
   const routed = search.account
   const known = accounts.data?.some((account) => account.id === routed) === true
@@ -170,7 +172,7 @@ export function MailScreen(): ReactElement {
         <MuteProvider>
           <TriageProvider
             sourceKey={grouping(
-              view === undefined ? sourceKey(accountId, folder, requested, listed, included) : viewSource(view, included),
+              view === undefined ? sourceKey(accountId, folder, requested, listed, included, viewed) : viewSource(view, included, search.only),
               grouped,
             )}
             sourceFolder={
@@ -240,9 +242,10 @@ function ListRefresh({
   const grouped = useConversations()
   const { included } = useInboxSubfolders()
   const view = shownView(search)
+  const viewed = useViewSubfolders(search.view)
   if (view !== undefined) {
     return (
-      <RefreshProvider scope={viewRefresh(view, included)} source={grouping(viewSource(view, included), grouped)}>
+      <RefreshProvider scope={viewRefresh(view, included)} source={grouping(viewSource(view, included, search.only), grouped)}>
         {children}
       </RefreshProvider>
     )
@@ -256,10 +259,10 @@ function ListRefresh({
         : {
             account: listed.account,
             folder: listed.folder,
-            subfolders: searchesSubfolders(accountId, folder, subfolders, listed, included),
+            subfolders: searchesSubfolders(accountId, folder, subfolders, listed, included, viewed),
           }
   return (
-    <RefreshProvider scope={scope} source={grouping(sourceKey(accountId, folder, subfolders, listed, included), grouped)}>
+    <RefreshProvider scope={scope} source={grouping(sourceKey(accountId, folder, subfolders, listed, included, viewed), grouped)}>
       {children}
     </RefreshProvider>
   )
@@ -500,8 +503,8 @@ function refreshSearch({ view, q, only }: MailSearch): Pick<MailSearch, 'view' |
   return { view, q, only }
 }
 
-function listingSearch({ q, only }: MailSearch): Pick<MailSearch, 'q' | 'only'> {
-  return { q, only }
+function listingSearch({ view, q, only }: MailSearch): Pick<MailSearch, 'view' | 'q' | 'only'> {
+  return { view, q, only }
 }
 
 function MailShortcuts({
@@ -539,11 +542,42 @@ function useListedSubfolders(accountId: AccountId, folder: string, requested: bo
  * Whether the search reads the folder shown with its subfolders: when they are listed with it and
  * the search is in that folder of that account; or, in *All inboxes*, when it takes in INBOX's (`included`).
  */
-function searchesSubfolders(accountId: AccountId, folder: string, subfolders: boolean, q: SearchQuery, included: boolean): boolean {
+function searchesSubfolders(
+  accountId: AccountId,
+  folder: string,
+  subfolders: boolean,
+  q: SearchQuery,
+  included: boolean,
+  viewed: SearchedFolder | null = null,
+): boolean {
   if (q.view !== undefined) {
     return q.view === ALL_INBOXES && included
   }
+  if (viewed !== null && q.account === viewed.account && isSameFolder(q.folder ?? DEFAULT_FOLDER, viewed.folder)) {
+    return true
+  }
   return subfolders && q.account === String(accountId) && q.folder !== undefined && isSameFolder(q.folder, folder)
+}
+
+/** An account (its id) and a folder a search reads. */
+interface SearchedFolder {
+  account: string
+  folder: string
+}
+
+/**
+ * The account and folder of the saved view open (`view`) that is a search kept with its folder's
+ * subfolders, which a search there still reads with them; `null` for any other view, or none.
+ */
+function useViewSubfolders(view: ViewKey | undefined): SearchedFolder | null {
+  const saved = useQuery(viewsQuery()).data
+  const accounts = useQuery({ queryKey: ACCOUNTS_KEY, queryFn: ({ signal }) => listAccounts(signal), enabled: false }).data
+  const found = view === undefined ? undefined : saved?.find((each) => each.id === view && each.query !== null && each.subfolders)
+  if (found === undefined) {
+    return null
+  }
+  const scope = viewScope(found, accounts ?? [])
+  return scope.subfolders ? { account: scope.account, folder: scope.folder } : null
 }
 
 /** The folder the list shows: the one open, or the search's (INBOX by default); `undefined` over every folder. */
@@ -578,7 +612,11 @@ function listAhead(
 ): { source: string; read: (signal: AbortSignal) => Promise<unknown> } | null {
   const view = shownView(search)
   if (view !== undefined) {
-    return { source: grouping(viewSource(view, included), grouped), read: (signal) => viewMessages(view, null, signal, viewOptions(view, grouped, included)) }
+    const only = search.only ?? []
+    return {
+      source: grouping(viewSource(view, included, only), grouped),
+      read: (signal) => viewMessages(view, null, signal, viewOptions(view, grouped, included, only)),
+    }
   }
   const accountId = search.account ?? remembered
   if (accountId === null) {
@@ -590,7 +628,8 @@ function listAhead(
   const listed = listQuery(accountId, folder, search.q, search.only)
   const merged = listed === undefined ? requested : searchesSubfolders(accountId, folder, requested, listed, included)
   const read = pageReader(accountId, folder, merged, listed ?? null, grouped)
-  return { source: grouping(sourceKey(accountId, folder, requested, listed, included), grouped), read: (signal) => read(null, signal) }
+  // Read ahead without the saved views: a search kept with its subfolders is read again once open.
+  return { source: grouping(sourceKey(accountId, folder, requested, listed, included, null), grouped), read: (signal) => read(null, signal) }
 }
 
 /**
@@ -618,17 +657,29 @@ function viewRefresh(view: ViewKey, included: boolean): RefreshScope {
   return view === ALL_INBOXES && included ? { view, subfolders: true } : { view }
 }
 
-/** How `view`'s list is read; `included` as `viewRefresh`'s. */
-function viewOptions(view: ViewKey, grouped: boolean, included: boolean): { grouped: boolean; subfolders: boolean } {
-  return { grouped, subfolders: view === ALL_INBOXES && included }
+/** How `view`'s list is read; `included` as `viewRefresh`'s; `only`, the quick filters on. */
+function viewOptions(
+  view: ViewKey,
+  grouped: boolean,
+  included: boolean,
+  only: readonly QuickFilter[],
+): { grouped: boolean; subfolders: boolean; only: readonly QuickFilter[] } {
+  return { grouped, subfolders: view === ALL_INBOXES && included, only }
 }
 
 /** Names the list shown: a folder, or a search (`q` is a new object on every navigation). */
-function sourceKey(accountId: AccountId, folder: string, subfolders: boolean, q: SearchQuery | undefined, included: boolean): string {
+function sourceKey(
+  accountId: AccountId,
+  folder: string,
+  subfolders: boolean,
+  q: SearchQuery | undefined,
+  included: boolean,
+  viewed: SearchedFolder | null,
+): string {
   if (q === undefined) {
     return `folder:${String(accountId)}:${subfolders ? '1' : '0'}:${folder}`
   }
-  return `search:${searchesSubfolders(accountId, folder, subfolders, q, included) ? '1' : '0'}:${JSON.stringify(q)}`
+  return `search:${searchesSubfolders(accountId, folder, subfolders, q, included, viewed) ? '1' : '0'}:${JSON.stringify(q)}`
 }
 
 /** The list `source` names, by conversation when `grouped`: its pages are not the same. */
@@ -651,14 +702,15 @@ const Listing = memo(function Listing({
   folder: string
   subfolders: boolean
 }): ReactElement {
-  const { q, only } = useSearch({ from: '/mail', select: listingSearch, structuralSharing: true })
+  const { view, q, only } = useSearch({ from: '/mail', select: listingSearch, structuralSharing: true })
   const listed = listQuery(accountId, folder, q, only)
   const grouped = useConversations()
   const { included } = useInboxSubfolders()
-  const key = grouping(sourceKey(accountId, folder, subfolders, listed, included), grouped)
+  const viewed = useViewSubfolders(view)
+  const key = grouping(sourceKey(accountId, folder, subfolders, listed, included, viewed), grouped)
   const searchKey = listed === undefined ? null : JSON.stringify(listed)
   const query = useMemo(() => (searchKey === null ? null : (JSON.parse(searchKey) as SearchQuery)), [searchKey])
-  const merged = query === null ? subfolders : searchesSubfolders(accountId, folder, subfolders, query, included)
+  const merged = query === null ? subfolders : searchesSubfolders(accountId, folder, subfolders, query, included, viewed)
   const loadPage = useMemo(() => pageReader(accountId, folder, merged, query, grouped), [accountId, folder, query, merged, grouped])
   // What "select all matching" acts on: the search, or the folder as a search with no criteria.
   // A search in a view of folders is none: as in the view, only loaded rows are acted on.
@@ -737,18 +789,22 @@ const Listing = memo(function Listing({
 const ViewListing = memo(function ViewListing({ accounts, view }: { accounts: Account[]; view: ViewKey }): ReactElement {
   const grouped = useConversations()
   const { included } = useInboxSubfolders()
-  const source = grouping(viewSource(view, included), grouped)
+  const { only } = useSearch({ from: '/mail', select: listingSearch, structuralSharing: true })
+  const filters = useMemo(() => only ?? [], [only])
+  const source = grouping(viewSource(view, included, filters), grouped)
   const loadPage = useCallback(
-    (cursor: string | null, signal: AbortSignal) => viewMessages(view, cursor, signal, viewOptions(view, grouped, included)),
-    [view, grouped, included],
+    (cursor: string | null, signal: AbortSignal) => viewMessages(view, cursor, signal, viewOptions(view, grouped, included, filters)),
+    [view, grouped, included, filters],
   )
   const saved = useQuery(viewsQuery()).data
   const shown = view === ALL_INBOXES ? ALL_INBOXES : saved?.find((each) => each.id === view)
   const { folders } = useTriage()
-  const scopes = useMemo(
-    () => (shown === undefined ? [] : viewScopes(shown, accounts, included ? (id) => loadedFolders(folders[id]) : null)),
-    [shown, accounts, included, folders],
-  )
+  const scopes = useMemo(() => {
+    const lists = (id: AccountId): MailFolder[] | undefined => loadedFolders(folders[id])
+    return shown === undefined ? [] : viewScopes(shown, accounts, included ? lists : null, lists)
+  }, [shown, accounts, included, folders])
+  // Its folders are kept fresh while it is shown, as a folder shown is.
+  useLiveViewedFolders(useMemo(() => viewInterest(scopes, VIEWED_FOLDERS), [scopes]))
   const queryClient = useQueryClient()
   useLiveEvents((event) => {
     if (event.type === 'sync' && event.state !== 'ready') {
@@ -768,13 +824,14 @@ const ViewListing = memo(function ViewListing({ accounts, view }: { accounts: Ac
   })
   return (
     <>
-      <div className="flex items-start gap-2">
+      <div className="flex flex-wrap items-start gap-2">
+        <QuickFilters only={only} />
         {view === ALL_INBOXES && <InboxSubfoldersButton />}
         <RefreshButton />
       </div>
       <LiveNotice />
       <NotIndexedNotice source={source} loadPage={loadPage} />
-      <MessageList source={source} loadPage={loadPage} searching={false} view />
+      <MessageList source={source} loadPage={loadPage} searching={false} filtered={only !== undefined} view />
     </>
   )
 })
