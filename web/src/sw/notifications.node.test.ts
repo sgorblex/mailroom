@@ -30,6 +30,41 @@ describe('what a push shows', () => {
     expect([blank.title, blank.options.body]).toEqual(['(unknown sender)', '(no subject)'])
   })
 
+  it('offers Archive and Mark read on new mail, acting on its ref where it is shown', () => {
+    const data = { account: 3, folder: 'INBOX', ref: '3:[Gmail]/All Mail:7:42', sender: 'Ann', address: 'ann@example.com', subject: 'Quarterly report' }
+    const payload = parsePayload(raw({ title: 'Ann', body: 'Quarterly report', tag: 't', url, data }))
+    expect(notificationFor(payload, look).options).toEqual({
+      body: 'Quarterly report',
+      icon: '/icon-192.png',
+      badge: '/badge-96.png',
+      tag: 't',
+      actions: [
+        { action: 'archive', title: 'Archive' },
+        { action: 'read', title: 'Mark read' },
+      ],
+      data: { url, message: { account: 3, folder: 'INBOX', ref: '3:[Gmail]/All Mail:7:42' } },
+    })
+    expect(notificationFor(payload, { ...look, strings: PUSH_STRINGS.it }).options.actions?.map((each) => each.title)).toEqual([
+      'Archivia',
+      'Segna come letto',
+    ])
+  })
+
+  it('offers no buttons on hidden new mail, a summary, a test, or a payload naming no message', () => {
+    const data = { account: 3, folder: 'INBOX', ref: '3:INBOX:7:42', count: 7 }
+    for (const fields of [
+      { hidden: true, data, url },
+      { kind: 'new_mail_summary', data, url: '/mail?account=3&folder=INBOX' },
+      { kind: 'test', data, url: '/' },
+      { data: { account: 3, folder: 'INBOX' }, url },
+      { data: { account: '3', folder: 'INBOX', ref: '3:INBOX:7:42' }, url },
+    ]) {
+      const { options } = notificationFor(parsePayload(raw(fields)), look)
+      expect(options.actions).toBeUndefined()
+      expect(options.data.message).toBeUndefined()
+    }
+  })
+
   it("says only that mail came for a device that hides content, whatever the payload holds", () => {
     const hidden = parsePayload(raw({ hidden: true, title: 'Ann', body: 'Quarterly report', tag: 't', url }))
     expect(notificationFor(hidden, look)).toEqual({

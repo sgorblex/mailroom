@@ -8,6 +8,8 @@ import enStrings from '@/locales/en/push.json'
 import itStrings from '@/locales/it/push.json'
 import type { Language } from '@/i18n/language.ts'
 
+import { actedMessage, notificationButtons, type ActedMessage, type NotificationButton } from './actions.ts'
+
 export type PushStrings = typeof enStrings
 export const PUSH_STRINGS: Record<Language, PushStrings> = { en: enStrings, it: itStrings }
 
@@ -32,7 +34,8 @@ export interface Place {
 
 export interface ShownNotification {
   title: string
-  options: NotificationOptions & { data: { url: string } }
+  /** `data.message`: what the buttons (`actions`, a `new_mail`'s) act on. */
+  options: Omit<NotificationOptions, 'data'> & { actions?: NotificationButton[]; data: { url: string; message?: ActedMessage } }
 }
 
 const KINDS: readonly PushKind[] = ['test', 'new_mail', 'new_mail_summary']
@@ -127,7 +130,10 @@ export interface Look {
 
 /**
  * The notification `payload` shows. A hidden one (a device that hides content) says only that
- * mail came; an unexpected one says something came, as every push must show something.
+ * mail came; an unexpected one says something came, as every push must show something. A
+ * `new_mail` that is not hidden gets *Archive* and *Mark read* (`actions.ts`), shown where the
+ * browser supports notification actions (Chromium-based: Chrome and Edge on the desktop and
+ * Android); Firefox, Safari and iOS show none.
  */
 export function notificationFor(payload: PushPayload, { strings, icon, staging }: Look): ShownNotification {
   const app = staging ? strings.appStaging : strings.app
@@ -144,14 +150,20 @@ export function notificationFor(payload: PushPayload, { strings, icon, staging }
   switch (payload.kind) {
     case 'test':
       return shown(app, strings.testBody)
-    case 'new_mail':
+    case 'new_mail': {
       if (payload.hidden) {
         return shown(strings.newMessage, '')
       }
-      return shown(
+      const { title, options } = shown(
         payload.title === '' ? strings.unknownSender : payload.title,
         payload.body === '' ? strings.noSubject : payload.body,
       )
+      const message = actedMessage(payload)
+      if (message === null) {
+        return { title, options }
+      }
+      return { title, options: { ...options, actions: notificationButtons(strings), data: { ...options.data, message } } }
+    }
     case 'new_mail_summary': {
       const count = payload.data['count']
       const folder = payload.data['folder']

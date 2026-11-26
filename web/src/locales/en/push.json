@@ -8,5 +8,15 @@
   "noSubject": "(no subject)",
   "summaryIn": "{{count}} new messages in {{folder}}",
   "inbox": "Inbox",
-  "generic": "Something new in Mailroom"
+  "generic": "Something new in Mailroom",
+  "archive": "Archive",
+  "markRead": "Mark read",
+  "archiveFailed": "Couldn't archive the message",
+  "markReadFailed": "Couldn't mark the message as read",
+  "failedSignedOut": "You're signed out of Mailroom. Sign in again.",
+  "failedGone": "The message is no longer there.",
+  "failedAccount": "The account's login needs fixing in Mailroom.",
+  "failedNoArchive": "The account has no Archive folder.",
+  "failedOffline": "Mailroom couldn't be reached.",
+  "failedServer": "Something went wrong on the server."
 }

@@ -169,7 +169,10 @@ and may try to run script, track the reader, phish, or — through the MCP — i
   `push.json`, written as `dist/sw.js` under a name that never changes; the dev server bundles it
   afresh at `/sw.js` on each request. The build fails if it evaluates strings, as for the app's
   chunks. Typed under the WebWorker lib (`web/tsconfig.sw.json`, out of the app's project);
-  its decisions are pure functions (`web/src/sw/notifications.ts`) with tests. nginx serves it
+  its decisions are pure functions (`web/src/sw/notifications.ts`, `actions.ts`) with tests,
+  its handlers tested under a fake `self`. A notification's *Archive* and *Mark read* are the
+  organize routes the pages call, sent by the worker with the session's cookie: same-origin, so
+  the cross-site check passes on `Sec-Fetch-Site` as for a page; no route or check of its own. nginx serves it
   at the root (`location = /sw.js`), so it controls the whole origin without
   `Service-Worker-Allowed`, with `Cache-Control: no-cache` (each update check revalidates it) and
   the server's headers repeated, as that location's own header drops them (checked by

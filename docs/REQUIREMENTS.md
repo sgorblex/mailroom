@@ -201,8 +201,8 @@ the folder being viewed, its changes pushed as server-sent events
 client's counts, lists, flags and indexing line follow, and desktop notifications of new mail
 in the folders each user chooses (*Desktop notifications* there; push notifications to devices
 with no tab open are under way, *Push notifications*: new mail is pushed once filters ran, the
-web's service worker shows it, and the Profile's *Notifications* section turns each device on and
-off, tests it and lists them). A
+web's service worker shows it, with *Archive* and *Mark read* buttons, and the Profile's
+*Notifications* section turns each device on and off, tests it and lists them). A
 [search syntax](requirements/mail-client.md#search-syntax) (`from:ada is:unread`) is taken by MCP's
 `messages_search` and the web client's search box, which shows its terms as chips and stays
 in the folder or view it was started from ([search scope](requirements/mail-client.md#search-scope));
