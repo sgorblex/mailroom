@@ -3,7 +3,7 @@ subkey, the TLS context the users' mailboxes are reached with, their mail connec
 instance's features.
 
 ``mailroom.api.main``'s lifespan builds them once and keeps them on ``app.state``
-(``database_engine``, ``session_maker``, ``secrets_subkey``, ``mail_ssl_context``,
+(``database_engine``, ``session_maker``, ``secrets_subkey``, ``push_subkey``, ``mail_ssl_context``,
 ``mail_pool``, ``send_runner``; ``features``, ``keyword_failures`` and ``html_views`` are
 ``create_application``'s); ``app_context`` reads them back as one ``AppContext``.
 """

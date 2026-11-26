@@ -36,6 +36,7 @@ from mailroom.api.routes.instance_settings import instance_settings_router
 from mailroom.api.routes.limits import limits_router
 from mailroom.api.routes.mail import NotStored, mail_router
 from mailroom.api.routes.oauth_consent import consent_router, grants_router
+from mailroom.api.routes.push import push_router
 from mailroom.api.routes.sessions import sessions_router
 from mailroom.api.routes.sso import identities_router, sso_router
 from mailroom.api.routes.users import own_password_router, users_router
@@ -62,6 +63,7 @@ from mailroom.oauth.config import oauth_settings_from_env
 from mailroom.oauth.server import OAuthServer
 from mailroom.observability.http_request_logging import CorrelationLoggingMiddleware
 from mailroom.observability.logging_config import configure_logging
+from mailroom.push.keys import push_subkey_from_env
 
 logger = logging.getLogger(__name__)
 
@@ -211,6 +213,7 @@ async def _lifespan(application: FastAPI) -> AsyncIterator[None]:
     _initialize_database(application)
     _warn_if_nobody_can_sign_in(application)
     application.state.secrets_subkey = secrets_subkey_from_env()
+    application.state.push_subkey = push_subkey_from_env()
     application.state.mail_ssl_context = mail_ssl_context()
     # Test login is the base's and the folder picker the filters': the pool is always there.
     application.state.mail_pool = MailPool()
@@ -392,6 +395,7 @@ def create_application(
         protected_v1.include_router(audit_export_router)
     if features.mail:
         protected_v1.include_router(mail_router)
+        protected_v1.include_router(push_router)
     if features.mcp:
         protected_v1.include_router(consent_router)
         protected_v1.include_router(grants_router)

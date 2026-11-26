@@ -45,6 +45,12 @@ The live updates stream (`/api/v1/mail/events`, server-sent events) stays open w
 the host's proxy must pass it unbuffered (it carries `X-Accel-Buffering: no`, which nginx
 honours; Caddy flushes `text/event-stream` by itself) with a read timeout above its 25 s
 heartbeat. The API container's uvicorn gives open requests 5 s at a stop, then ends them.
+Push notifications go out over HTTPS (443) to the browser vendors' push services
+(`fcm.googleapis.com`, `jmt17.google.com`, `android.googleapis.com`, `*.push.services.mozilla.com`, `*.push.apple.com`, `*.notify.windows.com`,
+and any `MAILROOM_PUSH_SERVICE_HOSTS` adds): a host whose outgoing traffic is filtered must let the
+API and worker containers reach them, or push stays silent. A changed `MAILROOM_SECRETS_KEY`
+replaces the push key and drops every device: each browser where push was on subscribes again
+when Mailroom is next opened there.
 Operator environment, `MAILROOM_SECRETS_KEY` included:
 [`../deploy/quadlet/mailroom-api.env.example`](../deploy/quadlet/mailroom-api.env.example).
 `MAILROOM_FEATURES` chooses what the instance runs ([`REQUIREMENTS.md`](REQUIREMENTS.md) —
