@@ -26,6 +26,12 @@ const page = (uids: number[], cursor: string | null = null): MessagePage => ({
 const refs = (tail: Tail | null): string[] | null => tail?.rows.map((each) => each.ref) ?? null
 
 describe('keptTail', () => {
+  it('keeps nothing below a first page that is the whole list', () => {
+    // A view that lost a folder: its rows after the last one still listed are not pushed down.
+    expect(keptTail(page([10, 9, 8]), null, page([10]))).toBeNull()
+    expect(keptTail(page([10, 9], 'c9'), { rows: [row(8)], failures: [], cursor: null }, page([10]))).toBeNull()
+  })
+
   it('keeps the rows new mail pushed off the first page, with the cursor after them', () => {
     const tail = keptTail(page([10, 9, 8], 'c8'), null, page([12, 11, 10], 'c10'))
     expect(refs(tail)).toEqual(['r9', 'r8'])

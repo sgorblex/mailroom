@@ -210,6 +210,20 @@
     "notIndexed_one": "Left out, as it is not indexed yet: {{folders}}.",
     "notIndexed_other": "Left out, as they are not indexed yet: {{folders}}.",
     "everyFolder": "every folder",
+    "new": "New view",
+    "edit": "Edit…",
+    "editView": "Edit view",
+    "editTitle": "Edit “{{name}}”",
+    "editConfirm": "Save",
+    "saved": "Saved the view “{{name}}”.",
+    "folders": "Folders",
+    "foldersNote": "The view lists these folders together and reads them from the mail index: folders not indexed are left out.",
+    "noFolderChosen": "Choose at least one folder.",
+    "foldersChosen_one": "{{count}} folder chosen.",
+    "foldersChosen_other": "{{count}} folders chosen.",
+    "foldersFull": "A view holds at most {{count}} folders: uncheck one to choose another.",
+    "folderMissing": "{{folder}}: not found",
+    "noFolders": "This view has no folders left: they were deleted, or their account removed. Edit it to choose others.",
     "errors": {
       "nameMissing": "Give the view a name.",
       "nameTaken": "You already have a view with that name.",
@@ -217,7 +231,9 @@
       "invalid": "This search cannot be a view.",
       "failed": "Could not save the view.",
       "changeFailed": "Could not change the view.",
-      "nameInvalid": "The view cannot have that name."
+      "nameInvalid": "The view cannot have that name.",
+      "foldersInvalid": "The view cannot be saved as it is: check its name and folders.",
+      "accountGone": "An account of this view was removed."
     }
   },
   "search": {
