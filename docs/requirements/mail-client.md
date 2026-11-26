@@ -2371,8 +2371,9 @@ do.
   (`folder_notifications_failed`, no paths) and the folder change stands; the web reads the
   choice again after either. A folder renamed or removed outside Mailroom stays in the choice and
   no longer notifies. Removing the account forgets its choice.
-- The Profile's *Desktop notifications* section asks the browser's permission only from its
-  *Allow desktop notifications* button, never on load, or says the browser shows them, blocks
+- The Profile's *Notifications* section ([below](#notifications-settings)), under *While
+  Mailroom is open*, asks the browser's permission only from its *Allow desktop notifications*
+  button, never on load, or says the browser shows them, blocks
   them (to allow in its site settings) or cannot: no Notification API, or, where service workers
   do not run (not a secure context), one whose constructor throws, tried before the permission is
   granted, when it shows nothing, or learnt from a notification that failed. A notification is
@@ -2400,14 +2401,11 @@ Mailroom tab open, through its browser vendor's push service, opt-in per device,
 subject unless the device hides them. In so far: the instance's key, the devices
 (`/api/v1/me/push`: the status and public key, `GET`/`POST …/devices`, `PATCH`/`DELETE
 …/devices/{id}`), the sender, with a test push to a device (`POST …/devices/{id}/test`), new
-mail pushed ([`nonfunctional-requirements.md`](nonfunctional-requirements.md) — *Web Push*), and
-the web's [service worker](#service-worker), which shows what is pushed. The web does not offer
-subscribing yet (`web/src/push/push.ts` holds `subscribe`, `unsubscribe`, `currentSubscription`
-for it). At sign-in a subscription this browser holds is kept only for a user who turned push on
-here (remembered in the browser, `mailroom.push.wanted`), made again when the instance's key
-changed; another's, left behind, is dropped. A subscribe names the key the browser used, and
-one the server refuses as replaced meanwhile (409 `push_key_changed`) is made again with the new
-key.
+mail pushed ([`nonfunctional-requirements.md`](nonfunctional-requirements.md) — *Web Push*),
+the web's [service worker](#service-worker), which shows what is pushed, and the Profile's
+[*Notifications*](#notifications-settings) section, where a device is turned on and off. A
+subscribe names the key the browser used, and one the server refuses as replaced meanwhile (409
+`push_key_changed`) is made again with the new key.
 
 - **What is pushed**: new mail in a folder the user's [notification
   choice](#desktop-notifications) covers (one choice, for the desktop notifications and every
@@ -2435,6 +2433,57 @@ key.
   as the body, then one *N new messages* when more came at once, as the desktop notifications
   do; a click opens the message (the folder, for the summary). A device that *hides content* is
   told only that mail came. Mail read before its push goes is not pushed.
+
+### Notifications settings
+
+The Profile's *Notifications* section (`web/src/profile/notification-settings.tsx`, push's part
+in `push-settings.tsx`), in the *Mail* group:
+
+- **Push on this device**: one switch. Turning it on asks the browser's permission when not yet
+  answered (only from the switch), subscribes with the instance's key and keeps the subscription
+  as this session's device; off forgets the device and drops the subscription. Instead of the
+  switch it says why push cannot be had here: on an iPhone or iPad not running Mailroom from the
+  Home Screen, to add it there first and open it from there (Web Push reaches only a Home Screen
+  web app there; the [manifest](nonfunctional-requirements.md) makes one); a browser without
+  service workers or the Push API, that it cannot; an instance without the secrets key, that it
+  does not push. With the permission blocked, the switch is off and disabled (unless push is on,
+  to turn it off) and where to allow it is said, browser by browser; a subscription the server
+  refuses (`push_service_unknown`, a push service not on its list) is said so. While on: *Hide
+  sender and subject* (the device's `hide_content`) and *Send a test*; on Android, a line saying
+  to set the browser's battery use to *Unrestricted*, since a browser whose battery is optimised
+  or restricted is not woken for a push while closed and shows the mail only once opened.
+- **Send a test** (this device's, here, or another signed-in device's, in its row) says where it
+  stopped: for this browser first the permission, the service worker, the subscription; then the
+  server (its refusal: 429 `push_test_limited`, at most 5 a minute; 409 a device signed out); then
+  the push service, by the device's `last_error` once later than the test's `queued_at`, in words
+  (`http_404`/`http_410` gone, other 4xx refused, 401/403 the instance's key refused, 429 and 5xx
+  after the retries, `timeout`, `redirect`, `address`, `unresolved`, `failed`, `service_unknown`);
+  or sent, by its `last_ok_at`. The devices are read every 2 s for 30 s, then the test is *not
+  confirmed yet*. Announced in a live region.
+- **Devices with push**: each of the user's devices, this browser's first and marked *This
+  device*: its name (renamed in place, 64 characters at most, empty for none), whose push service
+  delivers to it, signed out or not (one signed out gets nothing until signed in there again),
+  whether it hides content, its last delivery and its last error in words, and *Remove* after a
+  confirm (this device's turns push off here).
+- **While Mailroom is open**: the [desktop notifications](#desktop-notifications)' permission;
+  on a device where push is on, push takes their place.
+- **Folders that notify**: the notification choice, the same for push on every device and for an
+  open tab.
+
+Across sign-outs: turning push on remembers in this browser (`localStorage`
+`mailroom.push.wanted`, per username the device's *hide content* and name, kept in step as they
+change here; mirrored in the Cache Storage for the service worker) that this user wants it here,
+and turning it off forgets it first, so an off that fails half-way never comes back on. Signing
+out, or a page finding the session ended, drops the browser's subscription (the server forgets the
+device with the session) and notes that it did (`mailroom.push.dropped`). Signing in again as a
+user who wants it, with the permission still granted, subscribes this browser again without a
+prompt, once, as the device was (its name and *hide content*), once the service worker's
+registration was tried, when the server does not keep this session's device and this browser
+dropped its subscription; never for a user who did not turn it on here, nor without the
+permission. Where the server keeps no device for the session though nothing was dropped here, the
+device was removed elsewhere (or its push service ended it): push is off here for that user, and
+the browser's subscription goes. At sign-in a subscription the user did not turn on here (another
+user's, left behind) is dropped, never kept for whoever signed in.
 
 ### Service worker
 

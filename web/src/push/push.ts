@@ -7,6 +7,8 @@
 import { ApiRequestError } from '@/api/http.ts'
 import { addPushDevice, getPushStatus, listPushDevices, removePushDevice, type NewPushDevice, type PushDevice } from '@/api/push.ts'
 
+import { CHOICES_CACHE, CHOICES_PATH } from '@/sw/renewal.ts'
+
 import { serviceWorkerRegistration, serviceWorkerSupported } from './service-worker.ts'
 
 /** Why subscribing failed: no Push API or service worker here, the user's refusal, the instance
@@ -84,12 +86,12 @@ function changed(): void {
 }
 
 /**
- * Subscribes this browser and keeps it as a device of the user's (`label`, its name; omitted: the
- * browser and system it signed in from). Asks the notification permission first when the user has
+ * Subscribes this browser and keeps it as a device of the user's, with `choices` (its `label`;
+ * omitted: the browser and system it signed in from; and `hide_content`). Asks the notification permission first when the user has
  * not answered, so call it from a click. A subscription made with another key (the instance's
  * changed) is replaced.
  */
-export async function subscribe(label?: string): Promise<PushDevice> {
+export async function subscribe(choices: DeviceChoices = {}): Promise<PushDevice> {
   if (!pushSupported()) {
     throw new PushError('unsupported')
   }
@@ -105,7 +107,7 @@ export async function subscribe(label?: string): Promise<PushDevice> {
   if (registration === null) {
     throw new PushError('no_service_worker')
   }
-  const device = await subscribed(registration, status.public_key, label === undefined ? {} : { label })
+  const device = await subscribed(registration, status.public_key, choices)
   changed()
   return device
 }
@@ -173,6 +175,8 @@ export async function refreshSubscription(username: string): Promise<void> {
   }
   if (!pushWanted(username)) {
     await subscription.unsubscribe()
+    // Another user's, whose session ended unseen: theirs comes back when they sign in again.
+    setDroppedHere(Object.keys(wantedBy()).length > 0)
     changed()
     return
   }
@@ -183,7 +187,12 @@ export async function refreshSubscription(username: string): Promise<void> {
   if (!status.available || status.public_key === null || madeWithKey(subscription, status.public_key)) {
     return
   }
-  await subscribed(registration, status.public_key)
+  const choices = rememberedChoices(username)
+  await subscribed(
+    registration,
+    status.public_key,
+    choices === null ? {} : { hide_content: choices.hide_content, ...(choices.label === null ? {} : { label: choices.label }) },
+  )
   changed()
 }
 
@@ -230,33 +239,179 @@ async function readPushHere(): Promise<PushHere> {
   return { active, hideContent }
 }
 
-/** Where this browser keeps who turned push on here: usernames, as JSON. */
-const WANTED_KEY = 'mailroom.push.wanted'
+/** What a user who turned push on in this browser chose for its device: kept beside the wish, so
+ * that a device made again after a sign-out is what it was. */
+export interface RememberedChoices {
+  hide_content: boolean
+  label: string | null
+}
 
-function wantedBy(): string[] {
+/** Where this browser keeps who turned push on here: `{username: RememberedChoices}`, as JSON. */
+const WANTED_KEY = 'mailroom.push.wanted'
+/** Set while this browser dropped its subscription at a sign-out (`dropSubscriptionHere`) and has
+ * not subscribed again since: the one case `resubscribeIfWanted` subscribes again. */
+const DROPPED_KEY = 'mailroom.push.dropped'
+
+function wantedBy(): Record<string, RememberedChoices> {
   try {
-    const value: unknown = JSON.parse(window.localStorage.getItem(WANTED_KEY) ?? '[]')
-    return Array.isArray(value) ? value.filter((each): each is string => typeof each === 'string') : []
+    const value: unknown = JSON.parse(window.localStorage.getItem(WANTED_KEY) ?? '{}')
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+      return {}
+    }
+    const found: Record<string, RememberedChoices> = {}
+    for (const [username, choices] of Object.entries(value as Record<string, unknown>)) {
+      const { hide_content, label } = (typeof choices === 'object' && choices !== null ? choices : {}) as Record<string, unknown>
+      found[username] = { hide_content: hide_content === true, label: typeof label === 'string' ? label : null }
+    }
+    return found
   } catch {
-    return []
+    return {}
   }
+}
+
+/** Kept in localStorage, and where the service worker, which has none, reads it too
+ * (`sw/renewal.ts`). */
+function keepWanted(wanted: Record<string, RememberedChoices>): void {
+  try {
+    window.localStorage.setItem(WANTED_KEY, JSON.stringify(wanted))
+  } catch {
+    // Not kept: see `setPushWanted`.
+  }
+  if (typeof caches === 'undefined') {
+    return
+  }
+  const body = JSON.stringify(wanted)
+  caches
+    .open(CHOICES_CACHE)
+    .then((cache) => cache.put(CHOICES_PATH, new Response(body, { headers: { 'Content-Type': 'application/json' } })))
+    .catch(() => undefined)
 }
 
 /** Whether `username` turned push on in this browser (and has not turned it off since). */
 export function pushWanted(username: string): boolean {
-  return wantedBy().includes(username)
+  return username in wantedBy()
+}
+
+/** What `username` chose for this browser's device, while they want push here. */
+export function rememberedChoices(username: string): RememberedChoices | null {
+  return wantedBy()[username] ?? null
 }
 
 /**
- * Remembers in this browser that `username` turned push on here, or off: only then does a page
- * keep this browser's subscription for them (`refreshSubscription`). Storage may refuse (a private
+ * Remembers in this browser that `username` turned push on here (with the device's `choices`), or
+ * off: only then does a page keep this browser's subscription for them (`refreshSubscription`), or
+ * subscribe it again after a sign-out (`resubscribeIfWanted`). Storage may refuse (a private
  * window): push then stays off after a sign-out.
  */
-export function setPushWanted(username: string, wanted: boolean): void {
-  const others = wantedBy().filter((each) => each !== username)
-  try {
-    window.localStorage.setItem(WANTED_KEY, JSON.stringify(wanted ? [...others, username] : others))
-  } catch {
-    // Not kept: see above.
+export function setPushWanted(username: string, wanted: boolean, choices?: Partial<RememberedChoices>): void {
+  const all = wantedBy()
+  const kept = all[username] ?? { hide_content: false, label: null }
+  const others = Object.fromEntries(Object.entries(all).filter(([each]) => each !== username))
+  keepWanted(wanted ? { ...others, [username]: { ...kept, ...choices } } : others)
+}
+
+/** Keeps `choices`, changed for this browser's device, while `username` wants push here. */
+export function rememberChoices(username: string, choices: Partial<RememberedChoices>): void {
+  const all = wantedBy()
+  const kept = all[username]
+  if (kept !== undefined) {
+    keepWanted({ ...all, [username]: { ...kept, ...choices } })
   }
+}
+
+function droppedHere(): boolean {
+  try {
+    return window.localStorage.getItem(DROPPED_KEY) !== null
+  } catch {
+    return false
+  }
+}
+
+function setDroppedHere(dropped: boolean): void {
+  try {
+    if (dropped) {
+      window.localStorage.setItem(DROPPED_KEY, '1')
+    } else {
+      window.localStorage.removeItem(DROPPED_KEY)
+    }
+  } catch {
+    // Not kept: push then stays off after a sign-out.
+  }
+}
+
+/**
+ * Subscribes this browser again for `username`, without a prompt, in the one case it is for:
+ * they had turned push on here, the permission is still granted, this browser dropped its
+ * subscription at a sign-out (`dropSubscriptionHere`) and the server keeps no device for this new
+ * session. Their device comes back with the name and choices it had. When the server keeps none
+ * though nothing was dropped here, the device was removed elsewhere (or its push service ended
+ * it): push is off here for them, and the browser's subscription goes. Returns whether it
+ * subscribed.
+ */
+export async function resubscribeIfWanted(username: string): Promise<boolean> {
+  const choices = rememberedChoices(username)
+  if (choices === null || !pushSupported() || Notification.permission !== 'granted') {
+    return false
+  }
+  if ((await listPushDevices()).some((device) => device.current)) {
+    return false
+  }
+  const held = await currentSubscription()
+  if (held === null && droppedHere()) {
+    await subscribe({ hide_content: choices.hide_content, ...(choices.label === null ? {} : { label: choices.label }) })
+    setDroppedHere(false)
+    return true
+  }
+  setPushWanted(username, false)
+  if (held !== null) {
+    await held.unsubscribe()
+    changed()
+  }
+  return false
+}
+
+/**
+ * At sign-out, or when the session ended: drops this browser's subscription, so that nothing
+ * pushed for the session ending reaches it (the server forgets the device with the session).
+ * Who wanted push here is kept, and that it was dropped here, so signing in again subscribes
+ * again, once. Never throws.
+ */
+export async function dropSubscriptionHere(): Promise<void> {
+  try {
+    const subscription = await currentSubscription()
+    if (subscription !== null) {
+      await subscription.unsubscribe()
+      setDroppedHere(true)
+      // Not `changed()`: a listener reading the devices now would race the sign-out into a 401.
+      here = null
+    }
+  } catch {
+    // The push service forgets an endpoint whose device the server no longer keeps.
+  }
+}
+
+/**
+ * An Android device, where a browser whose battery use is optimised or restricted is not woken for
+ * a push while it is closed, so new mail shows only once it is opened again.
+ */
+export function onAndroid(): boolean {
+  return typeof navigator !== 'undefined' && navigator.userAgent.includes('Android')
+}
+
+/**
+ * An iPhone or iPad browsing in Safari rather than from the Home Screen: Web Push reaches only a
+ * web app added to the Home Screen and opened from there.
+ */
+export function needsHomeScreen(): boolean {
+  if (typeof navigator === 'undefined' || typeof window === 'undefined') {
+    return false
+  }
+  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  if (!ios) {
+    return false
+  }
+  const standalone =
+    (navigator as Navigator & { standalone?: boolean }).standalone === true ||
+    (typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches)
+  return !standalone
 }

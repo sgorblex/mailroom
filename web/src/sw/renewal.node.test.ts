@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { base64url, renewalBody } from './renewal.ts'
+import { base64url, choicesFor, renewalBody } from './renewal.ts'
 
 describe('a subscription its push service renewed', () => {
   const key = Uint8Array.from([4, 255, 251, 0, 62, 63]).buffer
@@ -26,5 +26,13 @@ describe('a subscription its push service renewed', () => {
       hide_content: true,
     })
     expect(renewalBody({ endpoint: renewed.endpoint }, key, null)).toBeNull()
+  })
+
+  it("carries the signed-in user's remembered choices, and none for a user who did not turn push on here", () => {
+    const remembered = { alice: { hide_content: true, label: 'Laptop' }, bob: { hide_content: false, label: null } }
+    expect(choicesFor(remembered, 'alice')).toEqual({ hide_content: true, label: 'Laptop' })
+    expect(choicesFor(remembered, 'bob')).toEqual({ hide_content: false })
+    expect(choicesFor(remembered, 'carol')).toBeNull()
+    expect(choicesFor(null, 'carol')).toEqual({})
   })
 })

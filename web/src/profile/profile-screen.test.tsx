@@ -19,7 +19,7 @@ const TEXT_SENDERS_PATH = '/api/v1/mail/sender-views'
 
 /**
  * Anything but the password change: the default limits, no connected apps (the MCP server off), no API tokens to make,
- * this browser's session alone, no remote content senders, no accounts to index or notify on, and nothing else found (the linked sign-ins section's requests).
+ * this browser's session alone, no remote content senders, no accounts to index or notify on, no push devices, and nothing else found (the linked sign-ins section's requests).
  */
 function otherSections(path: string): Promise<Response> {
   if (path === LIMITS_PATH) {
@@ -38,6 +38,12 @@ function otherSections(path: string): Promise<Response> {
   }
   if (path === '/api/v1/accounts') {
     return Promise.resolve(new Response('[]', { status: 200 }))
+  }
+  if (path === '/api/v1/me/push/devices') {
+    return Promise.resolve(new Response('[]', { status: 200 }))
+  }
+  if (path === '/api/v1/me/push') {
+    return Promise.resolve(new Response('{"available":true,"reason":null,"public_key":"BA"}', { status: 200 }))
   }
   if (path === '/api/v1/mail/notifications') {
     return Promise.resolve(new Response('{"accounts":[]}', { status: 200 }))

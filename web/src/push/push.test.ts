@@ -7,13 +7,18 @@ import { ApiRequestError } from '@/api/http.ts'
 
 import {
   currentSubscription,
+  dropSubscriptionHere,
   keyBytes,
+  needsHomeScreen,
   onPushChange,
   PushError,
   pushHere,
   pushSupported,
   pushWanted,
   refreshSubscription,
+  rememberChoices,
+  rememberedChoices,
+  resubscribeIfWanted,
   setPushWanted,
   subscribe,
   unsubscribe,
@@ -99,7 +104,9 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  window.localStorage.clear()
   Reflect.deleteProperty(navigator, 'serviceWorker')
+  window.localStorage.clear()
   vi.unstubAllGlobals()
   vi.clearAllMocks()
 })
@@ -108,7 +115,7 @@ describe('push subscription', () => {
   it("subscribes with the instance's key and keeps the subscription as a device", async () => {
     const changes = vi.fn()
     const stop = onPushChange(changes)
-    await expect(subscribe('Phone')).resolves.toEqual(device())
+    await expect(subscribe({ label: 'Phone' })).resolves.toEqual(device())
     expect(manager.subscribe).toHaveBeenCalledWith({ userVisibleOnly: true, applicationServerKey: keyBytes(KEY) })
     expect(api.addPushDevice).toHaveBeenCalledWith({
       endpoint: 'https://updates.push.services.mozilla.com/wpush/v2/new',
@@ -245,6 +252,92 @@ describe('push subscription', () => {
     api.listPushDevices.mockRejectedValueOnce(new Error('offline'))
     expect(await pushHere()).toEqual({ active: false, hideContent: true })
     expect(await pushHere()).toEqual({ active: true, hideContent: true })
+  })
+})
+
+describe('push across sign-outs', () => {
+  it('remembers per user who turned push on in this browser', () => {
+    expect(pushWanted('alice')).toBe(false)
+    setPushWanted('alice', true)
+    setPushWanted('bob', true)
+    setPushWanted('bob', false)
+    expect(pushWanted('alice')).toBe(true)
+    expect(pushWanted('bob')).toBe(false)
+  })
+
+  it('subscribes again without a prompt, as the device was, for a user who wanted push, once after a sign-out here', async () => {
+    api.listPushDevices.mockResolvedValue([device({ current: false })])
+    await expect(resubscribeIfWanted('alice')).resolves.toBe(false)
+    expect(api.addPushDevice).not.toHaveBeenCalled()
+
+    setPushWanted('alice', true, { hide_content: true, label: null })
+    rememberChoices('alice', { label: 'Laptop' })
+    manager.subscription = new FakeSubscription(KEY)
+    await dropSubscriptionHere()
+    await expect(resubscribeIfWanted('alice')).resolves.toBe(true)
+    expect(api.addPushDevice).toHaveBeenCalledOnce()
+    expect(api.addPushDevice).toHaveBeenCalledWith(expect.objectContaining({ hide_content: true, label: 'Laptop' }))
+
+    // Still known: nothing to do.
+    api.listPushDevices.mockResolvedValue([device()])
+    await expect(resubscribeIfWanted('alice')).resolves.toBe(false)
+    expect(api.addPushDevice).toHaveBeenCalledOnce()
+  })
+
+  it('takes a device removed elsewhere as push turned off here, never adding it back', async () => {
+    setPushWanted('alice', true)
+    const held = new FakeSubscription(KEY)
+    manager.subscription = held
+    api.listPushDevices.mockResolvedValue([device({ current: false })])
+    await expect(resubscribeIfWanted('alice')).resolves.toBe(false)
+    expect(api.addPushDevice).not.toHaveBeenCalled()
+    expect(held.unsubscribe).toHaveBeenCalledOnce()
+    expect(pushWanted('alice')).toBe(false)
+    expect(rememberedChoices('alice')).toBeNull()
+  })
+
+  it('never prompts, nor subscribes without the permission granted', async () => {
+    setPushWanted('alice', true)
+    api.listPushDevices.mockResolvedValue([])
+    for (const permission of ['default', 'denied'] as const) {
+      const fake = stubNotification(permission, 'granted')
+      await expect(resubscribeIfWanted('alice')).resolves.toBe(false)
+      expect(fake.requestPermission).not.toHaveBeenCalled()
+    }
+    expect(manager.subscribe).not.toHaveBeenCalled()
+    expect(api.addPushDevice).not.toHaveBeenCalled()
+  })
+
+  it("drops the browser's subscription at sign-out, keeping who wanted push", async () => {
+    setPushWanted('alice', true)
+    const held = new FakeSubscription(KEY)
+    manager.subscription = held
+    const changes = vi.fn()
+    const stop = onPushChange(changes)
+    await dropSubscriptionHere()
+    expect(held.unsubscribe).toHaveBeenCalledOnce()
+    // Nothing reads the devices while the session ends.
+    expect(changes).not.toHaveBeenCalled()
+    expect(api.removePushDevice).not.toHaveBeenCalled()
+    expect(pushWanted('alice')).toBe(true)
+    // Nothing held, or a failing browser: it still resolves.
+    await dropSubscriptionHere()
+    container.getRegistration.mockRejectedValueOnce(new Error('gone'))
+    await expect(dropSubscriptionHere()).resolves.toBeUndefined()
+    stop()
+  })
+
+  it('tells an iPhone or iPad in Safari to add the app to the Home Screen first', () => {
+    const agent = vi.spyOn(navigator, 'userAgent', 'get')
+    agent.mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1')
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query }))
+    expect(needsHomeScreen()).toBe(true)
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(display-mode: standalone)', media: query }))
+    expect(needsHomeScreen()).toBe(false)
+    agent.mockReturnValue('Mozilla/5.0 (X11; Linux x86_64) Gecko/20100101 Firefox/140.0')
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query }))
+    expect(needsHomeScreen()).toBe(false)
+    agent.mockRestore()
   })
 })
 
