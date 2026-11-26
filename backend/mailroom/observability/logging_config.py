@@ -53,6 +53,11 @@ _EXTRA_LOG_KEYS = (
     "kind",
     "what",
     "reason",
+    "device_id",
+    "replaced",
+    "moved",
+    "retry_after",
+    "subscriptions_removed",
     # mailroom-core's mail and send loggers.
     "account",
     "folder",
@@ -91,14 +96,16 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(payload, ensure_ascii=False)
 
 
-_LIBRARY_LOGGERS = {
+LIBRARY_LOGGERS = {
     "procrastinate": logging.INFO,
     "mailroom_core": logging.INFO,
     "mailroom_core.filters": logging.WARNING,
+    "httpx": logging.WARNING,
 }
 """Libraries whose records go through Mailroom's handler too (not Python's last-resort one, which
 prints the bare message), each from at least its level. ``mailroom_core`` covers its mail and send
-loggers; the filter engine's own is quieter."""
+loggers; the filter engine's own is quieter. httpx logs each request's URL at INFO, and a push
+endpoint is a secret: only its warnings."""
 
 _REQUEST_ID_DISPLAY_LEN = 8
 
@@ -227,7 +234,7 @@ def configure_logging(*, force: bool = False) -> None:
         handler.setFormatter(HumanFormatter(use_color=use_color))
     mailroom_log.addHandler(handler)
     mailroom_log.propagate = False
-    for name, floor in _LIBRARY_LOGGERS.items():
+    for name, floor in LIBRARY_LOGGERS.items():
         library_log = logging.getLogger(name)
         library_log.handlers.clear()
         library_log.setLevel(max(_log_level(), floor))
@@ -242,7 +249,7 @@ def reset_logging_configuration_for_tests() -> None:
     mailroom_log = logging.getLogger("mailroom")
     mailroom_log.handlers.clear()
     mailroom_log.propagate = True
-    for name in _LIBRARY_LOGGERS:
+    for name in LIBRARY_LOGGERS:
         library_log = logging.getLogger(name)
         library_log.handlers.clear()
         library_log.propagate = True

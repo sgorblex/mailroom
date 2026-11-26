@@ -1,5 +1,5 @@
-"""An HTTPS GET, or a POST of a small form, that cannot be turned against the machine or its
-network (SSRF).
+"""An HTTPS GET, or a POST of a small form or a small body, that cannot be turned against the
+machine or its network (SSRF).
 
 Only ``https://`` on the default port, without credentials. The host is resolved first and every
 address it resolves to must be public: a private, loopback, link-local, multicast, reserved or
@@ -34,6 +34,8 @@ _REDIRECTS = frozenset({301, 302, 303, 307, 308})
 _CREDENTIALS = frozenset({"authorization", "cookie"})
 _REPLACED = frozenset({"accept-encoding", "referer", "content-type", "content-length"})
 MAX_FORM_BYTES = 1024
+MAX_CONTENT_BYTES = 8 * 1024
+"""A body POSTed as it is (``content``): a Web Push message is at most 4096 bytes."""
 
 
 class FetchError(Exception):
@@ -55,6 +57,8 @@ class Fetched:
     status_code: int
     content_type: str | None
     content: bytes
+    retry_after: str | None = None
+    """The ``Retry-After`` header as the server gave it (a 429 or 503 may carry one)."""
 
 
 def is_public_address(address: IpAddress) -> bool:
@@ -89,6 +93,8 @@ async def safe_fetch(
     max_redirects: int = 0,
     headers: Mapping[str, str] | None = None,
     form: Mapping[str, str] | None = None,
+    content: bytes | None = None,
+    content_type: str = "application/octet-stream",
     connect_timeout: float = 5.0,
     read_timeout: float = 10.0,
     deadline: float = 20.0,
@@ -96,12 +102,24 @@ async def safe_fetch(
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> Fetched:
     """GET ``url`` within these limits, or POST ``form`` to it urlencoded (at most
-    ``MAX_FORM_BYTES``, no redirect). Raises ``FetchError``; ``ValueError`` for a POST with
-    redirects or a form over ``MAX_FORM_BYTES``."""
+    ``MAX_FORM_BYTES``), or ``content`` as it is with ``content_type`` (at most
+    ``MAX_CONTENT_BYTES``), never following a redirect. Raises ``FetchError``; ``ValueError`` for
+    a POST with redirects, of both a form and content, or over its size."""
+    if form is not None and content is not None:
+        msg = "a POST sends a form or content, not both"
+        raise ValueError(msg)
     body = None if form is None else str(httpx.QueryParams(form)).encode("ascii")
     if body is not None and (max_redirects or len(body) > MAX_FORM_BYTES):
         msg = f"a POST follows no redirect and sends at most {MAX_FORM_BYTES} bytes"
         raise ValueError(msg)
+    if content is not None and (max_redirects or len(content) > MAX_CONTENT_BYTES):
+        msg = f"a POST follows no redirect and sends at most {MAX_CONTENT_BYTES} bytes"
+        raise ValueError(msg)
+    posted = None
+    if body is not None:
+        posted = _Post(body, "application/x-www-form-urlencoded")
+    elif content is not None:
+        posted = _Post(content, content_type)
     timeout = httpx.Timeout(connect_timeout, read=read_timeout)
     try:
         target = httpx.URL(url)
@@ -113,7 +131,7 @@ async def safe_fetch(
         with anyio.fail_after(deadline):
             for _ in range(max_redirects + 1):
                 reply = await _fetch_once(
-                    target, max_bytes, headers, body, timeout, resolver, transport
+                    target, max_bytes, headers, posted, timeout, resolver, transport
                 )
                 if isinstance(reply, Fetched):
                     return reply
@@ -128,6 +146,12 @@ async def safe_fetch(
 
 
 @dataclass(frozen=True, slots=True)
+class _Post:
+    body: bytes
+    content_type: str
+
+
+@dataclass(frozen=True, slots=True)
 class _Redirect:
     url: httpx.URL
     status: int
@@ -137,29 +161,29 @@ async def _fetch_once(
     url: httpx.URL,
     max_bytes: int,
     headers: Mapping[str, str] | None,
-    body: bytes | None,
+    post: _Post | None,
     timeout: httpx.Timeout,
     resolver: Resolver,
     transport: httpx.AsyncBaseTransport | None,
 ) -> Fetched | _Redirect:
-    """The answer at ``url`` (a POST of ``body`` when there is one), or where it redirects to."""
+    """The answer at ``url`` (a POST when there is one), or where it redirects to."""
     host = _checked_host(url)
     address = await _vetted_address(host, resolver)
     async with httpx.AsyncClient(
         transport=transport, follow_redirects=False, trust_env=False, timeout=timeout
     ) as client:
-        form_headers = {} if body is None else {"Content-Type": "application/x-www-form-urlencoded"}
+        post_headers = {} if post is None else {"Content-Type": post.content_type}
         request = client.build_request(
-            "GET" if body is None else "POST",
+            "GET" if post is None else "POST",
             url.copy_with(host=str(address)),
             # ``Host`` and TLS (SNI, the certificate) name the host, not the address.
             headers={
                 **{k: v for k, v in (headers or {}).items() if k.lower() not in _REPLACED},
-                **form_headers,
+                **post_headers,
                 "Accept-Encoding": "identity",
                 "Host": url.netloc.decode("ascii"),
             },
-            content=body,
+            content=None if post is None else post.body,
             extensions={"sni_hostname": host},
         )
         try:
@@ -177,7 +201,8 @@ async def _fetch_once(
             msg = f"{host} failed: {type(exc).__name__}"
             raise FetchError("failed", msg) from exc
     media_type = reply.headers.get("Content-Type", "").partition(";")[0].strip().lower()
-    return Fetched(str(url), reply.status_code, media_type or None, content)
+    retry_after = reply.headers.get("Retry-After")
+    return Fetched(str(url), reply.status_code, media_type or None, content, retry_after)
 
 
 def _without_credentials(headers: Mapping[str, str] | None) -> dict[str, str]:

@@ -19,6 +19,7 @@ from mailroom.accounts.secrets_key import secrets_subkey_from_env
 from mailroom.database import create_database_engine, create_session_factory, get_sync_database_url
 from mailroom.mail.connections import mail_ssl_context
 from mailroom.mail.pool import MailPool
+from mailroom.push.keys import push_subkey_from_env
 from mailroom_core.mail import Timeouts
 
 if TYPE_CHECKING:
@@ -28,6 +29,7 @@ if TYPE_CHECKING:
     from sqlalchemy.engine import Engine
     from sqlalchemy.orm import Session, sessionmaker
 
+    from mailroom.push.sealed_key import PushSubkey
     from mailroom_core.crypto import SecretsSubkey
     from mailroom_core.mail import MailConnections
 
@@ -71,6 +73,8 @@ class Mailboxes:
 class WorkerContext:
     sessions: sessionmaker[Session]
     mailboxes: Mailboxes
+    push_subkey: PushSubkey | None = None
+    """What the instance's push key is sealed under (``mailroom.push.keys``), as the API has it."""
 
 
 @functools.cache
@@ -81,4 +85,5 @@ def worker_context() -> WorkerContext:
     return WorkerContext(
         sessions=create_session_factory(engine),
         mailboxes=Mailboxes(engine, secrets_subkey_from_env(), mail_ssl_context()),
+        push_subkey=push_subkey_from_env(),
     )

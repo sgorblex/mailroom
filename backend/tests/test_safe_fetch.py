@@ -369,3 +369,35 @@ def test_a_post_answer_keeps_the_size_cap_and_deadline() -> None:
 
     error = refused(slow, "https://example.org/", form={"a": "b"}, deadline=0.05)
     assert error.problem == "timeout"
+
+
+def test_a_body_is_posted_as_it_is_with_its_headers() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(429, headers={"Retry-After": "30"})
+
+    headers = {"TTL": "60", "Content-Encoding": "aes128gcm", "Authorization": "vapid t=x, k=y"}
+    fetched = fetch(handler, "https://example.org/p/1", content=b"\x00\x01", headers=headers)
+    assert (fetched.status_code, fetched.retry_after) == (429, "30")
+    (request,) = seen
+    assert (request.method, request.content) == ("POST", b"\x00\x01")
+    assert str(request.url) == f"https://{PUBLIC_V4}/p/1"
+    assert request.headers["Content-Type"] == "application/octet-stream"
+    assert request.headers["Content-Encoding"] == "aes128gcm"
+    assert request.headers["TTL"] == "60"
+    assert request.headers["Authorization"] == "vapid t=x, k=y"
+
+
+def test_a_body_follows_the_same_rules_and_limits() -> None:
+    assert refused(unreachable, "https://inside.example.org/", content=b"x").problem == "address"
+
+    def moved(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(301, headers={"Location": "https://example.org/elsewhere"})
+
+    assert refused(moved, "https://example.org/", content=b"x").problem == "redirect"
+    with pytest.raises(ValueError, match="8192 bytes"):
+        fetch(unreachable, "https://example.org/", content=bytes(8193))
+    with pytest.raises(ValueError, match="not both"):
+        fetch(unreachable, "https://example.org/", content=b"x", form={"a": "b"})
