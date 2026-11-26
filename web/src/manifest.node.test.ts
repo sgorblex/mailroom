@@ -29,6 +29,12 @@ interface Manifest {
 }
 
 const readManifest = (file: string): Manifest => JSON.parse(read(`public/${file}`)) as Manifest
+
+/** The body of nginx's exact-match location for `uri`. */
+function location(conf: string, uri: string): string {
+  const escaped = uri.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`location = ${escaped} \\{([^{}]*(?:\\{[^}]*\\}[^{}]*)?)\\}`).exec(conf)?.[1] ?? ''
+}
 const manifest = readManifest('manifest.webmanifest')
 const staging = readManifest('manifest-staging.webmanifest')
 
@@ -75,16 +81,28 @@ describe('the web app manifest', () => {
 
   it('is served, staging\'s too, as application/manifest+json, under a CSP that lets the page load it', () => {
     const conf = read('nginx-default.conf')
-    const location = /location ~ (\S+) \{\s*types \{ \}\s*default_type application\/manifest\+json;\s*\}/.exec(conf)
-    const pattern = new RegExp(location?.[1] ?? '^$')
-    expect(['/manifest.webmanifest', '/manifest-staging.webmanifest'].filter((uri) => !pattern.test(uri))).toEqual([])
-    expect(pattern.test('/manifest-production.webmanifest')).toBe(false)
+    for (const uri of ['/manifest.webmanifest', '/manifest-staging.webmanifest']) {
+      expect(location(conf, uri)).toMatch(/^\s*types \{ \}\s*default_type application\/manifest\+json;/)
+    }
     // No manifest-src: default-src 'self' covers it.
     const policies = [...conf.matchAll(/Content-Security-Policy "([^"]+)"/g)].map(([, policy = '']) => policy)
     expect(policies.length).toBeGreaterThan(0)
     for (const policy of policies) {
       expect(policy).toMatch(/^default-src 'self';/)
       expect(policy).not.toContain('manifest-src')
+    }
+  })
+
+  it("is staging's under production's links where nginx is told it is not production", () => {
+    const conf = read('nginx-default.conf')
+    expect(conf).toMatch(/^include \/tmp\/mailroom-head\.conf;$/m)
+    for (const [uri, served] of [
+      ['/manifest.webmanifest', '/manifest$mailroom_head.webmanifest'],
+      ['/icon.svg', '/icon$mailroom_head.svg'],
+      ['/apple-touch-icon.png', '/apple-touch-icon$mailroom_head.png'],
+    ] as const) {
+      expect(location(conf, uri)).toContain(`try_files ${served} =404;`)
+      expect(existsSync(web(`public${served.replace('$mailroom_head', '-staging')}`))).toBe(true)
     }
   })
 

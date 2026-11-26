@@ -188,15 +188,21 @@ and may try to run script, track the reader, phish, or — through the MCP — i
 - **Staging installs as Mailroom staging.** `web/public/manifest-staging.webmanifest` is the same
   manifest named *Mailroom staging*, its icons the same mark with a band of the deploy banner's
   amber along the bottom (`*-staging*` beside each production file, rendered by the same
-  `web-icons` task). One image serves every environment, so `index.html` names production's;
-  once `/api/v1/version` answers an environment the deploy banner shows (anything but production
-  and development), the banner points the head's manifest, favicon, `apple-touch-icon` and
+  `web-icons` task). One image serves every environment, so `index.html` names production's. A web
+  container given `MAILROOM_DEPLOY_ENV` naming an environment the deploy banner shows (anything
+  but production and development) serves staging's manifest, favicon and `apple-touch-icon` under
+  production's URLs: `web/nginx/30-mailroom-head.sh`, run by the image's entrypoint, writes only
+  the chosen suffix for nginx's `$mailroom_head` (tested by `web/src/deploy-head.node.test.ts`),
+  so a browser that reads the links before the page runs (Firefox on Android) installs staging as
+  such. Without it (dev, or a container not told), once `/api/v1/version` answers such an
+  environment the banner points the head's manifest, favicon, `apple-touch-icon` and
   `apple-mobile-web-app-title` at staging's. Production, and a page whose `/version` has not
   answered, keep production's, so production never shows the staging icon. Chrome reads the
   manifest link when it installs and Safari reads the head when a page is added to the home screen
   or the Dock, both after the swap; the favicon changes in the tab once the API answers. The
   manifests carry no `id`: an app's identity is per origin, and staging's origin is not
-  production's, so the two install side by side. nginx serves both manifests from one location.
+  production's, so the two install side by side. nginx serves both manifests as
+  `application/manifest+json`.
 - The SPA and API are **same-origin** (Vite proxy in dev, nginx in the image), so `/api/` has no
   CORS configuration at all. Only the OAuth metadata, token, register and revoke endpoints answer
   CORS (any origin, no credentials), for browser-based MCP clients.
