@@ -54,8 +54,8 @@ when Mailroom is next opened there. Each push names the instance's contact,
 `MAILROOM_PUSH_CONTACT` (a `mailto:` or `https:` URI), by default its https `MAILROOM_PUBLIC_URL`;
 the worker reads the same environment file as the API, its `MAILROOM_SECRETS_KEY` included, which
 must be the API's. The web image serves the service worker that shows them at `/sw.js` with
-`Cache-Control: no-cache`: a host's proxy that caches must not keep it longer, or browsers keep an
-old worker.
+`Cache-Control: no-cache`, and `index.html` the same way: a host's proxy that caches must not keep
+either longer, or browsers keep an old worker or an old page.
 Operator environment, `MAILROOM_SECRETS_KEY` included:
 [`../deploy/quadlet/mailroom-api.env.example`](../deploy/quadlet/mailroom-api.env.example).
 `MAILROOM_FEATURES` chooses what the instance runs ([`REQUIREMENTS.md`](REQUIREMENTS.md) —
