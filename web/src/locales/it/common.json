@@ -973,6 +973,11 @@
     "settingsKeywords": "impostazioni preferenze",
     "allAccounts": "Tutti gli account",
     "ruleSetKeywords": "regole filtri",
+    "ruleSetTriggers": {
+      "automatic": "automatico automatica in automatico",
+      "scheduled": "a intervalli pianificato programmato",
+      "manual": "manuale solo con esegui ora"
+    },
     "lookChoice": "{{choice}}: {{value}}",
     "appearanceKeywords": "aspetto"
   },

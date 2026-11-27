@@ -23,6 +23,7 @@ from mailroom.filters.service import (
     FilterPatch,
     RuleSetDetail,
     RuleSetFields,
+    RuleSetListed,
     RuleSetOut,
     RuleSetPatch,
     RunOut,
@@ -100,9 +101,10 @@ def change_filter_settings(
 @open_to_tokens("filters_read")
 def rule_sets(
     account_id: Accounts, ctx: Context, db: DbSession, user: CurrentUser
-) -> list[RuleSetOut]:
-    """The account's rule sets; ``all``: the rule sets for all accounts."""
-    return service.rule_sets(ctx, db, user.id, account_id)
+) -> list[RuleSetListed]:
+    """The account's rule sets, each with its filters in brief; ``all``: the rule sets for all
+    accounts."""
+    return service.rule_sets_with_filters(ctx, db, user.id, account_id)
 
 
 @filters_router.post("/accounts/{account_id}/rule-sets", status_code=201)

@@ -63,6 +63,14 @@ describe('FiltersScreen', () => {
     expect(await within(home).findByText('No rule sets yet.')).toBeInTheDocument()
   })
 
+  it("opens a rule set with the focus on its page's title", async () => {
+    stubFiltersApi(state())
+    renderFiltersApp('/filters')
+    const work = await screen.findByRole('list', { name: 'Rule sets of Work mail' })
+    await userEvent.click(within(work).getByRole('link', { name: 'Newsletters' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Newsletters' })).toHaveFocus()
+  })
+
   it('points to Accounts when there is no account', async () => {
     stubFiltersApi(state({ accounts: [] }))
     renderFiltersApp('/filters')

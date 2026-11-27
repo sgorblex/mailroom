@@ -195,7 +195,16 @@ export function stubFiltersApi(state: FakeState): Mock {
         return Promise.resolve(json(200, folders.map((folder) => ({ path: folder }))))
       }
       if (method === 'GET') {
-        return Promise.resolve(json(200, state.ruleSets.filter((item) => item.account_id === accountId)))
+        const listed = state.ruleSets
+          .filter((item) => item.account_id === accountId)
+          .map((ruleSet) => ({
+            ...ruleSet,
+            filters: state.filters
+              .filter((filter) => filter.rule_set_id === ruleSet.id)
+              .sort((a, b) => a.position - b.position)
+              .map(({ name, enabled, spec }) => ({ name, enabled, spec })),
+          }))
+        return Promise.resolve(json(200, listed))
       }
       const created = { ...(fields as unknown as FakeRuleSet), id: (nextId += 1), account_id: accountId }
       state.ruleSets.push(created)

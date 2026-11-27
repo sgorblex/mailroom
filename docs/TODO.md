@@ -385,7 +385,8 @@ To discuss before this milestone starts; none of it is decided.
       are dimmed.
 - [ ] **Preload cold screens** — a screen never opened yet (Filters, say) has its code and data
       fetched in the background.
-- [ ] **Find a filter** — rule sets searchable, and easier to navigate when there are many.
+- [x] **Find a filter** — rule sets searchable by name, folder, trigger or content, links jumping
+      to each account's, and a rule set's page listing the others on its folder.
 - [x] **Read as text, per sender** — switching a message to text switches it alone and offers to
       remember it for the sender; HTML on a remembered sender's message offers to forget it.
 - [x] **Defaults shown in settings** — each setting's default in its help text or as the empty

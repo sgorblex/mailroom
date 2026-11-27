@@ -293,6 +293,24 @@
       "text": "Nessuno di questi filtri guarda quanto è vecchio un messaggio, quindi a questa regola non serve un intervallo: in automatico gira appena nella cartella succede qualcosa che la riguarda.",
       "switch": "Passa a In automatico",
       "keep": "Mantieni l'intervallo"
+    },
+    "find": {
+      "label": "Trova una regola",
+      "placeholder": "Nome, cartella, quando gira o cosa fanno i suoi filtri",
+      "count_one": "{{count}} regola trovata",
+      "count_other": "{{count}} regole trovate",
+      "none": "Nessuna regola corrisponde a «{{query}}».",
+      "inFilters": "Trovato in {{names}}",
+      "jump": "Vai a",
+      "jumpTo_one": "{{name}}, {{count}} regola",
+      "jumpTo_other": "{{name}}, {{count}} regole"
+    },
+    "siblings": {
+      "heading": "Regole su {{folder}}",
+      "label": "Regole su {{folder}}, dalla più vecchia, come girano le automatiche attivate insieme",
+      "current": "{{name}} (questa)",
+      "allAccounts": "{{name}} (tutti gli account)",
+      "button": "{{position}} di {{count}} su {{folder}}"
     }
   },
   "filterTypes": {

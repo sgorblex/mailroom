@@ -293,6 +293,24 @@
       "text": "None of these filters looks at how old a message is, so this rule set needs no schedule: Automatic runs it as soon as something in the folder concerns it.",
       "switch": "Switch to Automatic",
       "keep": "Keep the schedule"
+    },
+    "find": {
+      "label": "Find a rule set",
+      "placeholder": "Name, folder, when it runs or what its filters do",
+      "count_one": "{{count}} rule set found",
+      "count_other": "{{count}} rule sets found",
+      "none": "No rule set matches “{{query}}”.",
+      "inFilters": "Found in {{names}}",
+      "jump": "Jump to",
+      "jumpTo_one": "{{name}}, {{count}} rule set",
+      "jumpTo_other": "{{name}}, {{count}} rule sets"
+    },
+    "siblings": {
+      "heading": "Rule sets on {{folder}}",
+      "label": "Rule sets on {{folder}}, oldest first, as automatic ones run when woken together",
+      "current": "{{name}} (this one)",
+      "allAccounts": "{{name}} (all accounts)",
+      "button": "{{position}} of {{count}} on {{folder}}"
     }
   },
   "filterTypes": {

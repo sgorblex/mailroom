@@ -274,6 +274,10 @@ the index and live updates; tier 3 items arrive one at a time.
   would do.
 - **Filters drafted** from a message (its list or sender) or from a search, in the mail client.
 - Each filter shows how many messages it acted on in the last 30 days, and when it was last edited.
+- **Finding a rule set:** the Filters page's search keeps the rule sets every typed word finds in
+  their name, account, folder, trigger or filters (values and actions), case and accents aside,
+  with links jumping to each account's section; a rule set's page lists the others on its folder
+  in the order they run ([`requirements/filters.md`](requirements/filters.md#finding-a-rule-set)).
 - **Report spam** moves a message to Junk and offers, never adds unasked, a filter sending its
   sender's mail there; its rule set and Run filters are turned on only on the user's word.
 - **Mute a conversation** from a message: its new messages in INBOX arrive marked read, by the

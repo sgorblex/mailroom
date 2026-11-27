@@ -973,6 +973,11 @@
     "settingsKeywords": "settings preferences",
     "allAccounts": "All accounts",
     "ruleSetKeywords": "rule set filters",
+    "ruleSetTriggers": {
+      "automatic": "automatic",
+      "scheduled": "on a schedule scheduled",
+      "manual": "manual run now"
+    },
     "lookChoice": "{{choice}}: {{value}}",
     "appearanceKeywords": "appearance look"
   },
