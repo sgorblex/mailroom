@@ -69,6 +69,19 @@ describe('conversations in the list', () => {
     expect(queriesTo(fetchMock, '/api/v1/mail/accounts/1/messages').map((query) => query.get('group'))).toEqual(['thread'])
   })
 
+  it('mark a conversation unread when any of it is, not only its latest message', async () => {
+    const read = { ...UNREAD, seen: true }
+    const unreadMiddle = { ...middle, flags: UNREAD }
+    stubMailApi(state({ messages: { '1/INBOX': [{ ...latest, flags: read }, lunch, unreadMiddle, first] } }))
+    renderMailApp('/mail', { user: ALICE })
+
+    const link = within(await planRow()).getByRole('link')
+    expect(link).toHaveTextContent('Unread: Re: plan')
+    expect(link.querySelector('[data-unread-dot]')).not.toBeNull()
+    const lunchRow = within(await messagesList()).getByRole('link', { name: /lunch/ })
+    expect(lunchRow.querySelector('[data-unread-dot]')).toBeNull()
+  })
+
   it('group a search and a view as a folder', async () => {
     const fetchMock = stubMailApi(state({ searchResult: { messages: [latest, middle], next_cursor: null, failures: [] } }))
     renderMailApp('/mail?q=%7B%22from%22%3A%22ann%22%7D', { user: ALICE })
