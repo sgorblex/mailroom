@@ -333,6 +333,56 @@
       "scope_in_group": "in: e account: non possono stare in un gruppo, accanto a OR o dopo un segno meno.",
       "too_complex": "La ricerca è troppo complessa: al massimo 50 termini e operatori nei gruppi, 8 livelli di profondità.",
       "sources_and_scope": "Le cartelle sono scelte in Cerca in: togli in: e account: dalla casella, oppure le cartelle."
+    },
+    "help": {
+      "open": "Aiuto per la ricerca",
+      "title": "Cercare nella posta",
+      "intro": "Scrivi i termini nella casella, come from:ada is:unread. Fai clic su un esempio per aggiungerlo alla ricerca.",
+      "insert": "Aggiungi {{example}} alla ricerca",
+      "terms": "Termini",
+      "operators": "Combinare i termini",
+      "explain": {
+        "from": "Il mittente contiene questo.",
+        "to": "Un destinatario contiene questo.",
+        "subject": "L'oggetto contiene questo.",
+        "is": "Da leggere; anche is:read, is:flagged (speciali) e is:handled.",
+        "has": "Con allegati.",
+        "after": "Da un giorno in poi, scritto AAAA-MM-GG.",
+        "before": "Prima di un giorno, quel giorno escluso.",
+        "in": "In una cartella, per percorso; in:* è ogni cartella tranne Spam e Cestino.",
+        "account": "In un account, per nome; account:* è ogni account.",
+        "words": "Parole ovunque nel messaggio; le virgolette tengono insieme le parole.",
+        "and": "I termini uno accanto all'altro devono corrispondere tutti.",
+        "or": "OR, in maiuscolo: basta uno dei due lati. Lega più stretto dei termini uno accanto all'altro, come in Gmail: a b OR c è a, e b o c.",
+        "not": "Un meno subito prima di un termine o di un gruppo: non deve corrispondere.",
+        "group": "Le parentesi raggruppano i termini: (a b) OR c è sia a sia b, oppure c."
+      },
+      "keys": {
+        "from": "Mittente",
+        "to": "Destinatario",
+        "subject": "Oggetto",
+        "is": "Da leggere, letti, speciali o gestiti",
+        "has": "Con allegati",
+        "after": "Da un giorno in poi",
+        "before": "Prima di un giorno",
+        "in": "In una cartella",
+        "account": "In un account",
+        "or": "Basta uno dei due lati"
+      },
+      "whereTitle": "Dove cerca",
+      "where": "Senza parole, una ricerca legge l'indice della posta di Mailroom, che è veloce; le cartelle non indicizzate si leggono dal server di posta. Con parole, l'intera ricerca interroga il server di posta, perché l'indice non tiene il testo dei messaggi: richiede più tempo.",
+      "limitsTitle": "Cosa rifiuta",
+      "limits": {
+        "scope": "in: e account: vanno solo al primo livello della ricerca: non tra parentesi, da una parte o dall'altra di OR o dopo un meno.",
+        "size": "Al massimo {{nodes}} termini e operatori nei gruppi, {{depth}} livelli di profondità.",
+        "values": "Una chiave vuole il suo valore subito dopo i due punti, una data si scrive AAAA-MM-GG, e or minuscolo è una parola, non OR.",
+        "attachment": "-has:attachment non si può chiedere a un server di posta che non sia Gmail: lì è rifiutato con parole, nelle cartelle non indicizzate e nel contare o agire su tutta la posta che corrisponde."
+      },
+      "close": "Chiudi"
+    },
+    "complete": {
+      "label": "Suggerimenti",
+      "folderOf": "{{folder}} ({{account}})"
     }
   },
   "message": {

@@ -102,7 +102,7 @@ describe('the folder pane', () => {
     stubMailApi(state())
     renderMailApp('/mail')
     await screen.findByRole('button', { name: 'Fold the folder pane' })
-    await user.click(screen.getByRole('searchbox'))
+    await user.click(screen.getByRole('combobox', { name: 'Search terms' }))
     await user.keyboard('[[')
     expect(pane()).toBeInTheDocument()
 
@@ -175,7 +175,7 @@ describe('the folder pane', () => {
 
     await user.hover(icons)
     expect(pane()).toBeInTheDocument()
-    const search = screen.getByRole('searchbox')
+    const search = screen.getByRole('combobox', { name: 'Search terms' })
     act(() => {
       search.focus()
     })
@@ -209,7 +209,7 @@ describe('the folder pane', () => {
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
     expect(pane()).toBeInTheDocument()
-    await user.hover(screen.getByRole('searchbox'))
+    await user.hover(screen.getByRole('combobox', { name: 'Search terms' }))
     expect(pane()).not.toBeInTheDocument()
     expect(within(icons).getByRole('button', { name: 'Open the folder pane' })).toHaveFocus()
   })

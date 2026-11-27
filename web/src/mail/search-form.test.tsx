@@ -21,7 +21,7 @@ function state(): FakeMailState {
   }
 }
 
-const box = (): HTMLElement => screen.getByRole('searchbox', { name: 'Search terms' })
+const box = (): HTMLElement => screen.getByRole('combobox', { name: 'Search terms' })
 const chips = (): string[] =>
   within(screen.getByRole('list', { name: 'Terms of this search' }))
     .getAllByRole('listitem')
@@ -71,7 +71,7 @@ describe('the search box', () => {
     const q = { account: String(HOME), folder: '*', from: 'Ada Lovelace', unread: false, text: 'invoice' }
     renderMailApp(`/mail?q=${encodeURIComponent(JSON.stringify(q))}`)
 
-    expect(await screen.findByRole('searchbox', { name: 'Search terms' })).toHaveValue('invoice from:"Ada Lovelace" is:read in:* account:home')
+    expect(await screen.findByRole('combobox', { name: 'Search terms' })).toHaveValue('invoice from:"Ada Lovelace" is:read in:* account:home')
     expect(chips()).toEqual(['invoice', 'From: Ada Lovelace', 'Read', 'Folder: All folders (not Junk or Trash)', 'Account: home'])
   })
 
@@ -99,7 +99,7 @@ describe('the search box', () => {
     const q = { account: String(WORK), folder: 'INBOX', from: 'ada', query: '(subject:x OR to:y)' }
     renderMailApp(`/mail?q=${encodeURIComponent(JSON.stringify(q))}`)
 
-    expect(await screen.findByRole('searchbox', { name: 'Search terms' })).toHaveValue('from:ada (subject:x OR to:y)')
+    expect(await screen.findByRole('combobox', { name: 'Search terms' })).toHaveValue('from:ada (subject:x OR to:y)')
     expect(chips()).toEqual(['From: ada', '(Subject: x or To: y)'])
   })
 
@@ -215,7 +215,7 @@ describe('Search in', () => {
     const sources = [...picked, { account_id: HOME, folder: 'INBOX' }, { account_id: WORK, folder: '*' }]
     renderMailApp(`/mail?q=${encodeURIComponent(JSON.stringify({ sources, unread: true, account: '1' }))}`)
 
-    expect(await screen.findByRole('searchbox', { name: 'Search terms' })).toHaveValue('is:unread')
+    expect(await screen.findByRole('combobox', { name: 'Search terms' })).toHaveValue('is:unread')
     expect(chips()).toEqual(['In: Inbox (work), Archive (home), Inbox (home) and 1 more', 'Unread'])
     await waitFor(() => {
       expect(bodiesTo(fetchMock, '/api/v1/mail/search')).toEqual([{ sources, unread: true }])

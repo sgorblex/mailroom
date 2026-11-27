@@ -333,6 +333,56 @@
       "scope_in_group": "in: and account: can't go in a group, beside OR or after a minus sign.",
       "too_complex": "The search is too complex: at most 50 terms and operators in groups, 8 levels deep.",
       "sources_and_scope": "Folders are chosen under Search in: remove in: and account: from the box, or the folders."
+    },
+    "help": {
+      "open": "Search help",
+      "title": "Searching mail",
+      "intro": "Write terms in the box, as from:ada is:unread. Click an example to add it to your search.",
+      "insert": "Add {{example}} to the search",
+      "terms": "Terms",
+      "operators": "Combining terms",
+      "explain": {
+        "from": "The sender contains this.",
+        "to": "A recipient contains this.",
+        "subject": "The subject contains this.",
+        "is": "Unread; also is:read, is:flagged (starred) and is:handled.",
+        "has": "Has attachments.",
+        "after": "On or after a day, written YYYY-MM-DD.",
+        "before": "Before a day, that day left out.",
+        "in": "In a folder, by its path; in:* is every folder but Junk and Trash.",
+        "account": "In an account, by its name; account:* is every account.",
+        "words": "Words anywhere in the message; quotes keep words together.",
+        "and": "Terms side by side must all match.",
+        "or": "OR, in capitals: either side matches. It binds tighter than terms side by side, as in Gmail: a b OR c is a, and b or c.",
+        "not": "A minus right before a term or a group: it must not match.",
+        "group": "Parentheses group terms: (a b) OR c is both a and b, or c."
+      },
+      "keys": {
+        "from": "Sender",
+        "to": "Recipient",
+        "subject": "Subject",
+        "is": "Unread, read, starred or handled",
+        "has": "With attachments",
+        "after": "On or after a day",
+        "before": "Before a day",
+        "in": "In a folder",
+        "account": "In an account",
+        "or": "Either side matches"
+      },
+      "whereTitle": "Where it searches",
+      "where": "Without words, a search reads Mailroom's index of your mail, which is fast; folders not indexed are read from the mail server. With words, the whole search asks the mail server, as the index does not keep the text of messages: it takes longer.",
+      "limitsTitle": "What it refuses",
+      "limits": {
+        "scope": "in: and account: go only at the top of the search: not in parentheses, on either side of OR or after a minus.",
+        "size": "At most {{nodes}} terms and operators in groups, {{depth}} levels deep.",
+        "values": "A key needs its value right after the colon, a date is written YYYY-MM-DD, and lowercase or is a word, not OR.",
+        "attachment": "-has:attachment cannot be asked of a mail server that is not Gmail: it is refused there with words, in folders not indexed, and when counting or acting on all matching mail."
+      },
+      "close": "Close"
+    },
+    "complete": {
+      "label": "Suggestions",
+      "folderOf": "{{folder}} ({{account}})"
     }
   },
   "message": {

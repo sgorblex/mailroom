@@ -53,7 +53,7 @@ describe('the quick filters', () => {
     expect(screen.getByRole('list', { name: 'Messages' })).toBeInTheDocument()
     const folders = screen.getByRole('tree', { name: 'Folders of work' })
     expect(within(folders).getByRole('treeitem', { name: 'Inbox' })).toHaveAttribute('aria-current', 'page')
-    expect(screen.getByRole('searchbox', { name: 'Search terms' })).toHaveValue('')
+    expect(screen.getByRole('combobox', { name: 'Search terms' })).toHaveValue('')
 
     await userEvent.click(toggle('Unread'))
     expect(await screen.findByRole('link', { name: /From work/ })).toBeInTheDocument()
@@ -94,7 +94,7 @@ describe('the quick filters', () => {
       })
     })
     // The search itself is unchanged: the line shows only its own terms.
-    expect(screen.getByRole('searchbox', { name: 'Search terms' })).toHaveValue('from:ada account:*')
+    expect(screen.getByRole('combobox', { name: 'Search terms' })).toHaveValue('from:ada account:*')
 
     await userEvent.click(within(screen.getByRole('tree', { name: 'Folders of work' })).getByRole('treeitem', { name: 'Archive' }))
     expect(await screen.findByRole('link', { name: /Archived/ })).toBeInTheDocument()
