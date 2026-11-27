@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { UserJson } from '@/api/auth.ts'
 import { bodiesTo, HOME, indexFolder, refusal, stubMailApi, WORK, type FakeMailState } from '@/test/fake-mail-api.ts'
+import { openRow } from '@/test/setting-rows.ts'
 import { renderSettings } from '@/test/settings-app.tsx'
 
 const ALICE: UserJson = { username: 'alice', is_admin: false, time_zone: 'UTC', mark_read_subfolders: true, index_max_age_days: null, conversations: true, undo_send_seconds: 10 }
@@ -48,9 +49,12 @@ function renderAccounts(user: UserJson = ALICE): void {
   renderSettings('/settings/accounts', { user })
 }
 
-/** Work's folder list, under its row. */
+/** Work's folder list, its row opened once the folders have loaded. */
 async function folderList(): Promise<HTMLElement> {
-  return screen.findByRole('list', { name: 'Folders of work' }, { timeout: 10_000 })
+  const row = await screen.findByRole('region', { name: 'Indexed folders' }, { timeout: 10_000 })
+  await within(row).findByRole('button', { name: /^\d+ folders?$/ })
+  await openRow('Indexed folders')
+  return screen.findByRole('list', { name: 'Folders of work' })
 }
 
 /** Work's indexed folders' row. */
@@ -425,5 +429,55 @@ describe('The index settings', () => {
     expect(within(list).getByRole('checkbox', { name: 'Archive' })).toBeInTheDocument()
     expect(within(list).queryByRole('checkbox', { name: /2025/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('combobox', { name: /^Account for/ })).not.toBeInTheDocument()
+  })
+
+  it('folds the folders behind their count, and unfolds them with the keyboard', async () => {
+    stubMailApi(state())
+    renderAccount()
+    const row = await screen.findByRole('region', { name: 'Indexed folders' }, { timeout: 10_000 })
+    const fold = await within(row).findByRole('button', { name: '4 folders' })
+    expect(within(row).getByText('Indexed: 3 of 4 folders')).toBeInTheDocument()
+    expect(fold).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('list', { name: 'Folders of work' })).not.toBeInTheDocument()
+
+    fold.focus()
+    await userEvent.keyboard('{Enter}')
+    const list = screen.getByRole('list', { name: 'Folders of work' })
+    expect(fold).toHaveAttribute('aria-expanded', 'true')
+    expect(document.getElementById(fold.getAttribute('aria-controls') ?? '')).toContainElement(list)
+
+    // Folded again, out of sight.
+    await userEvent.keyboard(' ')
+    expect(fold).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('list', { name: 'Folders of work' })).not.toBeInTheDocument()
+  })
+
+  it('shows the defaults: no age limit, every folder but Junk', async () => {
+    stubMailApi(state())
+    renderAccount()
+    // On the row, under the count of folders indexed it is the default of.
+    const folders = await screen.findByText(/^Default: every folder but Junk/, {}, { timeout: 10_000 })
+    expect(await within(indexRow()).findByText('Indexed: 3 of 4 folders')).toBeInTheDocument()
+    expect(indexRow()).toContainElement(folders)
+  })
+
+  it('shows no age limit of its own as the default', async () => {
+    stubMailApi(state())
+    renderAccounts()
+    const field = await screen.findByRole('spinbutton', { name: 'Days of mail to index' }, { timeout: 10_000 })
+    await vi.waitFor(() => {
+      expect(field).toHaveAttribute('placeholder', 'No limit')
+    })
+    expect(field).toHaveAccessibleDescription(/Default: no limit$/)
+  })
+
+  it("names the server's cap as the default where it has one", async () => {
+    stubMailApi(state({ indexMaxAgeCap: 365 }))
+    renderAccounts()
+    const field = await screen.findByRole('spinbutton', { name: 'Days of mail to index' }, { timeout: 10_000 })
+    await vi.waitFor(() => {
+      expect(field).toHaveAttribute('placeholder', "The server's cap: 365 days")
+    })
+    expect(field).toHaveAccessibleDescription(/Default: none of your own: the server's cap of 365 days$/)
   })
 })

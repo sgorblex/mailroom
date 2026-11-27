@@ -31,7 +31,7 @@ describe('UndoSendForm', () => {
     renderSignedIn(<UndoSendForm />, ALICE)
     const choice = screen.getByRole('combobox', { name: 'Time to undo a send' })
     expect(choice).toHaveValue('10')
-    expect(choice).toHaveAccessibleDescription(/Undo/)
+    expect(choice).toHaveAccessibleDescription(/Undo.* Default: 10 seconds$/)
 
     await userEvent.selectOptions(choice, 'Off: send at once')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))

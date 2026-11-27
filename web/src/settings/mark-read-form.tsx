@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next'
 import { apiErrorMessage } from '@/api/http.ts'
 import { useAuth } from '@/auth/auth-context.ts'
 import { Button } from '@/components/ui/button.tsx'
+import { SETTING_DEFAULTS } from '@/settings/defaults.ts'
+import { DefaultHint } from '@/settings/setting-parts.tsx'
 import { ROW_BUTTON, SaveOutcome, SettingRow } from '@/settings/setting-row.tsx'
 
 type Outcome = { kind: 'idle' } | { kind: 'saved' } | { kind: 'failed'; message: string }
@@ -15,7 +17,7 @@ type Outcome = { kind: 'idle' } | { kind: 'saved' } | { kind: 'failed'; message:
 export function MarkReadForm(): ReactElement {
   const { t } = useTranslation()
   const auth = useAuth()
-  const saved = auth.status === 'signed-in' ? auth.user.mark_read_subfolders : true
+  const saved = auth.status === 'signed-in' ? auth.user.mark_read_subfolders : SETTING_DEFAULTS.mark_read_subfolders
   const [subfolders, setSubfolders] = useState(saved)
   const [saving, setSaving] = useState(false)
   const [outcome, setOutcome] = useState<Outcome>({ kind: 'idle' })
@@ -54,10 +56,18 @@ export function MarkReadForm(): ReactElement {
       <SettingRow
         titleId="mark-read-title"
         title={t('markRead.title')}
-        description={<p id="mark-read-intro">{t('markRead.intro')}</p>}
+        description={
+          <>
+            <p id="mark-read-intro">{t('markRead.intro')}</p>
+            <DefaultHint
+              id="mark-read-default"
+              value={SETTING_DEFAULTS.mark_read_subfolders ? t('markRead.subtree') : t('markRead.folderOnly')}
+            />
+          </>
+        }
         control={
           <>
-            <fieldset className="flex flex-wrap gap-x-4" aria-describedby="mark-read-intro">
+            <fieldset className="flex flex-wrap gap-x-4" aria-describedby="mark-read-intro mark-read-default">
               <legend className="sr-only">{t('markRead.title')}</legend>
               {choice(true, t('markRead.subtree'))}
               {choice(false, t('markRead.folderOnly'))}

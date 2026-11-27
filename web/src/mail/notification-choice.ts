@@ -70,8 +70,15 @@ export async function showNotification(
   }
 }
 
-/** Whether `folder`'s new mail is notified: an account the choice does not list has INBOX alone. */
+/** The folders that notify of an account the user chose none for (the API's default too). */
+export const DEFAULT_NOTIFYING: readonly string[] = ['INBOX']
+
+/** The folders whose new mail `account` notifies. */
+export function notifyingFolders(chosen: readonly AccountNotifications[], account: AccountId): readonly string[] {
+  return chosen.find((each) => each.account_id === account)?.folders ?? DEFAULT_NOTIFYING
+}
+
+/** Whether `folder`'s new mail is notified. */
 export function notifies(chosen: readonly AccountNotifications[], account: AccountId, folder: string): boolean {
-  const folders = chosen.find((each) => each.account_id === account)?.folders ?? ['INBOX']
-  return folders.some((each) => isSameFolder(each, folder))
+  return notifyingFolders(chosen, account).some((each) => isSameFolder(each, folder))
 }

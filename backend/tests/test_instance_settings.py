@@ -63,11 +63,17 @@ def chosen(days: int, session_ip: str) -> InstanceSettings:
 
 def test_signed_out_browsers_are_refused(api_client: TestClient) -> None:
     assert api_client.get(PATH).status_code == 401
+    assert api_client.get(f"{PATH}/defaults").status_code == 401
     assert api_client.put(PATH, json=settings()).status_code == 401
 
 
 def test_users_who_are_not_admins_are_refused(user_client: TestClient, db_session: Session) -> None:
-    for response in (user_client.get(PATH), user_client.put(PATH, json=settings(1))):
+    responses = (
+        user_client.get(PATH),
+        user_client.get(f"{PATH}/defaults"),
+        user_client.put(PATH, json=settings(1)),
+    )
+    for response in responses:
         assert response.status_code == 403
         assert response.json() == {"detail": "Admins only"}
     assert rows(db_session) == {}
@@ -97,6 +103,15 @@ def test_an_admin_changes_the_settings(
         admin.id,
         ["audit_retention_days", "session_ip"],
     )
+
+
+def test_the_defaults_follow_the_environment_not_the_changes(
+    admin_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    admin_client.put(PATH, json=settings(30, "none"))
+    assert admin_client.get(f"{PATH}/defaults").json() == settings()
+    monkeypatch.setenv(RETENTION_DAYS_ENV, "200")
+    assert admin_client.get(f"{PATH}/defaults").json() == settings(200)
 
 
 def test_a_setting_changes_again(admin_client: TestClient, db_session: Session) -> None:

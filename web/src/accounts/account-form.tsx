@@ -21,9 +21,13 @@ import { Input } from '@/components/ui/input.tsx'
 import { AccountDot } from '@/accounts/account-name.tsx'
 import { accountErrorMessage } from '@/accounts/messages.ts'
 import { PRESETS } from '@/accounts/presets.ts'
+import { DefaultHint } from '@/settings/setting-parts.tsx'
 
 /** The most identities an account may have, as the API takes them. */
 const MAX_IDENTITIES = 50
+
+/** A new account's send mode, until another is chosen. */
+const DEFAULT_SEND_MODE: AccountFields['send_mode'] = 'drafts'
 
 type Field =
   | 'name'
@@ -137,7 +141,7 @@ function initialState(account: Account | undefined): FormState {
     smtpPort: String(account?.smtp.port ?? 465),
     smtpTls: account?.smtp.tls ?? 'implicit',
     authservId: account?.authserv_id ?? '',
-    sendMode: account?.send_mode ?? 'drafts',
+    sendMode: account?.send_mode ?? DEFAULT_SEND_MODE,
   }
 }
 
@@ -450,10 +454,11 @@ export function AccountForm({
   const control = (
     field: Field,
     hinted = false,
+    defaulted = false,
   ): { id: string; 'aria-invalid': boolean; 'aria-describedby'?: string } => {
     const id = `${prefix}-${field}`
     const invalid = issues[field] !== undefined
-    const described = [hinted ? `${id}-hint` : null, invalid ? `${id}-issue` : null].filter(
+    const described = [hinted ? `${id}-hint` : null, defaulted ? `${id}-default` : null, invalid ? `${id}-issue` : null].filter(
       (part) => part !== null,
     )
     return {
@@ -462,7 +467,7 @@ export function AccountForm({
       'aria-describedby': described.length === 0 ? undefined : described.join(' '),
     }
   }
-  const row = (field: Field, label: string, input: ReactNode, hint?: string): ReactElement => (
+  const row = (field: Field, label: string, input: ReactNode, hint?: string, defaultValue?: string): ReactElement => (
     <div className="flex flex-col gap-1">
       <label htmlFor={`${prefix}-${field}`} className="text-sm font-medium">
         {label}
@@ -473,6 +478,7 @@ export function AccountForm({
           {hint}
         </p>
       )}
+      {defaultValue !== undefined && <DefaultHint id={`${prefix}-${field}-default`} value={defaultValue} />}
       {issues[field] !== undefined && (
         <p id={`${prefix}-${field}-issue`} className="text-sm text-destructive">
           {issues[field]}
@@ -844,7 +850,7 @@ export function AccountForm({
               'send_mode',
               t('accounts.sendMode'),
               <select
-                {...control('send_mode', true)}
+                {...control('send_mode', true, true)}
                 className="h-9 rounded-md border bg-transparent px-2 text-sm"
                 value={state.sendMode}
                 onChange={(event) => {
@@ -858,6 +864,7 @@ export function AccountForm({
                 ))}
               </select>,
               t('accounts.sendModeHint'),
+              t(`accounts.sendModes.${DEFAULT_SEND_MODE}`),
             )}
           {error !== null && (
             <p id={errorId} role="alert" className="text-sm text-destructive">

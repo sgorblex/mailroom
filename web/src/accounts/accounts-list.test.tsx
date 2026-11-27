@@ -665,6 +665,16 @@ describe('Accounts settings', () => {
     expect(within(form).getByRole('button', { name: 'Enter settings manually' })).toBeInTheDocument()
   })
 
+  it('says what an account sends by default', async () => {
+    stubApi()
+    renderSettings('/settings/accounts')
+    await userEvent.click(await screen.findByRole('button', { name: 'Add an account' }))
+    const form = screen.getByRole('form', { name: 'Add an account' })
+    await userEvent.type(within(form).getByLabelText('Email address'), 'me@home.example')
+    await userEvent.click(within(form).getByRole('button', { name: 'Enter settings manually' }))
+    expect(within(form).getByRole('combobox', { name: 'Sending' })).toHaveAccessibleDescription(/Default: Drafts only$/)
+  })
+
   it('edits an account, keeping the stored password unless one is typed', async () => {
     const fetchMock = stubApi()
     renderSettings('/settings/accounts/1')
@@ -970,8 +980,9 @@ describe('Accounts settings', () => {
     const toggle = await screen.findByRole('switch', { name: 'Run filters on work' })
     expect(toggle).not.toBeChecked()
     expect(toggle).toHaveAccessibleDescription(
-      'Off: nothing runs on this account until you turn it on.',
+      'Off: nothing runs on this account until you turn it on. Default: off',
     )
+    expect(screen.getByText('Default: Star')).toBeInTheDocument()
     await userEvent.click(toggle)
     await vi.waitFor(() => {
       expect(toggle).toBeChecked()

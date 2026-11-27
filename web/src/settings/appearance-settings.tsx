@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { ACCENTS, DENSITIES, HOMES, MAX_ROW_ACTIONS, READING_PANES, ROW_ACTIONS, SWIPE_ACTIONS, TEXT_SIZES, THEMES, withRowAction, type Appearance } from '@/api/auth.ts'
+import { ACCENTS, DEFAULT_APPEARANCE, DENSITIES, HOMES, MAX_ROW_ACTIONS, READING_PANES, ROW_ACTIONS, SWIPE_ACTIONS, TEXT_SIZES, THEMES, withRowAction, type Appearance } from '@/api/auth.ts'
 import { apiErrorMessage } from '@/api/http.ts'
 import { useAppearance, useAuth } from '@/auth/auth-context.ts'
 import { HOME_PAGES, navPages } from '@/auth/nav-pages.ts'
+import { DefaultHint } from '@/settings/setting-parts.tsx'
 import { RowNote, SaveOutcome, SELECT, SettingRow, SettingRows } from '@/settings/setting-row.tsx'
 import { lookOf, setLook, type Look } from '@/theme/look.ts'
 
@@ -97,10 +98,12 @@ export function AppearanceSettings(): ReactElement {
           level={4}
           titleId="appearance-home-title"
           title={<label htmlFor="appearance-home">{t('appearance.home')}</label>}
+          description={<DefaultHint id="appearance-home-default" value={t(`appearance.homes.${DEFAULT_APPEARANCE.home}`)} />}
           control={
             <select
               id="appearance-home"
               name="appearance-home"
+              aria-describedby="appearance-home-default"
               className={SELECT}
               value={shown.home}
               onChange={(event) => {
@@ -122,11 +125,12 @@ export function AppearanceSettings(): ReactElement {
           level={4}
           titleId="appearance-theme-title"
           title={t('appearance.theme')}
+          description={<DefaultHint id="appearance-theme-default" value={t(`appearance.themes.${DEFAULT_APPEARANCE.theme}`)} />}
           control={
             <RadioLine
               name="appearance-theme"
               titleId="appearance-theme-title"
-              describedBy="appearance-intro"
+              describedBy="appearance-intro appearance-theme-default"
               values={THEMES}
               value={shown.theme}
               label={(theme) => t(`appearance.themes.${theme}`)}
@@ -138,11 +142,12 @@ export function AppearanceSettings(): ReactElement {
           level={4}
           titleId="appearance-accent-title"
           title={t('appearance.accent')}
+          description={<DefaultHint id="appearance-accent-default" value={t(`appearance.accents.${DEFAULT_APPEARANCE.accent}`)} />}
           control={
             <fieldset
               className="flex flex-wrap gap-2"
               aria-labelledby="appearance-accent-title"
-              aria-describedby="appearance-intro"
+              aria-describedby="appearance-intro appearance-accent-default"
             >
               {ACCENTS.map((accent) => (
                 <label key={accent} title={t(`appearance.accents.${accent}`)} className="relative pointer-coarse:p-1.5">
@@ -169,11 +174,12 @@ export function AppearanceSettings(): ReactElement {
           level={4}
           titleId="appearance-text-size-title"
           title={t('appearance.textSize')}
+          description={<DefaultHint id="appearance-text-size-default" value={t(`appearance.textSizes.${DEFAULT_APPEARANCE.text_size}`)} />}
           control={
             <RadioLine
               name="appearance-text-size"
               titleId="appearance-text-size-title"
-              describedBy="appearance-intro"
+              describedBy="appearance-intro appearance-text-size-default"
               values={TEXT_SIZES}
               value={shown.text_size}
               label={(size) => t(`appearance.textSizes.${size}`)}
@@ -185,10 +191,12 @@ export function AppearanceSettings(): ReactElement {
           level={4}
           titleId="appearance-density-title"
           title={t('appearance.density')}
+          description={<DefaultHint id="appearance-density-default" value={t(`appearance.densities.${DEFAULT_APPEARANCE.density}`)} />}
           control={
             <RadioLine
               name="appearance-density"
               titleId="appearance-density-title"
+              describedBy="appearance-density-default"
               values={DENSITIES}
               value={shown.density}
               label={(density) => t(`appearance.densities.${density}`)}
@@ -200,12 +208,20 @@ export function AppearanceSettings(): ReactElement {
           level={4}
           titleId="appearance-reading-pane-title"
           title={t('appearance.readingPane')}
-          description={<p id="appearance-reading-pane-phones">{t('appearance.readingPanePhones')}</p>}
+          description={
+            <>
+              <p id="appearance-reading-pane-phones">{t('appearance.readingPanePhones')}</p>
+              <DefaultHint
+                id="appearance-reading-pane-default"
+                value={t(`appearance.readingPanes.${DEFAULT_APPEARANCE.reading_pane}`)}
+              />
+            </>
+          }
           control={
             <RadioLine
               name="appearance-reading-pane"
               titleId="appearance-reading-pane-title"
-              describedBy="appearance-reading-pane-phones"
+              describedBy="appearance-reading-pane-phones appearance-reading-pane-default"
               values={READING_PANES}
               value={shown.reading_pane}
               label={(position) => t(`appearance.readingPanes.${position}`)}
@@ -218,12 +234,23 @@ export function AppearanceSettings(): ReactElement {
           level={4}
           titleId="appearance-swipe-title"
           title={t('appearance.swipe')}
-          description={<p id="appearance-swipe-touch">{t('appearance.swipeTouch')}</p>}
+          description={
+            <>
+              <p id="appearance-swipe-touch">{t('appearance.swipeTouch')}</p>
+              <DefaultHint
+                id="appearance-swipe-default"
+                value={t('appearance.swipeDefault', {
+                  left: t(`appearance.swipes.${DEFAULT_APPEARANCE.swipe_left}`),
+                  right: t(`appearance.swipes.${DEFAULT_APPEARANCE.swipe_right}`),
+                })}
+              />
+            </>
+          }
           control={
             <fieldset
               className="flex flex-col gap-2"
               aria-labelledby="appearance-swipe-title"
-              aria-describedby="appearance-swipe-touch"
+              aria-describedby="appearance-swipe-touch appearance-swipe-default"
             >
               {SWIPES.map(([side, label]) => (
                 <label key={side} className="flex flex-wrap items-center gap-2 text-sm">
@@ -254,12 +281,20 @@ export function AppearanceSettings(): ReactElement {
           level={4}
           titleId="appearance-row-actions-title"
           title={t('appearance.rowActions')}
-          description={<p id="appearance-row-actions-intro">{t('appearance.rowActionsIntro', { max: MAX_ROW_ACTIONS })}</p>}
+          description={
+            <>
+              <p id="appearance-row-actions-intro">{t('appearance.rowActionsIntro', { max: MAX_ROW_ACTIONS })}</p>
+              <DefaultHint
+                id="appearance-row-actions-default"
+                value={DEFAULT_APPEARANCE.row_actions.map((action) => t(`appearance.rowActionNames.${action}`)).join(', ')}
+              />
+            </>
+          }
           control={
             <fieldset
               className="flex flex-wrap gap-x-4"
               aria-labelledby="appearance-row-actions-title"
-              aria-describedby="appearance-row-actions-intro"
+              aria-describedby="appearance-row-actions-intro appearance-row-actions-default"
             >
               {ROW_ACTIONS.map((action) => {
                 const chosen = shown.row_actions.includes(action)

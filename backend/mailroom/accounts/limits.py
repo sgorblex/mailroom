@@ -19,11 +19,11 @@ from mailroom.accounts.service import (
 )
 from mailroom.accounts.store import AccountError, load_accounts, save_limits
 from mailroom.errors import Refusal
+from mailroom_core.config import Limits
 from mailroom_core.store import RevisionConflict, SettingsBusy
 
 if TYPE_CHECKING:
     from mailroom.context import AppContext
-    from mailroom_core.config import Limits
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +51,11 @@ def _user_limits(limits: Limits) -> UserLimits:
         attachment_max_mb=attachment_limit_mb(limits),
         move_max_mb=move_limit_mb(limits),
     )
+
+
+def default_limits() -> UserLimits:
+    """mailroom-core's defaults, which a user has until they change one."""
+    return _user_limits(Limits())
 
 
 def user_limits(ctx: AppContext, user_id: int) -> UserLimits:

@@ -54,6 +54,20 @@ describe('AppearanceSettings', () => {
     expect(screen.getByRole('radio', { name: 'Large' })).toBeChecked()
   })
 
+  it("shows each choice's default", () => {
+    stubApi(200)
+    renderSignedIn(<AppearanceSettings />, { ...ALICE, appearance: { ...DEFAULT_APPEARANCE, theme: 'dark', density: 'compact' } })
+    expect(screen.getByRole('combobox', { name: 'Open on' })).toHaveAccessibleDescription('Default: Home (a summary of your mail and filters)')
+    expect(screen.getByRole('group', { name: 'Theme' })).toHaveAccessibleDescription(/Default: As the device$/)
+    expect(screen.getByRole('group', { name: 'Accent colour' })).toHaveAccessibleDescription(/Default: Teal$/)
+    expect(screen.getByRole('group', { name: 'Text size' })).toHaveAccessibleDescription(/Default: Default$/)
+    expect(screen.getByRole('group', { name: 'Density' })).toHaveAccessibleDescription('Default: Comfortable')
+    expect(screen.getByRole('group', { name: 'Swipe actions' })).toHaveAccessibleDescription(
+      /Default: Move to Trash to the left, Archive to the right$/,
+    )
+    expect(screen.getByRole('group', { name: 'Row actions' })).toHaveAccessibleDescription(/Default: Star, Handled$/)
+  })
+
   it('names every accent', () => {
     stubApi(200)
     renderSignedIn(<AppearanceSettings />, ALICE)
@@ -98,7 +112,7 @@ describe('AppearanceSettings', () => {
     renderSignedIn(<AppearanceSettings />, ALICE)
     const pane = screen.getByRole('group', { name: 'Reading pane' })
     expect(pane).toHaveAccessibleDescription(
-      'On a narrow screen (a phone, or a window under 1,024 px) a message always opens in place of the list.',
+      'On a narrow screen (a phone, or a window under 1,024 px) a message always opens in place of the list. Default: On the right of the list',
     )
     expect(screen.getByRole('radio', { name: 'On the right of the list' })).toBeChecked()
     await userEvent.click(screen.getByRole('radio', { name: 'Below the list' }))

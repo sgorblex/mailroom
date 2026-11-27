@@ -2,10 +2,11 @@ import { useCallback, useState, type ReactElement, type SubmitEvent } from 'reac
 import { useTranslation } from 'react-i18next'
 
 import { ApiRequestError, apiErrorMessage, refusalIssues } from '@/api/http.ts'
-import { ATTACHMENT_MAX_MB, changeLimits, getLimits, MOVE_MAX_MB, type Limits } from '@/api/limits.ts'
+import { ATTACHMENT_MAX_MB, changeLimits, getLimitDefaults, getLimits, MOVE_MAX_MB, type Limits } from '@/api/limits.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
 import { useLoad } from '@/lib/use-load.ts'
+import { DefaultHint } from '@/settings/setting-parts.tsx'
 import { EditorRow } from '@/settings/setting-row.tsx'
 
 type Key = keyof Limits
@@ -46,7 +47,11 @@ export function LimitsForm(): ReactElement {
 /** The limits, read once the row is opened. */
 function LimitsEditor(): ReactElement {
   const { t } = useTranslation()
-  const load = useCallback((signal: AbortSignal) => getLimits(signal), [])
+  // Without the defaults (an older API) the limits still show, each without its default.
+  const load = useCallback(
+    (signal: AbortSignal) => Promise.all([getLimits(signal), getLimitDefaults(signal).catch(() => null)]),
+    [],
+  )
   const { state, retry } = useLoad(load, (error) => apiErrorMessage(error, t('limits.loadFailed')))
   return (
     <div className="flex flex-col gap-3">
@@ -61,13 +66,14 @@ function LimitsEditor(): ReactElement {
           </Button>
         </div>
       )}
-      {state.kind === 'loaded' && <LimitsFields initial={state.value} />}
+      {state.kind === 'loaded' && <LimitsFields initial={state.value[0]} defaults={state.value[1]} />}
     </div>
   )
 }
 
-function LimitsFields({ initial }: { initial: Limits }): ReactElement {
-  const { t } = useTranslation()
+function LimitsFields({ initial, defaults }: { initial: Limits; defaults: Limits | null }): ReactElement {
+  const { t, i18n } = useTranslation()
+  const number = new Intl.NumberFormat(i18n.language)
   const [draft, setDraft] = useState<Draft>(() => draftOf(initial))
   const [saving, setSaving] = useState(false)
   const [outcome, setOutcome] = useState<Outcome>({ kind: 'idle' })
@@ -113,7 +119,13 @@ function LimitsFields({ initial }: { initial: Limits }): ReactElement {
             step={step}
             value={draft[key]}
             aria-invalid={invalid(key)}
-            aria-describedby={invalid(key) ? `limits-${key}-hint limits-error` : `limits-${key}-hint`}
+            aria-describedby={[
+              `limits-${key}-hint`,
+              defaults === null ? '' : `limits-${key}-default`,
+              invalid(key) ? 'limits-error' : '',
+            ]
+              .filter(Boolean)
+              .join(' ')}
             onChange={(event) => {
               setDraft({ ...draft, [key]: event.target.value })
             }}
@@ -121,6 +133,7 @@ function LimitsFields({ initial }: { initial: Limits }): ReactElement {
           <p id={`limits-${key}-hint`} className="text-sm text-muted-foreground">
             {t(`limits.${key}Hint`, { max })}
           </p>
+          {defaults !== null && <DefaultHint id={`limits-${key}-default`} value={number.format(defaults[key])} />}
         </div>
       ))}
       {outcome.kind === 'failed' && (

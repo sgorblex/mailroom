@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { ApiRequestError, apiErrorMessage } from '@/api/http.ts'
 import {
   changeInstanceSettings,
+  getInstanceDefaults,
   getInstanceSettings,
   MAX_RETENTION_DAYS,
   SESSION_IP_CHOICES,
@@ -14,6 +15,7 @@ import {
 import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
 import { useLoad } from '@/lib/use-load.ts'
+import { DefaultHint } from '@/settings/setting-parts.tsx'
 
 type Outcome = { kind: 'idle' } | { kind: 'saved' } | { kind: 'failed'; message: string }
 
@@ -26,7 +28,11 @@ const SESSION_IP_LABELS = {
 /** What an admin chooses for the whole instance. */
 export function InstanceSettingsForm(): ReactElement {
   const { t } = useTranslation()
-  const load = useCallback((signal: AbortSignal) => getInstanceSettings(signal), [])
+  // Without the defaults (an older API) the settings still show, each without its default.
+  const load = useCallback(
+    (signal: AbortSignal) => Promise.all([getInstanceSettings(signal), getInstanceDefaults(signal).catch(() => null)]),
+    [],
+  )
   const { state, retry } = useLoad(load, (error) => apiErrorMessage(error, t('instance.loadFailed')))
   return (
     <section aria-labelledby="instance-title" className="flex flex-col gap-3 px-4 py-4 md:px-5">
@@ -46,7 +52,7 @@ export function InstanceSettingsForm(): ReactElement {
           </Button>
         </div>
       )}
-      {state.kind === 'loaded' && <InstanceSettingsFields initial={state.value} />}
+      {state.kind === 'loaded' && <InstanceSettingsFields initial={state.value[0]} defaults={state.value[1]} />}
     </section>
   )
 }
@@ -79,7 +85,13 @@ function failureMessage(t: TFunction, failure: unknown): string {
   return apiErrorMessage(failure, t('instance.saveFailed'))
 }
 
-function InstanceSettingsFields({ initial }: { initial: InstanceSettingsAnswer }): ReactElement {
+function InstanceSettingsFields({
+  initial,
+  defaults,
+}: {
+  initial: InstanceSettingsAnswer
+  defaults: InstanceSettings | null
+}): ReactElement {
   const { t } = useTranslation()
   const [days, setDays] = useState(String(initial.audit_retention_days))
   const [sessionIp, setSessionIp] = useState(initial.session_ip)
@@ -135,7 +147,7 @@ function InstanceSettingsFields({ initial }: { initial: InstanceSettingsAnswer }
         max={MAX_RETENTION_DAYS}
         step={1}
         value={days}
-        aria-describedby="instance-retention-hint"
+        aria-describedby={defaults === null ? 'instance-retention-hint' : 'instance-retention-hint instance-retention-default'}
         onChange={(event) => {
           setDays(event.target.value)
           setOutcome({ kind: 'idle' })
@@ -144,6 +156,9 @@ function InstanceSettingsFields({ initial }: { initial: InstanceSettingsAnswer }
       <p id="instance-retention-hint" className="text-sm text-muted-foreground">
         {t('instance.retentionHint', { max: MAX_RETENTION_DAYS })}
       </p>
+      {defaults !== null && (
+        <DefaultHint id="instance-retention-default" value={t('instance.days', { count: defaults.audit_retention_days })} />
+      )}
       <label htmlFor="instance-session-ip" className="text-sm font-medium">
         {t('instance.sessionIp')}
       </label>
@@ -151,7 +166,7 @@ function InstanceSettingsFields({ initial }: { initial: InstanceSettingsAnswer }
         id="instance-session-ip"
         className="h-9 min-w-0 rounded-md border bg-background px-2 text-sm text-foreground"
         value={sessionIp}
-        aria-describedby="instance-session-ip-hint"
+        aria-describedby={defaults === null ? 'instance-session-ip-hint' : 'instance-session-ip-hint instance-session-ip-default'}
         onChange={(event) => {
           const choice = SESSION_IP_CHOICES.find((value) => value === event.target.value)
           if (choice !== undefined) {
@@ -169,6 +184,7 @@ function InstanceSettingsFields({ initial }: { initial: InstanceSettingsAnswer }
       <p id="instance-session-ip-hint" className="text-sm text-muted-foreground">
         {t('instance.sessionIpHint')}
       </p>
+      {defaults !== null && <DefaultHint id="instance-session-ip-default" value={t(SESSION_IP_LABELS[defaults.session_ip])} />}
       {/* Without a provider there is nothing to offer, but what is on can always be turned off. */}
       {(stored.external_sign_in !== 'not_configured' || stored.external_sign_in_only) && (
         <>
@@ -191,6 +207,9 @@ function InstanceSettingsFields({ initial }: { initial: InstanceSettingsAnswer }
           >
             <p>{t('instance.externalOnlyHint')}</p>
             {externalNote !== null && <p>{externalNote}</p>}
+            {defaults !== null && (
+              <DefaultHint value={defaults.external_sign_in_only ? t('settings.on') : t('settings.off')} />
+            )}
           </div>
         </>
       )}

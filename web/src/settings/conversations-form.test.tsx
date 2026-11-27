@@ -45,6 +45,12 @@ describe('ConversationsForm', () => {
     expect(screen.getByRole('checkbox', { name: 'Group messages by conversation' })).not.toBeChecked()
   })
 
+  it('shows its default', () => {
+    stubApi(200)
+    renderSignedIn(<ConversationsForm />, { ...ALICE, conversations: false })
+    expect(screen.getByRole('checkbox', { name: 'Group messages by conversation' })).toHaveAccessibleDescription(/Default: on$/)
+  })
+
   it('says when the choice could not be saved', async () => {
     stubApi(500)
     renderSignedIn(<ConversationsForm />, ALICE)

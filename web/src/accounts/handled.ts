@@ -16,16 +16,17 @@ export interface HandledMark {
   name: string
 }
 
-const STAR: HandledMark = { kind: 'star', name: '' }
+/** The mark of an account that chose none (the API's default too). */
+export const DEFAULT_HANDLED: HandledMark = { kind: 'star', name: '' }
 
 /** A mark as the API writes it: `star`, `keyword:<name>` or `label:<name>`. */
 export function readHandled(mark: string | undefined): HandledMark {
   const at = mark?.indexOf(':') ?? -1
   if (mark === undefined || at === -1) {
-    return STAR
+    return DEFAULT_HANDLED
   }
   const kind = mark.slice(0, at)
-  return kind === 'keyword' || kind === 'label' ? { kind, name: mark.slice(at + 1) } : STAR
+  return kind === 'keyword' || kind === 'label' ? { kind, name: mark.slice(at + 1) } : DEFAULT_HANDLED
 }
 
 export function writeHandled({ kind, name }: HandledMark): string {

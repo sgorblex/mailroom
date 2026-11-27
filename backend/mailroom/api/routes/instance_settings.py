@@ -17,6 +17,7 @@ from mailroom.config.instance_settings import (
     InstanceSettings,
     InstanceSettingsChange,
     change_instance_settings,
+    default_settings,
     stored_settings,
 )
 from mailroom.errors import Refusal
@@ -52,6 +53,12 @@ def _answer(db: Session, sso: Sso | None, admin: User) -> InstanceSettingsOut:
 @instance_settings_router.get("")
 def settings(db: DbSession, admin: CurrentAdmin, sso: ConfiguredSso) -> InstanceSettingsOut:
     return _answer(db, sso, admin)
+
+
+@instance_settings_router.get("/defaults")
+def defaults() -> InstanceSettings:
+    """What each setting is while no admin changed it (the environment's where there is one)."""
+    return default_settings()
 
 
 _NOT_OFFERED: Final[dict[ExternalSignIn, tuple[str, str]]] = {

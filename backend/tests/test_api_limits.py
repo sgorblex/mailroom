@@ -28,10 +28,17 @@ DEFAULTS = {
 def test_signed_out_browsers_are_refused(api_client: TestClient) -> None:
     assert api_client.get("/api/v1/me/limits").status_code == 401
     assert api_client.put("/api/v1/me/limits", json=DEFAULTS).status_code == 401
+    assert api_client.get("/api/v1/me/limits/defaults").status_code == 401
 
 
 def test_a_user_starts_with_the_defaults(user_client: TestClient) -> None:
     assert user_client.get("/api/v1/me/limits").json() == DEFAULTS
+
+
+def test_the_defaults_stay_the_defaults_after_a_change(user_client: TestClient) -> None:
+    assert user_client.get("/api/v1/me/limits/defaults").status_code == 200
+    user_client.put("/api/v1/me/limits", json={**DEFAULTS, "send_per_hour": 5})
+    assert user_client.get("/api/v1/me/limits/defaults").json() == DEFAULTS
 
 
 def test_a_user_changes_their_limits_and_keeps_their_accounts(

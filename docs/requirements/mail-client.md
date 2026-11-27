@@ -2399,7 +2399,8 @@ folder off the index is read live, as before the index.
   live (logged as `mail_index_read_failed`, with the exception's type only).
 - **Web.** With the mail client, the *Settings*' Accounts page sets the age limit (empty: none),
   the same for every account, and each account's page has an *Indexed folders* row: how many of
-  its folders are indexed and how far back, below it the folders as a tree of checkboxes (nested lists, built as the
+  its folders are indexed and how far back, the folders folded behind their count until its button
+  opens them as a tree of checkboxes (nested lists, built as the
   folder pane's tree: split on each folder's `delimiter`, roles first, a level the server did not
   list added): a filter box above the tree keeps the folders whose path has its text (any
   case) and the levels above them; a parent's checkbox ticks or unticks it with every switchable
@@ -2645,7 +2646,9 @@ in `push-settings.tsx`), its own category:
 - **While Mailroom is open**: the [desktop notifications](#desktop-notifications)' permission;
   on a device where push is on, push takes their place.
 - **Folders that notify**: the notification choice, the same for push on every device and for an
-  open tab.
+  open tab; INBOX by default. Folded behind a count across the accounts and the first few names
+  (*3 folders, change*); opened, one account at a time (picked above when there are several), each
+  with how many of its folders notify.
 
 Across sign-outs: turning push on remembers in this browser (`localStorage`
 `mailroom.push.wanted`, per username the device's *hide content* and name, kept in step as they

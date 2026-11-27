@@ -5,6 +5,7 @@ import { apiErrorMessage } from '@/api/http.ts'
 import { useAuth } from '@/auth/auth-context.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { browserTimeZone } from '@/lib/time-zone.ts'
+import { DefaultHint } from '@/settings/setting-parts.tsx'
 import { ROW_BUTTON, SaveOutcome, SELECT, SettingRow } from '@/settings/setting-row.tsx'
 
 type Outcome = { kind: 'idle' } | { kind: 'saved' } | { kind: 'failed'; message: string }
@@ -43,7 +44,12 @@ export function TimeZoneForm(): ReactElement {
       <SettingRow
         titleId="time-zone-title"
         title={t('timeZone.title')}
-        description={<p id="time-zone-intro">{t('timeZone.intro')}</p>}
+        description={
+          <>
+            <p id="time-zone-intro">{t('timeZone.intro')}</p>
+            <DefaultHint id="time-zone-default" value={t('timeZone.default')} />
+          </>
+        }
         control={
           <>
             <select
@@ -51,7 +57,7 @@ export function TimeZoneForm(): ReactElement {
               aria-label={t('timeZone.label')}
               className={SELECT}
               value={zone}
-              aria-describedby="time-zone-intro"
+              aria-describedby="time-zone-intro time-zone-default"
               onChange={(event) => {
                 setZone(event.target.value)
                 setOutcome({ kind: 'idle' })

@@ -31,6 +31,11 @@ export function getInstanceSettings(signal?: AbortSignal): Promise<InstanceSetti
   return apiGetJson(path, { init: { signal }, schema: instanceSettingsAnswerSchema })
 }
 
+/** What each setting is while no admin changed it: the server's environment's, where it has one. */
+export function getInstanceDefaults(signal?: AbortSignal): Promise<InstanceSettings> {
+  return apiGetJson(`${path}/defaults`, { init: { signal }, schema: instanceSettingsSchema })
+}
+
 /** `changes`: only the settings to change, so as not to undo what another admin changed meanwhile. */
 export function changeInstanceSettings(
   changes: Partial<InstanceSettings>,
