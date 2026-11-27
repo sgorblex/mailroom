@@ -248,8 +248,12 @@ and a search in that folder reads its subfolders too. A folder that no longer ha
 subfolders is listed alone, whatever was chosen.
 A message with HTML opens on the HTML view, unless the user reads its sender as text
 (`preferred_view`; a message whose text body is empty opens on the HTML view all the same). The
-Text/HTML switch stays, and a switch is remembered for the message's From
-([sender views](#sender-views)): Text from then on, or HTML again. The *Profile* page lists the
+Text/HTML switch stays, and switches this message only, for as long as it is open (never kept
+across a reload). Choosing Text then offers, in a notice announced politely, *Always read mail
+from {sender} as text*; choosing HTML on a message whose sender is read as text offers *Stop
+reading mail from {sender} as text*. Only accepting changes the sender's view
+([sender views](#sender-views)); *Not now* dismisses the offer. None is made on the user's own
+mail (Sent, Drafts), and an answer landing after another switch or a dismissal says nothing. The *Profile* page lists the
 senders read as text, each removable. In a dark theme the frame asks for the `dark` document
 (below), following the theme as it changes; *Original colours* above it, a toggle shown only
 once that document is framed (never beside an error) and marked with a check when pressed, shows
