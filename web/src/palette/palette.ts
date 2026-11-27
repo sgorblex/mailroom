@@ -1,12 +1,35 @@
+/** The palette's groups, in the order it lists them, each under its heading (`palette.groups.<name>`). */
+export const PALETTE_GROUPS = [
+  'recent',
+  'actions',
+  'selection',
+  'folder',
+  'view',
+  'list',
+  'views',
+  'folders',
+  'accounts',
+  'pages',
+  'ruleSets',
+  'appearance',
+  'settings',
+  'account',
+] as const
+export type PaletteGroup = Exclude<(typeof PALETTE_GROUPS)[number], 'recent'>
+
 /** What the command palette offers: a place to go to, an action to run or a setting to change. */
 export interface PaletteItem {
   /** Stable across visits, for the recents. */
   id: string
-  group: 'actions' | 'folders' | 'accounts' | 'pages' | 'settings'
+  group: PaletteGroup
   label: string
   /** Shown beside the label and matched too: a folder's account. */
   detail?: string
+  /** Matched, not shown: other words for it in the reader's language ("folder" for a folder's Delete). */
+  keywords?: string
   shortcut?: string
+  /** Why it cannot run now: shown under it, greyed out, and choosing it does nothing. */
+  disabledReason?: string | null
   run: () => void
 }
 
@@ -57,7 +80,7 @@ export function matchScore(query: string, text: string): number | null {
 /** The items `query` matches, best first, in their order where they match as well. */
 export function matchItems(items: readonly PaletteItem[], query: string): PaletteItem[] {
   return items
-    .map((item) => ({ item, score: matchScore(query, `${item.label} ${item.detail ?? ''}`) }))
+    .map((item) => ({ item, score: matchScore(query, `${item.label} ${item.detail ?? ''} ${item.keywords ?? ''}`) }))
     .filter((each): each is { item: PaletteItem; score: number } => each.score !== null)
     .sort((a, b) => b.score - a.score)
     .map((each) => each.item)

@@ -19,7 +19,10 @@ function state(): FakeMailState {
         { path: 'Projects/2025', role: null, unread: 0, total: 0 },
         { path: 'Lists', role: null, unread: 0, total: 0, selectable: false },
       ],
-      [HOME]: [{ path: 'INBOX', role: 'inbox', unread: 0, total: 1 }],
+      [HOME]: [
+        { path: 'INBOX', role: 'inbox', unread: 0, total: 1 },
+        { path: 'Projects/2026', role: null, unread: 0, total: 0 },
+      ],
     },
     messages: {
       '1/INBOX': inbox,
@@ -38,6 +41,7 @@ const options = (): string[] =>
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  window.localStorage.clear()
 })
 
 describe('the row actions in the command palette', () => {
@@ -162,16 +166,16 @@ describe('the command palette', () => {
 
     await user.keyboard('{Meta>}k{/Meta}')
     const input = within(palette()).getByRole('combobox')
-    await user.type(input, 'inbox')
+    await user.type(input, 'proj')
     await waitFor(() => {
-      expect(options()).toEqual(['Inboxwork', 'Inboxhome'])
+      expect(options()).toEqual(['Projects/2025work', 'Projects/2026home'])
     })
     await user.keyboard('{ArrowDown}')
-    expect(within(palette()).getByRole('option', { selected: true })).toHaveTextContent('Inboxhome')
+    expect(within(palette()).getByRole('option', { selected: true })).toHaveTextContent('Projects/2026home')
     await user.keyboard('{ArrowDown}')
-    expect(within(palette()).getByRole('option', { selected: true })).toHaveTextContent('Inboxwork')
+    expect(within(palette()).getByRole('option', { selected: true })).toHaveTextContent('Projects/2025work')
     await user.keyboard('{ArrowUp}')
-    expect(within(palette()).getByRole('option', { selected: true })).toHaveTextContent('Inboxhome')
+    expect(within(palette()).getByRole('option', { selected: true })).toHaveTextContent('Projects/2026home')
 
     await user.type(input, 'zzz')
     expect(within(palette()).getByRole('status')).toHaveTextContent('Nothing matches.')
@@ -189,20 +193,20 @@ describe('the command palette', () => {
 
     await user.keyboard('{Control>}k{/Control}')
     const input = within(palette()).getByRole('combobox')
-    await user.type(input, 'inbox')
+    await user.type(input, 'proj')
     await waitFor(() => {
-      expect(options()).toEqual(['Inboxwork', 'Inboxhome'])
+      expect(options()).toEqual(['Projects/2025work', 'Projects/2026home'])
     })
     await user.keyboard('{PageDown}')
-    expect(within(palette()).getByRole('option', { selected: true })).toHaveTextContent('Inboxhome')
+    expect(within(palette()).getByRole('option', { selected: true })).toHaveTextContent('Projects/2026home')
     await user.keyboard('{PageUp}')
-    expect(within(palette()).getByRole('option', { selected: true })).toHaveTextContent('Inboxwork')
+    expect(within(palette()).getByRole('option', { selected: true })).toHaveTextContent('Projects/2025work')
 
     // Home and End move the caret in the query, not the highlighted option.
     await user.keyboard('{End}')
-    expect(within(palette()).getByRole('option', { selected: true })).toHaveTextContent('Inboxwork')
+    expect(within(palette()).getByRole('option', { selected: true })).toHaveTextContent('Projects/2025work')
     await user.keyboard('{PageDown}{Home}')
-    expect(within(palette()).getByRole('option', { selected: true })).toHaveTextContent('Inboxhome')
+    expect(within(palette()).getByRole('option', { selected: true })).toHaveTextContent('Projects/2026home')
     expect(input).toHaveProperty('selectionStart', 0)
 
     // With a query typed, Escape closes the palette rather than clearing it.
@@ -274,8 +278,8 @@ describe('the command palette', () => {
     await user.keyboard('{Control>}k{/Control}')
     const input = within(palette()).getByRole('combobox')
     await user.type(input, 'archive')
-    // The action, with its key, and the folder of that name.
-    expect(options()).toEqual(['Archivee', 'Archivework'])
+    // The action, with its key, the view of every archive and the folder of that name.
+    expect(options()).toEqual(['Archivee', 'All archive', 'Archivework'])
     await user.keyboard('{Enter}')
 
     await waitFor(() => {
@@ -313,5 +317,136 @@ describe('the command palette', () => {
     // There it is the editor's own: a link.
     expect(await screen.findByRole('dialog', { name: 'Link' })).toBeInTheDocument()
     expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument()
+  })
+})
+
+describe('the mail entries of the command palette', () => {
+  const LISTS = { id: 4, name: 'Lists', sources: [{ account_id: WORK, folder: 'INBOX' }], query: null, subfolders: false, position: 0 }
+  const group = (name: string): string[] =>
+    within(within(palette()).getByRole('group', { name }))
+      .getAllByRole('option')
+      .map((option) => option.textContent)
+
+  async function openOnMail(user: ReturnType<typeof userEvent.setup>): Promise<HTMLElement> {
+    await screen.findByRole('list', { name: 'Messages' })
+    await user.keyboard('{Control>}k{/Control}')
+    return within(palette()).getByRole('combobox')
+  }
+
+  it("adds the folder's menu, select mode, the quick filters and the views; a greyed-out one says why and does not run", async () => {
+    const user = userEvent.setup()
+    stubMailApi(state())
+    renderMailApp('/mail')
+    const input = await openOnMail(user)
+
+    await waitFor(() => {
+      expect(group('This folder')).toEqual([
+        'Mark all as readInboxNo unread messages.',
+        'New subfolder…Inbox',
+        "Rename or move…InboxThe inbox and folders with a role can't be renamed or deleted.",
+        "Delete…InboxThe inbox and folders with a role can't be renamed or deleted.",
+      ])
+    })
+    expect(group('Selection')).toEqual(['Start selecting messages*', 'Select all loaded messages'])
+    expect(group('Quick filters')).toEqual(['Show only: Unread', 'Show only: Starred', 'Show only: With attachments'])
+    expect(group('Views')).toEqual(expect.arrayContaining(['All inboxes', 'All archive', 'Snoozed', 'Scheduled']))
+
+    await user.type(input, 'delete folder')
+    const remove = within(palette()).getByRole('option', { name: /^Delete…/ })
+    expect(remove).toHaveAttribute('aria-disabled', 'true')
+    expect(remove).toHaveAccessibleDescription("The inbox and folders with a role can't be renamed or deleted.")
+    await user.keyboard('{Enter}')
+    await user.click(remove)
+    expect(palette()).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: /Delete/ })).not.toBeInTheDocument()
+  })
+
+  it('lists a recent choice that cannot run now greyed out, and choosing it does nothing', async () => {
+    window.localStorage.setItem('mailroom.mail.palette.recent', JSON.stringify(['folder-action:delete']))
+    const user = userEvent.setup()
+    stubMailApi(state())
+    renderMailApp('/mail')
+    await openOnMail(user)
+
+    const recent = await within(palette()).findByRole('group', { name: 'Recent' })
+    const remove = within(recent).getByRole('option', { name: /^Delete…/ })
+    expect(remove).toHaveAttribute('aria-disabled', 'true')
+    expect(remove).toHaveAccessibleDescription("The inbox and folders with a role can't be renamed or deleted.")
+    await user.click(remove)
+    expect(palette()).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: /Delete/ })).not.toBeInTheDocument()
+  })
+
+  it('starts select mode on the loaded messages, then acts on the selection and stops', async () => {
+    const user = userEvent.setup()
+    stubMailApi(state())
+    renderMailApp('/mail')
+    await user.type(await openOnMail(user), 'select all loaded')
+    await user.keyboard('{Enter}')
+    expect(await screen.findByRole('group', { name: 'Selected messages' })).toHaveTextContent('3 selected')
+
+    await user.keyboard('{Control>}k{/Control}')
+    // Just chosen, it is listed under Recent.
+    expect(group('Recent')).toEqual(['Select all loaded messagesThey are all selected already.'])
+    expect(group('Selection')).toEqual(expect.arrayContaining(['Stop selecting messages*', 'Archivee']))
+    await user.type(within(palette()).getByRole('combobox'), 'stop selecting')
+    await user.keyboard('{Enter}')
+    await waitFor(() => {
+      expect(screen.queryByRole('group', { name: 'Selected messages' })).not.toBeInTheDocument()
+    })
+  })
+
+  it('opens a view and narrows the list by a quick filter', async () => {
+    const user = userEvent.setup()
+    stubMailApi(state())
+    const history = renderMailApp('/mail')
+    await user.type(await openOnMail(user), 'all inboxes')
+    await user.keyboard('{Enter}')
+    await waitFor(() => {
+      expect(history.location.search).toContain('view=all_inboxes')
+    })
+
+    await user.keyboard('{Control>}k{/Control}')
+    await user.type(within(palette()).getByRole('combobox'), 'only unread')
+    await user.keyboard('{Enter}')
+    await waitFor(() => {
+      expect(history.location.search).toContain('unread')
+    })
+    await user.keyboard('{Control>}k{/Control}')
+    expect(group('Recent')[0]).toBe('Stop showing only: Unread')
+  })
+
+  it("offers the saved view's menu, whose dialogs open from it", async () => {
+    const user = userEvent.setup()
+    stubMailApi({ ...state(), savedViews: [LISTS] })
+    renderMailApp('/mail?view=4')
+    await user.keyboard('{Control>}k{/Control}')
+    await waitFor(() => {
+      expect(group('This view')).toEqual(['Edit…Lists', 'Delete…Lists'])
+    })
+    await user.type(within(palette()).getByRole('combobox'), 'view delete')
+    await user.keyboard('{Enter}')
+    expect(await screen.findByRole('dialog', { name: 'Delete the view “Lists”' })).toBeInTheDocument()
+  })
+
+  it("on a phone, has the Mail header's button, and opens a folder's dialog once the palette is gone", async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: !query.includes('min-width'),
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }))
+    const user = userEvent.setup()
+    stubMailApi(state())
+    renderMailApp('/mail?account=1&folder=Projects%2F2025')
+    await screen.findByText('Plans')
+    await user.click(screen.getByRole('button', { name: 'Open the command palette' }))
+    await user.type(within(palette()).getByRole('combobox'), 'rename folder')
+    await user.keyboard('{Enter}')
+
+    const dialog = await screen.findByRole('dialog', { name: /^Rename or move/ })
+    expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument()
+    // The palette's Back has been and gone: it does not close the dialog that came after it.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(dialog).toBeInTheDocument()
   })
 })

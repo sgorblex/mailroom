@@ -19,11 +19,14 @@ import { createQueryClient } from '@/lib/query-client.ts'
 import { LiveUpdatesProvider } from '@/mail/live-provider.tsx'
 import { MailScreen } from '@/mail/mail-screen.tsx'
 import { validateMailSearch } from '@/mail/route-search.ts'
+import { PaletteHost } from '@/palette/palette-host.tsx'
+// Loaded with the tests: the palette's own chunk is then ready by the time a test opens it.
+import '@/palette/command-palette.tsx'
 import { SignedIn } from '@/test/signed-in-user.tsx'
 
 /**
  * The mail screen at `path`, in a router of its own, with Accounts and a filter draft as
- * placeholders, under the live updates (a stream only where `stubEventSource` gave one); its
+ * placeholders, under the command palette and the live updates (a stream only where `stubEventSource` gave one); its
  * history to inspect. `strict` as `main.tsx` renders it; with `user`, signed in
  * as them (else no `AuthProvider`) on an instance with `features`. A cache of its own, never retrying.
  */
@@ -33,9 +36,11 @@ export function renderMailApp(
 ): RouterHistory {
   const rootRoute = createRootRoute({
     component: () => (
-      <LiveUpdatesProvider>
-        <Outlet />
-      </LiveUpdatesProvider>
+      <PaletteHost>
+        <LiveUpdatesProvider>
+          <Outlet />
+        </LiveUpdatesProvider>
+      </PaletteHost>
     ),
   })
   const accountsRoute = createRoute({

@@ -912,5 +912,39 @@
   },
   "deployBanner": {
     "text": "{{env}}: un'istanza di prova, non il tuo Mailroom reale."
+  },
+  "palette": {
+    "loadFailed": "Non è stato possibile caricare la palette dei comandi; riprova.",
+    "dismissFailure": "Chiudi",
+    "title": "Palette dei comandi",
+    "open": "Apri la palette dei comandi",
+    "openTitle": "Palette dei comandi (Ctrl/⌘ K)",
+    "close": "Chiudi la palette dei comandi",
+    "input": "Vai a o esegui",
+    "placeholder": "Una pagina, una cartella, un'impostazione o un'azione…",
+    "results": "Risultati",
+    "none": "Nessun risultato.",
+    "groups": {
+      "recent": "Recenti",
+      "actions": "Posta",
+      "selection": "Selezione",
+      "folder": "Questa cartella",
+      "view": "Questa vista",
+      "list": "Filtri rapidi",
+      "views": "Viste",
+      "folders": "Cartelle",
+      "accounts": "Account",
+      "pages": "Navigazione",
+      "ruleSets": "Regole",
+      "appearance": "Aspetto",
+      "settings": "Impostazioni",
+      "account": "Account"
+    },
+    "profileSection": "Profilo: {{section}}",
+    "settingsKeywords": "impostazioni preferenze",
+    "allAccounts": "Tutti gli account",
+    "ruleSetKeywords": "regole filtri",
+    "lookChoice": "{{choice}}: {{value}}",
+    "appearanceKeywords": "aspetto"
   }
 }

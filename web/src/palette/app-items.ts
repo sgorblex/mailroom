@@ -1,0 +1,116 @@
+import { useContext } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useQueries, useQuery } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
+
+import { listAccounts } from '@/api/accounts.ts'
+import { DENSITIES, READING_PANES, TEXT_SIZES, THEMES } from '@/api/auth.ts'
+import { ALL_ACCOUNTS, listRuleSets, type RuleSetAccount } from '@/api/filters.ts'
+import { apiErrorMessage } from '@/api/http.ts'
+import { AuthContext, useAppearance } from '@/auth/auth-context.ts'
+import { navPages } from '@/auth/nav-pages.ts'
+import { ACCOUNTS_KEY } from '@/mail/queries.ts'
+import { profileGroups } from '@/profile/profile-groups.ts'
+
+import type { PaletteItem } from './palette.ts'
+import type { SignOutEntry } from './palette-host.tsx'
+
+/** The look's choices the palette sets, each with its options' names under `appearance.<names>`. */
+const LOOK_CHOICES = [
+  { key: 'theme', values: THEMES, name: 'theme', names: 'themes' },
+  { key: 'density', values: DENSITIES, name: 'density', names: 'densities' },
+  { key: 'text_size', values: TEXT_SIZES, name: 'textSize', names: 'textSizes' },
+  { key: 'reading_pane', values: READING_PANES, name: 'readingPane', names: 'readingPanes' },
+] as const
+
+/**
+ * The entries of every page: the app's pages and the Profile's groups, each rule set by name where
+ * the instance runs filters, the look's choices other than the current ones, and Sign out. A
+ * choice the server refuses goes to `onFailure`.
+ */
+export function useAppPaletteItems(signOut: SignOutEntry | undefined, onFailure: (message: string) => void): PaletteItem[] {
+  const { t } = useTranslation()
+  const navigate = useNavigate()
+  const auth = useContext(AuthContext)
+  const features = auth?.features ?? new Set()
+  const signedIn = auth?.status === 'signed-in' ? auth.user : null
+  const { appearance, save } = useAppearance()
+
+  const pages = navPages(features, signedIn?.is_admin === true).map(
+    (page): PaletteItem => ({
+      id: `page:${page.to}`,
+      group: 'pages',
+      label: t(page.label),
+      run: () => {
+        void navigate({ to: page.to })
+      },
+    }),
+  )
+  const sections = (signedIn === null ? [] : profileGroups(features)).map(
+    (section): PaletteItem => ({
+      id: `profile:${section}`,
+      group: 'pages',
+      label: t('palette.profileSection', { section: t(`profile.sections.${section}`) }),
+      keywords: t('palette.settingsKeywords'),
+      run: () => {
+        void navigate({ to: '/profile', hash: section })
+      },
+    }),
+  )
+
+  const filters = signedIn !== null && features.has('filters')
+  const accounts = useQuery({ queryKey: ACCOUNTS_KEY, queryFn: ({ signal }) => listAccounts(signal), enabled: filters })
+  const owners: RuleSetAccount[] = filters ? [ALL_ACCOUNTS, ...(accounts.data ?? []).map((account) => account.id)] : []
+  const ruleSets = useQueries({
+    queries: owners.map((owner) => ({
+      queryKey: ['palette', 'ruleSets', owner],
+      queryFn: ({ signal }: { signal: AbortSignal }) => listRuleSets(owner, signal),
+      // The filters screens keep their rule sets outside this cache: read again each time the
+      // palette opens, the last list shown meanwhile, so a rename or a new one is never missed.
+      staleTime: 0,
+    })),
+  })
+  const ruleSetItems = ruleSets.flatMap((query, at) => {
+    const owner = owners[at]
+    const detail =
+      owner === ALL_ACCOUNTS ? t('palette.allAccounts') : accounts.data?.find((account) => account.id === owner)?.display_name
+    return (query.data ?? []).map(
+      (ruleSet): PaletteItem => ({
+        id: `ruleSet:${String(ruleSet.id)}`,
+        group: 'ruleSets',
+        label: ruleSet.name,
+        detail,
+        keywords: t('palette.ruleSetKeywords'),
+        run: () => {
+          void navigate({ to: '/filters/$ruleSetId', params: { ruleSetId: String(ruleSet.id) } })
+        },
+      }),
+    )
+  })
+
+  const look = signedIn === null
+    ? []
+    : LOOK_CHOICES.flatMap(({ key, values, name, names }) =>
+        values
+          .filter((value) => appearance[key] !== value)
+          .map(
+            (value): PaletteItem => ({
+              id: `look:${key}:${value}`,
+              group: 'appearance',
+              label: t('palette.lookChoice', { choice: t(`appearance.${name}`), value: t(`appearance.${names}.${value}`) }),
+              keywords: t('palette.appearanceKeywords'),
+              run: () => {
+                save({ [key]: value }).catch((error: unknown) => {
+                  onFailure(apiErrorMessage(error, t('appearance.saveFailed')))
+                })
+              },
+            }),
+          ),
+      )
+
+  const account: PaletteItem[] =
+    signOut === undefined
+      ? []
+      : [{ id: 'signOut', group: 'account', label: t('auth.signOut'), disabledReason: signOut.disabledReason, run: signOut.run }]
+  return [...pages, ...sections, ...ruleSetItems, ...look, ...account]
+}

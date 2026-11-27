@@ -17,7 +17,7 @@ export interface NavPage {
   place: 'tab' | 'nav' | 'user'
 }
 
-/** The pages the app shell (and the mail screen's command palette) offers: only the instance's features, Users only to an admin. */
+/** The pages the app shell and its command palette offer: only the instance's features, Users only to an admin. */
 export function navPages(features: ReadonlySet<Feature>, isAdmin: boolean): NavPage[] {
   const pages: (NavPage | false)[] = [
     { to: '/', label: 'nav.home', icon: House, place: 'tab' },

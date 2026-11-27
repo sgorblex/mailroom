@@ -694,22 +694,19 @@
     "markUnread": "Segna come non letto; torna all'elenco da un messaggio aperto al suo posto"
   },
   "palette": {
-    "title": "Palette dei comandi",
-    "close": "Chiudi la palette dei comandi",
-    "input": "Vai a o esegui",
-    "placeholder": "Una cartella, un account, una pagina o un'azione…",
-    "results": "Risultati",
-    "none": "Nessun risultato.",
-    "recent": "Recenti",
-    "actions": "Azioni",
-    "folders": "Cartelle",
-    "accounts": "Account",
-    "pages": "Pagine",
-    "settings": "Impostazioni",
     "showRowAction": "Mostra sulle righe dei messaggi: {{action}}",
     "hideRowAction": "Nascondi dalle righe dei messaggi: {{action}}",
     "rowActionShown": "Le righe dei messaggi ora mostrano: {{action}}.",
-    "rowActionHidden": "Le righe dei messaggi non mostrano più: {{action}}."
+    "rowActionHidden": "Le righe dei messaggi non mostrano più: {{action}}.",
+    "selectModeOn": "Inizia a selezionare i messaggi",
+    "selectModeOff": "Smetti di selezionare i messaggi",
+    "selectLoaded": "Seleziona tutti i messaggi caricati",
+    "noneLoaded": "Nessun messaggio caricato.",
+    "allSelected": "Sono già tutti selezionati.",
+    "quickOn": "Mostra solo: {{filter}}",
+    "quickOff": "Smetti di mostrare solo: {{filter}}",
+    "folderKeywords": "cartella",
+    "viewKeywords": "vista"
   },
   "scheduled": {
     "title": "Programmati",

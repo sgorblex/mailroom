@@ -694,22 +694,19 @@
     "markUnread": "Mark as unread; back to the list from a message open in its place"
   },
   "palette": {
-    "title": "Command palette",
-    "close": "Close the command palette",
-    "input": "Go to or run",
-    "placeholder": "A folder, an account, a page or an action…",
-    "results": "Results",
-    "none": "Nothing matches.",
-    "recent": "Recent",
-    "actions": "Actions",
-    "folders": "Folders",
-    "accounts": "Accounts",
-    "pages": "Pages",
-    "settings": "Settings",
     "showRowAction": "Show on message rows: {{action}}",
     "hideRowAction": "Hide from message rows: {{action}}",
     "rowActionShown": "Message rows now show: {{action}}.",
-    "rowActionHidden": "Message rows no longer show: {{action}}."
+    "rowActionHidden": "Message rows no longer show: {{action}}.",
+    "selectModeOn": "Start selecting messages",
+    "selectModeOff": "Stop selecting messages",
+    "selectLoaded": "Select all loaded messages",
+    "noneLoaded": "No messages are loaded.",
+    "allSelected": "They are all selected already.",
+    "quickOn": "Show only: {{filter}}",
+    "quickOff": "Stop showing only: {{filter}}",
+    "folderKeywords": "folder",
+    "viewKeywords": "view"
   },
   "scheduled": {
     "title": "Scheduled",

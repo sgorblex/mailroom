@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 
 import type { AccountId } from '@/api/accounts.ts'
+import { isTyping } from '@/lib/typing.ts'
 
 import { MAIL_ACTIONS, shortcutAction, type ActionContext, type MailAction } from './action-registry.ts'
 import { useCompose, type Compose } from './compose-context.ts'
@@ -12,20 +13,6 @@ import { prefetchMessage } from './queries.ts'
 import { uGoesBack, useReadingPane } from './reading-pane.ts'
 import { NO_TRIAGE_ACTIONS, useTriageActions, type TriageActions } from './triage-actions.ts'
 import { useTriage, type Target, type Triage } from './triage-context.ts'
-
-/** Inputs whose keys are not text: a checkbox just ticked still lets `e` archive. */
-const KEYLESS_INPUTS = new Set(['checkbox', 'radio', 'button', 'submit', 'reset'])
-
-/** Focus is where keys type text, so they are not shortcuts. */
-export function isTyping(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) {
-    return false
-  }
-  if (target instanceof HTMLInputElement) {
-    return !KEYLESS_INPUTS.has(target.type)
-  }
-  return target.closest('textarea, select, [contenteditable]:not([contenteditable="false"])') !== null
-}
 
 /** A modal dialog or a menu is open: it takes the keys, Escape above all, from the page behind it. */
 export function overlayOpen(): boolean {
@@ -89,7 +76,7 @@ export const SHEET_GROUPS: readonly { title: string; entries: SheetEntry[] }[] =
 ]
 
 /**
- * What the screen's keys and its command palette run an action with: the selection, else the open
+ * What the screen's keys and its command palette entries run an action with: the selection, else the open
  * message; a reply on the open one, a new message on `account`; a picker opens.
  */
 export function screenContext(
@@ -112,40 +99,6 @@ export function screenContext(
       }
     },
   }
-}
-
-/**
- * Ctrl+K, or ⌘+K, calls `onToggle` (the command palette): a key of its own, as the others take
- * none with Ctrl or Meta. Not while typing in the composer, nor over another dialog.
- */
-export function usePaletteShortcut(onToggle: () => void): void {
-  const latest = useRef(onToggle)
-  useEffect(() => {
-    latest.current = onToggle
-  })
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent): void {
-      const dialog = document.querySelector('dialog[open]')
-      if (
-        !(event.ctrlKey || event.metaKey) ||
-        event.altKey ||
-        event.shiftKey ||
-        event.key.toLowerCase() !== 'k' ||
-        event.repeat ||
-        event.defaultPrevented ||
-        (isTyping(event.target) && event.target instanceof Element && event.target.closest('[data-composer]') !== null) ||
-        (dialog !== null && dialog.querySelector('[data-palette]') === null)
-      ) {
-        return
-      }
-      event.preventDefault()
-      latest.current()
-    }
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [])
 }
 
 /**

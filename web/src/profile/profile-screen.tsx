@@ -1,7 +1,7 @@
 import { useState, type ReactElement, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { useFeature, useMailLayer } from '@/auth/auth-context.ts'
+import { useAuth, useFeature, useMailLayer } from '@/auth/auth-context.ts'
 import { BuildInfo } from '@/components/build-info.tsx'
 import { useSectionSpy } from '@/lib/use-section-spy.ts'
 import { cn } from '@/lib/utils.ts'
@@ -15,6 +15,7 @@ import { LinkedSignIn } from '@/profile/linked-sign-in.tsx'
 import { MarkReadForm } from '@/profile/mark-read-form.tsx'
 import { NotificationSettings } from '@/profile/notification-settings.tsx'
 import { PasswordForm } from '@/profile/password-form.tsx'
+import { profileGroups, type ProfileGroupId } from '@/profile/profile-groups.ts'
 import { RemoteSenders, TextSenders } from '@/profile/remembered-senders.tsx'
 import { Sessions } from '@/profile/sessions.tsx'
 import { SignatureSettings } from '@/profile/signature-settings.tsx'
@@ -23,11 +24,8 @@ import { UndoSendForm } from '@/profile/undo-send-form.tsx'
 import { VacationSettings } from '@/profile/vacation-settings.tsx'
 import { YourData } from '@/profile/your-data.tsx'
 
-/** The Profile's groups of sections, in page order; each id is also its anchor (`/profile#mail`). */
-type GroupId = 'account' | 'appearance' | 'mail' | 'sending' | 'apps'
-
 interface Group {
-  id: GroupId
+  id: ProfileGroupId
   /** The group's sections, those this instance offers; a section that renders nothing leaves no card. */
   sections: { key: string; node: ReactNode }[]
 }
@@ -48,11 +46,12 @@ export function ProfileScreen(): ReactElement {
   const mail = useFeature('mail')
   const filters = useFeature('filters')
   const sends = useMailLayer()
+  const offered = profileGroups(useAuth().features)
   const [passwordChanges, setPasswordChanges] = useState(0)
   /** In the app sections' keys: what a password change revoked is listed again. */
   const [revocations, setRevocations] = useState(0)
 
-  const groups: Group[] = [
+  const all: Group[] = [
     {
       id: 'account',
       sections: [
@@ -76,46 +75,35 @@ export function ProfileScreen(): ReactElement {
       ],
     },
     { id: 'appearance', sections: [{ key: 'appearance', node: <AppearanceSettings /> }] },
-    ...(mail
-      ? [
-          {
-            id: 'mail' as const,
-            sections: [
-              { key: 'mark-read', node: <MarkReadForm /> },
-              { key: 'conversations', node: <ConversationsForm /> },
-              { key: 'remote-senders', node: <RemoteSenders /> },
-              { key: 'text-senders', node: <TextSenders /> },
-              { key: 'index', node: <IndexSettings /> },
-              { key: 'notifications', node: <NotificationSettings /> },
-            ],
-          },
-        ]
-      : []),
-    ...(mail || sends
-      ? [
-          {
-            id: 'sending' as const,
-            sections: [
-              ...(mail ? [{ key: 'undo-send', node: <UndoSendForm /> }] : []),
-              ...(sends ? [{ key: 'signatures', node: <SignatureSettings /> }] : []),
-              ...(mail ? [{ key: 'vacation', node: <VacationSettings /> }] : []),
-              ...(sends ? [{ key: 'limits', node: <LimitsForm /> }] : []),
-            ],
-          },
-        ]
-      : []),
-    ...(mcp || mail || filters
-      ? [
-          {
-            id: 'apps' as const,
-            sections: [
-              ...(mcp ? [{ key: 'connected-apps', node: <ConnectedApps key={revocations} /> }] : []),
-              { key: 'api-tokens', node: <ApiTokens key={revocations} /> },
-            ],
-          },
-        ]
-      : []),
+    {
+      id: 'mail',
+      sections: [
+        { key: 'mark-read', node: <MarkReadForm /> },
+        { key: 'conversations', node: <ConversationsForm /> },
+        { key: 'remote-senders', node: <RemoteSenders /> },
+        { key: 'text-senders', node: <TextSenders /> },
+        { key: 'index', node: <IndexSettings /> },
+        { key: 'notifications', node: <NotificationSettings /> },
+      ],
+    },
+    {
+      id: 'sending',
+      sections: [
+        ...(mail ? [{ key: 'undo-send', node: <UndoSendForm /> }] : []),
+        ...(sends ? [{ key: 'signatures', node: <SignatureSettings /> }] : []),
+        ...(mail ? [{ key: 'vacation', node: <VacationSettings /> }] : []),
+        ...(sends ? [{ key: 'limits', node: <LimitsForm /> }] : []),
+      ],
+    },
+    {
+      id: 'apps',
+      sections: [
+        ...(mcp ? [{ key: 'connected-apps', node: <ConnectedApps key={revocations} /> }] : []),
+        { key: 'api-tokens', node: <ApiTokens key={revocations} /> },
+      ],
+    },
   ]
+  const groups = all.filter((group) => offered.includes(group.id))
   const ids = groups.map((group) => group.id)
   const [current, show] = useSectionSpy(ids)
 

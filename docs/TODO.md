@@ -396,10 +396,10 @@ To discuss before this milestone starts; none of it is decided.
 - [ ] **Settings searchable** — a search box over the settings.
 - [x] **Header always in view** — the top bar stays visible on long pages such as the Profile; on a
       phone's Mail the Mail header takes its place.
-- [ ] **More in the command palette** — many more entries, above all actions: most of those in the
-      context menu.
-- [ ] **Appearance from the mail view** — density and the like changed without leaving the mail,
-      from the command palette for example.
+- [x] **More in the command palette** — on every page; the folder's and the view's menus, views,
+      select mode, quick filters, rule sets, the look and Sign out; greyed-out entries say why.
+- [x] **Appearance from the mail view** — theme, density, text size and reading pane from the
+      command palette.
 - [x] **Select mode** — no row checkboxes until select mode starts (Select button, `*`,
       Ctrl+click, a long press); a selected row has a tint, an accent bar and a tick.
 - [x] **Unified role views** — all Sent, Drafts, Archive, Junk and Trash across accounts, by role,
