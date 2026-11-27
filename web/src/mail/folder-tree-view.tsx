@@ -588,7 +588,8 @@ function TreeItem({ node, level, tree }: { node: FolderNode; level: number; tree
           </button>
         )}
         {menu && (
-          // Pointer only: from the keyboard, Shift+F10 on the folder opens the same menu.
+          // Pointer only: from the keyboard, Shift+F10 on the folder opens the same menu. Always shown
+          // on touch, which has no hover.
           <button
             type="button"
             tabIndex={-1}
@@ -605,7 +606,7 @@ function TreeItem({ node, level, tree }: { node: FolderNode; level: number; tree
             onClick={() => {
               tree.openMenu?.(node.path)
             }}
-            className="mr-0.5 flex size-6 shrink-0 items-center justify-center rounded-sm opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 hover:bg-accent hover:text-foreground"
+            className="mr-0.5 flex size-6 shrink-0 items-center justify-center rounded-sm opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 hover:bg-accent hover:text-foreground pointer-coarse:opacity-100"
           >
             <MoreHorizontal aria-hidden="true" className="size-4" />
           </button>

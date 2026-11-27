@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -218,9 +218,51 @@ describe('the command palette', () => {
 
     await user.keyboard('{Control>}k{/Control}')
     expect(palette()).toHaveAttribute('data-size', 'lg')
-    const content = within(palette()).getByRole('combobox').parentElement
+    const content = palette().firstElementChild
     expect(content).toHaveClass('w-full')
     expect(content?.className).not.toMatch(/\bw-\[/)
+  })
+
+  it('fills the screen on a phone, with a Close button, and closes on Back', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: !query.includes('min-width'),
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }))
+    const user = userEvent.setup()
+    stubMailApi(state())
+    const history = renderMailApp('/mail')
+    await screen.findByRole('list', { name: 'Messages' })
+
+    await user.keyboard('{Control>}k{/Control}')
+    expect(palette()).toHaveClass('max-w-none', 'rounded-none')
+    // Down to the on-screen keyboard: none here.
+    expect(palette()).toHaveStyle({ height: 'calc(100dvh - 0px)' })
+    expect(palette().querySelector('[data-palette-full]')).not.toBeNull()
+    act(() => {
+      history.back()
+    })
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument()
+    })
+
+    await user.keyboard('{Control>}k{/Control}')
+    await user.click(within(palette()).getByRole('button', { name: 'Close the command palette' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument()
+    })
+  })
+
+  it('stays a centred dialog on a desktop', async () => {
+    const user = userEvent.setup()
+    stubMailApi(state())
+    renderMailApp('/mail')
+    await screen.findByRole('list', { name: 'Messages' })
+
+    await user.keyboard('{Control>}k{/Control}')
+    expect(palette()).toHaveClass('m-auto')
+    expect(palette()).not.toHaveClass('h-dvh')
+    expect(within(palette()).queryByRole('button', { name: 'Close the command palette' })).not.toBeInTheDocument()
   })
 
   it("runs the registry's actions on the open message, and lists the recent choices first", async () => {

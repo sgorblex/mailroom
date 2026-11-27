@@ -18,7 +18,7 @@ export function RefreshButton(): ReactElement {
         type="button"
         variant="ghost"
         size="icon-sm"
-        className="ml-auto shrink-0"
+        className="ml-auto shrink-0 pointer-coarse:size-11"
         aria-label={t('refresh.label')}
         title={`${t('refresh.label')} (${t('shortcuts.refreshKey')})`}
         aria-keyshortcuts="Shift+R"

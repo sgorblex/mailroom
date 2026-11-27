@@ -108,6 +108,10 @@ describe('a swipe set to show the row actions', () => {
     expect(row.style.transform).toBe('')
     expect(bar(row)).not.toHaveClass('pointer-coarse:sr-only')
     expect(bar(row)).not.toHaveClass('opacity-0')
+    // A finger's size each, while they show on a touch screen.
+    for (const button of within(row).getAllByRole('button')) {
+      expect(button).toHaveClass('pointer-coarse:size-11')
+    }
     fireEvent.pointerDown(document.body)
     await waitFor(() => {
       expect(bar(row)).toHaveClass('pointer-coarse:sr-only')

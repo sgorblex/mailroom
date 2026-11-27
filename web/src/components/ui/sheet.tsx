@@ -1,29 +1,8 @@
-import { useEffect, useState, type ReactElement, type ReactNode } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 
 import { useBackCloses, type SheetClose } from '@/components/ui/back-closes.ts'
 import { Dialog } from '@/components/ui/dialog.tsx'
-
-/** How far the on-screen keyboard reaches over the bottom of the window, where it does not resize it. */
-function useKeyboardInset(): number {
-  const [inset, setInset] = useState(0)
-  useEffect(() => {
-    const viewport = window.visualViewport
-    if (viewport == null) {
-      return
-    }
-    const update = (): void => {
-      setInset(Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop)))
-    }
-    update()
-    viewport.addEventListener('resize', update)
-    viewport.addEventListener('scroll', update)
-    return () => {
-      viewport.removeEventListener('resize', update)
-      viewport.removeEventListener('scroll', update)
-    }
-  }, [])
-  return inset
-}
+import { useKeyboardInset } from '@/lib/keyboard-inset.ts'
 
 /**
  * A modal sheet at the foot of the window, the phone's menus and pickers: a `Dialog` (focus kept
@@ -31,16 +10,20 @@ function useKeyboardInset(): number {
  * with a grab handle, `title` over its content, the content scrolling inside it, clear of the home
  * indicator and kept above the on-screen keyboard. Back closes it too (`useBackCloses`). Mounted
  * while open; `onClose` unmounts it. `children` may take the sheet's `close`, which runs what
- * follows a choice once the sheet and its history entry are gone.
+ * follows a choice once the sheet and its history entry are gone. While `busy` (a form saving),
+ * Escape and the scrim leave it open; Back, which cannot be refused, still closes it, and what the
+ * save would have run after it then does not (`close` closes once).
  */
 export function Sheet({
   label,
   title,
+  busy = false,
   onClose,
   children,
 }: {
   label: string
   title?: string
+  busy?: boolean
   onClose: () => void
   children: ReactNode | ((close: SheetClose) => ReactNode)
 }): ReactElement {
@@ -50,10 +33,12 @@ export function Sheet({
     <Dialog
       label={label}
       onCancel={() => {
-        close()
+        if (!busy) {
+          close()
+        }
       }}
       onClick={(event) => {
-        if (event.target === event.currentTarget) {
+        if (event.target === event.currentTarget && !busy) {
           close()
         }
       }}

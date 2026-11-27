@@ -135,9 +135,10 @@ function watch(entries: Entries): void {
  * (a double tap), and `then` runs once, when the Back lands, even if the caller unmounted the sheet
  * meanwhile. A page pushed over it, or replacing its entry, closes it without going back. A sheet
  * unmounted by its caller drops its entry a moment later, unless another sheet took it over at once
- * (Strict Mode mounts twice) or a Back already pending takes it.
+ * (Strict Mode mounts twice) or a Back already pending takes it. Not `active` (a desktop's dialog),
+ * it adds no entry and `close` just calls `onClose`, then `then`, once.
  */
-export function useBackCloses(onClose: () => void): SheetClose {
+export function useBackCloses(onClose: () => void, active = true): SheetClose {
   // Compiled, two sheets open at once (one opened from the other) swapped their effects' state.
   'use no memo'
   // A component tested alone has no router: the window's history then.
@@ -151,6 +152,9 @@ export function useBackCloses(onClose: () => void): SheetClose {
   const closing = useRef(false)
 
   useEffect(() => {
+    if (!active) {
+      return undefined
+    }
     watch(entries)
     openSheets += 1
     const mine = openSheets
@@ -178,6 +182,8 @@ export function useBackCloses(onClose: () => void): SheetClose {
         }
       })
     }
+    // Whether it is active is settled when it opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entries])
 
   return (then) => {
@@ -185,7 +191,10 @@ export function useBackCloses(onClose: () => void): SheetClose {
       return
     }
     closing.current = true
-    if (level.current > 0 && entries.depth() >= level.current) {
+    if (!active) {
+      latest.current()
+      then?.()
+    } else if (level.current > 0 && entries.depth() >= level.current) {
       back(entries, () => {
         flushSync(latest.current)
         then?.()

@@ -251,6 +251,30 @@ describe('triage', () => {
     expect(within(list).queryByRole('link', { name: /Message 8Preview/ })).not.toBeInTheDocument()
   })
 
+  it('moves once on a double tap of a picker entry on a phone, going back once', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: !query.includes('min-width'),
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }))
+    const fetchMock = stubMailApi(state())
+    const history = renderMailApp('/mail')
+    const back = vi.spyOn(history, 'back')
+
+    const list = await messagesList()
+    await userEvent.click(within(list).getByRole('checkbox', { name: 'Select Message 8' }))
+    await userEvent.click(within(await selection()).getByRole('button', { name: 'Move to…' }))
+    const projects = within(screen.getByRole('dialog', { name: 'Move to' })).getByRole('button', { name: 'Projects' })
+    act(() => {
+      projects.click()
+      projects.click()
+    })
+
+    await reported('polite', 'Moved 1 message to Projects.')
+    expect(bodiesTo(fetchMock, '/api/v1/mail/messages/move')).toHaveLength(1)
+    expect(back).toHaveBeenCalledOnce()
+  })
+
   it('shows a failed group in the mail wording and updates the others', async () => {
     const results = {
       messages: [messageItem(HOME, 'INBOX', 1, { subject: 'From home' }), messageItem(WORK, 'INBOX', 9)],
@@ -698,6 +722,9 @@ describe('rows', () => {
       expect(box(list, 'Message 8')).not.toHaveClass('opacity-0')
     })
     expect(box(list, 'Message 8')).not.toHaveClass('pointer-coarse:sr-only')
+    // Then a finger's target on a touch screen: the box's label spans the row's height.
+    expect(box(list, 'Message 8')).toHaveClass('pointer-coarse:size-5')
+    expect(box(list, 'Message 8').closest('label')).toHaveClass('pointer-coarse:self-stretch', 'pointer-coarse:w-12')
     await userEvent.click(box(list, 'Message 9'))
     await waitFor(() => {
       expect(box(list, 'Message 8')).toHaveClass('opacity-0')

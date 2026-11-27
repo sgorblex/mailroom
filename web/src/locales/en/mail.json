@@ -683,6 +683,7 @@
   },
   "palette": {
     "title": "Command palette",
+    "close": "Close the command palette",
     "input": "Go to or run",
     "placeholder": "A folder, an account, a page or an action…",
     "results": "Results",

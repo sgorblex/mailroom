@@ -683,6 +683,7 @@
   },
   "palette": {
     "title": "Palette dei comandi",
+    "close": "Chiudi la palette dei comandi",
     "input": "Vai a o esegui",
     "placeholder": "Una cartella, un account, una pagina o un'azione…",
     "results": "Risultati",

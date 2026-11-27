@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -161,5 +161,46 @@ describe('moving to another account', () => {
     await screen.findByRole('list', { name: 'Search results' })
     await userEvent.click(screen.getByRole('checkbox', { name: 'Select all' }))
     expect(within(await selection()).queryByRole('button', { name: 'Move to another account…' })).not.toBeInTheDocument()
+  })
+
+  it('opens as a bottom sheet on a phone, which Back closes, the question after it staying centred', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: !query.includes('min-width'),
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }))
+    const fetchMock = stubMailApi(state())
+    const history = renderMailApp('/mail')
+
+    let picker = await pickHome()
+    expect(picker.querySelector('[data-sheet]')).not.toBeNull()
+    expect(picker).toHaveClass('mt-auto')
+    act(() => {
+      history.back()
+    })
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Move to another account' })).not.toBeInTheDocument()
+    })
+
+    // Still selected: the picker's button opens it again.
+    await userEvent.click(within(await selection()).getByRole('button', { name: 'Move to another account…' }))
+    picker = screen.getByRole('dialog', { name: 'Move to another account' })
+    await userEvent.click(within(picker).getByRole('radio', { name: 'are deleted for good' }))
+    await userEvent.click(await within(picker).findByRole('button', { name: 'Inbox' }))
+    const question = await screen.findByRole('dialog', { name: 'Delete the originals for good?' })
+    expect(question.querySelector('[data-sheet]')).toBeNull()
+    expect(question).toHaveClass('m-auto')
+    await userEvent.click(within(question).getByRole('button', { name: 'Cancel' }))
+    expect(bodiesTo(fetchMock, MOVE_TO_ACCOUNT)).toEqual([])
+  })
+
+  it('gives its button a finger-sized target on a touch screen', async () => {
+    stubMailApi(state())
+    renderMailApp('/mail')
+    const list = await messagesList()
+    await userEvent.click(within(list).getByRole('checkbox', { name: 'Select Message 8' }))
+    for (const button of within(await selection()).getAllByRole('button')) {
+      expect(button).toHaveClass('pointer-coarse:size-11')
+    }
   })
 })
