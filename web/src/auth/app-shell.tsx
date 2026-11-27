@@ -1,7 +1,7 @@
-import { useState, type KeyboardEvent, type MouseEvent, type ReactElement } from 'react'
+import { createElement, useState, type KeyboardEvent, type MouseEvent, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Outlet, useMatchRoute, useNavigate } from '@tanstack/react-router'
-import { Ellipsis } from 'lucide-react'
+import { Ellipsis, LogOut } from 'lucide-react'
 
 import type { Feature } from '@/api/auth.ts'
 import { useAuth } from '@/auth/auth-context.ts'
@@ -46,6 +46,7 @@ export function AppShell({
   }
   const signOutItem: MenuItem = {
     label: t('auth.signOut'),
+    icon: <LogOut aria-hidden="true" />,
     onSelect: onSignOut,
     disabledReason: signingOut ? t('auth.signingOut') : null,
   }
@@ -153,6 +154,7 @@ function useMenuItems(pages: NavPage[], signOut: MenuItem): MenuItem[] {
   return [
     ...pages.map((page) => ({
       label: t(page.label),
+      icon: createElement(page.icon, { 'aria-hidden': true }),
       onSelect: () => {
         void navigate({ to: page.to })
       },

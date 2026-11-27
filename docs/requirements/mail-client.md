@@ -179,6 +179,14 @@ for screen readers) and what does not fit in *More actions*, as on desktop, the 
 sent or scheduled notice stay above the message. The composer takes the screen likewise. The phone has no
 rail and no shortcut button; the desktop layout is unchanged.
 
+Below `md` (768 px, where the tab bar shows) **every menu is a sheet** at the foot of the screen,
+the app's seven alike (the tab bar's *More*, the user menu, *More actions*, a row's, the account
+switcher, a folder's and a view's): the menu's name on top, an icon and a 44 px target for each
+entry, the destructive ones marked as on desktop, scrolling inside the sheet when long, clear of the home
+indicator. Back, a tap on the scrim or Escape closes it, and the keys work as in the desktop's
+menu; an entry's action follows once the sheet and its Back entry are gone, so Back from a page it
+opened returns to the page under the sheet. The desktop's menus stay where they open.
+
 On a touch screen (whatever its width) a **swipe** of a message row runs the action the user chose
 for that side on the *Profile* (the same on every device): left moves to Trash and right archives
 unless changed; each side may instead mark read or unread, star or unstar, mark Handled or clear it,

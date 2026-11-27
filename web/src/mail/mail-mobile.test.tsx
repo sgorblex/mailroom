@@ -201,7 +201,8 @@ describe('Mail on a phone', () => {
     const shown = drawer() ?? document.body
 
     await userEvent.click(within(shown).getByRole('button', { name: /Switch account/ }))
-    const menu = screen.getByRole('menu', { name: 'Accounts' })
+    // A sheet on a phone, named by its dialog.
+    const menu = within(screen.getByRole('dialog', { name: 'Accounts' })).getByRole('menu')
     expect(shown).toContainElement(menu)
     await userEvent.click(within(menu).getByRole('menuitemcheckbox', { name: 'home' }))
     await waitFor(() => {
@@ -325,7 +326,7 @@ describe('Mail on a phone', () => {
         ])
       })
       await userEvent.click(within(bar).getByRole('button', { name: 'More actions' }))
-      const menu = screen.getByRole('menu', { name: 'More actions' })
+      const menu = within(screen.getByRole('dialog', { name: 'More actions' })).getByRole('menu')
       expect(within(menu).getByRole('menuitem', { name: /Reply all/ })).toBeInTheDocument()
       expect(within(menu).getByRole('menuitem', { name: /Mark Handled/ })).toBeInTheDocument()
     } finally {

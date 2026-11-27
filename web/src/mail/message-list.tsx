@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react'
+import { createElement, memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useSearch } from '@tanstack/react-router'
@@ -503,6 +503,7 @@ function MessageMenu({
     const reason = action.group === 'triage' && triage.busy ? 'triage.busy' : unavailableReason(action, context)
     return {
       label: t(action.label(context)),
+      icon: createElement(action.icon(context), { 'aria-hidden': true }),
       shortcut: action.shortcut,
       disabledReason: reason === null ? null : t(reason),
       destructive: action.destructive,

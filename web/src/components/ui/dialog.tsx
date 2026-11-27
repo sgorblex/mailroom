@@ -1,4 +1,4 @@
-import { useEffect, useRef, type MouseEvent, type ReactElement, type ReactNode } from "react"
+import { useEffect, useRef, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
 
@@ -13,12 +13,14 @@ const SIZES = {
  * of a dialog opened from within it (React passes `cancel` up its tree). `lg` is for content that
  * takes the dialog's width rather than setting its own; `className` places one elsewhere (a drawer),
  * and `onClick` sees the clicks on it, its backdrop's included (their target is the dialog itself).
+ * `style` is for what a class cannot know (the on-screen keyboard's height, in `Sheet`).
  */
 export function Dialog({
   label,
   onCancel,
   size = "md",
   className,
+  style,
   onClick,
   children,
 }: {
@@ -26,6 +28,7 @@ export function Dialog({
   onCancel: () => void
   size?: keyof typeof SIZES
   className?: string
+  style?: CSSProperties
   onClick?: (event: MouseEvent<HTMLDialogElement>) => void
   children: ReactNode
 }): ReactElement {
@@ -54,6 +57,7 @@ export function Dialog({
         onCancel()
       }}
       onClick={onClick}
+      style={style}
       className={cn("m-auto rounded-lg border bg-background p-4 text-foreground backdrop:bg-black/50", SIZES[size], className)}
     >
       {children}

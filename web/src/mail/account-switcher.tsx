@@ -1,7 +1,7 @@
 import { useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { ChevronsUpDown } from 'lucide-react'
+import { ChevronsUpDown, Mail } from 'lucide-react'
 
 import { AccountDot, AccountName } from '@/accounts/account-name.tsx'
 import type { Account, AccountId } from '@/api/accounts.ts'
@@ -77,7 +77,15 @@ export function AccountSwitcher({
           items={accounts.map((account) => ({
             id: String(account.id),
             label: account.display_name,
-            icon: <AccountDot colour={account.colour} />,
+            // An icon as every menu entry has: the account's dot in an icon's room, else an envelope.
+            icon:
+              account.colour === null ? (
+                <Mail aria-hidden="true" />
+              ) : (
+                <span aria-hidden="true" className="grid size-4 shrink-0 place-items-center in-data-sheet:size-5">
+                  <AccountDot colour={account.colour} className="size-2.5" />
+                </span>
+              ),
             checked: account.id === routed?.id,
             onSelect: () => {
               if (account.id !== accountId) {
