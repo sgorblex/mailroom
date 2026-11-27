@@ -1,3 +1,5 @@
+import { folded } from '@/lib/folded.ts'
+
 /** The palette's groups, in the order it lists them, each under its heading (`palette.groups.<name>`). */
 export const PALETTE_GROUPS = [
   'recent',
@@ -13,7 +15,9 @@ export const PALETTE_GROUPS = [
   'ruleSets',
   'appearance',
   'settings',
+  // Before the settings' sections, whose words can name it too (Sessions: "sign out").
   'account',
+  'sections',
 ] as const
 export type PaletteGroup = Exclude<(typeof PALETTE_GROUPS)[number], 'recent'>
 
@@ -35,11 +39,6 @@ export interface PaletteItem {
 
 const RECENTS_KEY = 'mailroom.mail.palette.recent'
 const RECENTS = 5
-
-/** Lower case, without accents: "È" finds "e". */
-function folded(text: string): string {
-  return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
-}
 
 /** `letters` in order inside `word`, not necessarily together. */
 function inOrder(letters: string, word: string): boolean {

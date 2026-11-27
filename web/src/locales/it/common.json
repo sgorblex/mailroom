@@ -965,9 +965,11 @@
       "ruleSets": "Regole",
       "appearance": "Aspetto",
       "settings": "Impostazioni",
-      "account": "Account"
+      "account": "Account",
+      "sections": "Sezioni delle impostazioni"
     },
     "settingsCategory": "Impostazioni: {{category}}",
+    "settingsSection": "Impostazioni: {{section}}",
     "settingsKeywords": "impostazioni preferenze",
     "allAccounts": "Tutti gli account",
     "ruleSetKeywords": "regole filtri",
@@ -988,6 +990,14 @@
       "stay": "Resta",
       "leave": "Esci senza salvare"
     },
+    "search": {
+      "label": "Cerca nelle impostazioni",
+      "results": "Impostazioni trovate",
+      "count_one": "{{count}} impostazione trovata",
+      "count_other": "{{count}} impostazioni trovate",
+      "none": "Nessuna impostazione corrisponde.",
+      "inAccount": "{{category}} · {{account}}"
+    },
     "categories": {
       "general": "Generali",
       "appearance": "Aspetto",
@@ -1002,11 +1012,11 @@
     "sections": {
       "time-zone": {
         "title": "Fuso orario",
-        "keywords": "fuso orario date ora"
+        "keywords": "fuso orario date ora timezone"
       },
       "appearance": {
         "title": "Tema e disposizione",
-        "keywords": "tema scuro chiaro colore testo densità riquadro di lettura scorrimento azioni apri su home"
+        "keywords": "tema scuro scura chiaro chiara colore testo densità riquadro di lettura scorrimento azioni apri su home modalità notte"
       },
       "mark-read": {
         "title": "Segna tutti come letti",
@@ -1018,7 +1028,7 @@
       },
       "remote-senders": {
         "title": "Immagini remote",
-        "keywords": "immagini mittenti privacy"
+        "keywords": "immagini mittenti privacy tracciamento"
       },
       "text-senders": {
         "title": "Leggi come testo",
@@ -1034,7 +1044,7 @@
       },
       "vacation": {
         "title": "Risposta automatica",
-        "keywords": "vacanza fuori ufficio risposta automatica assente"
+        "keywords": "vacanza fuori ufficio risposta automatica assente ferie risponditore"
       },
       "limits": {
         "title": "Limiti della posta",
@@ -1042,7 +1052,7 @@
       },
       "notifications": {
         "title": "Notifiche",
-        "keywords": "notifiche push dispositivi cartelle desktop"
+        "keywords": "notifiche push dispositivi cartelle desktop avvisi"
       },
       "accounts": {
         "title": "Account di posta",
@@ -1074,11 +1084,11 @@
       },
       "linked-sign-in": {
         "title": "Accessi collegati",
-        "keywords": "sso accesso unico provider di identità collega"
+        "keywords": "sso accesso unico provider di identità collega oidc"
       },
       "sessions": {
         "title": "Sessioni",
-        "keywords": "sessioni dispositivi accesso esci browser"
+        "keywords": "sessioni dispositivi accesso esci browser disconnetti"
       },
       "connected-apps": {
         "title": "App collegate",
@@ -1086,11 +1096,11 @@
       },
       "api-tokens": {
         "title": "Token API",
-        "keywords": "token api script riga di comando"
+        "keywords": "token api script riga di comando chiavi"
       },
       "your-data": {
         "title": "I tuoi dati",
-        "keywords": "scarica esporta regole attività"
+        "keywords": "scarica esporta regole attività backup"
       },
       "instance": {
         "title": "Istanza",

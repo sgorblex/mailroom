@@ -395,7 +395,8 @@ To discuss before this milestone starts; none of it is decided.
 - [x] **Settings by category** — per-account settings apart, after choosing an account, and
       unified where that makes sense; categories for the rest (`/settings/<category>`, the old
       Profile, Accounts and the instance settings moved in), each a panel of rows as the mockup.
-- [ ] **Settings searchable** — a search box over the settings.
+- [x] **Settings searchable** — a search box over the settings, above their menu; each section in
+      the command palette too.
 - [x] **Header always in view** — the top bar stays visible on long pages such as the Profile; on a
       phone's Mail the Mail header takes its place.
 - [x] **More in the command palette** — on every page; the folder's and the view's menus, views,

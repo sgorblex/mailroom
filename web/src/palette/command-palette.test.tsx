@@ -150,6 +150,78 @@ describe('the command palette on any page', () => {
     expect(history.location.pathname).toBe('/settings/appearance')
   })
 
+  it('offers each settings section offered and goes to it, an account one to Accounts while there is none', async () => {
+    const user = userEvent.setup()
+    stubApi()
+    const history = renderApp()
+    let dialog = await openPalette(user)
+    await waitFor(() => {
+      expect(optionsIn(dialog, 'Settings sections')).toEqual(
+        expect.arrayContaining(['Settings: Time zoneGeneral', 'Settings: Mailbox usageAccounts', 'Settings: API tokensApps and data']),
+      )
+    })
+    // Only what the instance offers: no mail client here; and only what shows: no SSO, nothing linked.
+    expect(optionsIn(dialog, 'Settings sections')).not.toContain('Settings: Vacation replyAccounts')
+    expect(optionsIn(dialog, 'Settings sections')).not.toContain('Settings: Linked sign-insSecurity')
+
+    await user.type(within(dialog).getByRole('combobox'), 'command line')
+    expect(within(dialog).getAllByRole('option').map((option) => option.textContent)).toEqual(['Settings: API tokensApps and data'])
+    await user.keyboard('{Enter}')
+    expect(await screen.findByText('Settings category page')).toBeInTheDocument()
+    expect(history.location.pathname).toBe('/settings/apps')
+    expect(history.location.hash).toBe('#api-tokens')
+
+    await user.keyboard('{Control>}k{/Control}')
+    dialog = await palette()
+    await user.type(within(dialog).getByRole('combobox'), 'quota')
+    await user.keyboard('{Enter}')
+    expect(await screen.findByText('Accounts page')).toBeInTheDocument()
+    expect(history.location.hash).toBe('#accounts')
+  })
+
+  it("offers an account's vacation reply, index and signatures once per account, each opening on its page", async () => {
+    const user = userEvent.setup()
+    stubApi({
+      features: ['mail', 'filters'],
+      accounts: [{ id: 3, name: 'work', display_name: 'work', colour: null, authserv_id: null, login: 'work@example.org', send_mode: 'drafts', imap: { host: 'imap.example.org', port: 993, tls: 'implicit' }, smtp: { host: 'smtp.example.org', port: 465, tls: 'implicit' }, identities: [], auto_approve: [], has_password: true }],
+    })
+    const history = renderApp()
+    const dialog = await openPalette(user)
+    await waitFor(() => {
+      expect(optionsIn(dialog, 'Settings sections')).toEqual(
+        expect.arrayContaining([
+          'Settings: Vacation replyAccounts · work',
+          'Settings: Indexed foldersAccounts · work',
+          'Settings: SignaturesAccounts · work',
+        ]),
+      )
+    })
+    await user.type(within(dialog).getByRole('combobox'), 'out of office')
+    await user.keyboard('{Enter}')
+    expect(await screen.findByText('Account page')).toBeInTheDocument()
+    expect(history.location.pathname).toBe('/settings/accounts/3')
+    expect(history.location.hash).toBe('#vacation')
+  })
+
+  it('lists the settings sections after Sign out, which "sign out" still finds first, and a section with its category id as that category', async () => {
+    const user = userEvent.setup()
+    stubApi()
+    renderApp()
+    const dialog = await openPalette(user)
+    await waitFor(() => {
+      expect(optionsIn(dialog, 'Settings sections').length).toBeGreaterThan(0)
+    })
+    const groups = within(dialog)
+      .getAllByRole('group')
+      .map((group) => document.getElementById(group.getAttribute('aria-labelledby') ?? '')?.textContent ?? '')
+    expect(groups.indexOf('Account')).toBeLessThan(groups.indexOf('Settings sections'))
+    // Appearance's own section is the Appearance category.
+    expect(optionsIn(dialog, 'Settings sections')).not.toContain('Settings: Look and layoutAppearance')
+
+    await user.type(within(dialog).getByRole('combobox'), 'sign out')
+    expect(within(dialog).getAllByRole('option').map((option) => option.textContent)[0]).toBe('Sign out')
+  })
+
   it('saves a theme and a density chosen in it', async () => {
     const user = userEvent.setup()
     const fetchMock = stubApi()

@@ -21,11 +21,15 @@ import {
   type SettingsCategory,
   type SettingsSection,
 } from './registry.ts'
+import { SettingsSearch } from './settings-search-box.tsx'
 import { PANEL } from './setting-row.tsx'
 import { UnsavedChanges, UnsavedContext } from './unsaved.ts'
 
-/** The signed-in user, the instance's features and whether they are an admin. */
-function useOffered(): { categories: SettingsCategory[]; sections: (category: SettingsCategory) => SettingsSection[] } {
+/** The categories and sections offered: by the instance's features, and whether the user is an admin. */
+function useOffered(): {
+  categories: SettingsCategory[]
+  sections: (category?: SettingsCategory) => SettingsSection[]
+} {
   const auth = useAuth()
   const isAdmin = auth.status === 'signed-in' && auth.user.is_admin
   return {
@@ -43,13 +47,15 @@ function useCurrentCategory(): string | null {
 /**
  * The settings, one category at a time: on a desktop the menu stays at the left of the category
  * shown; on a phone the menu is a page of its own (`/settings`), each category opening from it with
- * Back. While a form on the page holds changes not saved, leaving the page (or the category) asks
- * first, the browser's own prompt standing in for a reload or a closed tab.
+ * Back; a search above the menu finds a section and opens it. While a form on the page holds
+ * changes not saved, leaving the page (or the category) asks first, the browser's own prompt
+ * standing in for a reload or a closed tab.
  */
 export function SettingsLayout(): ReactElement {
   const { t } = useTranslation()
-  const { categories } = useOffered()
+  const { categories, sections } = useOffered()
   const current = useCurrentCategory()
+  const [searching, setSearching] = useState(false)
   const [unsaved] = useState(() => new UnsavedChanges())
   const content = useRef<HTMLDivElement>(null)
   const menu = useRef<HTMLElement>(null)
@@ -74,7 +80,10 @@ export function SettingsLayout(): ReactElement {
           aria-label={t('settings.menu')}
           className={cn('md:sticky md:top-[calc(var(--sticky-top)+1.5rem)]', current !== null && 'max-md:hidden')}
         >
-          <SettingsMenu categories={categories} current={current} />
+          <div className="flex flex-col gap-3">
+            <SettingsSearch sections={sections()} onSearching={setSearching} />
+            {!searching && <SettingsMenu categories={categories} current={current} />}
+          </div>
         </nav>
         <div ref={content} className={cn('min-w-0', current === null && 'max-md:hidden')}>
           <UnsavedContext value={unsaved}>
@@ -312,21 +321,28 @@ function Sections({ children }: { children: ReactNode }): ReactElement {
   )
 }
 
-/** One section's place in the panel, its anchor its id; one whose section renders nothing is left out. */
+/**
+ * One section's place in the panel, its anchor its id; one whose section renders nothing is left out. Each
+ * visit naming it (a link, the search) brings it into view and gives it the focus.
+ */
 function SectionCard({ id, children }: { id: string; children: ReactNode }): ReactElement {
   const card = useRef<HTMLDivElement>(null)
-  const named = useLocation({ select: (location) => location.hash === id })
+  const visit = useLocation({
+    select: (location) => (location.hash === id ? (location.state.sectionVisit ?? location.href) : null),
+  })
   useEffect(() => {
-    // A link named it: its category's code has only now come in, after the router looked for it.
-    if (named) {
+    // Done here too, the router having looked for it before its category's code came in.
+    if (visit !== null) {
       card.current?.scrollIntoView()
+      card.current?.focus({ preventScroll: true })
     }
-  }, [named])
+  }, [visit])
   return (
     <div
       ref={card}
       id={id}
-      className="min-w-0 scroll-mt-[calc(var(--sticky-top)+1.5rem)] border-t empty:hidden"
+      tabIndex={-1}
+      className="min-w-0 scroll-mt-[calc(var(--sticky-top)+1.5rem)] border-t outline-none empty:hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
     >
       {children}
     </div>

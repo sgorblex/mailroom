@@ -965,9 +965,11 @@
       "ruleSets": "Rule sets",
       "appearance": "Appearance",
       "settings": "Settings",
-      "account": "Account"
+      "account": "Account",
+      "sections": "Settings sections"
     },
     "settingsCategory": "Settings: {{category}}",
+    "settingsSection": "Settings: {{section}}",
     "settingsKeywords": "settings preferences",
     "allAccounts": "All accounts",
     "ruleSetKeywords": "rule set filters",
@@ -988,6 +990,14 @@
       "stay": "Stay",
       "leave": "Leave without saving"
     },
+    "search": {
+      "label": "Search settings",
+      "results": "Settings found",
+      "count_one": "{{count}} setting found",
+      "count_other": "{{count}} settings found",
+      "none": "No setting matches.",
+      "inAccount": "{{category}} · {{account}}"
+    },
     "categories": {
       "general": "General",
       "appearance": "Appearance",
@@ -1002,11 +1012,11 @@
     "sections": {
       "time-zone": {
         "title": "Time zone",
-        "keywords": "time zone dates clock"
+        "keywords": "time zone dates clock timezone"
       },
       "appearance": {
         "title": "Look and layout",
-        "keywords": "theme dark light accent colour text size density reading pane swipe row actions open on home"
+        "keywords": "theme dark light accent colour text size density reading pane swipe row actions open on home mode night"
       },
       "mark-read": {
         "title": "Mark all as read",
@@ -1018,7 +1028,7 @@
       },
       "remote-senders": {
         "title": "Remote images",
-        "keywords": "images pictures senders privacy"
+        "keywords": "images pictures senders privacy tracking"
       },
       "text-senders": {
         "title": "Read as text",
@@ -1026,7 +1036,7 @@
       },
       "undo-send": {
         "title": "Undo send",
-        "keywords": "undo delay send"
+        "keywords": "undo delay send cancel"
       },
       "signatures": {
         "title": "Signatures",
@@ -1034,7 +1044,7 @@
       },
       "vacation": {
         "title": "Vacation reply",
-        "keywords": "vacation out of office automatic reply away"
+        "keywords": "vacation out of office automatic reply away auto-reply autoresponder holiday"
       },
       "limits": {
         "title": "Mail limits",
@@ -1042,7 +1052,7 @@
       },
       "notifications": {
         "title": "Notifications",
-        "keywords": "notifications push devices folders desktop"
+        "keywords": "notifications push devices folders desktop alerts"
       },
       "accounts": {
         "title": "Mail accounts",
@@ -1074,11 +1084,11 @@
       },
       "linked-sign-in": {
         "title": "Linked sign-ins",
-        "keywords": "sso single sign-on identity provider link"
+        "keywords": "sso single sign-on identity provider link oidc"
       },
       "sessions": {
         "title": "Sessions",
-        "keywords": "sessions devices signed in sign out browsers"
+        "keywords": "sessions devices signed in sign out browsers log logout"
       },
       "connected-apps": {
         "title": "Connected apps",
@@ -1086,11 +1096,11 @@
       },
       "api-tokens": {
         "title": "API tokens",
-        "keywords": "tokens api scripts command line"
+        "keywords": "tokens api scripts command line keys"
       },
       "your-data": {
         "title": "Your data",
-        "keywords": "download export rule sets activity"
+        "keywords": "download export rule sets activity backup"
       },
       "instance": {
         "title": "Instance",

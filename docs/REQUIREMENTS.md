@@ -96,10 +96,13 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
   it. A category is one panel of full-width rows, as the chosen mockup draws them: each setting's
   name and description at the left, its control at the right (below the text on a phone); a larger
   editor (a form, a list) opens below its row from the row's button (*Edit*, *Change*, a count),
-  and stays on the page, hidden, once folded again. A registry of the sections (category, scope,
-  feature, keywords) builds the menu and the palette's entries. On a desktop the menu stays on the
-  left; on a phone it is the first screen, a category opening from it with Back. A form changed
-  and not saved asks before the page is left.
+  and stays on the page, hidden, once folded again. A registry of the sections (category, scope, feature, keywords) builds the menu, the search and
+  the palette's entries. On a desktop the menu stays on the left; on a phone it is the first screen, a
+  category opening from it with Back. A search above the menu finds the sections offered by name,
+  keywords and category in the user's language (case and accents aside, every word), an account's
+  section once per account (Accounts while there is none), and opens the one chosen at that section,
+  which takes the focus; the palette offers each section as *Settings: <name>* beside the categories.
+  A form changed and not saved asks before the page is left.
   Each setting says its default (*Default: …*, or an empty field's placeholder); a long folder list
   (an account's indexed folders, the folders that notify) is folded behind its row's count; the
   folders that notify, chosen across accounts, show one account at a time, picked above them when
