@@ -105,7 +105,7 @@ def _parsed(query: str) -> ParsedSearch:
     try:
         return parse_search(query)
     except SearchSyntaxError as error:
-        raise Refusal("invalid", "invalid_argument", error.message) from None
+        raise error.refusal() from None
 
 
 def _own_number(parsed: ParsedSearch, accounts: Sequence[int]) -> None:
@@ -125,7 +125,7 @@ def _query(query: str, accounts: Sequence[int]) -> str:
     """``query`` once it parses, the index can answer it (no text) and an account number in it
     is the user's."""
     parsed = _parsed(query)
-    if parsed.text is not None:
+    if parsed.query().reads_text():
         raise Refusal("invalid", "invalid_argument", service.TEXT_REFUSED)
     _own_number(parsed, accounts)
     return query.strip()
@@ -251,20 +251,6 @@ def reorder_views(db: Session, user_id: int, view_ids: Sequence[int]) -> list[Sa
     return views_of(db, user_id)
 
 
-def _search_query(parsed: ParsedSearch) -> SearchQuery:
-    return SearchQuery(
-        sender=parsed.sender,
-        to=parsed.to,
-        subject=parsed.subject,
-        since=parsed.since,
-        before=parsed.before,
-        unread=parsed.unread,
-        flagged=parsed.flagged,
-        handled=parsed.handled,
-        has_attachment=parsed.has_attachment,
-    )
-
-
 def narrowed(
     query: SearchQuery | None, *, unread: bool, flagged: bool, has_attachment: bool
 ) -> SearchQuery | None:
@@ -381,4 +367,4 @@ def reading(
         else service.account_by_name(ctx, user_id, parsed.account)
     )
     accounts = [named] if isinstance(named, int) else mine
-    return [Source(account, folder) for account in accounts], _search_query(parsed)
+    return [Source(account, folder) for account in accounts], parsed.query()

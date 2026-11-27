@@ -347,6 +347,41 @@ def test_searches_by_criteria_across_accounts_and_folders(imap_server, harness) 
     ]
 
 
+def test_searches_a_tree_of_criteria(imap_server, harness) -> None:
+    """OR, NOT and groups as the server reads them, accented text inside a group too; a negated
+    attachment is refused off Gmail, where only an approximation could answer it."""
+    from mailroom_core.mail import AllOf, AnyOf, Negated, SearchTerm
+
+    user = imap_server.unique_user("tree")
+    seed(imap_server, user, "INBOX", mime("invoice", sender="Ada <ada@example.org>"), ["\\Seen"])
+    seed(imap_server, user, "INBOX", mime("lunch", sender="Bob <bob@example.org>"))
+    carol = mime("=?utf-8?q?perch=C3=A9_no?=", sender="Carol <carol@example.org>")
+    seed(imap_server, user, "INBOX", carol)
+    seed(imap_server, user, "INBOX", mime("report", sender="Dan <dan@example.org>"), ["\\Seen"])
+    mail = harness((1, user))
+
+    def subjects(where: object) -> list[str]:
+        page = search_messages(mail, [1], "INBOX", SearchQuery(where=where), previews=False)
+        assert page.failures == ()
+        return sorted(m.subject for m in page.messages)
+
+    ada_or_bob = AnyOf((SearchTerm("sender", "ada"), SearchTerm("sender", "bob")))
+    assert subjects(ada_or_bob) == ["invoice", "lunch"]
+    assert subjects(Negated(ada_or_bob)) == ["perché no", "report"]
+    three = AnyOf((ada_or_bob, SearchTerm("subject", "perché")))
+    assert subjects(three) == ["invoice", "lunch", "perché no"]
+    read_and_not_ada = AllOf((SearchTerm("unread", False), Negated(SearchTerm("sender", "ada"))))
+    assert subjects(read_and_not_ada) == ["report"]
+    assert subjects(AnyOf((SearchTerm("subject", "perché"), SearchTerm("unread", False)))) == [
+        "invoice",
+        "perché no",
+        "report",
+    ]
+    with pytest.raises(MailError) as refused:
+        subjects(Negated(SearchTerm("has_attachment", True)))
+    assert refused.value.code == "unsupported"
+
+
 def test_searches_for_text_that_imap_would_read_as_syntax(imap_server, harness) -> None:
     user = imap_server.unique_user("syntax")
     subjects = ["(urgent) report", "alpha ) beta", "{5} braces", 'say "hello"', "back\\slash"]

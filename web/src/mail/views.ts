@@ -16,7 +16,7 @@ import {
 
 import { findNode, folderTree, listedSubfolders } from './folder-tree.ts'
 import type { IndexScope } from './index-progress.ts'
-import { lineOf, namedAccount, parseSearch } from './search-syntax.ts'
+import { asksText, groupsOf, lineOf, namedAccount, parseSearch } from './search-syntax.ts'
 import { isSameFolder } from './triage-context.ts'
 
 /** A view as the screen reads it: a built-in view (*All inboxes*, a view by role), or one of the user's saved views. */
@@ -66,14 +66,18 @@ function inboxSubfolders(folders: readonly MailFolder[] | undefined): string[] {
  * syntax (the index searches neither), a view it is searched in, or a double quote the syntax cannot write.
  */
 export function savableLine(query: SearchQuery): string | null {
-  const { gmail_query: gmailQuery, view, ...parsed } = query
+  const { gmail_query: gmailQuery, view, query: groups, ...parsed } = query
   if (view !== undefined || parsed.text !== undefined || gmailQuery !== undefined) {
     return null
   }
   if (Object.values(parsed).some((value) => typeof value === 'string' && value.includes('"'))) {
     return null
   }
-  const line = lineOf(parsed)
+  const where = groupsOf(groups)
+  if (where === null || asksText(where)) {
+    return null
+  }
+  const line = lineOf({ ...parsed, where })
   return line === '' ? null : line
 }
 

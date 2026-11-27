@@ -440,7 +440,7 @@ class SearchRequest(MatchRequest):
     ``subfolders`` INBOX's subfolders too; a view by role), in place of ``account`` and
     ``folder``."""
     limit: Annotated[int, Field(ge=1, le=MAX_PAGE_SIZE)] = PAGE_SIZE
-    cursor: Annotated[str | None, Field(max_length=service.MAX_CURSOR)] = None
+    cursor: Annotated[str | None, Field(max_length=service.MAX_SEARCH_CURSOR)] = None
     group: Literal["thread"] | None = None
 
     @model_validator(mode="after")

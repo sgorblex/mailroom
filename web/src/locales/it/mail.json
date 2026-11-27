@@ -299,6 +299,10 @@
     "terms": "Termini della ricerca",
     "chip": "{{name}}: {{value}}",
     "removeTerm": "Togli {{term}}",
+    "or": " o ",
+    "and": " e ",
+    "not": "non {{term}}",
+    "grouped": "Questa ricerca ha dei gruppi (OR, -, parentesi): cambiane i termini nella casella.",
     "errors": {
       "unterminated_quote": "Una virgoletta non è chiusa.",
       "empty_value": "{{key}}: vuole un valore.",
@@ -306,7 +310,12 @@
       "bad_date": "{{key}}: vuole una data nel formato YYYY-MM-DD.",
       "conflict": "Due termini chiedono valori diversi per lo stesso criterio.",
       "unknown_account": "Nessuno dei tuoi account ha quel nome.",
-      "ambiguous_account": "Più di un account ha quel nome: sceglilo in Altre opzioni."
+      "ambiguous_account": "Più di un account ha quel nome: sceglilo in Altre opzioni.",
+      "unbalanced_parens": "Una parentesi non è chiusa.",
+      "dangling_or": "OR vuole un termine da ciascun lato.",
+      "empty_group": "Un gruppo o un segno meno non contiene termini.",
+      "scope_in_group": "in: e account: non possono stare in un gruppo, accanto a OR o dopo un segno meno.",
+      "too_complex": "La ricerca è troppo complessa: al massimo 50 termini e operatori nei gruppi, 8 livelli di profondità."
     }
   },
   "message": {

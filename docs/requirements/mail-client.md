@@ -275,10 +275,10 @@ top-level with `noopener noreferrer`. Security:
 ### Search syntax
 
 One line of terms sets a search's criteria, folder and account: `from:ada is:unread "Q1 report"`.
-Terms are separated by ASCII whitespace (space, tab, CR, LF, form feed, vertical tab) and all
-must match; any other space character, a no-break space included, is part of the term. A key and
-the values of `is:` and `has:` ignore case; double quotes keep spaces in a value and drop out of
-it (`from:"Ada Lovelace"`), with no escapes.
+Terms are separated by ASCII whitespace (space, tab, CR, LF, form feed, vertical tab); any other
+space character, a no-break space included, is part of the term. A key and the values of `is:`
+and `has:` ignore case; double quotes keep spaces in a value and drop out of it
+(`from:"Ada Lovelace"`), with no escapes.
 
 | Term | Sets ([`POST /search`](#post-search)'s field) |
 | --- | --- |
@@ -290,25 +290,73 @@ it (`from:"Ada Lovelace"`), with no escapes.
 | `after:YYYY-MM-DD`, `before:YYYY-MM-DD` | `since` (that day on), `before` (up to that day, not included), compared as those fields are. |
 | `in:` | `folder`: a folder path as the server names it, or `*` for every folder. |
 | `account:` | `account`: an id, `*`, or an account's name, else its login, ignoring case (refused when no account or several have it). |
-| any other word | `text`, the words joined by one space, a key the syntax does not know included (`label:x`, a URL). |
+| any other word | `text`, the words side by side joined by one space, a key the syntax does not know included (`label:x`, a URL). |
 
-Refused, never quoting the query: a quote not closed (`unterminated_quote`), a key without a value
-(`empty_value`: `from:` alone, `from: ada`, `from:""`), an `is:` or `has:` value not above
-(`bad_value`), a date that is not a real `YYYY-MM-DD` (`bad_date`), and one criterion given two
-different values (`conflict`: `from:a from:b`, `is:read is:unread`). The backend's parser
-(`mailroom.mail.search_syntax`) and the web client's are held to the same vectors,
-`web/src/test/search-syntax-vectors.json`. MCP's `messages_search` takes it as `query`
-([`mcp.md`](mcp.md)).
+**Operators**, as Gmail's: terms side by side all match (AND); `OR`, in capitals, between two
+terms or groups, either does; `-` right before a term or a group negates it (`-from:ada`,
+`-(a OR b)`); parentheses group. As in Gmail, `-` binds tightest, then `OR`, then terms side
+by side: `a b OR c` is `a (b OR c)`, `-a OR b` is `(-a) OR b`, and `(a b) OR c` needs its
+parentheses. An operator is one only as such: `or`, a quoted `"OR"`, a `-` alone or inside a word
+(`x-y`), and a parenthesis inside a term (`from:(a`) are text; `)` closes a group where a term ends
+while one is open, else it is the term's (`subject:smile:)`). There is no `|`, nor Gmail's `{}`.
 
-The web client's search box takes it, read as the user types: each term shows as a chip (*From:
-ada*, *Unread*, a word) whose ✕ removes it from the line, and a line at fault says why under the
-box, in the user's language, and is not searched. The form behind *More options* shows the same
+- **Fields and groups.** The terms ANDed at the top of the line are the criteria above, as before
+  the operators; each group (an `OR`, a negation, parentheses) is a tree of them, ANDed with
+  those (`subject:x from:a OR from:b` is that subject and either sender) (`where` in mailroom-core's `SearchQuery`: AND, OR and NOT of terms). In a group the words
+  side by side are one text, as at the top.
+- **Scope at the top only.** `in:` and `account:` are scope: in a group, on either side of `OR`
+  or after `-` they are refused (`scope_in_group`: `in:X OR a`); beside an `OR` they apply to
+  it (`in:X a OR b`). `conflict` is of the terms ANDed at the top; in a group a
+  criterion may repeat.
+- **Caps.** At most 50 terms and operators in the groups, and groups or negations 8 deep
+  (`too_complex`).
+- **Where it is read.** Without words (`text`), at the top or in a group, a search reads the
+  [index](#index) as before; with any, it reads the server live, the whole request (the index
+  never holds a body). Live, the tree is IMAP's own (`OR a b` nested for more, `NOT x`, each operand
+  a group); Handled is each folder's mark; on Gmail an attachment term is X-GM-RAW's
+  `has:attachment`, inside the IMAP `OR` and `NOT` around it. A day in a group is compared as the
+  fields' are: on the index by the user's day; in the live read of what an age limit leaves out the
+  server is asked a day more on the side that widens it (a negated one the other way) and what the
+  user's days, the flags, Handled and the attachments then say does not match is dropped; From,
+  To and the subject are unknown there (the server reads the header as written), so a group is
+  dropped only when it fails whatever they say: a message the server matched is never lost.
+  A count of matching mail and a bulk action on it read the server live while the list reads the
+  index, so a day (the server's, not the user's) or an attachment (off Gmail, the
+  `multipart/mixed` approximation) inside a group can make the count differ from the list.
+- **Refused, at run time:** a negated attachment term (`-has:attachment`, or under any odd
+  number of `-`) read live off Gmail, where only the `multipart/mixed` approximation could answer
+  it: `unsupported` (one account's failure in a search of several; one folder's, read live beside the index's rows, when the rest comes from the index). On the index, where the
+  attachment is the message's structure, and on Gmail it is exact. Text in a group, ASCII or not,
+  is sent as any other (a literal never opens a group).
+
+Refused, never quoting the query, at the first term at fault: a key without a value (`empty_value`:
+`from:` alone, `from: ada`, `from:""`), an `is:` or `has:` value not above (`bad_value`), a date
+that is not a real `YYYY-MM-DD` (`bad_date`); then one criterion given two different values at
+the top (`conflict`: `from:a from:b`, `is:read is:unread`), a quote not closed
+(`unterminated_quote`), a parenthesis not closed (`unbalanced_parens`), `OR` without a term on
+a side (`dangling_or`), a group or a `-` with no term (`empty_group`: `()`, `-""`), `scope_in_group`
+and `too_complex`. The backend's parser (`mailroom.mail.search_syntax`) and the web client's are
+held to the same vectors, `web/src/test/search-syntax-vectors.json`. MCP's `messages_search`
+takes it as `query` ([`mcp.md`](mcp.md)), `POST /search` its groups as `query`. A refusal of a
+line is `invalid_argument` with that code too: the answer's `detail.syntax` (REST: a search, a
+bulk action, a view's `query`), the end of the text in parentheses (MCP).
+
+A saved search's line reads as it was saved: a view refuses words, and every operator was a word
+before them (`OR`, `-x`, `(x`), with `)` one only inside an open group, so a line without words
+means what it did (`in:Archive(2024)` is still that folder).
+
+The web client's search box takes it, read as the user types: each term ANDed at the top shows as
+a chip (*From: ada*, *Unread*, a word), a group as one (*(From: a or From: b)*, a negation as
+*not Read*), whose ✕ removes it from the line, and a line at fault says why under the box, in the
+user's language, and is not searched. The groups go to the server, and into the URL, as a line of
+their own (`query`). The form behind *More options* shows the same
 search and writes each change back into the line: a criterion's first term (or a term at fault
 of its key, such as a bad `after:` date) rewritten in place, its others dropped, and a box
 unticked drops its term (`is:read` is only typed); an account by its name, else login, when
 that names it alone, else its id; the [scope](#search-scope)'s account and folder are the line's
 default, so choosing them drops `account:` and `in:`. A quote left open keeps the form from being edited
-until it is closed. A search from the URL is shown as a line again, its words first; Gmail's own
+until it is closed; a line with groups has its criteria there disabled (the account and folder
+stay) and says to change them in the box. A search from the URL is shown as a line again, its words first; Gmail's own
 search stays a field of the form.
 
 ### Search scope
@@ -731,7 +779,8 @@ stale afterwards. Errors: 400, 404, 409, 422, 429, 502, 504, and the answers can
 client has loaded, with mailroom-core's `count_matching` and `act_on_matching`
 ([`../core.md`](../core.md) — *Organize*). The scope and criteria are those of
 [`POST /search`](#post-search) without `limit` and `cursor` (`account` a number or `*`, `folder`
-a path or `*`, `subfolders`, the criteria); a list is a search with no criteria. The action is
+a path or `*`, `subfolders`, the criteria, `query`'s groups included: always read live, so a
+negated attachment term off Gmail is `unsupported` there); a list is a search with no criteria. The action is
 `{"kind": "flag", "seen", "flagged", "handled"}` (at least one), `{"kind": "move", "folder"}`
 (of each message's account, never Drafts or Sent) or `{"kind": "trash"}`.
 
@@ -1669,7 +1718,9 @@ characters are already stripped from headers.
 - A **cursor** is equally opaque (base64url of `[2, positions]`, then, when a folder or an
   account failed, `[account, folder, code, certificate]` for each, `folder` `null` for an
   account; a page read from the [index](#index) has version 3): pass `next_cursor` back as
-  `cursor`, with the same query. A malformed one is `invalid_argument`; one made before account
+  `cursor`, with the same query; a search's is bound to its criteria (a digest of their canonical
+  form, groups included, before a dot), so one from another search, or a list, is
+  `invalid_argument`. A malformed one is `invalid_argument`; one made before account
   ids were numbers is `stale_reference`, as is an index one whose folder left the index or
   changed since (start over without it).
 
@@ -1849,6 +1900,7 @@ same page shape.
 | `handled` | Boolean: marked [Handled](filters.md#handled), as each account keeps it, or not; where the server cannot keep the mark, no message is marked, so `true` matches nothing. |
 | `has_attachment` | `true` only (approximate: `multipart/mixed`; on Gmail, which ignores that header search, `has:attachment` through X-GM-RAW, over one account or all); `false` is ignored, not a criterion. |
 | `gmail_query` | Gmail search syntax (X-GM-RAW); Gmail accounts only, else `unsupported`. |
+| `query` | A line of the [search syntax](#search-syntax), up to 2,000 characters, ANDed with the fields above: how its groups (`OR`, `-`, parentheses) are asked for. 400 `invalid_argument` when it does not parse (`detail.syntax`: the syntax's code), holds `in:` or `account:` (`account` and `folder` say where) or gives a field another value. |
 | `subfolders` | `true`: the folder's subfolders too, as for the list (default `false`); with `folder` `*`, 400 `invalid_argument`. |
 | `view` | A saved [view](#views)'s id: its folders are searched, in place of `account`, `folder` and `subfolders` (given with any of them, 422); or `all_inboxes`: INBOX of every account, which `subfolders` `true` takes in with its subfolders. 404 `not_found` for one that is not the user's, 400 `invalid_argument` for one that is a search. Not taken by the [count and bulk routes](#every-message-a-search-matches). |
 | `limit`, `cursor` | As for the list. |
@@ -2277,8 +2329,8 @@ folder off the index is read live, as before the index.
   is announced on Postgres's `mailroom_index` channel (`pg_notify`,
   `{"user_id", "account_id", "folder_id"}`), for live updates. An index write that fails leaves the mail call's answer as it was (logged as
   `mail_index_write_failed`, with its exception's type only); the next sync puts the rows right.
-- **Reads.** A list (with its subfolders too) and a search without `text` or `gmail_query` (over
-  one account or all) read the index when every folder they involve is on it and `ready`; else
+- **Reads.** A list (with its subfolders too) and a search without words (`text`, at the top or
+  in a group) or `gmail_query` (over one account or all) read the index when every folder they involve is on it and `ready`; else
   they read the server as before the index, the whole request. The folder listing's counts come
   from it folder by folder ([above](#get-accountsaccount_idfolders)). Pages
   keep their shape and order (newest first by arrival, then folder and UID), with a cursor of

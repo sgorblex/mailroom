@@ -19,15 +19,18 @@ import { builtInViewName } from './views.ts'
 import {
   accountTerm,
   flagValues,
+  groupsOf,
   lineOf,
+  lineOfNode,
   namedAccount,
   parseSearch,
+  parts,
   readLeniently,
   termField,
-  terms,
   withField,
   withoutTerm,
   type AccountChoice,
+  type Part,
   type SearchField,
   type Term,
 } from './search-syntax.ts'
@@ -52,6 +55,7 @@ function lineOfQuery(query: SearchQuery | undefined, accounts: Account[], scope:
   const own = scope.view === null ? scope : null
   const { from, to, subject, text, since, before, unread, flagged, handled, has_attachment } = query
   return lineOf({
+    where: groupsOf(query.query) ?? undefined,
     from,
     to,
     subject,
@@ -105,11 +109,13 @@ export function SearchForm({
   const [line, setLine] = useState(() => lineOfQuery(query, accounts, scope))
   const [gmailQuery, setGmailQuery] = useState(query?.gmail_query ?? '')
   const [expanded, setExpanded] = useState(
-    query !== undefined && Object.keys(query).some((key) => key !== 'text' && key !== 'account' && key !== 'folder' && key !== 'view'),
+    query !== undefined && Object.keys(query).some((key) => !['text', 'account', 'folder', 'view', 'query'].includes(key)),
   )
 
-  const lexed = terms(line)
+  const lexed = parts(line)
   const result = parseSearch(line)
+  // Groups the form cannot show: its criteria wait for the box.
+  const grouped = result.ok && result.parsed.where !== undefined
   // A line at fault still fills the form: as far as it can be read.
   const shown = result.ok ? result.parsed : readLeniently(line)
   const choice: AccountChoice =
@@ -126,7 +132,7 @@ export function SearchForm({
       ? null
       : t(`search.errors.${choice.code}`)
 
-  function set(field: Exclude<SearchField, 'text'>, value: string | boolean | undefined): void {
+  function set(field: Exclude<SearchField, 'text' | 'where'>, value: string | boolean | undefined): void {
     const next = withField(line, field, value)
     if (next !== null) {
       setLine(next)
@@ -163,6 +169,9 @@ export function SearchForm({
     }
     if (gmailQuery.trim() !== '') {
       q.gmail_query = gmailQuery.trim()
+    }
+    if (parsed.where !== undefined) {
+      q.query = lineOfNode(parsed.where)
     }
     for (const key of SEARCH_FLAG_FIELDS) {
       if (parsed[key] !== undefined) {
@@ -242,6 +251,22 @@ export function SearchForm({
     return t('search.chip', { name: t(`search.${field}`), value })
   }
 
+  /** What a chip of a group says: its terms' chips, joined by "or", "not" before a negation. */
+  function partLabel(part: Part): string {
+    switch (part.kind) {
+      case 'term':
+        return chipLabel(part.term)
+      case 'group':
+        return `(${partLabel(part.part)})`
+      case 'not':
+        return t('search.not', { term: partLabel(part.part) })
+      case 'and':
+        return part.parts.map(partLabel).join(t('search.and'))
+      case 'or':
+        return part.parts.map(partLabel).join(t('search.or'))
+    }
+  }
+
   // The folder shown is offered, next to the inbox and every folder; in the account shown, it
   // takes its subfolders along.
   const shownLabel = folderLabel(scope.folder)
@@ -257,7 +282,7 @@ export function SearchForm({
 
   const optionsId = `${id}-options`
   const problemId = `${id}-problem`
-  const chips = lexed.terms.filter((term) => term.key !== null || term.value !== '')
+  const chips = lexed.parts.filter((part) => part.kind !== 'term' || part.term.key !== null || part.term.value !== '')
   // A quote left open hides where the line's terms end: the form waits for it to be closed.
   const locked = lexed.unterminated
   const builtIn = scope.view !== null && isRoleView(scope.view.id) ? builtInViewName(t, scope.view.id) : null
@@ -371,10 +396,10 @@ export function SearchForm({
       )}
       {chips.length > 0 && (
         <ul aria-label={t('search.terms')} className={cn('flex flex-wrap gap-1', compact && 'basis-full')}>
-          {chips.map((term) => {
-            const label = chipLabel(term)
+          {chips.map((part) => {
+            const label = partLabel(part)
             return (
-              <li key={term.start} className="flex max-w-full items-center gap-1 rounded-md border py-0.5 pr-0.5 pl-2 text-xs">
+              <li key={part.start} className="flex max-w-full items-center gap-1 rounded-md border py-0.5 pr-0.5 pl-2 text-xs">
                 <span className="min-w-0 truncate">{label}</span>
                 <Button
                   type="button"
@@ -382,7 +407,7 @@ export function SearchForm({
                   size="icon-xs"
                   aria-label={t('search.removeTerm', { term: label })}
                   onClick={() => {
-                    setLine(withoutTerm(line, term))
+                    setLine(withoutTerm(line, part))
                   }}
                 >
                   <X aria-hidden="true" />
@@ -447,12 +472,13 @@ export function SearchForm({
             ))}
           </select>
         </Field>
+        {grouped && <p className="col-span-2 text-xs text-muted-foreground">{t('search.grouped')}</p>}
         {TEXT_FIELDS.map((key) => (
           <Field key={key} id={`${id}-${key}`} label={t(`search.${key}`)} wide={key === 'subject'}>
             <Input
               id={`${id}-${key}`}
               value={shown[key] ?? ''}
-              disabled={locked}
+              disabled={locked || grouped}
               onChange={(event) => {
                 set(key, event.target.value)
               }}
@@ -465,7 +491,7 @@ export function SearchForm({
               id={`${id}-${key}`}
               type="date"
               value={shown[key] ?? ''}
-              disabled={locked}
+              disabled={locked || grouped}
               onChange={(event) => {
                 set(key, event.target.value)
               }}
@@ -481,7 +507,7 @@ export function SearchForm({
                 type="checkbox"
                 className="size-4 accent-primary"
                 checked={shown[key] === true}
-                disabled={locked}
+                disabled={locked || grouped}
                 onChange={(event) => {
                   set(key, event.target.checked ? true : undefined)
                 }}

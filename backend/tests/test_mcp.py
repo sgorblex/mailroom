@@ -967,9 +967,11 @@ def test_the_mail_read_tools_are_registered_and_read_only(mcp: Mcp, token: str) 
     assert "Invalid arguments" in mcp.error(token, "messages_list", sort="date")
     assert "Invalid arguments" in mcp.error(token, "attachment_read", ref="x", part="2a")
     assert "not a calendar date" in mcp.error(token, "messages_search", since="2026-02-30")
-    # A search over many folders makes long cursors: the bound is the REST one, well above.
+    # A search over many folders makes long cursors: the bound is the REST one, well above
+    # (a list's, and the tag binding it to its search).
     cursor = tools["messages_search"]["inputSchema"]["properties"]["cursor"]
-    assert max(option.get("maxLength", 0) for option in cursor["anyOf"]) == mail_service.MAX_CURSOR
+    longest = max(option.get("maxLength", 0) for option in cursor["anyOf"])
+    assert longest == mail_service.MAX_SEARCH_CURSOR
     assert "Invalid arguments" not in mcp.error(token, "messages_search", cursor="x" * 5000)
 
 
@@ -1289,6 +1291,15 @@ def test_a_search_covers_criteria_accounts_and_folders(
         token, "messages_search", query=f"account:{b} has:attachment"
     )
     assert "No account of yours" in mcp.error(token, "messages_search", query="account:nobody")
+    # OR, negation and groups, the scope outside them.
+    either = mcp.text(token, "messages_search", query="account:work (hello OR is:read)")
+    assert ("hello" in either, "invoice October" in either, len(refs_in(either))) == (True, True, 2)
+    unread = mcp.text(token, "messages_search", query="account:work -is:read")
+    assert ("hello" in unread, "invoice October" in unread) == (True, False)
+    assert "in: and account:" in mcp.error(token, "messages_search", query="work OR account:2")
+    unclosed = mcp.error(token, "messages_search", query="account:work (hello")
+    assert "parenthesis" in unclosed
+    assert "(unbalanced_parens)" in unclosed
     # Several accounts need naming; so does a list over all of them.
     assert "Name an account" in mcp.error(token, "messages_list")
     assert "Name an account" in mcp.error(token, "messages_search")

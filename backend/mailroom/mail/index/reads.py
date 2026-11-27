@@ -56,12 +56,17 @@ from mailroom.models import MailIndexFolder, MailIndexMessage
 from mailroom_core import mail as core
 from mailroom_core.mail import (
     STAR,
+    AllOf,
+    AnyOf,
     HandledMark,
     MailError,
     MessageRef,
     MessageSummary,
+    Negated,
     Page,
     PageFailure,
+    SearchTerm,
+    search_terms,
 )
 from mailroom_core.render import Address
 
@@ -72,7 +77,7 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import InstrumentedAttribute, Session
 
     from mailroom_core.config import TimeZoneName
-    from mailroom_core.mail import Folder, SearchQuery, Source
+    from mailroom_core.mail import Folder, SearchCondition, SearchQuery, Source
 
 CURSOR_VERSION: Final = 3
 """The index's cursors; mailroom-core's live ones are version 2."""
@@ -120,8 +125,9 @@ def gmail_label(folder: Folder) -> str | None:
 
 
 def readable(query: SearchQuery | None) -> bool:
-    """Whether the index can answer ``query``: not a body's text, nor Gmail's own syntax."""
-    return query is None or (query.text is None and query.gmail_query is None)
+    """Whether the index can answer ``query``: not a body's text (in a group too), nor Gmail's
+    own syntax."""
+    return query is None or (not query.reads_text() and query.gmail_query is None)
 
 
 @dataclass(frozen=True, slots=True)
@@ -406,7 +412,59 @@ def _criteria(
             out.append(held if wanted else not_(held))
     if query.has_attachment is True:
         out.append(message.has_attachments.is_(True))
+    if query.where is not None and not _asks_handled(query.where):
+        out.append(_condition(query.where, zone, message, None))
     return out
+
+
+def _asks_handled(condition: SearchCondition) -> bool:
+    return any(term.field == "handled" for term, _ in search_terms(condition))
+
+
+def _term(
+    term: SearchTerm,
+    zone: TimeZoneName,
+    message: type[MailIndexMessage],
+    mark: HandledMark | None,
+) -> ColumnElement[bool]:
+    """One term of a query's ``where`` on the rows, as ``_criteria`` compares its field;
+    ``handled`` in the account's ``mark``. ``ValueError`` for a text term: the index never holds
+    a body, and ``readable`` keeps such a query off it."""
+    field, value = term.field, term.value
+    if field == "text":
+        raise ValueError("a text term never reaches the index")
+    texts = {"sender": message.sender_text, "to": message.to_text, "subject": message.subject}
+    if field in texts:
+        return texts[field].icontains(str(value), autoescape=True)
+    if field in ("since", "before"):
+        assert isinstance(value, date)
+        start = _midnight(value, zone)
+        return message.received >= start if field == "since" else message.received < start
+    if field == "has_attachment":
+        return message.has_attachments.is_(True)
+    if field == "handled":
+        assert mark is not None
+        held = _is_handled(mark, message)
+    else:  # unread, flagged
+        held = _has(message.flags, _FLAGGED if field == "flagged" else _SEEN)
+        if field == "unread":
+            return not_(held) if value else held
+    return held if value else not_(held)
+
+
+def _condition(
+    condition: SearchCondition,
+    zone: TimeZoneName,
+    message: type[MailIndexMessage],
+    mark: HandledMark | None,
+) -> ColumnElement[bool]:
+    """A query's ``where`` on the rows: AND, OR and NOT of its terms (``_term``)."""
+    if isinstance(condition, SearchTerm):
+        return _term(condition, zone, message, mark)
+    if isinstance(condition, Negated):
+        return not_(_condition(condition.term, zone, message, mark))
+    parts = [_condition(term, zone, message, mark) for term in condition.terms]
+    return and_(*parts) if isinstance(condition, AllOf) else or_(*parts)
 
 
 type Key = tuple[datetime, int, int]
@@ -433,6 +491,8 @@ def _of_sources(
         if query is not None and query.handled is not None:
             held = _is_handled(source.handled, message)
             own = and_(own, held if query.handled else not_(held))
+        if query is not None and query.where is not None and _asks_handled(query.where):
+            own = and_(own, _condition(query.where, zone, message, source.handled))
         where.append(own)
     return [message.user_id == user_id, or_(*where), *_criteria(query, zone, message)]
 
@@ -826,11 +886,31 @@ def tail_of(
 
 def tail_query(query: SearchQuery | None) -> SearchQuery | None:
     """``query`` as the live tail asks the server: its ``since`` a day earlier and its ``before``
-    a day later, since the server's day may start before or after the user's; ``in_days`` then
+    a day later, since the server's day may start before or after the user's, and so each day of
+    its ``where``, the other way under a negation (``NOT SINCE`` a day later); ``in_days`` then
     keeps what falls within the user's own."""
     if query is None:
         return None
-    return replace(query, since=_shifted(query.since, -1), before=_shifted(query.before, 1))
+    where = None if query.where is None else _widened(query.where, negated=False)
+    return replace(
+        query,
+        since=_shifted(query.since, -1),
+        before=_shifted(query.before, 1),
+        where=where,
+    )
+
+
+def _widened(condition: SearchCondition, *, negated: bool) -> SearchCondition:
+    if isinstance(condition, SearchTerm):
+        if condition.field not in ("since", "before") or not isinstance(condition.value, date):
+            return condition
+        later = (condition.field == "before") != negated
+        shifted = _shifted(condition.value, 1 if later else -1)
+        return replace(condition, value=shifted or condition.value)
+    if isinstance(condition, Negated):
+        return Negated(_widened(condition.term, negated=not negated))
+    terms = tuple(_widened(term, negated=negated) for term in condition.terms)
+    return replace(condition, terms=terms)
 
 
 def _shifted(day: date | None, days: int) -> date | None:
@@ -844,13 +924,62 @@ def _shifted(day: date | None, days: int) -> date | None:
 
 def in_days(summary: MessageSummary, query: SearchQuery | None, zone: TimeZoneName) -> bool:
     """Whether ``summary`` arrived within ``query``'s ``since`` and ``before``, days of the user's
-    (``zone``), as the index compares them; one without an arrival time is kept."""
+    (``zone``), as the index compares them, and no group of its ``where`` with a day says no
+    (``_holds``); one without an arrival time is kept."""
     at = summary.received or summary.date
     if query is None or at is None:
         return True
     if query.since is not None and at < _midnight(query.since, zone):
         return False
-    return query.before is None or at < _midnight(query.before, zone)
+    if query.before is not None and at >= _midnight(query.before, zone):
+        return False
+    where = query.where
+    groups = () if where is None else where.terms if isinstance(where, AllOf) else (where,)
+    return all(
+        _holds(group, summary, at, zone) is not False
+        for group in groups
+        if any(term.field in ("since", "before") for term, _ in search_terms(group))
+    )
+
+
+def _holds(
+    condition: SearchCondition, summary: MessageSummary, at: datetime, zone: TimeZoneName
+) -> bool | None:
+    """Whether a message read live matches a group of a query's ``where``, by the user's days and
+    what its summary says for certain (the flags, Handled, an attachment); None, unknown, when that
+    turns on a header (From, To, the subject), which the server reads as written and the summary
+    only decoded: the server matched it, so it is kept. Three-valued: a group is dropped only
+    when it is false whatever the unknown terms are."""
+    if isinstance(condition, Negated):
+        inner = _holds(condition.term, summary, at, zone)
+        return None if inner is None else not inner
+    if isinstance(condition, SearchTerm):
+        return _term_holds(condition, summary, at, zone)
+    found = [_holds(term, summary, at, zone) for term in condition.terms]
+    deciding = isinstance(condition, AnyOf)
+    if deciding in found:
+        return deciding
+    return None if None in found else not deciding
+
+
+def _term_holds(
+    term: SearchTerm, summary: MessageSummary, at: datetime, zone: TimeZoneName
+) -> bool | None:
+    field, value = term.field, term.value
+    flags = {flag.lower() for flag in summary.flags}
+    if isinstance(value, date):
+        start = _midnight(value, zone)
+        return at >= start if field == "since" else at < start
+    match field:
+        case "unread":
+            return (_SEEN.lower() not in flags) == value
+        case "flagged":
+            return (_FLAGGED.lower() in flags) == value
+        case "handled":
+            return summary.handled == value
+        case "has_attachment":
+            return summary.has_attachments == value
+    return None
 
 
 @dataclass(frozen=True, slots=True)

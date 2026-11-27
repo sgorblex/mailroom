@@ -801,6 +801,8 @@ def mail_account(
 
 
 def version(cursor: str) -> int:
+    """The version of a cursor; a search's, after the digest it is bound to its search by."""
+    cursor = cursor.rpartition(".")[2]
     value = json.loads(base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)))
     return cast("int", value[0])
 

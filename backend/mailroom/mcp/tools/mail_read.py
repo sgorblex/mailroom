@@ -31,7 +31,6 @@ from mailroom_core.mail import (
     ATTACHMENT_FILE_NOTE,
     DISPLAYED_IMAGES,
     MAX_LISTED_FOLDERS,
-    SearchQuery,
     ToolNames,
     attachment_label,
     attachment_text,
@@ -66,12 +65,21 @@ Cursor = Annotated[
         description="`next_cursor` from the previous page, to continue.",
     ),
 ]
+SearchCursor = Annotated[
+    str,
+    Field(
+        min_length=1,
+        max_length=service.MAX_SEARCH_CURSOR,
+        description="`next_cursor` from the previous page of the same search, to continue.",
+    ),
+]
 RefText = Annotated[str, Field(min_length=1, max_length=service.MAX_REF_LENGTH)]
 """A message ref as every mail tool takes one (``mail_organize`` too)."""
 Ref = Annotated[
     RefText, Field(description="Message ref from messages_list, messages_search or thread_read.")
 ]
 Criterion = Annotated[str, Field(min_length=1, max_length=service.MAX_TERM)]
+Line = Annotated[str, Field(min_length=1, max_length=service.MAX_LINE)]
 FolderPath = Annotated[str, Field(min_length=1, max_length=service.MAX_FOLDER)]
 SUBFOLDERS: Final = (
     "Also its subfolders, at any depth, merged newest first (not the Sent, Drafts, All Mail, "
@@ -139,19 +147,24 @@ class MessagesSearchArguments(Arguments):
     gmail_query: Criterion | None = Field(
         default=None, description="Gmail search syntax (X-GM-RAW), Gmail accounts only."
     )
-    query: Criterion | None = Field(
+    query: Line | None = Field(
         default=None,
         description=(
-            "Mailroom's search syntax, all terms ANDed with the other arguments: from: to: "
-            "subject: is:unread is:read is:flagged is:handled has:attachment after:YYYY-MM-DD "
-            "(on or after) before:YYYY-MM-DD in:<folder path> account:<id or name>, double "
-            'quotes around a value with spaces (from:"Ada Lovelace"); other words search the '
-            "headers and body. A criterion given both here and as an argument must agree."
+            "Mailroom's search syntax, ANDed with the other arguments: from: to: subject: "
+            "is:unread is:read is:flagged is:handled has:attachment after:YYYY-MM-DD (on or "
+            "after) before:YYYY-MM-DD in:<folder path> account:<id or name>, double quotes "
+            'around a value with spaces (from:"Ada Lovelace"); other words search the headers '
+            "and body. Terms side by side all match; OR (capitals) between terms or groups, "
+            "either does; -term or -(group) negates; parentheses group. As in Gmail, - binds "
+            "tightest, then OR, then terms side by side: a b OR c is a AND (b OR c), so "
+            "from:ada subject:invoice OR has:attachment -is:read is from Ada, either of the "
+            "two, not read. in: and account: only outside groups, OR operands and -. A "
+            "criterion given both here and as an argument must agree."
         ),
     )
     subfolders: StrictBool = Field(default=False, description=f'{SUBFOLDERS} Not with folder "*".')
     limit: Limit = 20
-    cursor: Cursor | None = None
+    cursor: SearchCursor | None = None
 
 
 class MessageReadArguments(Arguments):
@@ -256,7 +269,7 @@ def _searched(args: MessagesSearchArguments) -> ParsedSearch:
     try:
         return combined(given, parse_search(args.query), _DISAGREE)
     except SearchSyntaxError as error:
-        raise Refusal("invalid", "invalid_argument", error.message) from None
+        raise error.refusal(coded_text=True) from None
 
 
 async def _searched_account(
@@ -278,19 +291,7 @@ async def _messages_search(args: MessagesSearchArguments, call: ToolCall) -> typ
     searched = _searched(args)
     account = await _searched_account(args, searched.account, call)
     folder = searched.folder or args.folder
-    query = SearchQuery(
-        sender=searched.sender,
-        to=searched.to,
-        subject=searched.subject,
-        text=searched.text,
-        since=searched.since,
-        before=searched.before,
-        unread=searched.unread,
-        flagged=searched.flagged,
-        handled=searched.handled,
-        has_attachment=searched.has_attachment,
-        gmail_query=args.gmail_query,
-    )
+    query = searched.query(args.gmail_query)
     page, zone = await call.thread(
         lambda: (
             service.search(
@@ -388,7 +389,8 @@ MAIL_READ_TOOLS: Final[tuple[Tool[Any], ...]] = (
         description=(
             'Search one account or all ("*"), in one folder or all ("*": every folder except '
             "Junk and Trash; All Mail on Gmail), by arguments or a query in Mailroom's search "
-            "syntax. All given criteria must match. Results newest first, one line each."
+            "syntax (with OR, - and parentheses). All given criteria must match. Results newest "
+            "first, one line each."
         ),
         group="mail_read",
         arguments=MessagesSearchArguments,

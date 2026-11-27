@@ -87,6 +87,26 @@ def test_flags_what_matches_a_batch_a_call_with_the_count_confirmed(
     assert "subject_sha256" in records[1].detail
 
 
+def test_a_count_and_a_bulk_action_take_the_groups_of_the_search(mailbox: Mailbox) -> None:
+    """OR, negation and groups (``query``) count and act on what the search shows."""
+    for subject in ("news alpha", "promo offer", "news beta"):
+        mailbox.seed(mime(subject))
+    mailbox.seed(mime("other"))
+    mailbox.seed(mime("news read"), flags=("\\Seen",))
+    read = {"kind": "flag", "seen": True}
+    # The test Dovecot searches by words, so each term is a whole word.
+    either = "subject:promo OR (subject:news -subject:beta)"
+
+    assert answer(mailbox, "count", account=1, query=either)["total"] == 3
+    assert answer(mailbox, "count", account=1, query=either, action=read)["total"] == 2
+    done = answer(mailbox, "bulk", account=1, query=either, action=read, expected=2)
+    assert (done["done"], done["remaining"]) == (2, 0)
+    assert unread(mailbox) == ["news beta", "other"]
+    assert answer(mailbox, "count", account=1, query="-subject:news", unread=True)["total"] == 1
+    refused = post(mailbox, "count", account=1, query="-has:attachment")
+    assert detail(refused) == (502, "unsupported")
+
+
 def test_more_than_the_cap_is_refused_and_nothing_changes(
     mailbox: Mailbox, monkeypatch: pytest.MonkeyPatch
 ) -> None:
