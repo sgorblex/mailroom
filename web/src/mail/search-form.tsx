@@ -1,10 +1,11 @@
 import { useId, useRef, useState, type ReactElement, type SubmitEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { ListFilter, Search, X } from 'lucide-react'
 
 import type { AccountId, Account } from '@/api/accounts.ts'
-import { isRoleView, SEARCH_FLAG_FIELDS, type SearchQuery } from '@/api/mail.ts'
+import { isRoleView, SEARCH_FLAG_FIELDS, type SearchQuery, type ViewSource } from '@/api/mail.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { buttonVariants } from '@/components/ui/button-variants.ts'
 import { Input } from '@/components/ui/input.tsx'
@@ -12,7 +13,8 @@ import { cn } from '@/lib/utils.ts'
 
 import { useFiltersOffered } from './filter-draft.ts'
 import { SaveViewButton } from './saved-views.tsx'
-import { ALL_MAIL, searchedIn, type SearchScope } from './search-scope.ts'
+import { SearchInDialog } from './search-in.tsx'
+import { ALL_MAIL, searchedIn, sourcesLabel, type SearchScope } from './search-scope.ts'
 import { listQuery, type QuickFilter } from './route-search.ts'
 import { MAIL_NS } from './i18n.ts'
 import { builtInViewName } from './views.ts'
@@ -79,6 +81,8 @@ function lineOfQuery(query: SearchQuery | undefined, accounts: Account[], scope:
  * (`scope`), said beside the box, which widens it to all mail and back. A search shown can become a filter, where the instance runs them.
  * Remounted (by key) when the search in the URL changes, so it always shows the search the list
  * is showing. `compact`, the box and its buttons share one row, what else it shows under them.
+ * *Search in* (under More options) picks folders of any of the accounts to search together in place
+ * of the line's account and folder: a chip names them, removed as the line's terms are.
  */
 export function SearchForm({
   accounts,
@@ -108,8 +112,10 @@ export function SearchForm({
   const scope = started ?? ALL_MAIL
   const [line, setLine] = useState(() => lineOfQuery(query, accounts, scope))
   const [gmailQuery, setGmailQuery] = useState(query?.gmail_query ?? '')
+  const [sources, setSources] = useState<ViewSource[] | null>(query?.sources ?? null)
+  const [picking, setPicking] = useState(false)
   const [expanded, setExpanded] = useState(
-    query !== undefined && Object.keys(query).some((key) => !['text', 'account', 'folder', 'view', 'query'].includes(key)),
+    query !== undefined && Object.keys(query).some((key) => !['text', 'account', 'folder', 'view', 'query', 'sources'].includes(key)),
   )
 
   const lexed = parts(line)
@@ -123,14 +129,18 @@ export function SearchForm({
   const searchedAccount = choice.ok ? choice.account : ''
   const searchedFolder = shown.folder ?? scope.folder
   // A view's folders, until the line names an account or a folder of its own.
-  const inView = scope.view !== null && shown.account === undefined && shown.folder === undefined
-  const inScope = scope.view === null ? searchedAccount === scope.account && searchedFolder === scope.folder : inView
-  const everywhere = !inView && searchedAccount === ALL && searchedFolder === ALL
+  const inView = sources === null && scope.view !== null && shown.account === undefined && shown.folder === undefined
+  const inScope = sources === null && (scope.view === null ? searchedAccount === scope.account && searchedFolder === scope.folder : inView)
+  const everywhere = sources === null && !inView && searchedAccount === ALL && searchedFolder === ALL
+  // The folders picked say where: the line names no account or folder beside them.
+  const named = sources !== null && (shown.account !== undefined || shown.folder !== undefined)
   const problem = !result.ok
     ? t(`search.errors.${result.code}`, { key: result.key, options: flagValues(result.key ?? '').join(', ') })
-    : choice.ok
-      ? null
-      : t(`search.errors.${choice.code}`)
+    : named
+      ? t('search.errors.sources_and_scope')
+      : choice.ok
+        ? null
+        : t(`search.errors.${choice.code}`)
 
   function set(field: Exclude<SearchField, 'text' | 'where'>, value: string | boolean | undefined): void {
     const next = withField(line, field, value)
@@ -141,26 +151,32 @@ export function SearchForm({
 
   function submit(event: SubmitEvent<HTMLFormElement>): void {
     event.preventDefault()
-    run(line)
+    run(line, sources)
   }
 
-  /** Searches `asked`; a line at fault, or a scope not known yet, only takes the cursor to the box. */
-  function run(asked: string): void {
+  /**
+   * Searches `asked`, in the folders `picked` when there are; a line at fault, one naming an
+   * account or a folder beside them, or a scope not known yet, only takes the cursor to the box.
+   */
+  function run(asked: string, picked: ViewSource[] | null): void {
     const read = parseSearch(asked)
     const account: AccountChoice | null = !read.ok
       ? null
       : read.parsed.account === undefined
         ? { ok: true, account: scope.account }
         : namedAccount(accounts, read.parsed.account)
-    if (started === null || !read.ok || account?.ok !== true) {
+    const beside = read.ok && picked !== null && (read.parsed.account !== undefined || read.parsed.folder !== undefined)
+    if (started === null || !read.ok || account?.ok !== true || beside) {
       box.current?.focus()
       return
     }
     const { parsed } = read
     const q: SearchQuery =
-      scope.view !== null && parsed.account === undefined && parsed.folder === undefined
-        ? { view: scope.view.id }
-        : { account: account.account, folder: parsed.folder ?? scope.folder }
+      picked !== null
+        ? { sources: picked }
+        : scope.view !== null && parsed.account === undefined && parsed.folder === undefined
+          ? { view: scope.view.id }
+          : { account: account.account, folder: parsed.folder ?? scope.folder }
     for (const key of ['text', ...TEXT_FIELDS, ...DATE_FIELDS] as const) {
       const value = parsed[key]?.trim()
       if (value) {
@@ -193,7 +209,25 @@ export function SearchForm({
       return
     }
     setLine(next)
-    run(next)
+    setSources(null)
+    run(next, null)
+  }
+
+  /** Searches in the folders picked (`null`: the line's own scope), the line's account and folder dropped, as *Search all mail* searches at once; none picked and nothing asked, only the scope goes back. */
+  function searchIn(picked: ViewSource[] | null): void {
+    setSources(picked)
+    let next = line
+    if (picked !== null) {
+      const moved = withField(line, 'account', undefined)
+      const dropped = moved === null ? null : withField(moved, 'folder', undefined)
+      if (dropped !== null) {
+        next = dropped
+        setLine(dropped)
+      }
+    }
+    if (picked !== null || next.trim() !== '') {
+      run(next, picked)
+    }
   }
 
   /** Where an account and a folder search, named. */
@@ -289,13 +323,15 @@ export function SearchForm({
   const viewName = scope.view?.name ?? builtIn ?? t('views.allInboxes')
   const scopeName =
     scope.view !== null ? (scope.view.name ?? builtIn ?? t('views.allInboxesSubfolders')) : placeName(scope.account, scope.folder)
+  const sourcesName = sources === null ? null : sourcesLabel(t, accounts, sources)
   const searchedName = inView ? scopeName : placeName(searchedAccount, searchedFolder)
   // Widening what is asked for: nothing is, with the box empty and no search shown.
   const asks = query !== undefined || line.trim() !== '' || gmailQuery.trim() !== ''
   // Under the box, or beside it when compact.
   const buttons = (
       <div className="flex flex-wrap items-center gap-2">
-        {started !== null && choice.ok && (
+        {/* The folders picked under Search in say where in their own chip. */}
+        {started !== null && choice.ok && sources === null && (
           <p className="min-w-0 text-xs break-words text-muted-foreground">{t('search.scope', { scope: searchedName })}</p>
         )}
         {started !== null && asks && !everywhere && (
@@ -335,7 +371,7 @@ export function SearchForm({
         >
           {expanded ? t('search.fewerOptions') : t('search.moreOptions')}
         </Button>
-        {query !== undefined && filters && (
+        {query !== undefined && query.sources === undefined && filters && (
           <Link to="/filters/new" search={{ q: query }} className={buttonVariants({ variant: 'ghost', size: 'xs', className: 'ml-auto' })}>
             <ListFilter aria-hidden="true" />
             {t('search.createFilter')}
@@ -394,8 +430,26 @@ export function SearchForm({
           {problem}
         </p>
       )}
-      {chips.length > 0 && (
+      {(chips.length > 0 || sourcesName !== null) && (
         <ul aria-label={t('search.terms')} className={cn('flex flex-wrap gap-1', compact && 'basis-full')}>
+          {sourcesName !== null && (
+            <li className="flex max-w-full items-center gap-1 rounded-md border py-0.5 pr-0.5 pl-2 text-xs">
+              <span className="min-w-0 truncate" title={sources?.length === 1 ? undefined : sourcesName}>
+                {sourcesName}
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                aria-label={t('search.removeTerm', { term: sourcesName })}
+                onClick={() => {
+                  setSources(null)
+                }}
+              >
+                <X aria-hidden="true" />
+              </Button>
+            </li>
+          )}
           {chips.map((part) => {
             const label = partLabel(part)
             return (
@@ -419,12 +473,30 @@ export function SearchForm({
       )}
       {!compact && buttons}
       <div id={optionsId} hidden={!expanded} className={cn('grid grid-cols-2 gap-2', compact && 'basis-full')}>
+        <div className="col-span-2 flex flex-wrap items-center gap-2">
+          <span id={`${id}-in`} className="text-xs font-medium">
+            {t('search.in.label')}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            aria-describedby={`${id}-in`}
+            disabled={locked}
+            onClick={() => {
+              setPicking(true)
+            }}
+          >
+            {sources === null ? t('search.in.choose') : t('search.in.change')}
+          </Button>
+          {sourcesName !== null && <span className="min-w-0 truncate text-xs text-muted-foreground">{sourcesName}</span>}
+        </div>
         <Field id={`${id}-account`} label={t('search.account')}>
           <select
             id={`${id}-account`}
             className={selectClass}
             value={inView ? IN_VIEW : searchedAccount}
-            disabled={locked}
+            disabled={locked || sources !== null}
             onChange={(event) => {
               const { value } = event.target
               if (value === IN_VIEW) {
@@ -453,7 +525,7 @@ export function SearchForm({
             id={`${id}-folder`}
             className={selectClass}
             value={inView ? '' : searchedFolder}
-            disabled={locked}
+            disabled={locked || sources !== null}
             onChange={(event) => {
               const { value } = event.target
               if (value === '') {
@@ -527,6 +599,22 @@ export function SearchForm({
           />
         </Field>
       </div>
+      {/* Out of the search form: a form holds no other form. */}
+      {picking &&
+        createPortal(
+          <SearchInDialog
+            accounts={accounts}
+            sources={sources}
+            onCancel={() => {
+              setPicking(false)
+            }}
+            onDone={(picked) => {
+              setPicking(false)
+              searchIn(picked)
+            }}
+          />,
+          document.body,
+        )}
     </form>
   )
 }

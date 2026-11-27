@@ -20,7 +20,7 @@ export interface IndexProgress {
   total: number | null
 }
 
-/** The scope of the list shown, or of `query`; `null` when the index never answers it (a body's text, Gmail's syntax). */
+/** The scope of the list shown, or of `query`; `null` when the index never answers it (a body's text, Gmail's syntax), or it is several folders picked. */
 export function indexScope(
   accounts: readonly AccountId[],
   accountId: AccountId,
@@ -33,6 +33,10 @@ export function indexScope(
     return { accounts: [accountId], folder, subfolders, delimiter }
   }
   if (query.text !== undefined || query.gmail_query !== undefined || asksText(groupsOf(query.query) ?? undefined)) {
+    return null
+  }
+  // Folders picked one by one: no notice follows them.
+  if (query.sources !== undefined) {
     return null
   }
   const account = query.account ?? '*'

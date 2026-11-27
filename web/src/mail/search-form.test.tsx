@@ -140,3 +140,107 @@ describe('the search box', () => {
     expect(bodiesTo(fetchMock, '/api/v1/mail/search')).toEqual([])
   })
 })
+
+describe('Search in', () => {
+  function inFolders(): FakeMailState {
+    const listed = state()
+    listed.folders[HOME]?.push({ path: 'Archive', role: null, unread: 0, total: 0 })
+    return listed
+  }
+  const picked = [
+    { account_id: WORK, folder: 'INBOX' },
+    { account_id: HOME, folder: 'Archive' },
+  ]
+
+  it('searches the folders picked across accounts, named by a chip and kept in the URL', async () => {
+    const fetchMock = stubMailApi(inFolders())
+    const history = renderMailApp('/mail')
+    await screen.findByText('From work')
+
+    await userEvent.type(box(), 'from:ada in:INBOX')
+    await userEvent.click(screen.getByRole('button', { name: 'More options' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Choose folders…' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Search in' })
+    // Done and Cancel stay in sight below the long list of folders.
+    expect(within(dialog).getByRole('button', { name: 'Done' }).closest('.sticky')).not.toBeNull()
+    await userEvent.click(await within(within(dialog).getByRole('group', { name: 'work' })).findByRole('checkbox', { name: 'Inbox' }))
+    await userEvent.click(await within(within(dialog).getByRole('group', { name: 'home' })).findByRole('checkbox', { name: 'Archive' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
+
+    // The folders picked say where, searched at once: the line's own folder goes.
+    expect(box()).toHaveValue('from:ada')
+    expect(chips()).toEqual(['In: Inbox (work), Archive (home)', 'From: ada'])
+    await waitFor(() => {
+      expect(bodiesTo(fetchMock, '/api/v1/mail/search')).toEqual([{ sources: picked, from: 'ada' }])
+    })
+    // The chip says where: no line under the box says it again.
+    expect(screen.queryByText(/^Searching in:/)).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Account')).toBeDisabled()
+    await userEvent.type(box(), ' in:Sent')
+    expect(screen.getByText('Folders are chosen under Search in: remove in: and account: from the box, or the folders.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }))
+    expect(bodiesTo(fetchMock, '/api/v1/mail/search')).toHaveLength(1)
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Folder: Sent' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }))
+    expect(JSON.parse(new URLSearchParams(history.location.search).get('q') ?? '{}')).toEqual({ sources: picked, from: 'ada' })
+    await userEvent.click(screen.getByRole('button', { name: 'Remove In: Inbox (work), Archive (home)' }))
+    expect(chips()).toEqual(['From: ada'])
+  })
+
+  it("takes an account's every folder in place of its folders ticked, which stay off while it is on", async () => {
+    const fetchMock = stubMailApi(inFolders())
+    renderMailApp('/mail')
+    await screen.findByText('From work')
+
+    await userEvent.type(box(), 'from:ada')
+    await userEvent.click(screen.getByRole('button', { name: 'More options' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Choose folders…' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Search in' })
+    const work = within(dialog).getByRole('group', { name: 'work' })
+    const inbox = await within(work).findByRole('checkbox', { name: 'Inbox' })
+    await userEvent.click(inbox)
+    expect(inbox).toBeChecked()
+    await userEvent.click(within(work).getByRole('checkbox', { name: 'All folders (not Junk or Trash)' }))
+    expect(inbox).not.toBeChecked()
+    expect(inbox).toBeDisabled()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
+
+    await waitFor(() => {
+      expect(bodiesTo(fetchMock, '/api/v1/mail/search')).toEqual([{ sources: [{ account_id: WORK, folder: '*' }], from: 'ada' }])
+    })
+  })
+
+  it('reads the folders back from the URL, counting those past the first few', async () => {
+    const fetchMock = stubMailApi(inFolders())
+    const sources = [...picked, { account_id: HOME, folder: 'INBOX' }, { account_id: WORK, folder: '*' }]
+    renderMailApp(`/mail?q=${encodeURIComponent(JSON.stringify({ sources, unread: true, account: '1' }))}`)
+
+    expect(await screen.findByRole('searchbox', { name: 'Search terms' })).toHaveValue('is:unread')
+    expect(chips()).toEqual(['In: Inbox (work), Archive (home), Inbox (home) and 1 more', 'Unread'])
+    await waitFor(() => {
+      expect(bodiesTo(fetchMock, '/api/v1/mail/search')).toEqual([{ sources, unread: true }])
+    })
+  })
+
+  it('saves a search of the folders picked as a view of them, and only one without terms', async () => {
+    const fetchMock = stubMailApi(inFolders())
+    renderMailApp(`/mail?q=${encodeURIComponent(JSON.stringify({ sources: picked, from: 'ada' }))}`)
+
+    const save = await screen.findByRole('button', { name: 'Save as view' })
+    expect(save).toHaveAttribute('aria-disabled', 'true')
+    expect(save).toHaveAttribute('title', expect.stringContaining('a view keeps folders or a search, not both'))
+    await userEvent.click(screen.getByRole('button', { name: 'Remove From: ada' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }))
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Save as view' })).not.toHaveAttribute('aria-disabled', 'true')
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'Save as view' }))
+    const dialog = screen.getByRole('dialog', { name: 'Save this search as a view' })
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Picked')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => {
+      expect(bodiesTo(fetchMock, '/api/v1/mail/views').filter(Boolean)).toEqual([{ name: 'Picked', sources: picked }])
+    })
+  })
+})

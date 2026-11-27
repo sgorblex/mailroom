@@ -457,6 +457,21 @@ class SearchRequest(MatchRequest):
 @mail_router.post("/search")
 @open_to_tokens("mail_read")
 def search(request: SearchRequest, ctx: Context, db: DbSession, user: CurrentUser) -> MessagePage:
+    chosen = request.searched_sources()
+    if chosen is not None:
+        page = service.search_folders(
+            ctx,
+            user.id,
+            service.own_sources(ctx, user.id, chosen),
+            request.query(),
+            limit=request.limit,
+            cursor=request.cursor,
+            group=request.group == "thread",
+            subfolders=request.subfolders,
+            bound=True,
+            via=ctx.origin.via,
+        )
+        return MessagePage.of(page)
     if request.view is not None:
         sources, archives = saved_views.searched_folders(
             ctx, db, user.id, request.view, subfolders=request.subfolders, via=ctx.origin.via

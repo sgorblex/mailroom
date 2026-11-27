@@ -34,7 +34,7 @@ from mailroom_core.mail.search import ALL_FOLDERS, _any_of, check_subfolders, se
 from mailroom_core.mail.selected import move_target, search_uids, special_folder_in
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
     from mailroom_core.mail.audit import Note
     from mailroom_core.mail.errors import MailErrorCode
@@ -143,14 +143,17 @@ def count_matching(
     *,
     subfolders: bool = False,
     action: BulkAction | None = None,
+    folders: Mapping[int, Sequence[str]] | None = None,
 ) -> Matching:
     """How many messages `query` matches over `accounts` in `folder` (with `subfolders`, its
     subfolders too; `ALL_FOLDERS`: every folder a search reads), as `search_messages` reads
     them; with `action`, only those it would change, the count `act_on_matching` checks. Over one
     account a failure is raised, as it is over one folder of it; otherwise each account or
-    folder that fails is a failure and the others still count."""
+    folder that fails is a failure and the others still count. `folders`: each account's own
+    folders in place of `folder` (`subfolders` taking in those of each but `ALL_FOLDERS`), every
+    failure then one of the count."""
     _check(action)
-    found, failures, _ = _find(connections, accounts, folder, query, action, subfolders)
+    found, failures, _ = _find(connections, accounts, folder, query, action, subfolders, folders)
     return Matching(sum(len(f.uids) for f in found), tuple(failures))
 
 
@@ -164,6 +167,7 @@ def act_on_matching(
     expected: int,
     note: Note,
     subfolders: bool = False,
+    folders: Mapping[int, Sequence[str]] | None = None,
 ) -> BulkResult:
     """`action` on up to `BULK_BATCH` of the messages `count_matching` with `action` counts,
     newest first in each folder, the folders in search order: refused (`MatchCountError`)
@@ -176,13 +180,18 @@ def act_on_matching(
         for account in searched:
             note(
                 AuditItem(
-                    account=account, folder=folder, messages=counts.get(account), result=error.code
+                    account=account,
+                    folder=folder if folders is None else None,
+                    messages=counts.get(account),
+                    result=error.code,
                 )
             )
 
     try:
         _check(action)
-        found, failures, plans = _find(connections, accounts, folder, query, action, subfolders)
+        found, failures, plans = _find(
+            connections, accounts, folder, query, action, subfolders, folders
+        )
     except MailError as error:
         refuse(accounts, error, {})
         raise
@@ -252,22 +261,47 @@ def _find(
     query: SearchQuery,
     action: BulkAction | None,
     subfolders: bool,
+    folders: Mapping[int, Sequence[str]] | None = None,
 ) -> tuple[list[_Found], list[PageFailure], dict[int, _Plan]]:
     """Each folder's matching UIDs, the sources that failed, and per account searched where its
-    messages go."""
-    check_subfolders(folder, subfolders=subfolders)
-    lone = len(accounts) == 1
+    messages go; `folders` as `count_matching`'s, one of them missing (its subfolders asked for)
+    a failure of that folder alone."""
+    if folders is None:
+        check_subfolders(folder, subfolders=subfolders)
+    lone = len(accounts) == 1 and folders is None
     one_folder = lone and folder != ALL_FOLDERS and not subfolders
     found: list[_Found] = []
     failures: list[PageFailure] = []
     plans: dict[int, _Plan] = {}
     for account in accounts:
+        named = [folder] if folders is None else list(folders.get(account, ()))
+        if not named:
+            continue
         try:
-            searched, criteria = search_sources(
-                connections, account, folder, query, subfolders=subfolders
-            )
+            paths: list[str] = []
+            criteria: Criteria = []
+            for each in named:
+                deep = subfolders and each != ALL_FOLDERS
+                try:
+                    searched, criteria = search_sources(
+                        connections, account, each, query, subfolders=deep
+                    )
+                except MailError as error:
+                    if folders is None or error.code != "mailbox_missing":
+                        raise
+                    failures.append(PageFailure.of(account, each, error))  # it alone
+                    continue
+                paths.extend(searched)
+            if not paths:
+                continue
+            several = folders is not None and (len(named) > 1 or subfolders)
             plans[account], paths = _plan(
-                connections, account, folder, searched, action, subfolders=subfolders
+                connections,
+                account,
+                ALL_FOLDERS if ALL_FOLDERS in named else named[0],
+                list(dict.fromkeys(paths)),
+                action,
+                subfolders=subfolders or several,
             )
         except MailError as error:
             if lone:

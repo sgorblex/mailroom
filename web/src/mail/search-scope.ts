@@ -1,8 +1,9 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import type { TFunction } from 'i18next'
 
 import type { Account, AccountId } from '@/api/accounts.ts'
-import { ALL_INBOXES, isBuiltInView, isRoleView, type SearchQuery, type ViewKey } from '@/api/mail.ts'
+import { ALL_INBOXES, isBuiltInView, isRoleView, type SearchQuery, type ViewKey, type ViewSource } from '@/api/mail.ts'
 import { useInboxSubfolders } from '@/auth/auth-context.ts'
 
 import { viewsQuery } from './queries.ts'
@@ -73,7 +74,26 @@ export function useSearchScope(
   }, [accounts, accountId, folder, subfolders, view, data, isPending, included])
 }
 
-/** What `query` searches as the line's `account:` and `in:`, the default account and folder included; none for a view's folders. */
+/** What `query` searches as the line's `account:` and `in:`, the default account and folder included; none for a view's folders or its own. */
 export function searchedIn(query: SearchQuery): { account: string; folder: string } | null {
-  return query.view === undefined ? { account: query.account ?? '*', folder: query.folder ?? 'INBOX' } : null
+  return query.view === undefined && query.sources === undefined ? { account: query.account ?? '*', folder: query.folder ?? 'INBOX' } : null
+}
+
+/** The folders a chip names before it counts the rest. */
+const NAMED = 3
+
+/** A folder of a search's `sources`, named: its account's beside it when there are several. */
+export function sourceName(t: TFunction, accounts: readonly Account[], source: ViewSource): string {
+  const folder =
+    source.folder === '*' ? t('search.folderAll') : source.folder.toUpperCase() === 'INBOX' ? t('search.folderInbox') : source.folder
+  const account = accounts.find((each) => each.id === source.account_id)?.display_name
+  return account === undefined || accounts.length < 2 ? folder : t('search.in.place', { folder, account })
+}
+
+/** What the chip of a search's folders says: the first few named, then how many more. */
+export function sourcesLabel(t: TFunction, accounts: readonly Account[], sources: readonly ViewSource[]): string {
+  const named = sources.slice(0, NAMED).map((source) => sourceName(t, accounts, source))
+  const rest = sources.length - named.length
+  const folders = rest > 0 ? t('search.in.more', { folders: named.join(', '), count: rest }) : named.join(', ')
+  return t('search.in.chip', { folders })
 }

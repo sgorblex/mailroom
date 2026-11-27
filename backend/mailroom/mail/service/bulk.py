@@ -28,13 +28,14 @@ from mailroom.mail.service.read import (
     AllAccounts,
     _password_missing_failure,
     check_search,
+    own_sources,
     password_checked,
 )
 from mailroom_core import mail as core
 from mailroom_core.mail import BulkFlag, BulkMove, BulkResult, MatchCountError, Matching
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
     from mailroom.accounts.service import Via
     from mailroom.context import AppContext
@@ -45,6 +46,7 @@ if TYPE_CHECKING:
         MailConnections,
         PageFailure,
         SearchQuery,
+        Source,
     )
 
 logger = logging.getLogger(__name__)
@@ -54,14 +56,19 @@ BULK_MAX: Final = core.BULK_MAX
 
 
 def _scope(
-    ctx: AppContext, user_id: int, accounts: _Accounts, account: int | AllAccounts
+    ctx: AppContext,
+    user_id: int,
+    accounts: _Accounts,
+    account: int | AllAccounts,
+    folders: Mapping[int, Sequence[str]] | None = None,
 ) -> tuple[list[int], list[PageFailure]]:
-    """The accounts a call searches, and over all of them (``ALL_ACCOUNTS``) those it cannot,
-    without a password that opens (``password_missing``), as a search reports them."""
-    if account != ALL_ACCOUNTS:
+    """The accounts a call searches, and over all of them (``ALL_ACCOUNTS``), or those
+    ``folders`` names, those it cannot, without a password that opens (``password_missing``),
+    as a search reports them."""
+    if account != ALL_ACCOUNTS and folders is None:
         _usable(ctx, user_id, accounts, account)
         return [account], []
-    wanted = accounts.ids()
+    wanted = accounts.ids() if folders is None else list(folders)
     if wanted:
         require_subkey(ctx.subkey)
     usable: list[int] = []
@@ -83,14 +90,18 @@ def count_matching(
     *,
     subfolders: bool = False,
     action: BulkAction | None = None,
+    sources: Sequence[Source] | None = None,
     via: Via = "web",
 ) -> Matching:
-    """How many messages ``query`` matches in ``folder`` of one account or all, as ``search``
-    reads them; with ``action``, those it would change, the count ``act_on_matching`` takes.
-    Over all accounts one that cannot be searched is a failure and the others still count."""
-    check_search(folder, query, subfolders=subfolders)
+    """How many messages ``query`` matches in ``folder`` of one account or all, or in
+    ``sources`` in their place (``_picked``), as ``search`` and
+    ``search_folders`` read them; with ``action``, those it would change, the count
+    ``act_on_matching`` takes. Over several accounts or ``sources`` one that cannot be searched
+    is a failure and the others still count."""
+    account, folder, folders = _picked(ctx, user_id, account, folder, sources, subfolders)
+    check_search(folder if folders is None else "INBOX", query, subfolders=subfolders)
     accounts = _accounts(ctx, user_id)
-    usable, skipped = _scope(ctx, user_id, accounts, account)
+    usable, skipped = _scope(ctx, user_id, accounts, account, folders)
     if not usable:
         return Matching(0, tuple(skipped))
     matching = _call(
@@ -101,7 +112,13 @@ def count_matching(
         via,
         account,
         lambda connections: core.count_matching(
-            connections, usable, folder, query, subfolders=subfolders, action=action
+            connections,
+            usable,
+            folder,
+            query,
+            subfolders=subfolders,
+            action=action,
+            folders=folders,
         ),
         on=usable,
     )
@@ -118,6 +135,7 @@ def act_on_matching(
     *,
     expected: int,
     subfolders: bool = False,
+    sources: Sequence[Source] | None = None,
     origin: Origin = WEB,
 ) -> BulkResult:
     """``action`` on up to ``BULK_BATCH`` of what ``count_matching`` with it finds, refused with
@@ -127,8 +145,9 @@ def act_on_matching(
     ``bulk_move`` or ``bulk_trash``, refusals and failed accounts too; logged with counts and
     codes only. The thread that does the work brings the mail index in step with what it did
     (``mailroom.mail.index.writes``), and wakes the automatic rule sets it concerns
-    (``mailroom.filters.changes``)."""
-    check_search(folder, query, subfolders=subfolders)
+    (``mailroom.filters.changes``). ``sources`` as ``count_matching``'s."""
+    account, folder, folders = _picked(ctx, user_id, account, folder, sources, subfolders)
+    check_search(folder if folders is None else "INBOX", query, subfolders=subfolders)
     event = "mail_bulk_acted"
     name = (
         "bulk_flag"
@@ -139,7 +158,7 @@ def act_on_matching(
     )
     trail = AuditTrail(ctx.session_maker, user_id, origin, name)
     accounts = _accounts(ctx, user_id)
-    usable, skipped = _scope(ctx, user_id, accounts, account)
+    usable, skipped = _scope(ctx, user_id, accounts, account, folders)
     trail.notes(_failed(failure) for failure in skipped)
     started = time.monotonic()
     result: BulkResult | None = None
@@ -159,6 +178,7 @@ def act_on_matching(
                 expected=expected,
                 subfolders=subfolders,
                 note=items.append,
+                folders=folders,
             )
             groups = done.groups
         except MatchCountError as error:
@@ -211,6 +231,29 @@ def act_on_matching(
                 "duration_ms": round((time.monotonic() - started) * 1000),
             },
         )
+
+
+def _picked(
+    ctx: AppContext,
+    user_id: int,
+    account: int | AllAccounts,
+    folder: str,
+    sources: Sequence[Source] | None,
+    subfolders: bool,
+) -> tuple[int | AllAccounts, str, dict[int, list[str]] | None]:
+    """Where a call searches: ``account`` and ``folder``, or ``sources`` checked as the user's
+    (``own_sources``: ``not_found`` for another's) as each account's folders, in their order. One
+    source alone is read as its account and folder (its failure refused, as one folder's), but
+    an account's every folder with ``subfolders``, which only sources take."""
+    if sources is None:
+        return account, folder, None
+    own = own_sources(ctx, user_id, sources)
+    if len(own) == 1 and not (subfolders and own[0].folder == core.ALL_FOLDERS):
+        return own[0].account, own[0].folder, None
+    folders: dict[int, list[str]] = {}
+    for source in own:
+        folders.setdefault(source.account, []).append(source.folder)
+    return account, folder, folders
 
 
 def _failed(failure: PageFailure) -> AuditItem:

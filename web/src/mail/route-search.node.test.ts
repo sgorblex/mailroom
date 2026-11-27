@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { listQuery, validateMailSearch } from './route-search.ts'
+import { folderSources, listQuery, validateMailSearch } from './route-search.ts'
 
 describe('the mail URL', () => {
   it('takes the account as its id, a positive integer, whether the router parsed it or not', () => {
@@ -12,6 +12,16 @@ describe('the mail URL', () => {
     for (const account of ['work', '0', '-1', '1.5', 0, 1.5, 2 ** 53]) {
       expect(validateMailSearch({ account, folder: 'INBOX' })).toEqual({ folder: 'INBOX' })
     }
+  })
+
+  it("keeps a search's folders with an account id and a path no longer than the server takes, each once", () => {
+    const long = 'x'.repeat(1001)
+    const value = [{ account_id: 2, folder: 'INBOX' }, { account_id: 2, folder: 'INBOX' }, { account_id: 'w', folder: 'A' }, { account_id: 3, folder: long }, { account_id: 9, folder: '*' }]
+    expect(folderSources(value)).toEqual([
+      { account_id: 2, folder: 'INBOX' },
+      { account_id: 9, folder: '*' },
+    ])
+    expect(folderSources([{ account_id: 3, folder: long }])).toBeUndefined()
   })
 
   it("keeps a search's account only as an id or every account", () => {

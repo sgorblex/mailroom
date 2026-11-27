@@ -12,6 +12,7 @@ import {
   type SavedView,
   type SearchQuery,
   type ViewKey,
+  type ViewSource,
 } from '@/api/mail.ts'
 
 import { findNode, folderTree, listedSubfolders } from './folder-tree.ts'
@@ -66,8 +67,8 @@ function inboxSubfolders(folders: readonly MailFolder[] | undefined): string[] {
  * syntax (the index searches neither), a view it is searched in, or a double quote the syntax cannot write.
  */
 export function savableLine(query: SearchQuery): string | null {
-  const { gmail_query: gmailQuery, view, query: groups, ...parsed } = query
-  if (view !== undefined || parsed.text !== undefined || gmailQuery !== undefined) {
+  const { gmail_query: gmailQuery, view, sources, query: groups, ...parsed } = query
+  if (view !== undefined || sources !== undefined || parsed.text !== undefined || gmailQuery !== undefined) {
     return null
   }
   if (Object.values(parsed).some((value) => typeof value === 'string' && value.includes('"'))) {
@@ -79,6 +80,15 @@ export function savableLine(query: SearchQuery): string | null {
   }
   const line = lineOf({ ...parsed, where })
   return line === '' ? null : line
+}
+
+/**
+ * The folders of a search over folders picked (`sources`) that a view of folders can keep: only
+ * one without criteria, a view keeping its folders or a line, not both; `null` otherwise.
+ */
+export function savableSources(query: SearchQuery): ViewSource[] | null {
+  const { sources, ...rest } = query
+  return sources !== undefined && Object.keys(rest).length === 0 ? sources : null
 }
 
 /**

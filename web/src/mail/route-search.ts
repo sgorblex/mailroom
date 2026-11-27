@@ -1,5 +1,5 @@
 import type { AccountId } from '@/api/accounts.ts'
-import { isBuiltInView, SEARCH_FLAG_FIELDS, SEARCH_TEXT_FIELDS, type SearchQuery, type ViewKey } from '@/api/mail.ts'
+import { isBuiltInView, MAX_VIEW_FOLDERS, SEARCH_FLAG_FIELDS, SEARCH_TEXT_FIELDS, type SearchQuery, type ViewKey, type ViewSource } from '@/api/mail.ts'
 
 /** The quick filters above the list, each a search criterion set to true. */
 export const QUICK_FILTERS = ['unread', 'flagged', 'has_attachment'] as const
@@ -72,6 +72,13 @@ export function searchQuery(value: unknown): SearchQuery | undefined {
     delete query.account
     delete query.folder
   }
+  const sources = folderSources(fields['sources'])
+  if (sources !== undefined) {
+    query.sources = sources
+    delete query.view
+    delete query.account
+    delete query.folder
+  }
   for (const key of SEARCH_FLAG_FIELDS) {
     // `false` only where the syntax can write it: `is:read`.
     const flag = fields[key]
@@ -84,6 +91,33 @@ export function searchQuery(value: unknown): SearchQuery | undefined {
     query.handled = true
   }
   return query
+}
+
+/** The longest folder path a search takes, as the server's `MAX_FOLDER`. */
+const MAX_FOLDER = 1000
+
+/**
+ * A search's folders as the URL carries them, each once: one to `MAX_VIEW_FOLDERS`, any without
+ * an account id and a folder path (up to `MAX_FOLDER` characters) dropped; `undefined` for none.
+ * Whether an account is the user's is not checked here: the server refuses another's.
+ */
+export function folderSources(value: unknown): ViewSource[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined
+  }
+  const sources: ViewSource[] = []
+  for (const each of value as unknown[]) {
+    if (typeof each !== 'object' || each === null) {
+      continue
+    }
+    const fields = each as Record<string, unknown>
+    const account = accountId(fields['account_id'])
+    const folder = text(fields['folder'])
+    if (account !== undefined && folder !== undefined && folder.length <= MAX_FOLDER && !sources.some((s) => s.account_id === account && s.folder === folder)) {
+      sources.push({ account_id: account, folder })
+    }
+  }
+  return sources.length > 0 ? sources.slice(0, MAX_VIEW_FOLDERS) : undefined
 }
 
 /** A saved view's id, or a built-in view's key (`all_inboxes`, `all_sent`...). */

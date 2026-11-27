@@ -212,6 +212,8 @@ export type MessageView = z.infer<typeof messageViewSchema>
 export interface SearchQuery {
   /** A saved view of folders searched in place of `account` and `folder`. */
   view?: ViewKey
+  /** Folders of any of the accounts (`*`: an account's every one) searched together, in place of `account`, `folder` and `view`. */
+  sources?: ViewSource[]
   account?: string
   folder?: string
   from?: string
@@ -511,8 +513,11 @@ export function viewMessages(
   return apiGetJson(path, { init: { signal }, schema: viewPageSchema })
 }
 
-/** What a list shows, to refresh: a folder or a search's scope, or a view. */
-export type RefreshScope = { account?: string; folder?: string; subfolders: boolean } | { view: ViewKey; subfolders?: true | undefined }
+/** What a list shows, to refresh: a folder or a search's scope, a search's folders, or a view. */
+export type RefreshScope =
+  | { account?: string; folder?: string; subfolders: boolean }
+  | { sources: ViewSource[]; subfolders?: true | undefined }
+  | { view: ViewKey; subfolders?: true | undefined }
 
 const refreshAskedSchema = z.object({ refresh_id: z.string().nullable() })
 const refreshStateSchema = z.object({ running: z.boolean() })
@@ -520,7 +525,7 @@ const refreshStateSchema = z.object({ running: z.boolean() })
 /** Has the server sync the indexed folders `scope` reads ahead of its other work: the refresh's id, `null` when none is. */
 export async function askRefresh(scope: RefreshScope, signal?: AbortSignal): Promise<string | null> {
   const body =
-    'view' in scope
+    'view' in scope || 'sources' in scope
       ? scope
       : matchBody({
           query: { account: scope.account ?? '*', folder: scope.folder },

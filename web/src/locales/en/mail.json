@@ -196,6 +196,7 @@
     "saveConfirm": "Save",
     "cannotSave": "A search for words, or with Gmail search, cannot be a view: views read the mail index, which does not search text.",
     "cannotSaveInView": "A search in a view of folders cannot be a view of its own.",
+    "cannotSaveSources": "A search in folders you chose becomes a view of those folders only without other terms: a view keeps folders or a search, not both.",
     "name": "Name",
     "cancel": "Cancel",
     "renameTitle": "Rename “{{name}}”",
@@ -303,6 +304,21 @@
     "and": " and ",
     "not": "not {{term}}",
     "grouped": "This search has groups (OR, -, parentheses): change its terms in the box.",
+    "in": {
+      "label": "Search in",
+      "choose": "Choose folders…",
+      "change": "Change folders…",
+      "title": "Search in",
+      "confirm": "Done",
+      "note": "The search reads these folders together, in place of an account and a folder in the box: from the mail index where it can, from the mail server elsewhere. None chosen, it searches where the box says.",
+      "full": "A search reads at most {{count}} folders: uncheck one to choose another.",
+      "everyAccount": "Every account, all folders",
+      "everyFolder": "All folders (not Junk or Trash)",
+      "place": "{{folder}} ({{account}})",
+      "more_one": "{{folders}} and {{count}} more",
+      "more_other": "{{folders}} and {{count}} more",
+      "chip": "In: {{folders}}"
+    },
     "errors": {
       "unterminated_quote": "A quote is not closed.",
       "empty_value": "{{key}}: needs a value.",
@@ -315,7 +331,8 @@
       "dangling_or": "OR needs a term on each side.",
       "empty_group": "A group or a minus sign holds no term.",
       "scope_in_group": "in: and account: can't go in a group, beside OR or after a minus sign.",
-      "too_complex": "The search is too complex: at most 50 terms and operators in groups, 8 levels deep."
+      "too_complex": "The search is too complex: at most 50 terms and operators in groups, 8 levels deep.",
+      "sources_and_scope": "Folders are chosen under Search in: remove in: and account: from the box, or the folders."
     }
   },
   "message": {
