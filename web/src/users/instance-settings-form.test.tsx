@@ -118,10 +118,9 @@ describe('InstanceSettingsForm', () => {
     expect(await screen.findByLabelText('Days the activity is kept')).toHaveValue(90)
   })
 
-  it('turns external sign-in only on, and says so to the page', async () => {
+  it('turns external sign-in only on', async () => {
     const fetchMock = stubApi()
-    const onSaved = vi.fn()
-    render(<InstanceSettingsForm onSaved={onSaved} />)
+    render(<InstanceSettingsForm />)
     await userEvent.click(await screen.findByLabelText('External sign-in only'))
     await userEvent.click(screen.getByRole('button', { name: 'Save settings' }))
     expect(await screen.findByRole('status')).toHaveTextContent('Saved.')
@@ -129,7 +128,6 @@ describe('InstanceSettingsForm', () => {
       'body',
       '{"external_sign_in_only":true}',
     )
-    expect(onSaved).toHaveBeenCalledOnce()
     expect(screen.getByLabelText('External sign-in only')).toBeChecked()
   })
 

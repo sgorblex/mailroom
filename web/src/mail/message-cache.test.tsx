@@ -174,7 +174,7 @@ describe('reading messages through the cache', () => {
     await messagesList()
 
     act(() => {
-      history.push('/accounts')
+      history.push('/settings/accounts')
     })
     await screen.findByText('Accounts page')
     act(() => {
@@ -215,7 +215,7 @@ describe('reading messages through the cache', () => {
     const before = { folders: queriesTo(fetchMock, '/api/v1/mail/accounts/1/folders').length, scheduled: 1 }
 
     act(() => {
-      history.push('/accounts')
+      history.push('/settings/accounts')
     })
     await screen.findByText('Accounts page')
     act(() => {

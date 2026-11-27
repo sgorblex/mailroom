@@ -1,0 +1,332 @@
+import { useEffect, useRef, useState, type ReactElement } from 'react'
+import { useTranslation } from 'react-i18next'
+
+import { ACCENTS, DENSITIES, HOMES, MAX_ROW_ACTIONS, READING_PANES, ROW_ACTIONS, SWIPE_ACTIONS, TEXT_SIZES, THEMES, withRowAction, type Appearance } from '@/api/auth.ts'
+import { apiErrorMessage } from '@/api/http.ts'
+import { useAppearance, useAuth } from '@/auth/auth-context.ts'
+import { HOME_PAGES, navPages } from '@/auth/nav-pages.ts'
+import { RowNote, SaveOutcome, SELECT, SettingRow, SettingRows } from '@/settings/setting-row.tsx'
+import { lookOf, setLook, type Look } from '@/theme/look.ts'
+
+type Outcome = { kind: 'idle' } | { kind: 'saved' } | { kind: 'failed'; message: string }
+
+/**
+ * What this section chooses: the page the app opens on, the look of the whole page, the density of
+ * the mail lists, where a message opens, what swiping a row does and the actions a
+ * row shows.
+ */
+type Shown = Look & Pick<Appearance, 'home' | 'density' | 'reading_pane' | 'swipe_left' | 'swipe_right' | 'row_actions'>
+
+const SWIPES = [
+  ['swipe_left', 'appearance.swipeLeft'],
+  ['swipe_right', 'appearance.swipeRight'],
+] as const
+
+const shownOf = (appearance: Appearance): Shown => ({
+  ...lookOf(appearance),
+  home: appearance.home,
+  density: appearance.density,
+  reading_pane: appearance.reading_pane,
+  swipe_left: appearance.swipe_left,
+  swipe_right: appearance.swipe_right,
+  row_actions: appearance.row_actions,
+})
+
+/**
+ * The user's home page, theme, accent, text size, density, reading pane, swipe and row actions, the
+ * same on every device. A choice shows at once and is saved; a home page the instance does not
+ * offer is not one of the options (the dashboard opens instead); when the save fails the saved
+ * look comes back and the section says so.
+ */
+export function AppearanceSettings(): ReactElement {
+  const { t } = useTranslation()
+  const { appearance, save } = useAppearance()
+  const [shown, setShown] = useState<Shown>(() => shownOf(appearance))
+  const [saved, setSaved] = useState<Appearance>(appearance)
+  const [outcome, setOutcome] = useState<Outcome>({ kind: 'idle' })
+  // Choices whose save has not answered yet, and the newest choice: only its answer counts.
+  const [pending, setPending] = useState(0)
+  const newest = useRef(0)
+  const latest = useRef(appearance)
+  const offered = new Set<string>(navPages(useAuth().features, false).map((page) => page.to))
+  const homes = HOMES.filter((home) => home === 'dashboard' || offered.has(HOME_PAGES[home]) || home === shown.home)
+  if (pending === 0 && saved !== appearance) {
+    // The saved look changed (a save answered, or the session was read again): show it. Not while a
+    // choice is still being saved, which is what the user wants to see meanwhile.
+    setSaved(appearance)
+    setShown(shownOf(appearance))
+  }
+  useEffect(() => {
+    latest.current = appearance
+  }, [appearance])
+  // LookSync puts the saved look on the page whenever it changes; while this section shows another
+  // (a choice still being saved), that one wins.
+  useEffect(() => {
+    setLook(shown)
+  }, [shown, appearance])
+
+  async function choose(change: Partial<Shown>): Promise<void> {
+    const request = ++newest.current
+    setShown({ ...shown, ...change })
+    setOutcome({ kind: 'idle' })
+    setPending((count) => count + 1)
+    try {
+      await save(change)
+      if (request === newest.current) setOutcome({ kind: 'saved' })
+    } catch (failure) {
+      if (request === newest.current) {
+        setShown(shownOf(latest.current))
+        setOutcome({ kind: 'failed', message: apiErrorMessage(failure, t('appearance.saveFailed')) })
+      }
+    } finally {
+      setPending((count) => count - 1)
+    }
+  }
+
+  return (
+    <section aria-labelledby="appearance-settings">
+      {/* Named by its page's own title: kept for the section's name, not shown twice. */}
+      <h3 id="appearance-settings" className="sr-only">
+        {t('appearance.heading')}
+      </h3>
+      <SettingRows>
+        <RowNote className="text-muted-foreground">
+          <p id="appearance-intro">{t('appearance.intro')}</p>
+        </RowNote>
+        <SettingRow
+          level={4}
+          titleId="appearance-home-title"
+          title={<label htmlFor="appearance-home">{t('appearance.home')}</label>}
+          control={
+            <select
+              id="appearance-home"
+              name="appearance-home"
+              className={SELECT}
+              value={shown.home}
+              onChange={(event) => {
+                const choice = HOMES.find((home) => home === event.target.value)
+                if (choice !== undefined) {
+                  void choose({ home: choice })
+                }
+              }}
+            >
+              {homes.map((home) => (
+                <option key={home} value={home}>
+                  {t(`appearance.homes.${home}`)}
+                </option>
+              ))}
+            </select>
+          }
+        />
+        <SettingRow
+          level={4}
+          titleId="appearance-theme-title"
+          title={t('appearance.theme')}
+          control={
+            <RadioLine
+              name="appearance-theme"
+              titleId="appearance-theme-title"
+              describedBy="appearance-intro"
+              values={THEMES}
+              value={shown.theme}
+              label={(theme) => t(`appearance.themes.${theme}`)}
+              onPick={(theme) => void choose({ theme })}
+            />
+          }
+        />
+        <SettingRow
+          level={4}
+          titleId="appearance-accent-title"
+          title={t('appearance.accent')}
+          control={
+            <fieldset
+              className="flex flex-wrap gap-2"
+              aria-labelledby="appearance-accent-title"
+              aria-describedby="appearance-intro"
+            >
+              {ACCENTS.map((accent) => (
+                <label key={accent} title={t(`appearance.accents.${accent}`)} className="relative pointer-coarse:p-1.5">
+                  <input
+                    type="radio"
+                    name="appearance-accent"
+                    value={accent}
+                    aria-label={t(`appearance.accents.${accent}`)}
+                    className="peer sr-only"
+                    checked={shown.accent === accent}
+                    onChange={() => void choose({ accent })}
+                  />
+                  <span
+                    aria-hidden="true"
+                    data-accent={accent}
+                    className="block size-8 rounded-full border-2 border-transparent bg-primary ring-offset-2 ring-offset-background peer-checked:ring-2 peer-checked:ring-foreground peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-ring"
+                  />
+                </label>
+              ))}
+            </fieldset>
+          }
+        />
+        <SettingRow
+          level={4}
+          titleId="appearance-text-size-title"
+          title={t('appearance.textSize')}
+          control={
+            <RadioLine
+              name="appearance-text-size"
+              titleId="appearance-text-size-title"
+              describedBy="appearance-intro"
+              values={TEXT_SIZES}
+              value={shown.text_size}
+              label={(size) => t(`appearance.textSizes.${size}`)}
+              onPick={(size) => void choose({ text_size: size })}
+            />
+          }
+        />
+        <SettingRow
+          level={4}
+          titleId="appearance-density-title"
+          title={t('appearance.density')}
+          control={
+            <RadioLine
+              name="appearance-density"
+              titleId="appearance-density-title"
+              values={DENSITIES}
+              value={shown.density}
+              label={(density) => t(`appearance.densities.${density}`)}
+              onPick={(density) => void choose({ density })}
+            />
+          }
+        />
+        <SettingRow
+          level={4}
+          titleId="appearance-reading-pane-title"
+          title={t('appearance.readingPane')}
+          description={<p id="appearance-reading-pane-phones">{t('appearance.readingPanePhones')}</p>}
+          control={
+            <RadioLine
+              name="appearance-reading-pane"
+              titleId="appearance-reading-pane-title"
+              describedBy="appearance-reading-pane-phones"
+              values={READING_PANES}
+              value={shown.reading_pane}
+              label={(position) => t(`appearance.readingPanes.${position}`)}
+              onPick={(position) => void choose({ reading_pane: position })}
+            />
+          }
+        />
+        {/* Shown on every device: the choice is the same on each, and a laptop may have a touch screen. */}
+        <SettingRow
+          level={4}
+          titleId="appearance-swipe-title"
+          title={t('appearance.swipe')}
+          description={<p id="appearance-swipe-touch">{t('appearance.swipeTouch')}</p>}
+          control={
+            <fieldset
+              className="flex flex-col gap-2"
+              aria-labelledby="appearance-swipe-title"
+              aria-describedby="appearance-swipe-touch"
+            >
+              {SWIPES.map(([side, label]) => (
+                <label key={side} className="flex flex-wrap items-center gap-2 text-sm">
+                  <span className="w-28">{t(label)}</span>
+                  <select
+                    name={`appearance-${side}`}
+                    className={SELECT}
+                    value={shown[side]}
+                    onChange={(event) => {
+                      const choice = SWIPE_ACTIONS.find((action) => action === event.target.value)
+                      if (choice !== undefined) {
+                        void choose({ [side]: choice })
+                      }
+                    }}
+                  >
+                    {SWIPE_ACTIONS.map((action) => (
+                      <option key={action} value={action}>
+                        {t(`appearance.swipes.${action}`)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+            </fieldset>
+          }
+        />
+        <SettingRow
+          level={4}
+          titleId="appearance-row-actions-title"
+          title={t('appearance.rowActions')}
+          description={<p id="appearance-row-actions-intro">{t('appearance.rowActionsIntro', { max: MAX_ROW_ACTIONS })}</p>}
+          control={
+            <fieldset
+              className="flex flex-wrap gap-x-4"
+              aria-labelledby="appearance-row-actions-title"
+              aria-describedby="appearance-row-actions-intro"
+            >
+              {ROW_ACTIONS.map((action) => {
+                const chosen = shown.row_actions.includes(action)
+                return (
+                  <label
+                    key={action}
+                    className="flex min-h-9 items-center gap-2 text-sm has-disabled:text-muted-foreground pointer-coarse:min-h-11"
+                  >
+                    <input
+                      type="checkbox"
+                      name="appearance-row-actions"
+                      value={action}
+                      checked={chosen}
+                      disabled={!chosen && shown.row_actions.length >= MAX_ROW_ACTIONS}
+                      onChange={() => void choose({ row_actions: withRowAction(shown.row_actions, action, !chosen) })}
+                    />
+                    {t(`appearance.rowActionNames.${action}`)}
+                  </label>
+                )
+              })}
+            </fieldset>
+          }
+        />
+        {outcome.kind !== 'idle' && (
+          <RowNote>
+            <SaveOutcome outcome={outcome} saved={t('appearance.saved')} />
+          </RowNote>
+        )}
+      </SettingRows>
+    </section>
+  )
+}
+
+/** A row's choices as radio buttons in a line, named by the row's title. */
+function RadioLine<V extends string>({
+  name,
+  titleId,
+  describedBy,
+  values,
+  value,
+  label,
+  onPick,
+}: {
+  name: string
+  titleId: string
+  describedBy?: string
+  values: readonly V[]
+  value: V
+  label: (value: V) => string
+  onPick: (value: V) => void
+}): ReactElement {
+  return (
+    <fieldset className="flex flex-wrap gap-x-4" aria-labelledby={titleId} aria-describedby={describedBy}>
+      {values.map((each) => (
+        <label key={each} className="flex min-h-9 items-center gap-2 text-sm pointer-coarse:min-h-11">
+          <input
+            type="radio"
+            name={name}
+            value={each}
+            checked={value === each}
+            onChange={() => {
+              onPick(each)
+            }}
+          />
+          {label(each)}
+        </label>
+      ))}
+    </fieldset>
+  )
+}

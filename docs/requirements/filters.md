@@ -284,7 +284,7 @@ that files mail away or marks it read keeps it quiet.
   another case is taken as it is spelt. It [follows a rename](#folders-renamed-or-deleted) of its
   folder.
 
-It is chosen on the account's row of the Accounts page, or with `PUT /accounts/{id}/handled`:
+It is chosen on the account's own settings page (*Settings › Accounts*, then the account), or with `PUT /accounts/{id}/handled`:
 `invalid_argument` for a mark that is none of these, `handled_unsupported` where the server cannot
 keep it (it is asked), the mailbox failures when it cannot be asked. A change **leaves the marks
 already made as they are**, and changes what some rule sets mean: the account's, and those for all

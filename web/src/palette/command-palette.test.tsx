@@ -26,20 +26,20 @@ function json(status: number, body: unknown): Response {
 }
 
 /**
- * The API of an instance running filters only, alice signed in: one rule set for every account,
+ * The API of an instance running `features` (filters only), alice signed in with `accounts` (none): one rule set for every account,
  * her appearance saved as sent; Sign out never answers.
  */
-function stubApi(): ReturnType<typeof vi.fn> {
+function stubApi({ features = ['filters'], accounts = [] }: { features?: string[]; accounts?: unknown[] } = {}): ReturnType<typeof vi.fn> {
   let appearance: Record<string, unknown> = { theme: 'system', density: 'comfortable' }
   const fetchMock = vi.fn((path: string, init?: RequestInit) => {
     switch (path) {
       case '/api/v1/auth/me':
-        return Promise.resolve(json(200, { user: { ...ALICE, appearance }, features: ['filters'] }))
+        return Promise.resolve(json(200, { user: { ...ALICE, appearance }, features }))
       case '/api/v1/auth/me/appearance':
         appearance = { ...appearance, ...(JSON.parse(init?.body as string) as object) }
         return Promise.resolve(json(200, { ...ALICE, appearance }))
       case '/api/v1/accounts':
-        return Promise.resolve(json(200, []))
+        return Promise.resolve(json(200, accounts))
       case '/api/v1/accounts/all/rule-sets':
         return Promise.resolve(
           json(200, [{ id: 7, account_id: 'all', folder: ['INBOX'], name: 'Newsletters', trigger: 'automatic', marker: 'none', enabled: true }]),
@@ -58,8 +58,10 @@ function renderApp(path = '/'): RouterHistory {
   const rootRoute = createRootRoute({ component: RootLayout })
   const pages = Object.entries({
     '/': 'Home page',
-    '/profile': 'Profile page',
-    '/accounts': 'Accounts page',
+    '/settings': 'Settings page',
+    '/settings/$category': 'Settings category page',
+    '/settings/accounts': 'Accounts page',
+    '/settings/accounts/$accountId': 'Account page',
     '/filters': 'Filters page',
     '/filters/$ruleSetId': 'Rule set page',
   }).map(([at, text]) => createRoute({ getParentRoute: () => rootRoute, path: at, component: () => <main>{text}</main> }))
@@ -96,7 +98,7 @@ afterEach(() => {
 })
 
 describe('the command palette on any page', () => {
-  it('opens from the header too, with the pages, the Profile, the rule sets, the look and Sign out', async () => {
+  it('opens from the header too, with the pages, the settings categories, the rule sets, the look and Sign out', async () => {
     const user = userEvent.setup()
     stubApi()
     renderApp()
@@ -108,11 +110,13 @@ describe('the command palette on any page', () => {
       'Accounts',
       'Filters',
       'Activity',
-      'Profile',
+      'Settings',
       'API status',
-      'Profile: Account',
-      'Profile: Appearance',
-      'Profile: Apps',
+      'Settings: General',
+      'Settings: Appearance',
+      // Accounts once, as the page above.
+      'Settings: Security',
+      'Settings: Apps and data',
     ])
     // The current choices are not offered.
     expect(optionsIn(dialog, 'Appearance')).toEqual(
@@ -125,7 +129,7 @@ describe('the command palette on any page', () => {
     })
   })
 
-  it('matches keywords, and goes to a rule set and to a Profile group', async () => {
+  it('matches keywords, and goes to a rule set and to a settings category', async () => {
     const user = userEvent.setup()
     stubApi()
     const history = renderApp()
@@ -142,8 +146,8 @@ describe('the command palette on any page', () => {
     dialog = await palette()
     await user.type(within(dialog).getByRole('combobox'), 'settings appearance')
     await user.keyboard('{Enter}')
-    expect(await screen.findByText('Profile page')).toBeInTheDocument()
-    expect(history.location.hash).toBe('#appearance')
+    expect(await screen.findByText('Settings category page')).toBeInTheDocument()
+    expect(history.location.pathname).toBe('/settings/appearance')
   })
 
   it('saves a theme and a density chosen in it', async () => {

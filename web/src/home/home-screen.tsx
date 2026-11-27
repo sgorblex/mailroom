@@ -4,24 +4,15 @@ import { Link, Navigate, useRouter } from '@tanstack/react-router'
 import { AlarmClock, Clock, Inbox, Star, Tag } from 'lucide-react'
 
 import { AccountName } from '@/accounts/account-name.tsx'
-import type { Appearance } from '@/api/auth.ts'
 import { fetchHome, type HomeSummary, type MailSummary, type RuleSetGlance } from '@/api/home.ts'
 import { apiErrorMessage } from '@/api/http.ts'
 import { ALL_INBOXES } from '@/api/mail.ts'
 import { useAppearance, useAuth, useTimeZone } from '@/auth/auth-context.ts'
-import { navPages, type NavPath } from '@/auth/nav-pages.ts'
+import { HOME_PAGES, navPages, type NavPath } from '@/auth/nav-pages.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { formatDateTime } from '@/lib/format.ts'
 import { useLoad } from '@/lib/use-load.ts'
 import { cn } from '@/lib/utils.ts'
-
-/** The page each `home` choice opens instead of the dashboard. */
-const HOME_PAGES: Record<Exclude<Appearance['home'], 'dashboard'>, NavPath> = {
-  mail: '/mail',
-  filters: '/filters',
-  accounts: '/accounts',
-  activity: '/activity',
-}
 
 /**
  * Where `/` goes: when the app opens on it (the tab's first page, nothing to go back to), the page the
@@ -136,7 +127,7 @@ function UnreadCard({ mail }: { mail: MailSummary }): ReactElement {
       {mail.inboxes.length === 0 && (
         <p className="text-sm text-muted-foreground">
           {t('home.unread.noAccounts')}{' '}
-          <Link to="/accounts" className="text-foreground underline underline-offset-4">
+          <Link to="/settings/accounts" className="text-foreground underline underline-offset-4">
             {t('home.unread.addAccount')}
           </Link>
         </p>
@@ -278,21 +269,27 @@ function RuleSetRow({ ruleSet }: { ruleSet: RuleSetGlance }): ReactElement {
   )
 }
 
-/** The pages a tile leads to, in this order, as the instance offers them. */
-const TILES: readonly NavPath[] = ['/mail', '/filters', '/accounts', '/activity', '/profile']
+/** The pages a tile leads to, in this order, as the instance offers them, each with its line under `home.tiles`. */
+const TILES: readonly { to: NavPath; key: string }[] = [
+  { to: '/mail', key: 'mail' },
+  { to: '/filters', key: 'filters' },
+  { to: '/settings/accounts', key: 'accounts' },
+  { to: '/activity', key: 'activity' },
+  { to: '/settings', key: 'settings' },
+]
 
 function FeatureTiles(): ReactElement {
   const { t } = useTranslation()
   const { features } = useAuth()
   const pages = navPages(features, false)
-  const tiles = TILES.flatMap((to) => pages.filter((page) => page.to === to))
+  const tiles = TILES.flatMap(({ to, key }) => pages.flatMap((page) => (page.to === to ? [{ page, key }] : [])))
   return (
     <nav aria-labelledby="home-pages">
       <h2 id="home-pages" className="sr-only">
         {t('home.pages')}
       </h2>
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        {tiles.map((page) => {
+        {tiles.map(({ page, key }) => {
           const Icon = page.icon
           return (
             <li key={page.to}>
@@ -302,7 +299,7 @@ function FeatureTiles(): ReactElement {
               >
                 <Icon aria-hidden="true" className="size-5 text-primary" />
                 <span className="font-medium">{t(page.label)}</span>
-                <span className="text-xs text-muted-foreground">{t(`home.tiles.${tileKey(page.to)}`)}</span>
+                <span className="text-xs text-muted-foreground">{t(`home.tiles.${key}`)}</span>
               </Link>
             </li>
           )
@@ -311,5 +308,3 @@ function FeatureTiles(): ReactElement {
     </nav>
   )
 }
-
-const tileKey = (to: NavPath): string => to.slice(1)

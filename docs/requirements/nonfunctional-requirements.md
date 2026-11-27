@@ -318,7 +318,7 @@ What they are: [`../REQUIREMENTS.md`](../REQUIREMENTS.md) — *Editions*. Code:
   dispatcher and the IDLE watch on INBOX for the rule sets need `filters`; the index's jobs and
   IDLE watches need `mail` (each job checks again when it runs).
 - **The web app** takes the features from `/api/v1/auth/me` (all of them from an older API that
-  does not name them) and keeps them across sign-in and sign-out. The nav, Profile's connected
+  does not name them) and keeps them across sign-in and sign-out. The nav, the Settings' connected
   apps, an account's *Run filters* switch and its send mode (shown with `mail` or `mcp`) follow
   them. A screen whose feature is off stays a route and says it is not available, without
   loading its chunk or calling its API. The one exception is the mail screen's chunk on a load
@@ -488,7 +488,7 @@ bounded to one minor because the server relies on its handlers.
   `last_seen_at` is written at most every 5 minutes, by any request the session
   signs in and by its open live updates. Ending one is a 404 for an id that is not the user's, and
   a 409 `current_session` for this one, which ends by signing out. An ended session's next request
-  is a 401, and its live updates end at their next heartbeat. The web lists them on *Profile*.
+  is a 401, and its live updates end at their next heartbeat. The web lists them in *Settings*.
 - **Cookie:** `HttpOnly`, `SameSite=Strict`, `Path=/`, and `Secure` except with
   `MAILROOM_ENV=development` (the dev server is plain HTTP).
 - **CSRF:** no token. Same origin plus `SameSite=Strict`, and `CrossSiteRequestMiddleware` refuses
@@ -523,8 +523,8 @@ bounded to one minor because the server relies on its handlers.
   anything else (null included) is a 422. Only the settings it changes get a row, with who changed it
   and when (null once that admin is removed), so the others keep following their defaults; a stored
   value that is no longer an option reads as its default. Read through a 5-second cache in each
-  process, which a change there drops (`mailroom.config.instance_settings`). The web's form is the
-  *Users* page's *Instance* section.
+  process, which a change there drops (`mailroom.config.instance_settings`). The web's form is
+  *Settings › Instance*.
 - **External sign-in only** (`mailroom.auth.password_sign_in`): while `external_sign_in_only` is
   on, `POST auth/login`, `POST auth/password` and an admin's `POST users/{id}/password` answer 403
   `password_sign_in_off` (logged as `password_refused`; signing in is refused before the throttle and
@@ -544,8 +544,8 @@ bounded to one minor because the server relies on its handlers.
     While passwords are off, unlinking the last sign-in of the provider is a 409 `only_sign_in`.
   - **Cutting a user off:** disabling them at the provider only stops new sign-ins through it. Their
     sessions live to their end (`MAILROOM_SESSION_TTL_DAYS`), their API tokens until they expire (some
-    never do) and their connected apps for as long as they keep refreshing. The user ends theirs on
-    *Profile*, and an admin ends all of them with *Sign out* and `revoke_access` on the *Users*
+    never do) and their connected apps for as long as they keep refreshing. The user ends theirs in
+    *Settings*, and an admin ends all of them with *Sign out* and `revoke_access` on the *Users*
     page: disable the user at the provider first.
 - **Own password** (`POST /api/v1/auth/password`): needs the current one, checked through the
   login throttle (the same per-client counter as sign-in) so a borrowed session cannot guess it;
@@ -554,14 +554,14 @@ bounded to one minor because the server relies on its handlers.
   letter case, kept as the IANA name; an unknown zone is a 422, `null` unsets it. `auth/me`'s
   `user` carries it (`time_zone`, null until set). The MCP read tools, reply and forward quotes,
   the send limit's refusal and the filters' `older_than_days` use it; unset, UTC. The web sets it
-  on *Profile*, and saves the browser's zone once when it finds a signed-in user without one
+  in *Settings*, and saves the browser's zone once when it finds a signed-in user without one
   (`web/src/auth/auth-provider.tsx`); its dates use the saved zone, or the browser's when this
   browser does not know it.
 - **Own "mark all as read" default** (`PUT /api/v1/auth/me/mark-read-subfolders`,
   `{"mark_read_subfolders": false}`, a JSON boolean): whether marking a folder with subfolders
   read takes them too unless the user picks the other item
   ([`mail-client.md`](mail-client.md) — *Folder management*). `auth/me`'s `user` carries it;
-  logged as `mark_read_subfolders_changed`. The web sets it on *Profile*.
+  logged as `mark_read_subfolders_changed`. The web sets it in *Settings*.
 - **Own index age limit** (`PUT /api/v1/auth/me/index-max-age`, `{"index_max_age_days": 365}`,
   a JSON integer from 1 to 36500, or null): messages older are not indexed, and stay readable
   live; `MAILROOM_INDEX_MAX_AGE_DAYS` caps it for everyone
@@ -688,7 +688,7 @@ Code: `mailroom.auth.api_tokens`, `mailroom.api.deps`, `mailroom.api.token_acces
   `default-src 'none'`, no script) rather than a redirect, so the `SameSite=Strict` session cookie
   goes along from this site; a link and the failures redirect.
 - **Who signs in:** the user an `app.external_identity` `(issuer, sub)` links to, deleted with
-  their user. Linking from the *Profile* page (`intent=link`) needs the session, which the
+  their user. Linking from the *Settings* (`intent=link`) needs the session, which the
   `SameSite=Strict` cookie only brings from this site, and refuses a sign-in already linked to
   someone else. With `MAILROOM_OIDC_LINK_CLAIM=preferred_username` (the only value; anything
   else, `email` included since a username never holds an `@`, is ignored with a warning) an
@@ -863,7 +863,7 @@ What it does and the routes: [`mail-client.md`](mail-client.md). How:
   registration where there is one): no push service, nothing sent elsewhere; none while this
   browser gets pushes. Push notifications, which reach a device with no tab open, are another thing, opt-in
   per device: *Web Push* below. A notification's text is the sender and subject alone, as plain text. The browser's
-  permission is asked only from the Profile's button. Changing the folders logs
+  permission is asked only from the Settings' button. Changing the folders logs
   `notification_folders_changed` (`user_id`, `account_id`, how many folders), never a path.
 - **Organize calls** (move, archive, trash, flag) check every ref before connecting: a malformed
   one, or one of an account that is not the user's (404) or cannot log in (`password_missing`
@@ -1011,7 +1011,7 @@ on there, and the instance sends nothing but to the devices so turned on.
   rows (a push service also wants the instance's VAPID signature), and never logged or answered;
   logs carry ids only (`push_device_added`, `…_changed`, `…_removed`, `push_key_created`,
   `push_key_replaced`). A device goes with its **session** (signing out, ending it from the
-  Profile, an admin's sign-out everywhere, the expired ones swept at a sign-in) and with its user;
+  Settings, an admin's sign-out everywhere, the expired ones swept at a sign-in) and with its user;
   nothing is pushed to one whose session expired.
 - **The endpoint is checked** before it is kept, since the worker will POST to it: `https://`, the
   default port, no credentials or fragment, ASCII, at most 2048 characters, a host name (no IP
@@ -1470,12 +1470,12 @@ WCAG 2.2 AA is the aim; what is enforced:
   `web/src/theme/contrast.node.test.ts`.
 - **axe in `test-web`:** `expectNoAxeViolations` (`web/src/test/axe.ts`, axe-core) runs on the app
   shell (signed out, signed in, its menu), Mail (the list, a text and an HTML message, the phone
-  layout with its drawer, the composer with its toolbar and an attachment), Home, the Profile,
-  Accounts with the add form, Filters, a rule set, the filter editor, Activity and Users. Any
+  layout with its drawer, the composer with its toolbar and an attachment), Home, the Settings
+  (General, Security, Accounts with the add form, an account), Filters, a rule set, the filter editor, Activity and Users. Any
   finding fails the test. Contrast is left to the test above, since jsdom
   loads no stylesheet.
 - **Reduced motion:** with `prefers-reduced-motion`, transitions and animations stop (the drawer,
-  a phone's sheets and swipe, smooth scrolling on the Profile).
+  a phone's sheets and swipe, smooth scrolling in the Settings).
 - **Touch targets:** a phone's menu entries are 44 px high at least (a sheet's, `min-h-11` in `web/src/components/ui/menu.tsx`);
   on a touch screen (`pointer-coarse:`) the selection toolbar's buttons, *Refresh*, a row's actions
   once swiped into view, *Select*, select mode's ✕ and its whole rows (a tap anywhere on one

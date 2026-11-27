@@ -32,7 +32,7 @@ function renderApp(path = '/'): { unmount: () => void } {
       </main>
     ),
   })
-  const pages = Object.entries({ '/mail': 'Mail page', '/profile': 'Profile page', '/accounts': 'Accounts page', '/filters/$ruleSetId': 'Rule set page' }).map(
+  const pages = Object.entries({ '/mail': 'Mail page', '/settings': 'Settings page', '/settings/accounts': 'Accounts page', '/filters/$ruleSetId': 'Rule set page' }).map(
     ([at, text]) => createRoute({ getParentRoute: () => rootRoute, path: at, component: () => <p>{text}</p> }),
   )
   const router = createRouter({
@@ -159,7 +159,7 @@ describe('RootLayout', () => {
     expect(await screen.findByText('Home page')).toBeInTheDocument()
     expect(linkNames(navs().header)).toEqual(['Home', 'Mail', 'Accounts', 'Filters', 'Activity'])
     const menu = await openUserMenu()
-    expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Profile', 'API status', 'Sign out'])
+    expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Settings', 'API status', 'Sign out'])
     await userEvent.click(within(menu).getByRole('menuitem', { name: 'Sign out' }))
     expect(await screen.findByLabelText('Password')).toBeInTheDocument()
   })
@@ -225,7 +225,7 @@ describe('RootLayout', () => {
     expect(linkNames(header).includes('Mail')).toBe(mail)
     expect(linkNames(header).includes('Filters')).toBe(filters)
     expect(linkNames(header).includes('Activity')).toBe(activity)
-    expect(linkNames(header)).not.toContain('Profile')
+    expect(linkNames(header)).not.toContain('Settings')
     // On phones: a tab for each of Home, Mail and Filters the instance has, then More.
     expect(linkNames(tabs)).toEqual(['Home', ...(mail ? ['Mail'] : []), ...(filters ? ['Filters'] : [])])
     expect(within(tabs).getByRole('button', { name: 'More' })).toHaveAttribute('aria-haspopup', 'menu')
@@ -325,7 +325,7 @@ describe('RootLayout', () => {
     expect(within(navs().tabs).getByRole('link', { name: 'Mail' })).toHaveAttribute('aria-current', 'page')
   })
 
-  it('opens the user menu from the keyboard, goes to the Profile, and gives focus back on Escape', async () => {
+  it('opens the user menu from the keyboard, goes to the Settings, and gives focus back on Escape', async () => {
     stubApi(true)
     renderApp()
 
@@ -335,14 +335,14 @@ describe('RootLayout', () => {
     await userEvent.keyboard('{ArrowDown}')
     const menu = screen.getByRole('menu', { name: 'Signed in as alice' })
     expect(button).toHaveAttribute('aria-expanded', 'true')
-    expect(within(menu).getByRole('menuitem', { name: 'Profile' })).toHaveFocus()
+    expect(within(menu).getByRole('menuitem', { name: 'Settings' })).toHaveFocus()
     await userEvent.keyboard('{Escape}')
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
     expect(button).toHaveFocus()
 
     await userEvent.keyboard('{Enter}')
     await userEvent.keyboard('{Enter}')
-    expect(await screen.findByText('Profile page')).toBeInTheDocument()
+    expect(await screen.findByText('Settings page')).toBeInTheDocument()
   })
 
   it('says so when signing out fails', async () => {
@@ -383,7 +383,7 @@ describe('RootLayout', () => {
 
   it("lists the phone's other pages under More, Users to an admin, and marks More on one of them", async () => {
     stubApi(true, ['mail'], null, false, { admin: true })
-    renderApp('/accounts')
+    renderApp('/settings/accounts')
 
     expect(await screen.findByText('Accounts page')).toBeInTheDocument()
     const more = within(navs().tabs).getByRole('button', { name: 'More' })
@@ -394,12 +394,12 @@ describe('RootLayout', () => {
       'Accounts',
       'Activity',
       'Users',
-      'Profile',
+      'Settings',
       'API status',
       'Sign out',
     ])
-    await userEvent.click(within(menu).getByRole('menuitem', { name: 'Profile' }))
-    expect(await screen.findByText('Profile page')).toBeInTheDocument()
+    await userEvent.click(within(menu).getByRole('menuitem', { name: 'Settings' }))
+    expect(await screen.findByText('Settings page')).toBeInTheDocument()
     expect(more).toHaveClass('text-foreground')
     await userEvent.click(within(navs().tabs).getByRole('link', { name: 'Home' }))
     expect(await screen.findByText('Home page')).toBeInTheDocument()

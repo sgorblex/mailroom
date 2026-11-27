@@ -89,7 +89,7 @@ function stubApi(summary: HomeSummary): ReturnType<typeof vi.fn> {
 function renderHome(home: Appearance['home'] = 'dashboard', features?: Feature[]): AnyRouter {
   const rootRoute = createRootRoute({ component: Outlet })
   const homeRoute = createRoute({ getParentRoute: () => rootRoute, path: '/', component: HomeRoute })
-  const pages = ['/mail', '/filters', '/filters/$ruleSetId', '/accounts', '/activity', '/profile', '/health'].map((path) =>
+  const pages = ['/mail', '/filters', '/filters/$ruleSetId', '/settings/accounts', '/activity', '/settings', '/health'].map((path) =>
     createRoute({ getParentRoute: () => rootRoute, path, component: () => <p>Page {path}</p> }),
   )
   const router = createRouter({
@@ -169,9 +169,9 @@ describe('HomeScreen', () => {
     const tiles = screen.getByRole('navigation', { name: 'Pages' })
     expect(within(tiles).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
       '/filters',
-      '/accounts',
+      '/settings/accounts',
       '/activity',
-      '/profile',
+      '/settings',
     ])
   })
 
@@ -182,10 +182,21 @@ describe('HomeScreen', () => {
     expect(within(tiles).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
       '/mail',
       '/filters',
-      '/accounts',
+      '/settings/accounts',
       '/activity',
-      '/profile',
+      '/settings',
     ])
+    // Each tile says what its page holds, in words.
+    const links = within(tiles).getAllByRole('link')
+    for (const [index, line] of [
+      'Read and write your mail',
+      'Rule sets that sort your mail',
+      'Your mail accounts',
+      'What was done to your mail',
+      'Your settings',
+    ].entries()) {
+      expect(links[index]).toHaveTextContent(line)
+    }
   })
 
   it('says so when the summary cannot be loaded', async () => {

@@ -53,7 +53,7 @@
       "filters": "Regole che smistano la tua posta",
       "accounts": "I tuoi account di posta",
       "activity": "Cosa è stato fatto alla tua posta",
-      "profile": "Le tue impostazioni"
+      "settings": "Le tue impostazioni"
     }
   },
   "auth": {
@@ -120,7 +120,9 @@
     "confirmEndOthers": "Disconnettere tutte le sessioni tranne questa?",
     "confirm": "Disconnetti",
     "cancel": "Annulla",
-    "endFailed": "Impossibile disconnetterla. Riprova."
+    "endFailed": "Impossibile disconnetterla. Riprova.",
+    "count_one": "{{count}} sessione",
+    "count_other": "{{count}} sessioni"
   },
   "yourData": {
     "title": "I tuoi dati",
@@ -169,7 +171,9 @@
     "revoke": "Revoca",
     "revokeNamed": "Revoca {{name}}",
     "confirmRevoke": "Revocare {{name}}? Smette subito di funzionare e gli invii che ha programmato falliscono.",
-    "revokeFailed": "Impossibile revocarlo. Riprova."
+    "revokeFailed": "Impossibile revocarlo. Riprova.",
+    "count_one": "{{count}} token",
+    "count_other": "{{count}} token"
   },
   "connectedApps": {
     "title": "App collegate",
@@ -228,7 +232,7 @@
     "filters": "Filtri",
     "activity": "Attività",
     "users": "Utenti",
-    "profile": "Profilo"
+    "settings": "Impostazioni"
   },
   "users": {
     "title": "Utenti",
@@ -431,10 +435,15 @@
       "unknown": "Utilizzo sconosciuto: il server di posta non lo comunica.",
       "failed": "Utilizzo non disponibile: {{reason}}",
       "retry": "Controlla di nuovo"
-    }
+    },
+    "addressesCount_one": "{{count}} indirizzo",
+    "addressesCount_other": "{{count}} indirizzi",
+    "addressesSigned_one": "{{addresses}}, {{count}} con la firma",
+    "addressesSigned_other": "{{addresses}}, {{count}} con la firma",
+    "editIdentity": "Modifica nome, colore e indirizzi di {{account}}",
+    "editServer": "Modifica server e password di {{account}}"
   },
   "profile": {
-    "title": "Profilo",
     "changePassword": "Cambia la tua password",
     "currentPassword": "Password attuale",
     "newPassword": "Nuova password",
@@ -442,16 +451,7 @@
     "save": "Cambia password",
     "changed": "Password cambiata. Le altre sessioni sono state chiuse.",
     "passwordsDiffer": "Le nuove password non coincidono.",
-    "unknownError": "Impossibile cambiare la password.",
-    "sections": {
-      "label": "Sezioni del profilo",
-      "account": "Account",
-      "appearance": "Aspetto",
-      "mail": "Posta",
-      "sending": "Invio",
-      "apps": "App",
-      "empty": "Nulla da impostare qui su questo server."
-    }
+    "unknownError": "Impossibile cambiare la password."
   },
   "timeZone": {
     "title": "Fuso orario",
@@ -582,8 +582,6 @@
     "removeFailed": "Impossibile rimuovere questo mittente."
   },
   "mailIndex": {
-    "title": "Indice",
-    "intro": "Mailroom conserva le intestazioni della tua posta (mittenti, oggetti, date, flag e una breve anteprima, mai il testo) per le cartelle selezionate qui sotto, così si elencano e si cercano in fretta. Una cartella non selezionata si legge dal server, come prima.",
     "maxAge": "Giorni di posta da indicizzare",
     "maxAgeHint": "I messaggi più vecchi non vengono indicizzati e restano leggibili dal server. Lascia vuoto per nessun limite.",
     "save": "Salva",
@@ -640,7 +638,7 @@
     "denied": "Questo browser blocca le notifiche di Mailroom: consentile nelle sue impostazioni per questo sito.",
     "unsupported": "Questo browser non può mostrare notifiche.",
     "folders": "Cartelle di {{account}} che notificano",
-    "indexedOnly": "Notificano solo le cartelle nell'indice: attivane una in Indice.",
+    "indexedOnly": "Notificano solo le cartelle nell'indice: attivane una nelle Cartelle indicizzate del suo account.",
     "noFolders": "Nessuna cartella di questo account è nell'indice.",
     "loading": "Caricamento delle cartelle…",
     "loadFailed": "Impossibile caricare le cartelle di questo account.",
@@ -736,7 +734,9 @@
       "remove": "Rimuovi",
       "removeNamed": "Rimuovi {{device}}",
       "confirmRemove": "Smettere di inviare notifiche push a {{device}}?",
-      "removeFailed": "Impossibile rimuoverlo."
+      "removeFailed": "Impossibile rimuoverlo.",
+      "count_one": "{{count}} dispositivo",
+      "count_other": "{{count}} dispositivi"
     }
   },
   "signatures": {
@@ -748,7 +748,8 @@
     "saved": "Salvata.",
     "loading": "Caricamento delle firme…",
     "loadFailed": "Impossibile caricare le firme.",
-    "saveFailed": "Impossibile salvare la firma."
+    "saveFailed": "Impossibile salvare la firma.",
+    "editOf": "Modifica le firme di {{account}}"
   },
   "vacation": {
     "title": "Risposta automatica",
@@ -770,7 +771,13 @@
     "daysOutOfOrder": "L'ultimo giorno viene prima del primo.",
     "loading": "Caricamento della risposta automatica…",
     "loadFailed": "Impossibile caricare la risposta automatica.",
-    "saveFailed": "Impossibile salvare la risposta automatica."
+    "saveFailed": "Impossibile salvare la risposta automatica.",
+    "editOf": "Modifica la risposta automatica di {{account}}",
+    "off": "Disattivata",
+    "on": "Attiva",
+    "onFrom": "Attiva dal {{day}}",
+    "onUntil": "Attiva fino al {{day}}",
+    "onBetween": "Attiva dal {{from}} al {{to}}"
   },
   "limits": {
     "title": "Limiti della posta",
@@ -940,11 +947,146 @@
       "settings": "Impostazioni",
       "account": "Account"
     },
-    "profileSection": "Profilo: {{section}}",
+    "settingsCategory": "Impostazioni: {{category}}",
     "settingsKeywords": "impostazioni preferenze",
     "allAccounts": "Tutti gli account",
     "ruleSetKeywords": "regole filtri",
     "lookChoice": "{{choice}}: {{value}}",
     "appearanceKeywords": "aspetto"
+  },
+  "settings": {
+    "title": "Impostazioni",
+    "menu": "Menu delle impostazioni",
+    "back": "Impostazioni",
+    "loading": "Caricamento…",
+    "notOffered": "Questo server non ha questa pagina di impostazioni.",
+    "accountMissing": "Questo account non è tra i tuoi, o è stato rimosso.",
+    "breadcrumb": "Percorso",
+    "unsaved": {
+      "title": "Uscire senza salvare?",
+      "body": "Le modifiche su questa pagina non sono ancora salvate.",
+      "stay": "Resta",
+      "leave": "Esci senza salvare"
+    },
+    "categories": {
+      "general": "Generali",
+      "appearance": "Aspetto",
+      "reading": "Lettura",
+      "writing": "Scrittura",
+      "notifications": "Notifiche",
+      "accounts": "Account",
+      "security": "Sicurezza",
+      "apps": "App e dati",
+      "instance": "Istanza"
+    },
+    "sections": {
+      "time-zone": {
+        "title": "Fuso orario",
+        "keywords": "fuso orario date ora"
+      },
+      "appearance": {
+        "title": "Tema e disposizione",
+        "keywords": "tema scuro chiaro colore testo densità riquadro di lettura scorrimento azioni apri su home"
+      },
+      "mark-read": {
+        "title": "Segna tutti come letti",
+        "keywords": "segna letti sottocartelle"
+      },
+      "conversations": {
+        "title": "Conversazioni",
+        "keywords": "thread raggruppa"
+      },
+      "remote-senders": {
+        "title": "Immagini remote",
+        "keywords": "immagini mittenti privacy"
+      },
+      "text-senders": {
+        "title": "Leggi come testo",
+        "keywords": "testo semplice html mittenti"
+      },
+      "undo-send": {
+        "title": "Annulla invio",
+        "keywords": "annulla ritardo invio"
+      },
+      "signatures": {
+        "title": "Firme",
+        "keywords": "firma identità"
+      },
+      "vacation": {
+        "title": "Risposta automatica",
+        "keywords": "vacanza fuori ufficio risposta automatica assente"
+      },
+      "limits": {
+        "title": "Limiti della posta",
+        "keywords": "limiti ora destinatari allegati dimensione"
+      },
+      "notifications": {
+        "title": "Notifiche",
+        "keywords": "notifiche push dispositivi cartelle desktop"
+      },
+      "accounts": {
+        "title": "Account di posta",
+        "keywords": "account casella aggiungi imap smtp"
+      },
+      "index": {
+        "title": "Cartelle indicizzate",
+        "keywords": "indice ricerca cartelle"
+      },
+      "account-server": {
+        "title": "Server e password",
+        "keywords": "accesso password server imap smtp prova modifica rimuovi host porta"
+      },
+      "account-quota": {
+        "title": "Uso della casella",
+        "keywords": "quota spazio occupato uso"
+      },
+      "account-handled": {
+        "title": "Segno Gestito",
+        "keywords": "gestito stella parola chiave"
+      },
+      "account-run-filters": {
+        "title": "Esegui i filtri",
+        "keywords": "filtri esecuzione"
+      },
+      "password": {
+        "title": "Password",
+        "keywords": "password cambia"
+      },
+      "linked-sign-in": {
+        "title": "Accessi collegati",
+        "keywords": "sso accesso unico provider di identità collega"
+      },
+      "sessions": {
+        "title": "Sessioni",
+        "keywords": "sessioni dispositivi accesso esci browser"
+      },
+      "connected-apps": {
+        "title": "App collegate",
+        "keywords": "app mcp agenti oauth autorizzazioni revoca"
+      },
+      "api-tokens": {
+        "title": "Token API",
+        "keywords": "token api script riga di comando"
+      },
+      "your-data": {
+        "title": "I tuoi dati",
+        "keywords": "scarica esporta regole attività"
+      },
+      "instance": {
+        "title": "Istanza",
+        "keywords": "istanza amministratore conservazione attività sessioni ip accesso esterno"
+      },
+      "account-identity": {
+        "title": "Nome, colore e indirizzi",
+        "keywords": "nome colore indirizzi identità mittente da invia come invio"
+      },
+      "index-age": {
+        "title": "Giorni di posta da indicizzare",
+        "keywords": "indice ricerca quanto indietro giorni limite"
+      }
+    },
+    "edit": "Modifica",
+    "change": "Cambia",
+    "show": "Mostra"
   }
 }

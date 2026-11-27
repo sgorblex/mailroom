@@ -9,6 +9,7 @@ import { HANDLED_KINDS, HANDLED_NAMES, readHandled, writeHandled, type HandledKi
 import { useFeature } from '@/auth/auth-context.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
+import { ROW_BUTTON, SettingRow } from '@/settings/setting-row.tsx'
 
 /** What the account keeps the Handled mark as, and the form that changes it. */
 export function AccountHandled({ account, onChange }: { account: Account; onChange: () => void }): ReactElement {
@@ -23,33 +24,38 @@ export function AccountHandled({ account, onChange }: { account: Account; onChan
     requestAnimationFrame(() => trigger.current?.focus())
   }
 
-  if (editing) {
-    return (
-      <HandledForm
-        account={account}
-        onCancel={close}
-        onSaved={() => {
-          close()
-          onChange()
-        }}
-      />
-    )
-  }
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-      <span>{t(`accounts.handled.summary.${mark.kind}`, { name: mark.name })}</span>
-      <Button
-        ref={trigger}
-        variant="outline"
-        size="sm"
-        aria-label={t('accounts.handled.changeFor', { account: account.display_name })}
-        onClick={() => {
-          setEditing(true)
-        }}
-      >
-        {t('accounts.handled.change')}
-      </Button>
-    </div>
+    <SettingRow
+      titleId={`account-handled-${String(account.id)}-title`}
+      title={t('settings.sections.account-handled.title')}
+      description={<p>{t(`accounts.handled.summary.${mark.kind}`, { name: mark.name })}</p>}
+      control={
+        <Button
+          ref={trigger}
+          variant="outline"
+          size="sm"
+          className={ROW_BUTTON}
+          aria-label={t('accounts.handled.changeFor', { account: account.display_name })}
+          aria-expanded={editing}
+          onClick={() => {
+            setEditing(!editing)
+          }}
+        >
+          {t('accounts.handled.change')}
+        </Button>
+      }
+    >
+      {editing && (
+        <HandledForm
+          account={account}
+          onCancel={close}
+          onSaved={() => {
+            close()
+            onChange()
+          }}
+        />
+      )}
+    </SettingRow>
   )
 }
 

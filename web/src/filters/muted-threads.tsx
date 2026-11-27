@@ -59,7 +59,7 @@ export function MutedThreads({
       {account.run_filters !== true && (
         <p className="text-sm">
           {t('filters.muted.runFiltersOff')}{' '}
-          <Link to="/accounts" className="underline underline-offset-4">
+          <Link to="/settings/accounts" className="underline underline-offset-4">
             {t('filters.goToAccounts')}
           </Link>
         </p>
