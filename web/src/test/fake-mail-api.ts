@@ -3,6 +3,7 @@ import { vi, type Mock } from 'vitest'
 import type { AccountId, AccountColour, Identity, VacationChange, VacationReply } from '@/api/accounts.ts'
 import type { Filter, RuleSet } from '@/api/filters.ts'
 import type {
+  DefaultFilter,
   Draft,
   DraftFields,
   Finding,
@@ -136,6 +137,14 @@ export interface FakeMailState {
   mutedBy?: Record<string, number>
   /** The snoozed messages the snooze routes keep; a snoozed message leaves its folder's list. */
   snoozes?: Snooze[]
+  /** The default filters the default-filter routes keep; none unless it says so. */
+  defaultFilters?: DefaultFilter[]
+  /** `GET /mail/default-filters` fails while this is true. */
+  defaultFiltersFail?: boolean
+  /** What a list read under its default filter keeps (`default_filter`): every row unless it says otherwise. */
+  matchesDefault?: (row: MessageItem) => boolean
+  /** What a default filter's count of hidden messages answers; 0 unless it says otherwise. */
+  hidden?: number
   /** What `POST /mail/addresses` suggests from, in its order: those whose address or a word of the name starts with what was typed; none unless it says so. */
   addressBook?: SuggestedAddress[]
   /** Each account's folders as the index settings list them; an account without is 404 there. */
@@ -1181,6 +1190,35 @@ function filterRoutes(state: FakeMailState, path: string, init?: RequestInit): R
   return json(200, ruleSet)
 }
 
+/** The default-filter routes over `state.defaultFilters`: listing, setting and clearing them, and the count of hidden messages. */
+function defaultFilterRoutes(state: FakeMailState, url: URL, init?: RequestInit): Response | null {
+  if (url.pathname === '/api/v1/mail/default-filters') {
+    return state.defaultFiltersFail === true ? json(500, { detail: 'Internal Server Error' }) : json(200, { filters: state.defaultFilters ?? [] })
+  }
+  const match = /^\/api\/v1\/mail\/(accounts|views)\/(\d+)\/default-filter(\/hidden)?$/.exec(url.pathname)
+  if (match === null) {
+    return null
+  }
+  if (match[3] !== undefined) {
+    return json(200, { hidden: state.hidden ?? 0 })
+  }
+  const id = Number(match[2])
+  const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as { folder?: string; query: string }) : null
+  const folder = body?.folder ?? url.searchParams.get('folder')
+  const mine = (each: DefaultFilter): boolean => (match[1] === 'views' ? each.view_id === id : each.account_id === id && each.folder === folder)
+  const kept = (state.defaultFilters ?? []).filter((each) => !mine(each))
+  if (init?.method === 'DELETE') {
+    state.defaultFilters = kept
+    return new Response(null, { status: 204 })
+  }
+  const row: DefaultFilter =
+    match[1] === 'views'
+      ? { account_id: null, folder: null, view_id: id, query: body?.query ?? '' }
+      : { account_id: id, folder, view_id: null, query: body?.query ?? '' }
+  state.defaultFilters = [...kept, row]
+  return json(200, row)
+}
+
 /** The view routes over `state.savedViews`, as `docs/requirements/mail-client.md` (*Views*) words them. */
 function viewRoutes(state: FakeMailState, url: URL, init?: RequestInit): Response | null {
   const match = /^\/api\/v1\/mail\/views(?:\/([^/]+))?(\/messages)?$/.exec(url.pathname)
@@ -1247,13 +1285,15 @@ function viewRoutes(state: FakeMailState, url: URL, init?: RequestInit): Respons
         ),
       )
     const only = (name: string): boolean => url.searchParams.get(name) === 'true'
+    const kept = only('default_filter') ? (state.matchesDefault ?? (() => true)) : () => true
     const rows = sources
       .flatMap((source) => state.messages[`${String(source.account_id)}/${source.folder}`] ?? [])
       .filter(
         (row) =>
           (!only('unread') || !row.flags.seen) &&
           (!only('flagged') || row.flags.flagged) &&
-          (!only('has_attachment') || row.has_attachments),
+          (!only('has_attachment') || row.has_attachments) &&
+          kept(row),
       )
       .sort((a, b) => uidOf(b) - uidOf(a))
     return json(200, { messages: rows, ...(grouped ? byConversation(state, rows) : {}), next_cursor: null, failures: [], not_indexed: [] })
@@ -1384,6 +1424,10 @@ export function stubMailApi(state: FakeMailState): Mock {
     if (composed !== null) {
       return composed
     }
+    const defaultFilter = defaultFilterRoutes(state, url, init)
+    if (defaultFilter !== null) {
+      return defaultFilter
+    }
     const folderWrite = folderRoutes(state, url, init)
     if (folderWrite !== null) {
       return folderWrite
@@ -1413,7 +1457,8 @@ export function stubMailApi(state: FakeMailState): Mock {
       const limit = Number(query.get('limit') ?? '25')
       const cursor = query.get('cursor')
       const before = cursor === null ? Number.POSITIVE_INFINITY : Number(cursor.slice('before:'.length))
-      const after = all.filter((item) => uidOf(item) < before)
+      const matches = query.get('default_filter') === 'true' ? (state.matchesDefault ?? (() => true)) : () => true
+      const after = all.filter((item) => uidOf(item) < before && matches(item))
       // By conversation: a page of their latest messages.
       const grouped = query.get('group') === 'thread' ? byConversation(state, after) : null
       const rest = grouped?.messages ?? after
@@ -1561,8 +1606,9 @@ export function stubMailApi(state: FakeMailState): Mock {
       return json(200, { outcome: 'ok', status: 200, list_id: view.headers.mailing_list?.id ?? null })
     }
     if (path === '/api/v1/mail/search') {
-      const result = state.searchResult ?? { messages: [], next_cursor: null, failures: [] }
-      const { group } = JSON.parse(init?.body as string) as { group?: string }
+      const found = state.searchResult ?? { messages: [], next_cursor: null, failures: [] }
+      const { group, default_filter: filtered } = JSON.parse(init?.body as string) as { group?: string; default_filter?: boolean }
+      const result = filtered === true ? { ...found, messages: found.messages.filter(state.matchesDefault ?? (() => true)) } : found
       return json(200, group === 'thread' ? { ...result, ...byConversation(state, result.messages) } : result)
     }
     match = /^\/api\/v1\/mail\/messages\/([^/]+)\/thread$/.exec(path)

@@ -21,7 +21,8 @@ The package is split by concern: ``read``, ``organize``, ``bulk`` (every message
 matches), ``folder_writes`` (creating, renaming and deleting folders, marking one read;
 ``folders`` is the listing, re-exported here), ``compose`` (drafts with it), ``send``,
 ``scheduled`` (held sends, which the worker sends), ``snooze`` (snoozed messages, which the
-worker brings back), ``views`` (a view's messages, from the index only), ``refresh`` (the
+worker brings back), ``views`` (a view's messages, from the index only), ``hidden`` (what a
+list's default filter hides), ``refresh`` (the
 syncs of what a list reads, which the worker runs) and ``addresses`` (a
 recipient field's suggestions, from the index too), with what more than one of them uses in
 ``_shared``. This facade re-exports what the front ends call, so they
@@ -73,6 +74,7 @@ from mailroom.mail.service.folder_writes import (
     mark_folder_read,
     rename_folder,
 )
+from mailroom.mail.service.hidden import hidden_in_folder, hidden_in_view
 from mailroom.mail.service.organize import (
     MAX_REFS,
     archive,
@@ -217,6 +219,8 @@ __all__ = [
     "folders",
     "folders_unread",
     "gmail",
+    "hidden_in_folder",
+    "hidden_in_view",
     "hold_send",
     "identity_signature",
     "import_draft",

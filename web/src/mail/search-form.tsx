@@ -17,6 +17,7 @@ import { SearchBox } from './search-box.tsx'
 import { SearchHelpDialog } from './search-help.tsx'
 import { SearchInDialog } from './search-in.tsx'
 import { ALL_MAIL, searchedIn, sourcesLabel, type SearchScope } from './search-scope.ts'
+import { UseAsDefaultFilter } from './default-filter.tsx'
 import { listQuery, type QuickFilter } from './route-search.ts'
 import { MAIL_NS } from './i18n.ts'
 import { builtInViewName } from './views.ts'
@@ -409,6 +410,7 @@ export function SearchForm({
             className={filters ? undefined : 'ml-auto'}
           />
         )}
+        {query !== undefined && <UseAsDefaultFilter accountId={accountId} folder={folder} query={listQuery(accountId, folder, query, only) ?? query} />}
         {query !== undefined && (
           <Button
             type="button"

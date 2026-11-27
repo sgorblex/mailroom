@@ -15,15 +15,16 @@ import { MAIL_NS } from './i18n.ts'
 import { useToast } from './toast-context.ts'
 import { folderName, mailCodeMessage, mailErrorMessage } from './messages.ts'
 import { DoneMessage } from './toolbar.tsx'
-import { failureKey, useTriage, type Failure, type Matching, type MatchingAction } from './triage-context.ts'
+import { failureKey, useTriage, type Failure, type Matching, type MatchingAction, type Target } from './triage-context.ts'
 
 /**
  * Offered once every loaded row is selected and the list or search has more: counts what it
- * matches and offers to select them all, which the bulk actions then act on.
+ * matches and offers to select them all, which the bulk actions then act on. `loaded`: the rows
+ * loaded that it matches; `held`, those kept on show that no longer do, left out of the selection.
  */
-export function SelectMatching({ loaded, scope }: { loaded: number; scope: MatchScope }): ReactElement {
+export function SelectMatching({ loaded, held, scope }: { loaded: number; held: readonly Target[]; scope: MatchScope }): ReactElement {
   const { t } = useTranslation(MAIL_NS)
-  const { matching, selectMatching, clearSelection } = useTriage()
+  const { matching, select, selectMatching, clearSelection } = useTriage()
   const [total, setTotal] = useState<number | 'counting' | 'failed'>('counting')
 
   useEffect(() => {
@@ -57,6 +58,10 @@ export function SelectMatching({ loaded, scope }: { loaded: number; scope: Match
               size="sm"
               className="h-auto p-0"
               onClick={() => {
+                // A row kept on show that no longer matches is none of them.
+                if (held.length > 0) {
+                  select([...held], false)
+                }
                 selectMatching({ scope, total })
               }}
             >

@@ -214,7 +214,9 @@ web's service worker shows it, with *Archive* and *Mark read* buttons, and the P
 them and has a guide beside it, and stays
 in the folder or view it was started from ([search scope](requirements/mail-client.md#search-scope)),
 or searches folders of any accounts picked under *Search in*;
-quick filters (unread, starred, with attachments) narrow the list shown.
+quick filters (unread, starred, with attachments) narrow the list shown, and a folder or saved
+view may have a [default filter](requirements/mail-client.md#default-filters) (`-is:handled`),
+applied whenever it opens and to a search started there.
 [Views](requirements/mail-client.md#views) (*All inboxes*, with INBOX's subfolders or without; *All sent*, *All drafts*,
 *All archive*, *All junk* and *All trash*, by folder role, shown when the user chooses; and the user's saved views: folders of any
 accounts, or a search) are read from the index (a view by role reads its folders off it live) and kept in the web sidebar, where a search is saved

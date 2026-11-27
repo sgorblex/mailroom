@@ -217,7 +217,7 @@ describe('the views in the sidebar', () => {
     })
     expect(bodiesTo(fetchMock, '/api/v1/mail/views/order')).toEqual([{ view_ids: [5, 4] }])
     const menu = await openMenu('Mailing lists')
-    expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Edit…', 'Move up', 'Delete…'])
+    expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Edit…', 'Default filter…', 'Move up', 'Delete…'])
 
     await userEvent.click(within(menu).getByRole('menuitem', { name: 'Delete…' }))
     dialog = screen.getByRole('dialog', { name: 'Delete the view “Mailing lists”' })

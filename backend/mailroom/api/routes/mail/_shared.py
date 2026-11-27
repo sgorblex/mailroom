@@ -13,14 +13,16 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from starlette.datastructures import MutableHeaders
 
 from mailroom.errors import Refusal
-from mailroom.mail import saved_views, service
+from mailroom.mail import default_filters, saved_views, service
 from mailroom.mail.search_syntax import ParsedSearch, SearchSyntaxError, combined, parse_search
 from mailroom_core.config import MAX_SAFE_INTEGER
 from mailroom_core.mail import SearchQuery, Source
 
 if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
     from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+    from mailroom.auth.users import BuiltInView
     from mailroom_core.render import Address, PartInfo
 
 _NO_STORE: Final = "private, no-store"
@@ -125,6 +127,9 @@ class MatchRequest(BaseModel):
     sources: FolderSources | None = None
     """Folders of any of the user's accounts searched together, in place of ``account`` and
     ``folder``; with ``subfolders``, each one's subfolders too (but ``*``'s)."""
+    default_filter: bool = False
+    """Apply the default filter of the folder searched (of the saved view, a search's
+    ``view``), if it has one; not over ``sources``, every account or every folder."""
 
     def searched_sources(self) -> list[Source] | None:
         """``sources``, None when not given; ``scope_conflict`` beside ``account``, ``folder`` or
@@ -160,6 +165,22 @@ class MatchRequest(BaseModel):
         if parsed.folder is not None or parsed.account is not None:
             raise Refusal("invalid", "invalid_argument", _SCOPE_IN_LINE)
         return parsed.query(given.gmail_query)
+
+    def filtered_query(
+        self, db: Session, user_id: int, view: int | BuiltInView | None = None
+    ) -> SearchQuery:
+        """``query()``, with ``default_filter`` ANDed with the default filter of the folder
+        searched, or of ``view`` (a search's) when it is a saved view's id."""
+        query = self.query()
+        if not self.default_filter or self.sources is not None:
+            return query
+        line = None
+        if view is not None:
+            if isinstance(view, int):
+                line = default_filters.view_filter(db, user_id, view)
+        elif isinstance(self.account, int) and self.folder != service.ALL_FOLDERS:
+            line = default_filters.folder_filter(db, user_id, self.account, self.folder)
+        return default_filters.applied(query, line)
 
 
 _DISAGREE: Final = "query and the other fields give one criterion different values."

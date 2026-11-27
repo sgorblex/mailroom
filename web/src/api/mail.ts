@@ -339,10 +339,10 @@ export async function markFolderRead(accountId: AccountId, folder: string, uidVa
   return answer.marked
 }
 
-/** A folder's messages; with `subfolders`, its subfolders' too, merged newest first. */
+/** A folder's messages; with `subfolders`, its subfolders' too, merged newest first; `filtered`, narrowed by its default filter. */
 export function listMessages(
   accountId: AccountId,
-  options: { folder: string; subfolders?: boolean; cursor?: string | null; limit?: number; grouped?: boolean },
+  options: { folder: string; subfolders?: boolean; cursor?: string | null; limit?: number; grouped?: boolean; filtered?: boolean },
   signal?: AbortSignal,
 ): Promise<MessagePage> {
   const path = withQuery(`${accountPath(accountId)}/messages`, {
@@ -351,18 +351,19 @@ export function listMessages(
     limit: options.limit,
     cursor: options.cursor ?? undefined,
     group: options.grouped === true ? 'thread' : undefined,
+    default_filter: options.filtered === true ? true : undefined,
   })
   return apiGetJson(path, { init: { signal }, schema: messagePageSchema })
 }
 
-/** With `subfolders`, the query's one folder is searched with its subfolders. */
+/** With `subfolders`, the query's one folder is searched with its subfolders; `filtered`, with its folder's or view's default filter. */
 export function searchMessages(
   query: SearchQuery,
-  options: { subfolders?: boolean; cursor?: string | null; limit?: number; grouped?: boolean } = {},
+  options: { subfolders?: boolean; cursor?: string | null; limit?: number; grouped?: boolean; filtered?: boolean } = {},
   signal?: AbortSignal,
 ): Promise<MessagePage> {
   const body = {
-    ...matchBody({ query, subfolders: options.subfolders === true }),
+    ...matchBody({ query, subfolders: options.subfolders === true, filtered: options.filtered }),
     limit: options.limit,
     cursor: options.cursor ?? undefined,
     group: options.grouped === true ? 'thread' : undefined,
@@ -374,18 +375,21 @@ export function searchMessages(
 export interface MatchScope {
   query: SearchQuery
   subfolders: boolean
+  /** Narrowed by the default filter of its folder or view. */
+  filtered?: boolean
 }
 
 /**
  * A search's scope and criteria as a body, not a query string: search terms stay out of access
  * logs. The URL keeps the account as text; the API takes its number, or `*`.
  */
-export function matchBody({ query, subfolders }: MatchScope): object {
+export function matchBody({ query, subfolders, filtered = false }: MatchScope): object {
   const { account, ...terms } = query
   return {
     ...terms,
     account: account === undefined || account === '*' ? account : Number(account),
     subfolders: subfolders ? true : undefined,
+    default_filter: filtered ? true : undefined,
   }
 }
 
@@ -490,7 +494,8 @@ export async function reorderViews(ids: number[]): Promise<SavedView[]> {
 
 /**
  * A page of the view's messages, newest first, read from the index (a view by role reads its folders off it live); `grouped`, by
- * conversation; `subfolders`, *All inboxes* with INBOX's subfolders; `only`, the quick filters on.
+ * conversation; `subfolders`, *All inboxes* with INBOX's subfolders; `only`, the quick filters on;
+ * `filtered`, a saved view's default filter.
  */
 export function viewMessages(
   view: ViewKey,
@@ -500,10 +505,12 @@ export function viewMessages(
     grouped = false,
     subfolders = false,
     only = [],
-  }: { grouped?: boolean; subfolders?: boolean; only?: readonly ('unread' | 'flagged' | 'has_attachment')[] } = {},
+    filtered = false,
+  }: { grouped?: boolean; subfolders?: boolean; only?: readonly ('unread' | 'flagged' | 'has_attachment')[]; filtered?: boolean } = {},
 ): Promise<ViewPage> {
   const path = withQuery(`${viewsPath}/${String(view)}/messages`, {
     subfolders: subfolders ? true : undefined,
+    default_filter: filtered ? true : undefined,
     unread: only.includes('unread') ? true : undefined,
     flagged: only.includes('flagged') ? true : undefined,
     has_attachment: only.includes('has_attachment') ? true : undefined,
@@ -511,6 +518,65 @@ export function viewMessages(
     group: grouped ? 'thread' : undefined,
   })
   return apiGetJson(path, { init: { signal }, schema: viewPageSchema })
+}
+
+/**
+ * A default filter: a line of the search syntax, criteria only, a folder's (`account_id` and
+ * `folder`) or a saved view's (`view_id`), applied whenever that list opens.
+ */
+const defaultFilterSchema = z.object({
+  account_id: accountIdSchema.nullable(),
+  folder: z.string().nullable(),
+  view_id: z.number().nullable(),
+  query: z.string(),
+})
+export type DefaultFilter = z.infer<typeof defaultFilterSchema>
+const defaultFiltersSchema = z.object({ filters: z.array(defaultFilterSchema) })
+const hiddenSchema = z.object({ hidden: z.number() })
+
+/** The user's default filters. */
+export async function listDefaultFilters(signal?: AbortSignal): Promise<DefaultFilter[]> {
+  const answer = await apiGetJson(`${base}/default-filters`, { init: { signal }, schema: defaultFiltersSchema })
+  return answer.filters
+}
+
+/** Sets the folder's default filter, in place of the one it had. */
+export function setFolderFilter(accountId: AccountId, folder: string, query: string): Promise<DefaultFilter> {
+  return apiPutJson(`${accountPath(accountId)}/default-filter`, { folder, query }, { schema: defaultFilterSchema })
+}
+
+export async function clearFolderFilter(accountId: AccountId, folder: string): Promise<void> {
+  await apiDelete(withQuery(`${accountPath(accountId)}/default-filter`, { folder }))
+}
+
+/** Sets the saved view's default filter, in place of the one it had. */
+export function setViewFilter(view: number, query: string): Promise<DefaultFilter> {
+  return apiPutJson(`${viewsPath}/${String(view)}/default-filter`, { query }, { schema: defaultFilterSchema })
+}
+
+export async function clearViewFilter(view: number): Promise<void> {
+  await apiDelete(`${viewsPath}/${String(view)}/default-filter`)
+}
+
+/** How many messages the folder's default filter hides (`grouped`: conversations, where the index reads it). */
+export async function folderHidden(
+  accountId: AccountId,
+  folder: string,
+  { subfolders = false, grouped = false }: { subfolders?: boolean; grouped?: boolean },
+  signal?: AbortSignal,
+): Promise<number> {
+  const path = withQuery(`${accountPath(accountId)}/default-filter/hidden`, {
+    folder,
+    subfolders: subfolders ? true : undefined,
+    group: grouped ? 'thread' : undefined,
+  })
+  return (await apiGetJson(path, { init: { signal }, schema: hiddenSchema })).hidden
+}
+
+/** How many messages the saved view's default filter hides, as `folderHidden`. */
+export async function viewHidden(view: number, grouped: boolean, signal?: AbortSignal): Promise<number> {
+  const path = withQuery(`${viewsPath}/${String(view)}/default-filter/hidden`, { group: grouped ? 'thread' : undefined })
+  return (await apiGetJson(path, { init: { signal }, schema: hiddenSchema })).hidden
 }
 
 /** What a list shows, to refresh: a folder or a search's scope, a search's folders, or a view. */

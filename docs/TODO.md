@@ -411,10 +411,10 @@ To discuss before this milestone starts; none of it is decided.
       beyond today's one `in:` and one `account:` (or `*`): `sources` on the search, count, bulk
       and refresh routes. Saved as a view only without other terms (`saved_view` keeps folders or
       a line, not both).
-- [ ] **Default filter on lists** (proposal, after *NOT and OR in search* and *Handled mark*) — a
-      filter such as "hide handled" on lists and searches: per folder or view, off by default, a
-      removable chip with the count it hides, kept by a search started there but never by *Search
-      all mail*.
+- [x] **Default filter on lists** — a filter such as "hide handled" on lists and searches: per
+      folder or saved view, off by default, a removable chip with the count it hides, kept by a
+      search started there but never by *Search all mail*; a row that stops matching stays until
+      the list is left or refreshed.
 
 #### 13. Integrations
 

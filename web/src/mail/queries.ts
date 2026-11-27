@@ -2,10 +2,12 @@ import { useQueries, type QueryClient, type UseQueryOptions } from '@tanstack/re
 
 import type { AccountId } from '@/api/accounts.ts'
 import {
+  listDefaultFilters,
   listMailFolders,
   listViews,
   readMessage,
   readThread,
+  type DefaultFilter,
   type FlagChange,
   type MailFolder,
   type MessagePage,
@@ -44,6 +46,9 @@ export const SNOOZES_KEY = ['mail-snoozes'] as const
 
 /** The user's saved views. */
 export const VIEWS_KEY = ['mail-views'] as const
+
+/** The user's default filters, of folders and saved views. */
+export const DEFAULT_FILTERS_KEY = ['mail-default-filters'] as const
 
 /** Every account's mail index status. */
 export const INDEX_KEY = ['mail-index'] as const
@@ -271,6 +276,11 @@ export function foldersQuery(account: AccountId): UseQueryOptions<MailFolder[], 
 /** The user's saved views, in their order. */
 export function viewsQuery(): UseQueryOptions<SavedView[], Error, SavedView[]> {
   return { queryKey: VIEWS_KEY, queryFn: ({ signal }) => listViews(signal) }
+}
+
+/** The user's default filters, as the lists read them. */
+export function defaultFiltersQuery(): UseQueryOptions<DefaultFilter[], Error, DefaultFilter[]> {
+  return { queryKey: DEFAULT_FILTERS_KEY, queryFn: ({ signal }) => listDefaultFilters(signal) }
 }
 
 /** A page read through the cache on request (the list scrolled near its end), dropped once `signal` aborts (an unmount). */

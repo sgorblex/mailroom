@@ -175,5 +175,26 @@ describe('the quick filters', () => {
     await waitFor(() => {
       expect(history.location.search).toContain(`message=${String(first?.ref)}`)
     })
+    await waitFor(() => {
+      expect(bodiesTo(fetchMock, '/api/v1/mail/messages/flag')).toContainEqual({ refs: [first?.ref], seen: true })
+    })
+
+    // Read again without either: both stay, not only the one changed last.
+    fake.searchResult = {
+      messages: [5, 4, 3].map((uid) => messageItem(WORK, 'INBOX', uid, { flags: unreadFlags })),
+      next_cursor: null,
+      failures: [],
+    }
+    act(() => {
+      source.send('new_mail', { account: WORK, folder: 'INBOX', count: 1, messages: [] })
+    })
+    await within(list).findByText('Message 5')
+    expect(within(list).getAllByRole('listitem').map((row) => /Message \d/.exec(row.textContent)?.[0])).toEqual([
+      'Message 5',
+      'Message 4',
+      'Message 3',
+      'Message 2',
+      'Message 1',
+    ])
   })
 })

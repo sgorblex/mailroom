@@ -836,6 +836,36 @@ def read_page_rows(
     return out
 
 
+def count_held(
+    db: Session,
+    user_id: int,
+    sources: Sequence[IndexSource],
+    query: SearchQuery | None,
+    *,
+    zone: TimeZoneName,
+    conversations: bool = False,
+) -> int:
+    """How many of the sources' rows match ``query`` (``zone`` as ``read_rows``'s); with
+    ``conversations``, how many conversations they make, as ``read_conversations`` groups them:
+    within one account by ``thread_key``, a row without one alone."""
+    if not sources:
+        return 0
+    message, folder = MailIndexMessage, MailIndexFolder
+    where = _of_sources(user_id, sources, query, zone)
+    if not conversations:
+        return db.scalar(select(func.count()).select_from(message).where(*where)) or 0
+    alone = select(func.count()).select_from(message).where(*where, message.thread_key.is_(None))
+    threads = (
+        select(folder.account_id, message.thread_key)
+        .join(folder, and_(folder.id == message.folder_id, folder.user_id == message.user_id))
+        .where(*where, message.thread_key.is_not(None))
+        .distinct()
+        .subquery()
+    )
+    joined = db.scalar(select(func.count()).select_from(threads)) or 0
+    return (db.scalar(alone) or 0) + joined
+
+
 def page_of(
     messages: Sequence[MessageSummary],
     conversations: Sequence[Conversation] | None,

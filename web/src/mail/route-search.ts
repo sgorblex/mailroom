@@ -11,7 +11,8 @@ export type QuickFilter = (typeof QUICK_FILTERS)[number]
  * listed it), the open message (its ref) and, when it was opened as a conversation's row, that
  * row's ref (`thread`), a search or a view (`view`) in place of the folder, or a search over the view it was
  * started from, the
- * quick filters narrowing a folder or a search (`only`), the Snoozed or Scheduled list open over
+ * quick filters narrowing a folder or a search (`only`), the default filter of the folder or view
+ * set aside for this visit (`unfiltered`), the Snoozed or Scheduled list open over
  * it (`list`, as Home links to them), and the composer: `compose-session.ts` says what `compose` holds.
  * Kept out of the screen's own chunk: the router validates it before the screen loads.
  */
@@ -24,6 +25,7 @@ export interface MailSearch {
   q?: SearchQuery
   view?: ViewKey
   only?: QuickFilter[]
+  unfiltered?: true
   list?: MailList
   compose?: string
 }
@@ -195,6 +197,9 @@ export function validateMailSearch(raw: Record<string, unknown>): MailSearch {
   }
   if (only !== undefined) {
     search.only = only
+  }
+  if (raw['unfiltered'] === true) {
+    search.unfiltered = true
   }
   if (list !== undefined) {
     search.list = list
