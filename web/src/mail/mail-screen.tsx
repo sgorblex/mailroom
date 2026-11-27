@@ -10,6 +10,7 @@ import { accountErrorMessage } from '@/accounts/messages.ts'
 import { type AccountId, listAccounts, type Account } from '@/api/accounts.ts'
 import {
   ALL_INBOXES,
+  isBuiltInView,
   listMessages,
   searchMessages,
   viewMessages,
@@ -64,10 +65,10 @@ import { SpamFilterOffer } from './spam-filter-offer.tsx'
 import { OutcomeAnnouncer, Toolbar } from './toolbar.tsx'
 import { QuickFilters } from './quick-filters.tsx'
 import { listQuery, shownView, type MailSearch, type QuickFilter } from './route-search.ts'
-import { NoFoldersNotice, NotIndexedNotice } from './saved-views.tsx'
+import { IndexOffer, NoFoldersNotice, NotIndexedNotice } from './saved-views.tsx'
 import { isSameFolder, loadedFolders, roleFolder, useTriage } from './triage-context.ts'
 import { TriageProvider } from './triage-provider.tsx'
-import { viewFolder, viewInterest, viewScopes, viewSource, type ShownView } from './views.ts'
+import { viewFolder, viewInterest, viewOf, viewScopes, viewSource, type ShownView } from './views.ts'
 
 const DEFAULT_FOLDER = 'INBOX'
 /** The account last shown on this device, whose folders `/mail` without one shows. */
@@ -161,8 +162,7 @@ export function MailScreen(): ReactElement {
   const requested = search.sub ?? storedSubfolders(accountId, folder)
   const listed = listQuery(accountId, folder, search.q, search.only)
   const view = shownView(search)
-  const viewOf = (key: ViewKey): ShownView | undefined =>
-    key === ALL_INBOXES ? ALL_INBOXES : savedViews?.find((each) => each.id === key)
+  const viewOfKey = (key: ViewKey): ShownView | undefined => viewOf(key, savedViews)
   const closeList = (): void => {
     void navigate({ to: '/mail', search: (previous) => ({ ...previous, list: undefined }), replace: true })
   }
@@ -177,9 +177,9 @@ export function MailScreen(): ReactElement {
             )}
             sourceFolder={
               view !== undefined
-                ? viewFolder(viewOf(view), included)
+                ? viewFolder(viewOfKey(view), included)
                 : listed?.view !== undefined
-                  ? viewFolder(viewOf(listed.view), included)
+                  ? viewFolder(viewOfKey(listed.view), included)
                   : shownFolder(folder, listed)
             }
             accounts={accountIds}
@@ -732,11 +732,12 @@ const Listing = memo(function Listing({
   )
   const saved = useQuery(viewsQuery()).data
   const scopes = useMemo(() => {
-    const inView = searchedView === ALL_INBOXES ? ALL_INBOXES : saved?.find((each) => each.id === searchedView)
+    const inView = searchedView === undefined ? undefined : viewOf(searchedView, saved)
     if (inView === undefined) {
       return scope === null ? [] : [scope]
     }
-    return query?.text === undefined && query?.gmail_query === undefined ? viewScopes(inView, accounts, included ? (id) => loadedFolders(folders[id]) : null) : []
+    const lists = (id: AccountId): MailFolder[] | undefined => loadedFolders(folders[id])
+    return query?.text === undefined && query?.gmail_query === undefined ? viewScopes(inView, accounts, included ? lists : null, lists) : []
   }, [scope, searchedView, saved, query, accounts, included, folders])
   const live = q === undefined && (shownFolder?.role === 'drafts' || shownFolder?.role === 'sent')
   const queryClient = useQueryClient()
@@ -783,9 +784,10 @@ const Listing = memo(function Listing({
 })
 
 /**
- * A view's messages, read from the index only: its folders left out are named above the list. A
- * change to one of its folders reads its first page again, as does one of them getting ready. A
- * view whose folders are all gone says so instead, with its edit.
+ * A view's messages, read from the index (a view by role reads its folders off it live): its
+ * folders left out are named above the list, and above *All junk* and *All trash* those read live
+ * come with an offer to index them. A change to one of its folders reads its first page again, as
+ * does one of them getting ready. A view whose folders are all gone says so instead, with its edit.
  */
 const ViewListing = memo(function ViewListing({ accounts, view }: { accounts: Account[]; view: ViewKey }): ReactElement {
   const grouped = useConversations()
@@ -798,7 +800,7 @@ const ViewListing = memo(function ViewListing({ accounts, view }: { accounts: Ac
     [view, grouped, included, filters],
   )
   const saved = useQuery(viewsQuery()).data
-  const shown = view === ALL_INBOXES ? ALL_INBOXES : saved?.find((each) => each.id === view)
+  const shown = viewOf(view, saved)
   const { folders } = useTriage()
   const scopes = useMemo(() => {
     const lists = (id: AccountId): MailFolder[] | undefined => loadedFolders(folders[id])
@@ -823,7 +825,7 @@ const ViewListing = memo(function ViewListing({ accounts, view }: { accounts: Ac
       void queryClient.invalidateQueries({ queryKey: messagesKey(source, null) })
     }
   })
-  const noFolders = shown !== undefined && shown !== ALL_INBOXES && shown.sources?.length === 0
+  const noFolders = shown !== undefined && !isBuiltInView(shown) && shown.sources?.length === 0
   return (
     <>
       {!noFolders && (
@@ -839,6 +841,7 @@ const ViewListing = memo(function ViewListing({ accounts, view }: { accounts: Ac
       ) : (
         <>
           <NotIndexedNotice source={source} loadPage={loadPage} />
+          {(view === 'all_junk' || view === 'all_trash') && <IndexOffer view={view} source={source} loadPage={loadPage} />}
           <MessageList source={source} loadPage={loadPage} searching={false} filtered={only !== undefined} view />
         </>
       )}

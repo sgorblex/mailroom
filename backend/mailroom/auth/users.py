@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, Literal, get_args
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -16,7 +16,7 @@ from mailroom.models import User
 from mailroom_core.config import ConfigError, TimeZoneName, time_zone_name
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
     from sqlalchemy.orm import Session
 
@@ -142,6 +142,26 @@ def set_inbox_subfolders(db: Session, user: User, included: bool) -> None:
 def inbox_subfolders_of(db: Session, user_id: int) -> bool:
     """Whether the user's *All inboxes* takes in INBOX's subfolders."""
     return db.scalar(select(User.inbox_subfolders).where(User.id == user_id)) is True
+
+
+BuiltInView = Literal[
+    "all_inboxes", "all_sent", "all_drafts", "all_archive", "all_junk", "all_trash"
+]
+"""A key of the web's built-in views (``mailroom.mail.saved_views``)."""
+BUILT_IN_VIEWS: Final[tuple[BuiltInView, ...]] = get_args(BuiltInView)
+"""The built-in views, in the sidebar's order."""
+
+
+def shown_views(user: User) -> list[str]:
+    """The built-in views ``user``'s sidebar shows, in the sidebar's order."""
+    return [key for key in BUILT_IN_VIEWS if key in user.shown_views]
+
+
+def set_shown_views(db: Session, user: User, keys: Sequence[str]) -> None:
+    """Keep which built-in views ``user``'s sidebar shows: those of ``keys`` (each one of
+    ``BUILT_IN_VIEWS``)."""
+    user.shown_views = [key for key in BUILT_IN_VIEWS if key in keys]
+    db.commit()
 
 
 def set_conversations(db: Session, user: User, grouped: bool) -> None:

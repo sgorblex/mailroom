@@ -487,13 +487,24 @@ def test_without_condstore_a_fetch_inbox_s_watch_heard_is_some_mark(
     assert runs(db_session, inbox) == runs(db_session, listed) == []
 
 
+@pytest.mark.parametrize("spam_and_trash", [False, True])
 def test_on_gmail_the_labels_folders_are_all_mail_s_and_a_watch_syncs_it(
-    user_client: TestClient, db_session: Session, mailboxes: Mailboxes, user: User, account: int
+    user_client: TestClient,
+    db_session: Session,
+    mailboxes: Mailboxes,
+    user: User,
+    account: int,
+    spam_and_trash: bool,
 ) -> None:
+    """All Mail known by its role, beside Spam's and Trash's rows, as when it is the only row."""
     automatic(user_client, account)
     automatic(user_client, account, folder=["Work"])
     automatic(user_client, account, folder=["[Gmail]", "Sent Mail"])
-    all_mail = index_folder(db_session, user, account, "[Gmail]/All Mail")
+    role = "all" if spam_and_trash else None
+    all_mail = index_folder(db_session, user, account, "[Gmail]/All Mail", role=role)
+    if spam_and_trash:
+        index_folder(db_session, user, account, "[Gmail]/Spam", role="junk")
+        index_folder(db_session, user, account, "[Gmail]/Trash", role="trash", enabled=False)
     db_session.commit()
     fake = StatusServer(gmail=True)
     important = automatic(user_client, account, folder=["[Gmail]", "Important"])

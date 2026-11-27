@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Menu as MenuIcon, Search, X } from 'lucide-react'
 
 import type { Account, AccountId } from '@/api/accounts.ts'
-import { ALL_INBOXES, type ViewKey } from '@/api/mail.ts'
+import { isBuiltInView, type ViewKey } from '@/api/mail.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Dialog } from '@/components/ui/dialog.tsx'
 
@@ -14,6 +14,7 @@ import { MailSidebar } from './mail-sidebar.tsx'
 import { folderName } from './messages.ts'
 import { viewsQuery } from './queries.ts'
 import { isSameFolder, useAccountFolders } from './triage-context.ts'
+import { builtInViewName } from './views.ts'
 
 /**
  * The Mail header on a narrow screen (below `lg`, where the folder pane is no column): ☰ opening
@@ -119,7 +120,7 @@ function useShownTitle(accountId: AccountId, folder: string | null, view: ViewKe
     return t('list.results')
   }
   if (view !== null) {
-    return view === ALL_INBOXES ? t('views.allInboxes') : (saved?.find((each) => each.id === view)?.name ?? t('mail.title'))
+    return isBuiltInView(view) ? builtInViewName(t, view) : (saved?.find((each) => each.id === view)?.name ?? t('mail.title'))
   }
   if (folder === null) {
     return t('mail.title')

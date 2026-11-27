@@ -40,6 +40,7 @@ function renderSignedOut(signIn: () => Promise<void> = reject): void {
         changeIndexMaxAge: reject,
         changeConversations: reject,
         changeInboxSubfolders: reject,
+        changeShownViews: reject,
         changeUndoSend: reject,
         changeAppearance: reject,
         recheck: vi.fn(),

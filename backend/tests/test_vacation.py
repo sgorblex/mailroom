@@ -36,6 +36,7 @@ from tests.test_api_compose import (
 )
 from tests.test_mail_index_sync import synced
 from tests.test_mail_index_threads import indexed
+from tests.test_mail_index_writes import folder as index_folder
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -300,6 +301,24 @@ def test_gmail_all_mail_rows_labelled_inbox_queue_a_reply(
     assert queued(db_session) == [
         {"user_id": user.id, "account_id": 1, "ref": format_ref(inbox.message_ref)}
     ]
+
+
+@pytest.mark.parametrize("role", ["all", None])
+def test_on_gmail_all_mail_alone_says_whether_inbox_is_indexed(
+    db_session: Session, user: User, role: str | None
+) -> None:
+    """Spam's and Trash's rows are no INBOX: All Mail's is, by its role (None: not written yet,
+    the only row without one)."""
+    all_mail = index_folder(db_session, user, 1, "[Gmail]/All Mail", role=role, enabled=False)
+    index_folder(db_session, user, 1, "[Gmail]/Spam", role="junk")
+    index_folder(db_session, user, 1, "[Gmail]/Trash", role="trash")
+    assert not vacation.inbox_indexed(db_session, user.id, 1)
+
+    db_session.execute(
+        text("UPDATE app.mail_index_folder SET enabled = true WHERE id = :id"), {"id": all_mail}
+    )
+    db_session.commit()
+    assert vacation.inbox_indexed(db_session, user.id, 1)
 
 
 def test_a_snoozed_message_woken_into_inbox_gets_no_reply(

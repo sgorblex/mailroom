@@ -23,6 +23,7 @@ import type {
   SuggestedAddress,
   ViewPage,
 } from '@/api/mail.ts'
+import { isRoleView, ROLE_VIEWS } from '@/api/mail.ts'
 
 type Defaulted = 'delimiter' | 'selectable' | 'uid_validity' | 'uid_next'
 export type FakeFolder = Omit<MailFolder, Defaulted> & Partial<Pick<MailFolder, Defaulted>>
@@ -1223,7 +1224,7 @@ function viewRoutes(state: FakeMailState, url: URL, init?: RequestInit): Respons
     if (page !== undefined) {
       return json(200, page)
     }
-    if (key !== 'all_inboxes' && view === undefined) {
+    if (key !== 'all_inboxes' && !isRoleView(key) && view === undefined) {
       return notFound()
     }
     const grouped = url.searchParams.get('group') === 'thread'
@@ -1232,8 +1233,14 @@ function viewRoutes(state: FakeMailState, url: URL, init?: RequestInit): Respons
       return json(200, { ...result, ...(grouped ? byConversation(state, result.messages) : {}), not_indexed: [] })
     }
     const deep = url.searchParams.get('subfolders') === 'true'
+    const role = isRoleView(key) ? ROLE_VIEWS[key] : null
     const sources =
       view?.sources ??
+      (role !== null
+        ? state.accounts.flatMap((account) =>
+            (state.folders[account] ?? []).filter((each) => each.role === role).map(({ path }) => ({ account_id: account, folder: path })),
+          )
+        : null) ??
       state.accounts.flatMap((account) =>
         ['INBOX', ...(deep ? (state.folders[account] ?? []).filter(({ path }) => path.startsWith('INBOX/')).map(({ path }) => path) : [])].map(
           (folder) => ({ account_id: account, folder }),
@@ -1290,6 +1297,13 @@ export function stubMailApi(state: FakeMailState): Mock {
       }
       const { inbox_subfolders } = JSON.parse(init?.body as string) as { inbox_subfolders: boolean }
       return json(200, { username: 'alice', is_admin: false, time_zone: null, mark_read_subfolders: true, index_max_age_days: null, conversations: false, inbox_subfolders, undo_send_seconds: 10 })
+    }
+    if (path === '/api/v1/auth/me/shown-views') {
+      if (state.failSave === true) {
+        return json(500, { detail: 'Server error' })
+      }
+      const { shown_views } = JSON.parse(init?.body as string) as { shown_views: string[] }
+      return json(200, { username: 'alice', is_admin: false, time_zone: null, mark_read_subfolders: true, index_max_age_days: null, conversations: false, shown_views, undo_send_seconds: 10 })
     }
     if (path === '/api/v1/mail/events/interest' && init?.method === 'POST') {
       return state.streamGone === true

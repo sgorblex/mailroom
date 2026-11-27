@@ -37,7 +37,7 @@ from mailroom_core import mail as core
 from mailroom_core.mail import MESSAGES, MailError, Page, PageFailure, SearchQuery, Source
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Callable, Collection, Mapping, Sequence
 
     from sqlalchemy.orm import Session
 
@@ -81,6 +81,7 @@ ACCOUNT_SECONDS: Final = 25.0
 """When an all-accounts search cuts the accounts still reading their mailbox (``timeout``
 failures), inside the pool's 30 s deadline, so the others still answer."""
 HOST_CODES: Final = MappingProxyType({PASSWORD_MISSING: PASSWORD_MISSING_TEXT})
+_ANOTHER_LISTS: Final = "That cursor is another list's; use the one from this list's previous page."
 """The app's own codes an account of an all-accounts search fails with that its cursor carries,
 each with its fixed message."""
 
@@ -306,14 +307,21 @@ def search_folders(
     limit: int = 25,
     cursor: str | None = None,
     group: bool = False,
+    archives: Collection[Source] = (),
     via: Via = "web",
 ) -> Page:
     """``query`` over ``sources``, some folders of any of the user's accounts (a folder
     ``ALL_FOLDERS``: every folder of its account), as ``search`` reads several accounts. Sources
     of an account that is not the user's are left out; a folder that cannot be read is a failure
-    of the page."""
+    of the page. ``archives``: Gmail All Mail folders among them read as *All archive*, from the
+    index only, without ``index_reads.NOT_ARCHIVED``'s rows; one off the index is left out, as
+    the view leaves it out (read live, All Mail would be INBOX's too)."""
     check_search("INBOX", query, subfolders=False)
     accounts = _accounts(ctx, user_id)
+    if archives:
+        with ctx.session_maker() as db:
+            held = index_reads.ready_rows(db, user_id, sorted({s.account for s in archives}))
+        sources = [s for s in sources if s not in archives or (s.account, s.folder) in held]
     folders: dict[int, list[str]] = {}
     for source in dict.fromkeys(sources):
         if accounts.has(source.account):
@@ -339,6 +347,7 @@ def search_folders(
         group=group,
         via=via,
         mixed=True,
+        archives=archives,
     )
 
 
@@ -356,9 +365,10 @@ def _search_several(
     group: bool,
     via: Via,
     mixed: bool = False,
+    archives: Collection[Source] = (),
 ) -> Page:
     """``query`` over the folders ``find`` gives for each ``wanted`` account, whose failures are
-    the page's (``search``); ``mixed`` as ``_from_index``'s."""
+    the page's (``search``); ``mixed`` and ``archives`` as ``_from_index``'s."""
     try:
         resumed = index_reads.decode_cursor(cursor)
         if resumed is not None:
@@ -407,6 +417,7 @@ def _search_several(
                 every_folder=every_folder,
                 group=group,
                 mixed=mixed,
+                archives=archives,
             ),
         ),
         on=usable,
@@ -659,6 +670,7 @@ def _from_index(
     every_folder: bool = False,
     group: bool = False,
     mixed: bool = False,
+    archives: Collection[Source] = (),
 ) -> Page | None:
     """A list (``query`` None) or a search of the ``sources`` of ``accounts`` read from the mail
     index (``mailroom.mail.index.reads``); None to read it live: the query needs a body's text or
@@ -670,12 +682,16 @@ def _from_index(
     (``index_reads.index_sources``). ``group``: a page of conversations
     (``index_reads.ConversationPage``), what is read live each message alone. ``mixed``: with
     some sources off the index, the others are still read from it, and only those live, merged
-    by date (``_mixed_page``)."""
+    by date (``_mixed_page``). ``archives``: Gmail All Mail sources read as *All archive*
+    (``views._archived``), never live. A cursor a view's list gave (naming it) is
+    ``invalid_argument`` here."""
     if not index_reads.readable(query):
         return None
     resumed = index_reads.decode_cursor(cursor)
     if cursor is not None and resumed is None:
         return None
+    if resumed is not None and resumed.view is not None:
+        raise MailError("invalid_argument", _ANOTHER_LISTS)
     live: _LiveRead = read_live or partial(core.read_page, connections, host_codes=HOST_CODES)
     if resumed is not None and resumed.mode == index_reads.TAIL:
         tail = [entry for entry in resumed.tail if entry[0] in accounts]
@@ -732,8 +748,11 @@ def _from_index(
             if picked is None and mixed:
                 split = _split_indexed(db, user_id, wanted, gmail, connections.folders)
                 off_zone = time_zone_of(db, user_id)
+        if picked is not None:
+            picked = _as_archives(picked, archives)
         if split is not None:
-            indexed, off = split
+            indexed, off = _as_archives(split[0], archives), split[1]
+            off = [s for s in off if s not in archives]
             off_tail: list[index_reads.TailEntry] = [
                 *((s.account, s.folder, None) for s in off),
                 *index_reads.tail_of(indexed, query, off_zone),
@@ -910,6 +929,19 @@ def _tail_page(
         None if after is None else following.encode(),
         page.failures,
     )
+
+
+def _as_archives(
+    picked: Sequence[index_reads.IndexSource], archives: Collection[Source]
+) -> list[index_reads.IndexSource]:
+    """``picked`` with Gmail's All Mail read as *All archive* where ``archives`` names it: its
+    rows without ``index_reads.NOT_ARCHIVED``'s, nothing read live."""
+    return [
+        replace(s, without=index_reads.NOT_ARCHIVED, live=())
+        if s.labels is None and Source(s.account, s.folder) in archives
+        else s
+        for s in picked
+    ]
 
 
 def _split_indexed(

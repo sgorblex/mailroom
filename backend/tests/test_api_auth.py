@@ -40,6 +40,7 @@ SIGNED_IN = {
         "index_max_age_days": None,
         "conversations": True,
         "inbox_subfolders": False,
+        "shown_views": ["all_inboxes"],
         "undo_send_seconds": 10,
         "appearance": APPEARANCE,
     },
@@ -287,6 +288,28 @@ def test_the_user_picks_whether_all_inboxes_takes_in_subfolders(
     )
     api_client.cookies.clear()
     assert api_client.put(route, json={"inbox_subfolders": True}).status_code == 401
+
+
+def test_the_user_picks_which_built_in_views_the_sidebar_shows(
+    user_client: TestClient, api_client: TestClient, db_session: Session, user: User
+) -> None:
+    route = "/api/v1/auth/me/shown-views"
+    chosen = ["all_trash", "all_sent", "all_trash"]
+    response = user_client.put(route, json={"shown_views": chosen})
+    # Each once, in the sidebar's order; All inboxes hidden too, as asked.
+    assert (response.status_code, response.json()["shown_views"]) == (
+        200,
+        ["all_sent", "all_trash"],
+    )
+    db_session.expire_all()
+    stored = db_session.get(User, user.id)
+    assert stored is not None
+    assert stored.shown_views == ["all_sent", "all_trash"]
+    for body in ({"shown_views": ["all_mail"]}, {"shown_views": "all_sent"}, {}):
+        assert user_client.put(route, json=body).status_code == 422
+    assert user_client.put(route, json={"shown_views": []}).json()["shown_views"] == []
+    api_client.cookies.clear()
+    assert api_client.put(route, json={"shown_views": []}).status_code == 401
 
 
 def test_the_user_picks_how_long_send_waits_for_an_undo(

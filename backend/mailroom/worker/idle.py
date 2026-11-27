@@ -5,7 +5,7 @@ them.
 
 ``IdleSupervisor`` runs on a thread of the worker process. It works out which folders to watch
 (``wanted_folders``), at most ``WATCHES_PER_ACCOUNT`` per account: INBOX, when the index keeps it
-(on Gmail, where All Mail is the account's only row, All Mail) or a runnable ``automatic`` rule set
+(on Gmail, which has no INBOX row, All Mail) or a runnable ``automatic`` rule set
 runs on it (``mailroom.worker.tasks.runnable_rule_sets``: enabled, on an account whose Run filters
 is on, an all-accounts one's included), and the indexed folder a browser viewed last
 (``app.mail_view_interest``, until its expiry). The rule sets on other folders get no watch: the
@@ -45,6 +45,7 @@ from mailroom.errors import SECRETS_KEY_MISSING
 from mailroom.mail.connections import PASSWORD_MISSING, PASSWORD_MISSING_TEXT, PasswordMissing
 from mailroom.mail.index import INTEREST_CHANNEL, prune_interest
 from mailroom.models import AccountFilterSettings, MailIndexFolder, MailViewInterest, RuleSet
+from mailroom.models.mail_index import inbox_rows
 from mailroom.worker.tasks import (
     queue_folder_sync,
     queue_rule_folder_check,
@@ -153,30 +154,21 @@ def index_folders(
     db: Session, now: datetime
 ) -> tuple[dict[tuple[int, int, str], int], dict[_Account, str]]:
     """The indexed folders to watch, at most ``WATCHES_PER_ACCOUNT`` per account, with their ids:
-    INBOX when it is on the index (an account with no INBOX row is Gmail's, whose only row is All
-    Mail: that one), and the indexed folder a browser viewed last whose interest lasts past ``now``
-    (a Gmail label's is All Mail's; a folder off the index has nothing to keep fresh). Then the
-    accounts where All Mail stands for INBOX, with its path."""
-    rows: dict[_Account, list[tuple[str, int, bool]]] = defaultdict(list)
-    query = select(
-        MailIndexFolder.user_id,
-        MailIndexFolder.account_id,
-        MailIndexFolder.path,
-        MailIndexFolder.id,
-        MailIndexFolder.enabled,
-    ).order_by(MailIndexFolder.id)
-    for user, account, path, folder_id, enabled in db.execute(query):
-        rows[user, account].append((path, folder_id, enabled))
+    INBOX when it is on the index (on Gmail, which has no INBOX row, All Mail: ``inbox_rows``),
+    and the indexed folder a browser viewed last whose interest lasts past ``now`` (a Gmail
+    label's is All Mail's; a folder off the index has nothing to keep fresh). Then the accounts
+    where All Mail stands for INBOX, with its path."""
+    rows: dict[_Account, list[MailIndexFolder]] = defaultdict(list)
+    for row in db.scalars(select(MailIndexFolder).order_by(MailIndexFolder.id)):
+        rows[row.user_id, row.account_id].append(row)
     wanted: dict[tuple[int, int, str], int] = {}
     inbox: dict[_Account, str] = {}
     for (user, account), folders in rows.items():
-        main = [folder for folder in folders if folder[0] == INBOX]
-        main = main or (folders if len(folders) == 1 else [])
-        for path, folder_id, enabled in main:
-            if enabled:
-                wanted[user, account, path] = folder_id
-                if path != INBOX:
-                    inbox[user, account] = path
+        for row in inbox_rows(folders):
+            if row.enabled:
+                wanted[user, account, row.path] = row.id
+                if row.path != INBOX:
+                    inbox[user, account] = row.path
     viewed = db.execute(
         select(
             MailIndexFolder.user_id,

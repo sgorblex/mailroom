@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from sqlalchemy import (
     BigInteger,
@@ -26,6 +26,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from mailroom.models.base import Base
 from mailroom.models.user import User
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 INDEX_STATES: Final = ("pending", "syncing", "ready", "failed")
 """A folder's index: not built yet, being built or resynced, readable, or stopped by an error."""
@@ -58,6 +61,9 @@ class MailIndexFolder(Base):
     inbox_subfolder: Mapped[bool] = mapped_column(Boolean, server_default=false())
     """Whether it is one of INBOX's subfolders that *All inboxes* may take in
     (``mailroom.mail.index.settings``), as the account's folders were last listed."""
+    role: Mapped[str | None] = mapped_column(Text)
+    """Its role (``sent``, ``trash``...) as the account's folders were last listed, which the
+    built-in views by role read (``mailroom.mail.saved_views``); None: none."""
     uid_validity: Mapped[int | None] = mapped_column(BigInteger)
     highest_modseq: Mapped[int | None] = mapped_column(BigInteger)
     """HIGHESTMODSEQ at the last sync; None without CONDSTORE."""
@@ -71,6 +77,21 @@ class MailIndexFolder(Base):
     last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     message_count: Mapped[int] = mapped_column(Integer, server_default="0")
     unread_count: Mapped[int] = mapped_column(Integer, server_default="0")
+
+
+def inbox_rows(rows: Sequence[MailIndexFolder]) -> list[MailIndexFolder]:
+    """Of one account's rows, those its INBOX's new mail is stored in: INBOX's; on Gmail, which
+    has none (INBOX is a label of All Mail), All Mail's, by its role, never Spam's or Trash's. A
+    row whose role no turn has written yet is All Mail's when it is the only such row and none
+    has role ``all``: Gmail's Spam and Trash rows get theirs with the row."""
+    inbox = [row for row in rows if row.path.upper() == "INBOX"]
+    if inbox:
+        return inbox
+    every = [row for row in rows if row.role == "all"]
+    if every:
+        return every
+    unknown = [row for row in rows if row.role is None]
+    return unknown if len(unknown) == 1 else []
 
 
 class MailIndexMessage(Base):

@@ -431,10 +431,11 @@ def _gmail_label(folder: Sequence[str]) -> str:
 
 def _gmail_labels(db: Session, user_id: int, key: Key, uids: Iterable[int]) -> set[str] | None:
     """The labels a mark on ``uids`` of the folder ``key`` reached on a Gmail account, where a
-    message is in the folder of each label it carries: on All Mail, those its rows carry on the
-    index; None, any label, for another folder, whose UIDs the index cannot place, and for every
-    message of one (no ``uids``). Nothing off Gmail, where the index has a row for INBOX (on
-    Gmail it has All Mail's only: ``mailroom.mail.index.settings``)."""
+    message is in the folder of each label it carries: on All Mail (or Spam or Trash, rows of
+    their own once indexed), those its rows carry on the index; None, any label, for another
+    folder, whose UIDs the index cannot place, and for every message of one (no ``uids``).
+    Nothing off Gmail, where the index has a row for INBOX (on Gmail it has rows for All Mail,
+    Spam and Trash only: ``mailroom.mail.index.settings``)."""
     folder, message = MailIndexFolder, MailIndexMessage
     indexed = db.execute(
         select(folder.path, folder.enabled).where(

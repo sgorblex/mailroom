@@ -46,12 +46,14 @@ notifications](#desktop-notifications).
   While the accounts load, the list that account (or the URL's, or the view) will show is
   already being read, and is shown as read when the screen comes up; a guess the accounts prove
   wrong is never shown.
-- **Views** below the account switcher: *All inboxes* and the user's saved [views](#views), in
-  their order, each with the unread count of its folders (none for a search; on Gmail a message
-  in two of them once, [below](#views)). Opening one (`view` in the URL) lists it as a folder is
-  listed, each row naming its account and folder (a Gmail row the folder it was listed under,
-  `listed_folder`, never All Mail; by the sidebar's name, *Inbox* for INBOX), with selection, the
-  row and toolbar actions and live updates (a change
+- **Views** below the account switcher: the built-in [views](#views) the user shows (*All
+  inboxes*, then those by role: *All sent*, *All drafts*, *All archive*, *All junk*, *All
+  trash*; *Show in sidebar*, the eye beside *Views*, checks them, *All inboxes* alone until then)
+  and the user's saved views, in their order, each with the unread count of its folders (none for
+  a search or a view by role; on Gmail a message in two of them once, [below](#views)). Opening
+  one (`view` in the URL) lists it as a folder is listed, each row naming its account and folder
+  (a Gmail row the folder it was listed under, `listed_folder`, never All Mail; by the sidebar's
+  name, *Inbox* for INBOX), with selection, the row and toolbar actions and live updates (a change
   to one of its folders, or one getting ready, reads it again). Its actions send each row's
   `listed_folder` as its own source folder (`source_folders`), so a Gmail row (an All Mail ref)
   is acted on in the label folder it was listed under and leaves that one only, in a view of
@@ -2131,11 +2133,13 @@ folder off the index is read live, as before the index.
   first time the index sees it (its status below, a switch), switched on but for the folder in the
   Junk role and, off Gmail, the virtual folders (`\All` or `\Flagged` special-use, or the `all`
   or `flagged` role), whose mail other folders hold: these stay listed, off until switched on.
-  Trash is indexed. The user switches each one on or off per account. Off deletes the
+  Trash is indexed. Each row keeps its folder's role as the last listing gave it (`role`, for the
+  [views by role](#views)). The user switches each one on or off per account. Off deletes the
   folder's indexed messages and forgets its sync state; on leaves it `pending`, to be built.
-- **Gmail** (`X-GM-EXT-1`, never by host name): only All Mail (the `\All` folder) is indexed,
+- **Gmail** (`X-GM-EXT-1`, never by host name): All Mail (the `\All` folder) is indexed,
   with each message's labels. INBOX and the label folders are read from it by label, so their
-  switch is All Mail's; Spam and Trash, which All Mail leaves out, stay live. A Gmail account
+  switch is All Mail's; Spam and Trash, which All Mail leaves out, are folders of their own, off
+  until the user switches them on (never by default). A Gmail account
   whose All Mail is not listed over IMAP indexes nothing.
 - **Age limit.** The user's own (`index_max_age_days`, 1-36500 days, null for none), capped by
   the instance's `MAILROOM_INDEX_MAX_AGE_DAYS` (unset or not a whole number: no cap; clamped to
@@ -2268,7 +2272,7 @@ Routes (under `/api/v1/mail`, as the rest of the [REST contract](#rest-contract)
   "max_age_days", "max_age_cap_days", "folders"}`: the age limit in force and the cap, then each
   selectable folder in the listing's order as `{"path", "delimiter", "role", "indexed_as",
   "enabled", "total", "state", "error", "indexed", "unread", "oldest_indexed", "last_synced_at"}`.
-  `indexed_as` is `folder` (indexed on its own), `label` (Gmail, read from All Mail: `enabled` and
+  `indexed_as` is `folder` (indexed on its own; on Gmail All Mail, Spam and Trash), `label` (Gmail, read from All Mail: `enabled` and
   the sync fields are All Mail's, `indexed` and `unread` null) or `live` (never indexed, `enabled`
   false). `delimiter` is the server's hierarchy delimiter (null when it gives none); `total` is
   the server's count (null when its STATUS failed); `state` is `pending`, `syncing`, `ready` or
@@ -2281,7 +2285,7 @@ Routes (under `/api/v1/mail`, as the rest of the [REST contract](#rest-contract)
 - `PUT /index/accounts/{account_id}/folders`, `{"folder": "Archive", "enabled": false}` (a JSON
   boolean; unknown fields 422; `INBOX` in any case): `{"account_id", "folder", "enabled"}`. A
   folder the index has not seen yet is looked up on the server first: one it does not list is 404
-  `mailbox_missing`; on Gmail, any folder but All Mail is 409 `index_gmail_label`.
+  `mailbox_missing`; on Gmail, any folder but All Mail, Spam and Trash is 409 `index_gmail_label`.
 - `PUT /api/v1/auth/me/index-max-age`, `{"index_max_age_days": 365}` (a JSON integer, or null):
   sets the user's own limit; `auth/me`'s `user` carries it.
 
@@ -2556,11 +2560,12 @@ handles pushes and notification clicks only: no fetch handler, no cache (offline
 
 A view is a list of the user's mail kept in the sidebar: some folders of any of their accounts,
 or a search in the [search syntax](#search-syntax), read from the [index](#index) only. *All
-inboxes* is built in: INBOX of every account (on Gmail, All Mail's rows labelled INBOX). The
-others are the user's saved views (`app.saved_view`: name, folders or search, a search's
-`subfolders`, position), theirs alone and gone with them; removing an account takes its folders
-out of every view (one left with none lists nothing, which the web says, offering its edit) and
-deletes the searches whose `account:` names it, as its rule sets go.
+inboxes* is built in: INBOX of every account (on Gmail, All Mail's rows labelled INBOX); so are
+the views by role, [below](#views-by-role). The others are the user's saved views
+(`app.saved_view`: name, folders or search, a search's `subfolders`, position), theirs alone and
+gone with them; removing an account takes its folders out of every view (one left with none lists
+nothing, which the web says, offering its edit) and deletes the searches whose `account:` names
+it, as its rule sets go.
 A folder renamed in Mailroom ([Folder management](#folder-management)) stays in the views under
 its new path, its subfolders too, and so does it in the `in:` of a search whose `account:` names
 its account (by id, name or login; a search of every account names a path, and is left); one
@@ -2604,7 +2609,8 @@ labels are All Mail's.
   answers as [a list](#get-accountsaccount_idmessagesfolderinboxlimit25cursorsubfoldersfalse),
   plus `not_indexed`: the view's folders off the index or not ready, left out, on the first page
   (`folder` `*`: an account's every folder). Its folders' rows are merged newest first on the
-  index's cursor; nothing is read live, not even what an age limit leaves out. A search reads
+  index's cursor; nothing is read live, not even what an age limit leaves out (but in a
+  [view by role](#views-by-role)). A search reads
   `in:`'s folder (`*`: every folder, as a search's), else INBOX, of `account:`'s account, else of
   every account, as `POST /search` does; an `account:` that no longer names one, or names by
   number an account not the user's, is 404 `not_found` (never an empty list), a line that no
@@ -2615,6 +2621,7 @@ labels are All Mail's.
   Each Gmail row names the folder it was listed under (`listed_folder`), which an action on it
   sends back (`source_folders`), so it leaves that folder's label only. `group=thread` groups it
   [by conversation](#conversations), every folder of the view together. MCP has no views.
+- A cursor names the view it was read in: another view refuses it (400 `invalid_argument`).
 - A [search in a view](#search-scope) of folders reads the folders the index holds from it and
   only the others live, merged newest first by arrival (a cursor going on in both, a row before a
   message read live that arrived at the same time); with All Mail among them, Gmail's labels of it
@@ -2630,6 +2637,40 @@ labels are All Mail's.
   unread rows carrying any of their labels (`{"account_id", "unread"}`, null where the folders'
   own counts add up: elsewhere, Spam or Trash among them, All Mail not held whole), the sum
   meanwhile. While a view is shown the live updates stream holds its folders' interest (below).
+
+### Views by role
+
+*All sent*, *All drafts*, *All archive*, *All junk* and *All trash* (`all_sent`, `all_drafts`,
+`all_archive`, `all_junk`, `all_trash` wherever `all_inboxes` is taken: the messages route, a
+search's `view`, a refresh) list the folder with that role of every account, so a new account
+joins them. Each account's folder is the one its last index turn named with the role
+(`mail_index_folder.role`), else the one its server lists with it (an account whose turn named
+roles, its INBOX's among them, and none of this one has none). On Gmail Sent and Drafts are read
+from All Mail by label, each row listed under its folder, and *All archive* is All Mail without
+INBOX, Sent and Drafts, received mail that was archived (its rows labelled none of `\Inbox`,
+`\Sent` and `\Draft`, acted on from All Mail itself); a Gmail label named Archive is not it, in
+the web as on the server. A search in it leaves the same rows out.
+
+Unlike the other views, a folder off the index (or not ready) is read live, merged by arrival with
+the index's rows, a cursor going on in both, as a [search in a view](#search-scope) reads; so is
+what an age limit leaves out. An account that cannot be read is a failure of the page, named; only
+Gmail's *All archive* while All Mail is off the index cannot be read live (All Mail live would be
+INBOX's too) and is left out in `not_indexed` (a search in it reads nothing of it); nor is what
+All Mail's age limit leaves out of it, named in `age_limited` and by the web above the list. The
+first page names the folders read live in `read_live` (`[{"account_id", "folder", "building"}]`,
+`building` true for one switched on that the index is still building; `age_limited` without it). A cursor names the view by role it was read in, and its live part the role's
+folders: one naming another folder is 400 `invalid_argument`, as is a view's cursor given to a
+folder's list or a search. None counts unread mail in the sidebar: own copies,
+filed or discarded mail asks nothing of the user. None has a ⋯ menu.
+
+Hidden in the sidebar until the user shows them (`shown_views`, per user,
+[`nonfunctional-requirements.md`](nonfunctional-requirements.md) — *Sign-in*), *All inboxes*
+alone shown by default; *Show in sidebar* checks or unchecks each, *All inboxes* too. Above *All
+junk* and *All trash*, while some accounts' folders are read live, a notice offers to index them
+(headers only, as every indexed folder; Gmail's Spam and Trash too), each account's or all at once
+(`PUT /index/accounts/{id}/folders`), with a link to the *Index* settings that choose them; one
+switched on already, still being built, is named as such instead of offered, and the notice goes
+once nothing is read live.
 
 ## Conversations
 

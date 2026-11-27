@@ -1,5 +1,5 @@
 import type { AccountId } from '@/api/accounts.ts'
-import { ALL_INBOXES, SEARCH_FLAG_FIELDS, SEARCH_TEXT_FIELDS, type SearchQuery, type ViewKey } from '@/api/mail.ts'
+import { isBuiltInView, SEARCH_FLAG_FIELDS, SEARCH_TEXT_FIELDS, type SearchQuery, type ViewKey } from '@/api/mail.ts'
 
 /** The quick filters above the list, each a search criterion set to true. */
 export const QUICK_FILTERS = ['unread', 'flagged', 'has_attachment'] as const
@@ -86,9 +86,9 @@ export function searchQuery(value: unknown): SearchQuery | undefined {
   return query
 }
 
-/** A saved view's id, or `all_inboxes`. */
+/** A saved view's id, or a built-in view's key (`all_inboxes`, `all_sent`...). */
 export function viewKey(value: unknown): ViewKey | undefined {
-  return value === ALL_INBOXES ? ALL_INBOXES : positiveId(value)
+  return isBuiltInView(value) ? value : positiveId(value)
 }
 
 /** The view the list shows: the one open, unless a search is shown over it. */

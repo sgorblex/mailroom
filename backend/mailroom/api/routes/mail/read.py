@@ -25,6 +25,7 @@ from mailroom.api.routes.mail._shared import (
     mail_router,
 )
 from mailroom.api.token_access import open_to_tokens
+from mailroom.auth.users import BuiltInView
 from mailroom.filters.drafts import MessageDraft, message_draft
 from mailroom.mail import remote_senders, saved_views, sender_views, service, unsubscribe
 from mailroom.mail.print_page import printable_page
@@ -434,9 +435,10 @@ def messages(
 
 
 class SearchRequest(MatchRequest):
-    view: Annotated[int, Field(ge=1, le=MAX_SAFE_INTEGER)] | Literal["all_inboxes"] | None = None
-    """A saved view of folders to search in, or All inboxes (with ``subfolders``, INBOX's
-    subfolders too), in place of ``account`` and ``folder``."""
+    view: Annotated[int, Field(ge=1, le=MAX_SAFE_INTEGER)] | BuiltInView | None = None
+    """A saved view of folders to search in, or a built-in view (All inboxes, with
+    ``subfolders`` INBOX's subfolders too; a view by role), in place of ``account`` and
+    ``folder``."""
     limit: Annotated[int, Field(ge=1, le=MAX_PAGE_SIZE)] = PAGE_SIZE
     cursor: Annotated[str | None, Field(max_length=service.MAX_CURSOR)] = None
     group: Literal["thread"] | None = None
@@ -456,14 +458,15 @@ class SearchRequest(MatchRequest):
 @open_to_tokens("mail_read")
 def search(request: SearchRequest, ctx: Context, db: DbSession, user: CurrentUser) -> MessagePage:
     if request.view is not None:
-        sources = saved_views.searched_folders(
-            ctx, db, user.id, request.view, subfolders=request.subfolders
+        sources, archives = saved_views.searched_folders(
+            ctx, db, user.id, request.view, subfolders=request.subfolders, via=ctx.origin.via
         )
         page = service.search_folders(
             ctx,
             user.id,
             sources,
             request.query(),
+            archives=archives,
             limit=request.limit,
             cursor=request.cursor,
             group=request.group == "thread",

@@ -12,12 +12,13 @@ from sqlalchemy import (
     Identity,
     Integer,
     String,
+    Text,
     false,
     func,
     text,
     true,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from mailroom.models.base import Base
@@ -47,6 +48,10 @@ class User(Base):
     conversations: Mapped[bool] = mapped_column(Boolean, server_default=true())
     # Whether the web's *All inboxes* takes in INBOX's subfolders.
     inbox_subfolders: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    # The built-in views the web's sidebar shows (``mailroom.mail.saved_views.BUILT_IN``).
+    shown_views: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), server_default=text("'{all_inboxes}'")
+    )
     # How long the web's Send holds a message for an Undo, in seconds; 0 sends at once.
     undo_send_seconds: Mapped[int] = mapped_column(Integer, server_default=text("10"))
     # How the web looks, on every device: only the choices made (``mailroom.auth.appearance``).

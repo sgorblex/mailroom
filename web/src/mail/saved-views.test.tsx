@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import type { UserJson } from '@/api/auth.ts'
 import { MAX_VIEW_FOLDERS, type SavedView } from '@/api/mail.ts'
 import { FakeEventSource, stubEventSource } from '@/test/fake-event-source.ts'
 import { bodiesTo, HOME, messageItem, queriesTo, stubMailApi, WORK, type FakeMailState } from '@/test/fake-mail-api.ts'
@@ -579,5 +580,195 @@ describe('Save as view', () => {
     expect(button).toHaveAttribute('aria-disabled', 'true')
     await userEvent.click(button)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+})
+
+describe('the built-in views by role', () => {
+  const ALICE: UserJson = { username: 'alice', is_admin: false, time_zone: null, mark_read_subfolders: true, index_max_age_days: null, conversations: false, undo_send_seconds: 10 }
+
+  function withRoles(fields: Partial<FakeMailState> = {}): FakeMailState {
+    const base = state(fields)
+    base.folders[WORK]?.push({ path: 'Sent', role: 'sent', unread: 2, total: 3 }, { path: 'Junk', role: 'junk', unread: 6, total: 6 })
+    base.folders[HOME]?.push({ path: 'Sent Items', role: 'sent', unread: 0, total: 1 })
+    base.messages['1/Sent'] = [messageItem(WORK, 'Sent', 9, { subject: 'Sent from work' })]
+    base.messages['2/Sent Items'] = [messageItem(HOME, 'Sent Items', 8, { subject: 'Sent from home' })]
+    return base
+  }
+
+  it('are hidden until shown from the sidebar, then listed after All inboxes without a count or a menu', async () => {
+    const fetchMock = stubMailApi(withRoles())
+    renderMailApp('/mail', { user: ALICE })
+
+    await screen.findByRole('list', { name: 'Messages' })
+    await waitFor(() => {
+      expect(viewNames()).toEqual(['All inboxes1', 'Lists4', 'Unread from Ada'])
+    })
+    const eye = screen.getByRole('button', { name: 'Show in sidebar' })
+    expect(eye).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.click(eye)
+    expect(eye).toHaveAttribute('aria-expanded', 'true')
+    const menu = screen.getByRole('menu', { name: 'Show in sidebar' })
+    expect(within(menu).getByRole('menuitemcheckbox', { name: 'All inboxes' })).toHaveAttribute('aria-checked', 'true')
+    await userEvent.click(within(menu).getByRole('menuitemcheckbox', { name: 'All sent' }))
+
+    await waitFor(() => {
+      expect(viewNames()).toEqual(['All inboxes1', 'All sent', 'Lists4', 'Unread from Ada'])
+    })
+    expect(bodiesTo(fetchMock, '/api/v1/auth/me/shown-views')).toEqual([{ shown_views: ['all_inboxes', 'all_sent'] }])
+    expect(within(views()).queryByRole('button', { name: 'Actions for All sent' })).not.toBeInTheDocument()
+
+    // Its list: each account's Sent, read as a view.
+    await userEvent.click(within(views()).getByRole('link', { name: 'All sent' }))
+    const list = await screen.findByRole('list', { name: 'Messages' })
+    await within(list).findByRole('link', { name: /Sent from home/ })
+    expect(within(list).getByRole('link', { name: /Sent from work/ })).toBeInTheDocument()
+    expect(queriesTo(fetchMock, '/api/v1/mail/views/all_sent/messages')).toHaveLength(1)
+  })
+
+  it('keep both of two quick choices, the second made before the first is saved', async () => {
+    let release = (): void => undefined
+    const first = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let held = false
+    const fetchMock = stubMailApi(
+      withRoles({
+        hold: (request) => {
+          if (request !== 'PUT /api/v1/auth/me/shown-views' || held) {
+            return undefined
+          }
+          held = true
+          return first
+        },
+      }),
+    )
+    renderMailApp('/mail', { user: ALICE })
+
+    await screen.findByRole('list', { name: 'Messages' })
+    const pick = async (name: string): Promise<void> => {
+      if (screen.queryByRole('menu', { name: 'Show in sidebar' }) === null) {
+        await userEvent.click(screen.getByRole('button', { name: 'Show in sidebar' }))
+      }
+      await userEvent.click(within(screen.getByRole('menu', { name: 'Show in sidebar' })).getByRole('menuitemcheckbox', { name }))
+    }
+    await pick('All sent')
+    await pick('All junk')
+    release()
+    await waitFor(() => {
+      expect(viewNames()).toEqual(['All inboxes1', 'All sent', 'All junk', 'Lists4', 'Unread from Ada'])
+    })
+    expect(bodiesTo(fetchMock, '/api/v1/auth/me/shown-views')).toEqual([
+      { shown_views: ['all_inboxes', 'all_sent'] },
+      { shown_views: ['all_inboxes', 'all_sent', 'all_junk'] },
+    ])
+  })
+
+  it('name a junk folder already switched on, still being indexed, rather than offer it', async () => {
+    stubMailApi(
+      withRoles({
+        viewPages: {
+          all_junk: {
+            messages: [],
+            next_cursor: null,
+            failures: [],
+            not_indexed: [],
+            read_live: [
+              { account_id: WORK, folder: 'Junk', building: false },
+              { account_id: HOME, folder: 'Spam', building: true },
+            ],
+          },
+        },
+      }),
+    )
+    renderMailApp('/mail?view=all_junk', { user: { ...ALICE, shown_views: ['all_inboxes', 'all_junk'] } })
+
+    expect(await screen.findByText('The junk folder of work is read from the server each time, as it is not indexed.')).toBeInTheDocument()
+    expect(screen.getByText('Still being indexed, read from the server until then: home: Spam.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Index it' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Index home' })).not.toBeInTheDocument()
+  })
+
+  it("name the archive's mail left out by the index's age limit", async () => {
+    stubMailApi(
+      withRoles({
+        viewPages: {
+          all_archive: {
+            messages: [],
+            next_cursor: null,
+            failures: [],
+            not_indexed: [],
+            age_limited: [{ account_id: HOME, folder: '[Gmail]/All Mail' }],
+          },
+        },
+      }),
+    )
+    renderMailApp('/mail?view=all_archive', { user: { ...ALICE, shown_views: ['all_inboxes', 'all_archive'] } })
+
+    expect(await screen.findByText("Mail older than the index's age limit is left out of: home: [Gmail]/All Mail.")).toBeInTheDocument()
+  })
+
+  it('stop saying indexing started once the folders are built', async () => {
+    const junk = { messages: [], next_cursor: null, failures: [], not_indexed: [], read_live: [{ account_id: WORK, folder: 'Junk', building: false }] }
+    const fake = withRoles({
+      viewPages: { all_junk: junk },
+      index: { [String(WORK)]: { folders: [] } },
+      hold: (request) => {
+        if (request === `PUT /api/v1/mail/index/accounts/${String(WORK)}/folders`) {
+          junk.read_live = [{ account_id: WORK, folder: 'Junk', building: true }]
+        }
+        return undefined
+      },
+    })
+    stubMailApi(fake)
+    renderMailApp('/mail?view=all_junk', { user: { ...ALICE, shown_views: ['all_inboxes', 'all_junk'] } })
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Index it' }))
+    expect(await screen.findByText(/Indexing started/)).toBeInTheDocument()
+    expect(await screen.findByText('Still being indexed, read from the server until then: work: Junk.')).toBeInTheDocument()
+    // Built: the view reads it from the index, nothing live.
+    junk.read_live = []
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+    await waitFor(() => {
+      expect(screen.queryByText(/Indexing started/)).not.toBeInTheDocument()
+    })
+    expect(screen.queryByText(/Still being indexed/)).not.toBeInTheDocument()
+  })
+
+  it('offer to index the junk folders read live, per account or all', async () => {
+    const fetchMock = stubMailApi(
+      withRoles({
+        viewPages: {
+          all_junk: {
+            messages: [messageItem(WORK, 'Junk', 4, { subject: 'Cheap watches' })],
+            next_cursor: null,
+            failures: [],
+            not_indexed: [],
+            read_live: [
+              { account_id: WORK, folder: 'Junk', building: false },
+              { account_id: HOME, folder: 'Spam', building: false },
+            ],
+          },
+        },
+        index: {
+          [String(WORK)]: { folders: [] },
+          [String(HOME)]: { folders: [] },
+        },
+      }),
+    )
+    renderMailApp('/mail?view=all_junk', { user: { ...ALICE, shown_views: ['all_inboxes', 'all_junk'] } })
+
+    expect(await screen.findByText('The junk folders of work, home are read from the server each time, as they are not indexed.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Index settings' })).toBeInTheDocument()
+    // No unread count for junk, which asks nothing of the user.
+    expect(within(views()).getByRole('link', { name: 'All junk' })).toHaveAttribute('aria-current', 'page')
+    await userEvent.click(screen.getByRole('button', { name: 'Index home' }))
+    await waitFor(() => {
+      expect(bodiesTo(fetchMock, `/api/v1/mail/index/accounts/${String(HOME)}/folders`)).toEqual([{ folder: 'Spam', enabled: true }])
+    })
+    expect(await screen.findByText(/Indexing started/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Index all' }))
+    await waitFor(() => {
+      expect(bodiesTo(fetchMock, `/api/v1/mail/index/accounts/${String(WORK)}/folders`)).toEqual([{ folder: 'Junk', enabled: true }])
+    })
   })
 })

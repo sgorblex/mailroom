@@ -111,12 +111,19 @@ def test_a_folder_off_the_index_queues_nothing(
     assert queued(db_session) == []
 
 
+@pytest.mark.parametrize("spam_and_trash", [False, True])
 def test_a_gmail_folder_syncs_all_mail(
-    user_client: TestClient, db_session: Session, user: User
+    user_client: TestClient, db_session: Session, user: User, spam_and_trash: bool
 ) -> None:
+    """All Mail alone, known by its role beside Spam's and Trash's rows (theirs carry Gmail's ids
+    too)."""
     gmail = added(user_client, new_account("gmail"))
-    all_mail = ready(db_session, user, gmail, ALL_MAIL)
+    all_mail = ready(db_session, user, gmail, ALL_MAIL, role="all" if spam_and_trash else None)
     db_session.add(message(all_mail, user.id, 1, gm_msgid=5, labels=["\\Inbox"]))
+    if spam_and_trash:
+        for path, role in (("[Gmail]/Spam", "junk"), ("[Gmail]/Trash", "trash")):
+            own = ready(db_session, user, gmail, path, role=role)
+            db_session.add(message(own, user.id, 1, gm_msgid=6, labels=[]))
     db_session.commit()
     ask(user_client, account=gmail)
     assert folders_queued(db_session) == {gmail: [all_mail]}
