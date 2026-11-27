@@ -1,9 +1,9 @@
-import { createElement, memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react'
+import { createElement, memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useSearch } from '@tanstack/react-router'
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual'
-import { Bookmark, Forward, Paperclip, Reply, Star } from 'lucide-react'
+import { Bookmark, Check, Forward, ListChecks, Paperclip, Reply, Star } from 'lucide-react'
 
 import { AccountName } from '@/accounts/account-name.tsx'
 import { useAccountHandled, useAccountLabel, useAccountName } from '@/accounts/accounts-context.ts'
@@ -31,6 +31,7 @@ import { useLongPress } from './long-press.ts'
 import { fetchPage, LIST_KEPT, messagesKey, prefetchMessage } from './queries.ts'
 import type { MailSearch } from './route-search.ts'
 import { SelectMatching } from './select-matching.tsx'
+import { SELECT_MODE_KEY } from './shortcuts.ts'
 import { SwipeRow } from './swipe-row.tsx'
 import { TOAST_RETURN_ID } from './toast.tsx'
 import { useTriageActions } from './triage-actions.ts'
@@ -94,8 +95,7 @@ export const MessageList = memo(function MessageList({
   const triage = useTriage()
   const { removed, setVisible, refreshed, flagsOf } = triage
   const { density } = useAppearance().appearance
-  // Once a row is selected, every row's checkbox shows; before, a row's on hover or focus.
-  const selecting = triage.matching !== null || triage.selection.size > 0
+  const { selectMode } = triage
   // Under quick filters, a row this screen changed so it no longer matches (read on opening it
   // under Unread) stays on show, read again too, until the source changes.
   const [kept, setKept] = useState<readonly Kept[]>([])
@@ -209,10 +209,42 @@ export const MessageList = memo(function MessageList({
       virtualizer.scrollToIndex(index, { align: 'auto' })
     }
   }, [current, loaded, virtualizer])
-  // Shift+click on a checkbox sets every row from the one clicked before to this one.
+  // Shift+click sets every row from the one toggled before to this one.
   const lastChecked = useRef<string | null>(null)
-  // On a touch screen, a finger held on a row selects it, as its hidden checkbox would.
+  // On a touch screen, a finger held on a row starts select mode with it selected.
   const longPress = useLongPress()
+  // Entering or leaving select mode swaps the control that had the focus (Select, the toolbar's
+  // way out) for another: the focus, left on nothing, goes to its stand-in.
+  const selectButton = useRef<HTMLButtonElement>(null)
+  const pane = useRef<HTMLDivElement>(null)
+  const wasSelecting = useRef(selectMode)
+  useEffect(() => {
+    if (wasSelecting.current === selectMode) {
+      return
+    }
+    wasSelecting.current = selectMode
+    if (!selectMode) {
+      lastChecked.current = null
+    }
+    if (document.activeElement === null || document.activeElement === document.body) {
+      const standIn = selectMode ? pane.current?.querySelector<HTMLInputElement>('input[name="all"]') : selectButton.current
+      standIn?.focus()
+    }
+  }, [selectMode])
+  // In select mode, a row's link says whether the row is selected (a link takes no checked state).
+  const stateId = useId()
+
+  /** Selects or deselects the row at `index`, or with `range` every row from the one toggled before; select mode starts. */
+  function toggle(index: number, selected: boolean, range: boolean): void {
+    const message = messages[index]
+    if (message === undefined) {
+      return
+    }
+    const from = range ? messages.findIndex((each) => each.ref === lastChecked.current) : -1
+    lastChecked.current = message.ref
+    triage.setSelectMode(true)
+    triage.select(from === -1 ? [message] : messages.slice(Math.min(from, index), Math.max(from, index) + 1), selected)
+  }
 
   async function loadMore(cursor: string): Promise<void> {
     setMore({ kind: 'loading' })
@@ -269,7 +301,7 @@ export const MessageList = memo(function MessageList({
   const offerMatching = match !== undefined && (triage.matching !== null || (allLoaded && nextCursor !== null))
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
+    <div ref={pane} className="flex min-h-0 flex-1 flex-col gap-3">
       {failures.length > 0 && <Failures failures={failures} />}
       {/* Every loaded row moved away is not an empty folder while there is more to load. */}
       {messages.length === 0 ? (
@@ -286,8 +318,35 @@ export const MessageList = memo(function MessageList({
         )
       ) : (
         <>
-          <SelectAll messages={messages} />
+          {selectMode ? (
+            <SelectAll messages={messages} />
+          ) : (
+            <Button
+              ref={selectButton}
+              variant="ghost"
+              size="sm"
+              title={`${t('triage.selectMode')} (${SELECT_MODE_KEY})`}
+              aria-keyshortcuts={SELECT_MODE_KEY}
+              className="self-start pointer-coarse:min-h-11"
+              onClick={() => {
+                triage.setSelectMode(true)
+              }}
+            >
+              <ListChecks aria-hidden="true" />
+              {t('triage.selectMode')}
+            </Button>
+          )}
           {offerMatching && <SelectMatching loaded={messages.length} scope={match} />}
+          {selectMode && (
+            <>
+              <span id={`${stateId}-on`} hidden>
+                {t('triage.rowSelected')}
+              </span>
+              <span id={`${stateId}-off`} hidden>
+                {t('triage.rowNotSelected')}
+              </span>
+            </>
+          )}
           {/* Its own scroll: a phone's page around it scrolls too, so it stops short of the screen. */}
           <div ref={scroller} className="max-h-[75dvh] min-h-0 overflow-y-auto rounded-lg border lg:max-h-none lg:flex-1">
             <ul
@@ -303,6 +362,9 @@ export const MessageList = memo(function MessageList({
                   return null
                 }
                 const checked = triage.matching !== null || triage.selection.has(message.ref)
+                const press = longPress.bind(() => {
+                  toggle(row.index, !checked, false)
+                })
                 return (
                   // The row's link is what takes focus: its menu key and a right-click reach it from here.
                   // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
@@ -315,8 +377,13 @@ export const MessageList = memo(function MessageList({
                     aria-setsize={nextCursor === null ? messages.length : -1}
                     className={cn(
                       'group/row absolute top-0 left-0 w-full hover:bg-accent',
-                      // The whole row, its checkbox's gutter too.
-                      message.ref === current && 'bg-accent',
+                      (message.ref === current || checked) && 'bg-accent',
+                      // Selected: a bar along its left edge too, so more than the tint says it.
+                      checked && 'before:absolute before:inset-y-0 before:left-0 before:z-10 before:w-1 before:bg-primary',
+                      // Its hidden checkbox focused, the row shows it.
+                      'has-[input:focus-visible]:outline-2 has-[input:focus-visible]:-outline-offset-2 has-[input:focus-visible]:outline-ring',
+                      // A Shift+click selects rows, not text.
+                      selectMode && 'cursor-pointer select-none',
                       // A finger held on it selects it: no text selection or link preview of the browser's.
                       'pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]',
                     )}
@@ -343,10 +410,33 @@ export const MessageList = memo(function MessageList({
                     onPointerDownCapture={() => {
                       prefetchMessage(queryClient, message.ref)
                     }}
-                    {...longPress.bind(() => {
-                      lastChecked.current = message.ref
-                      triage.select([message], !checked)
-                    })}
+                    onPointerDown={press.onPointerDown}
+                    onPointerMove={press.onPointerMove}
+                    onPointerUp={press.onPointerUp}
+                    onPointerCancel={press.onPointerCancel}
+                    // In select mode a click anywhere on the row selects or deselects it (Shift: the rows
+                    // since the one before), as Ctrl+click or ⌘+click on its link does at any time;
+                    // Enter (a click of `detail` 0) still opens it.
+                    onClickCapture={(event) => {
+                      press.onClickCapture(event)
+                      const target = event.target
+                      // Not its checkbox, nor its own buttons (the row's actions).
+                      if (
+                        event.isPropagationStopped() ||
+                        event.detail === 0 ||
+                        !(target instanceof Element) ||
+                        target.closest('input, button') !== null
+                      ) {
+                        return
+                      }
+                      const onLink = target.closest('a[data-ref]') !== null
+                      if (!(selectMode || ((event.ctrlKey || event.metaKey) && onLink))) {
+                        return
+                      }
+                      event.preventDefault()
+                      event.stopPropagation()
+                      toggle(row.index, !checked, selectMode && event.shiftKey)
+                    }}
                     onContextMenu={(event) => {
                       // A finger held on the row selects it rather than opening its menu.
                       if (longPress.held()) {
@@ -359,57 +449,60 @@ export const MessageList = memo(function MessageList({
                         return
                       }
                       event.preventDefault()
+                      // In select mode the menu acts on the selection, which the row joins.
+                      if (selectMode && !checked) {
+                        toggle(row.index, true, false)
+                      }
                       setMenu({ row: message, anchor, point: { x: event.clientX, y: event.clientY } })
                     }}
                     onKeyDown={(event) => {
                       const anchor = event.currentTarget.querySelector('a')
                       if (anchor !== null && (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey))) {
                         event.preventDefault()
+                        if (selectMode && !checked) {
+                          toggle(row.index, true, false)
+                        }
                         const rect = anchor.getBoundingClientRect()
                         setMenu({ row: message, anchor, point: { x: rect.left, y: rect.bottom } })
+                      } else if (selectMode && event.key === ' ' && event.target === anchor) {
+                        // Space on the row's link selects it, as on its checkbox; Enter opens it.
+                        event.preventDefault()
+                        toggle(row.index, !checked, event.shiftKey)
                       }
                     }}
                   >
-                    <SwipeRow message={message} compact={density === 'compact'}>
-                      {/* On a touch screen, while rows are selected, the box takes a finger's width and the row's height; elsewhere, its own size. */}
-                      <label
-                        className={cn(
-                          'flex shrink-0 pointer-coarse:self-stretch',
-                          selecting && 'pointer-coarse:w-12 pointer-coarse:items-center pointer-coarse:justify-center',
-                        )}
-                      >
-                        <input
-                          type="checkbox"
-                          name="message"
-                          value={message.ref}
-                          aria-label={t('triage.select', { subject: message.subject === '' ? t('message.noSubject') : message.subject })}
-                          className={cn(
-                            'mr-0 ml-3 size-4 shrink-0 accent-primary',
-                            density === 'compact' ? 'my-2' : 'my-3',
-                            // Hidden, not removed: it keeps its place and the keyboard still reaches it. On a touch
-                            // screen it takes no width either until a row is selected (a finger held on one).
-                            !selecting &&
-                              'opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 pointer-coarse:sr-only',
-                            selecting && 'pointer-coarse:m-0 pointer-coarse:size-5',
-                          )}
-                          checked={checked}
-                          onChange={(event) => {
-                            const from = event.nativeEvent instanceof MouseEvent && event.nativeEvent.shiftKey
-                              ? messages.findIndex((each) => each.ref === lastChecked.current)
-                              : -1
-                            lastChecked.current = message.ref
-                            triage.select(
-                              from === -1 ? [message] : messages.slice(Math.min(from, row.index), Math.max(from, row.index) + 1),
-                              event.target.checked,
-                            )
-                          }}
-                        />
-                      </label>
+                    <SwipeRow message={message} compact={density === 'compact'} selecting={selectMode}>
+                      {/* Drawn as the row's tint, bar and tick, not as a box: hidden, kept for the keyboard and screen readers. */}
+                      <input
+                        type="checkbox"
+                        name="message"
+                        value={message.ref}
+                        aria-label={t('triage.select', { subject: message.subject === '' ? t('message.noSubject') : message.subject })}
+                        className="sr-only"
+                        checked={checked}
+                        onChange={(event) => {
+                          toggle(row.index, event.target.checked, event.nativeEvent instanceof MouseEvent && event.nativeEvent.shiftKey)
+                        }}
+                      />
                       <MessageRow
                         message={message}
                         source={searching || view ? 'account' : subfolders ? 'folder' : null}
                         compact={density === 'compact'}
+                        describedBy={selectMode ? `${stateId}-${checked ? 'on' : 'off'}` : undefined}
                       />
+                      {/* In select mode, at the row's end: a tick on a selected row, an empty circle on the others. */}
+                      {selectMode && (
+                        <span
+                          aria-hidden="true"
+                          data-select-mark
+                          className={cn(
+                            'mr-3 flex size-5 shrink-0 items-center justify-center self-center rounded-full',
+                            checked ? 'bg-primary text-primary-foreground' : 'border-2 border-muted-foreground',
+                          )}
+                        >
+                          {checked && <Check className="size-3.5" strokeWidth={3} />}
+                        </span>
+                      )}
                     </SwipeRow>
                   </li>
                 )
@@ -491,10 +584,9 @@ function MessageMenu({
     compose,
     openPicker: (picker) => {
       if (!selected) {
-        triage.clearSelection()
-        triage.select([row], true)
-      }
-      if (picker === 'move') {
+        // On this row alone, the selection set aside until the picker closes.
+        triage.openPickerFor(row, picker)
+      } else if (picker === 'move') {
         triage.setPicker(true)
       } else {
         triage.setAccountPicker(true)
@@ -612,10 +704,13 @@ function MessageRow({
   message,
   source,
   compact,
+  describedBy,
 }: {
   message: MessageItem
   source: 'account' | 'folder' | null
   compact: boolean
+  /** In select mode, the text saying whether the row is selected. */
+  describedBy?: string
 }): ReactElement {
   const { t, i18n } = useTranslation(MAIL_NS)
   const handledMark = useAccountHandled()(message.account_id)
@@ -642,6 +737,7 @@ function MessageRow({
       search={(previous) => ({ ...previous, ...opened(message) })}
       aria-current={current ? 'true' : undefined}
       data-ref={message.ref}
+      aria-describedby={describedBy}
       aria-haspopup="menu"
       aria-keyshortcuts="Shift+F10"
       // The row drags its messages, not the link's URL.

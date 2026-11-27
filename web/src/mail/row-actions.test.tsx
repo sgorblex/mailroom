@@ -76,7 +76,6 @@ describe("a row's actions", () => {
     await waitFor(() => {
       expect(names(item)).toEqual([expect.stringMatching(/^Mark as (un)?read$/), 'Archive', 'Snooze'])
     })
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Select Message 8' }))
     await userEvent.click(within(item).getByRole('button', { name: 'Archive' }))
     await waitFor(() => {
       expect(bodiesTo(fetchMock, '/api/v1/mail/messages/archive')).toEqual([{ refs: [second?.ref], source_folder: 'INBOX' }])
@@ -84,16 +83,33 @@ describe("a row's actions", () => {
     expect(history.location.search).not.toContain('message=')
   })
 
+  it('are not there in select mode, where they would cover the tick and act on one row only', async () => {
+    stubMailApi(state())
+    renderMailApp('/mail', { user: alice(['read', 'archive', 'snooze']) })
+    const item = await row()
+    await waitFor(() => {
+      expect(names(item)).toHaveLength(3)
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'Select' }))
+    expect(item.querySelector('[data-row-actions]')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Stop selecting' }))
+    await waitFor(() => {
+      expect(names(item)).toHaveLength(3)
+    })
+  })
+
   it('open the picker of Move to… on the row, and ask when to snooze it', async () => {
     stubMailApi(state())
     renderMailApp('/mail', { user: alice(['move', 'snooze']) })
     const item = await row()
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Select Message 8' }))
     await userEvent.click(await within(item).findByRole('button', { name: 'Move to…' }))
     expect(screen.getByRole('checkbox', { name: 'Select Message 9' })).toBeChecked()
     expect(screen.getByRole('checkbox', { name: 'Select Message 8' })).not.toBeChecked()
     expect(await screen.findByRole('dialog', { name: 'Move to' })).toBeInTheDocument()
     await userEvent.keyboard('{Escape}')
+    // Closed unused, the picker leaves no selection and no select mode behind.
+    expect(screen.getByRole('checkbox', { name: 'Select Message 9' })).not.toBeChecked()
+    expect(screen.getByRole('button', { name: 'Select' })).toBeInTheDocument()
     await userEvent.click(within(item).getByRole('button', { name: 'Snooze' }))
     expect(await screen.findByRole('dialog', { name: /Snooze/ })).toBeInTheDocument()
   })

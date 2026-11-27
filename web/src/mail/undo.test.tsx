@@ -104,15 +104,10 @@ describe('undo', () => {
       { refs: [first?.ref, starred.ref], flagged: true },
       { refs: [first?.ref], flagged: false },
     ])
-    const star = (subject: string): HTMLElement => {
-      const row = within(list).getByRole('link', { name: new RegExp(`${subject}Preview`) }).closest('li')
-      if (row === null) {
-        throw new Error(`no row for ${subject}`)
-      }
-      return within(row).getByRole('button', { name: 'Star' })
-    }
-    expect(star('Message 10')).toHaveAttribute('aria-pressed', 'false')
-    expect(star('Message 7')).toHaveAttribute('aria-pressed', 'true')
+    // Still in select mode, where the row's own toggles are away: its link names the star mark.
+    const link = (subject: string): HTMLElement => within(list).getByRole('link', { name: new RegExp(`${subject}Preview`) })
+    expect(link('Message 10')).not.toHaveAccessibleName(/Starred/)
+    expect(link('Message 7')).toHaveAccessibleName(/Starred/)
   })
 
   it('says it cannot be undone when the server gave no new refs', async () => {

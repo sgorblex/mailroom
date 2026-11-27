@@ -1474,8 +1474,8 @@ WCAG 2.2 AA is the aim; what is enforced:
   a phone's sheets and swipe, smooth scrolling on the Profile).
 - **Touch targets:** a phone's menu entries are 44 px high at least (a sheet's, `min-h-11` in `web/src/components/ui/menu.tsx`);
   on a touch screen (`pointer-coarse:`) the selection toolbar's buttons, *Refresh*, a row's actions
-  once swiped into view, the row checkboxes while rows are selected, *Select all* and a picker's
-  entries are 44 px too, the desktop's density unchanged.
+  once swiped into view, *Select*, select mode's ✕ and its whole rows (a tap anywhere on one
+  toggles it), *Select all* and a picker's entries are 44 px too, the desktop's density unchanged.
 - **Sheets and history:** a phone's sheet adds a history entry so that Back closes it
   (`web/src/components/ui/back-closes.ts`): pushed through the router's history at the same address,
   with the sheet depth beside the router's state, and gone back over through it, both with

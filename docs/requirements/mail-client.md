@@ -197,7 +197,7 @@ takes the whole screen down to the on-screen keyboard, with a Close button, and 
 On a touch screen (whatever its width) a **swipe** of a message row runs the action the user chose
 for that side on the *Profile* (the same on every device): left moves to Trash and right archives
 unless changed; each side may instead mark read or unread, star or unstar, mark Handled or clear it,
-show the row's actions (below), or do nothing. It acts on that row alone, whatever is selected, through the same path as the
+show the row's actions (below), or do nothing; in select mode rows do not swipe (a tap selects). It acts on that row alone, whatever is selected, through the same path as the
 toolbar, with its toast and Undo. While the finger moves, the action's icon and name show behind
 the row, in its colour once letting go would run it: past 35% of the row's width, or a quick
 flick of at least 40 px; short of that the row goes back. A swipe, acting or not, never opens
@@ -208,7 +208,7 @@ and a side whose action is *Nothing*, or not available there (no Archive folder)
 A side set to show the **row's actions** runs nothing itself: it leaves the row's buttons ([row
 actions](#web-client)) on the row, in a finger's size, until one is chosen, a tap elsewhere or
 Escape; with none available on the row, that side does not move.
-A long press to select, the selection toolbar and the open message's action bar stay the way to
+Select mode (a long press), the selection toolbar and the open message's action bar stay the way to
 act without a swipe (WCAG 2.5.1, pointer gestures), and the row moves without its glide under
 *reduce motion*.
 
@@ -456,13 +456,22 @@ MCP `message_read` still never set `\Seen`.
 
 ### Web client
 
-- **Multi-select:** a checkbox per row (Shift+click sets every row from the one clicked before
-  to this one, as this one now is), and a select-all for the loaded rows. A row's checkbox shows
-  while the row is hovered or holds the focus, and every row's once one is selected; hidden, it
-  keeps its place and the keyboard still reaches it. On a touch screen it shows only once a row is
-  selected, taking no width before (screen readers still reach it): a finger held still on a row
-  selects or unselects it, instead of the browser's or the row's menu, and the lifted finger
-  opens nothing. The open row's highlight takes its whole width, its checkbox's too.
+- **Select mode:** no checkboxes on show until it starts, from the *Select* button above the
+  list, `*`, a Ctrl+click or ⌘+click on a row, or a finger held still on one (instead of the
+  browser's or the row's menu; the lifted finger opens nothing); the last two select that row.
+  In it a click or tap anywhere on a row selects or deselects it instead of opening it,
+  Shift+click sets every row from the one toggled before to this one (as this one now is), Space
+  on the row toggles it and Enter opens it; *Select all* replaces the button, for the loaded rows.
+  A selected row has the highlight's tint, a bar in the accent along its left edge and a tick at
+  its right end; the others an empty circle there; the tick takes no height. Each row keeps a real
+  checkbox, visually hidden (the row outlined while it has the focus), named for its subject. The
+  toolbar shows ✕, the count and, once something is selected, the actions. ✕ or Escape leaves select
+  mode, clearing the selection; deselecting the last row does not, but a move that takes away the
+  last selected rows does (not one made with nothing selected), as does another folder or search.
+  Rows do not swipe meanwhile, nor show their own actions (they would cover the tick). Entering it
+  from the *Select* button moves the focus to *Select all*, leaving it from ✕ back to *Select*;
+  in it each row's link is described as selected or not. `*` does nothing on an empty list,
+  where *Select* does not show either.
 - **Unread rows:** a dot in the accent at the start of the subject (read out as *Unread*), the
   sender and subject bold and the date in the accent; a read row's text is dimmed. The marks stay
   on the open and hovered rows' highlight, in either density; a conversation is unread while one
@@ -499,7 +508,7 @@ MCP `message_read` still never set `\Seen`.
   narrow even for them (Reply never); on a phone, the same at the screen's width. It acts on the open
   message (or the conversation its row stands for) whatever is selected in the list; with a
   selection its move pickers are its own, Escape closing them without clearing the selection.
-- **Toolbar** above the list, shown only while messages are selected and acting on them: Archive
+- **Toolbar** above the list, shown in select mode, acting on the selection: Archive
   (hidden when the account has no selectable archive-role folder), Report spam (likewise without a
   junk-role one), Trash, Move to… (a picker over
   the account's selectable folders, Drafts, Sent and the folder the messages are in left out),
@@ -510,9 +519,10 @@ MCP `message_read` still never set `\Seen`.
 - **A context menu on each row** (a right-click, or Shift+F10 or the context-menu key on it)
   offers the toolbar's actions, with Reply, Reply all, Forward, Print and Download .eml when it
   acts on one message,
-  each naming its key. On a selected row it acts on the selection; on any other row, on that row
-  alone, the selection left as it was, but for Move to… and Move to another account…, whose picker
-  makes the row the selection. Shift+right-click keeps the browser's own menu. The toolbar, the
+  each naming its key. In select mode it acts on the selection, which an unselected row joins;
+  otherwise on that row alone, but for Move to… and Move to another account…, whose picker
+  makes the row the selection while it is open; closed without a choice, it leaves no selection
+  and no select mode behind. Shift+right-click keeps the browser's own menu. The toolbar, the
   shortcuts, the message's action bar and these menus read one list of actions; the keys act on
   the selection, or on the open message when nothing is selected.
 - **Drag and drop:** a row dragged onto a folder of the sidebar's tree moves the selection when the
@@ -529,8 +539,8 @@ MCP `message_read` still never set `\Seen`.
   or unread, Reply, Forward, Archive, Report spam, Trash, Move to…, Snooze, Mute; Star and Handled
   unless changed, none when all are unticked. They come from the one list of actions (the
   context menu always has them all) and act on that one message, or a conversation's row,
-  whatever is selected or open, without opening it; Move to… makes the row the selection, for its
-  picker. One not available on the row (Archive without an archive folder) is left out; one that
+  whatever is open, without opening it; Move to… makes the row the selection while its picker is
+  open. Not in select mode. One not available on the row (Archive without an archive folder) is left out; one that
   cannot run is greyed out, its tooltip saying why. They show over the row's end (taking no width,
   the date under them showing none of itself) while the row is hovered or holds the focus; on a
   touch screen only once a swipe set to show them does. They are always there for screen readers.
@@ -580,10 +590,11 @@ MCP `message_read` still never set `\Seen`.
 | Key | Action |
 | --- | --- |
 | `j` / `k` | Next / previous message, scrolled into view |
-| `x` | Toggle selection of the current message |
+| `x` | Toggle selection of the current message (select mode starts) |
+| `*` | Start or leave select mode |
 | `[` | Fold the folder pane to its rail, or open it again (desktop) |
 | Shift+R | Refresh the list ([*Index*](#index), *Refresh*) |
-| `Escape` | Close the picker, else clear the selection, else go back to the list from a message open in its place (reading pane off, or a phone) |
+| `Escape` | Close the picker, else go back to the list from a message open in its place (reading pane off, or a phone), else leave select mode (clearing the selection) |
 | `?` | Show the shortcut sheet |
 | Ctrl+K / ⌘+K | Open the command palette |
 | `r` / `a` / `f` | Reply / reply all / forward ([below](#keyboard-shortcuts)) |

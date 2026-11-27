@@ -41,6 +41,9 @@ const REPEATING = new Set(['j', 'k'])
 /** Shift+R: Ctrl+R, ⌘+R and plain `r` are taken. */
 const REFRESH_KEY = 'R'
 
+/** Starts or leaves select mode: Gmail's selection keys start with `*`. */
+export const SELECT_MODE_KEY = '*'
+
 interface SheetEntry {
   key: string
   label: string
@@ -53,6 +56,7 @@ const NAVIGATION_KEYS: readonly SheetEntry[] = [
   { key: 'j', label: 'shortcuts.next' },
   { key: 'k', label: 'shortcuts.previous' },
   { key: 'x', label: 'shortcuts.select' },
+  { key: SELECT_MODE_KEY, label: 'shortcuts.selectMode' },
   { key: '[', label: 'shortcuts.folderPane' },
   { key: REFRESH_KEY, label: 'shortcuts.refresh', keyName: 'shortcuts.refreshKey' },
   { key: 'Escape', label: 'shortcuts.escape', keyName: 'shortcuts.escapeKey' },
@@ -146,11 +150,12 @@ export function usePaletteShortcut(onToggle: () => void): void {
 
 /**
  * The mail screen's keyboard shortcuts (`docs/requirements/mail-client.md`): j/k move through
- * the list, x selects, `[` folds or opens the folder pane, Shift+R calls `onRefresh`, Escape closes a picker, clears the
- * selection or, in full view, goes back to the list (as `u` does there), `?` calls `onHelp` (the
- * shortcut sheet); the other keys are the action registry's, on the selection or the open message
- * (a reply on the open one, a new message on `accountId`). None while typing, none with Ctrl or
- * Meta (but for AltGr, which types characters), and no letter with Alt.
+ * the list, x selects, `*` starts or leaves select mode, `[` folds or opens the folder pane, Shift+R
+ * calls `onRefresh`, Escape closes a picker, in full view goes back to the list (as `u` does
+ * there), or else leaves select mode (clearing the selection), `?` calls `onHelp` (the shortcut sheet);
+ * the other keys are the action registry's, on the selection or the open message (a reply on the
+ * open one, a new message on `accountId`). None while typing, none with Ctrl or Meta (but for
+ * AltGr, which types characters), and no letter with Alt.
  */
 export function useMailShortcuts(accountId: AccountId, onHelp: () => void, onRefresh: () => void): void {
   const triage = useTriage()
@@ -212,9 +217,17 @@ export function useMailShortcuts(accountId: AccountId, onHelp: () => void, onRef
           if (open === null) {
             return false
           }
+          state.setSelectMode(true)
           state.select([open], !state.selection.has(open.ref))
           return true
         }
+        case SELECT_MODE_KEY:
+          // Nothing to select in an empty list, where the Select button does not show either.
+          if (!state.selectMode && state.visibleRows().length === 0) {
+            return false
+          }
+          state.setSelectMode(!state.selectMode)
+          return true
         case '?':
           current.onHelp()
           return true
@@ -232,11 +245,15 @@ export function useMailShortcuts(accountId: AccountId, onHelp: () => void, onRef
             state.setAccountPicker(false)
             return true
           }
-          if (state.selection.size > 0) {
-            state.clearSelection()
+          // A message open in place of the list goes back to it first: the selection, out of sight, waits there.
+          if (back(current)) {
             return true
           }
-          return back(current)
+          if (state.selectMode) {
+            state.setSelectMode(false)
+            return true
+          }
+          return false
       }
       const context = screenContext(state, state.openMessage(), offered, writer, current.accountId)
       const action = shortcutAction(key, context, { busy: state.busy, composing: writer.session !== null })

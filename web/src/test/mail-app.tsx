@@ -82,3 +82,12 @@ export async function openMessageMenu(): Promise<HTMLElement> {
   await userEvent.click(within(bar).getByRole('button', { name: 'More actions' }))
   return screen.findByRole('menu', { name: 'More actions' })
 }
+
+/** The list's Select all, select mode started first from its Select button where it was not. */
+export async function selectAllBox(): Promise<HTMLElement> {
+  const start = screen.queryByRole('button', { name: 'Select' })
+  if (start !== null) {
+    await userEvent.click(start)
+  }
+  return screen.getByRole('checkbox', { name: 'Select all' })
+}

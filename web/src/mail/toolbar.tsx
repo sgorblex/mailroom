@@ -28,9 +28,10 @@ const STATUS_ID = 'triage-outcome-status'
 const ALERT_ID = 'triage-outcome-alert'
 
 /**
- * The actions on the selection (the open message has its own, `MessageActions`), with what the
- * last action did when it did not go through in full (shown here, announced by
- * `OutcomeAnnouncer`; one that did is the toast's). Each button names its keyboard shortcut.
+ * In select mode, its way out (as Escape), how many are selected and the actions on the selection
+ * (the open message has its own, `MessageActions`), with what the last action did when it did not
+ * go through in full (shown here, announced by `OutcomeAnnouncer`; one that did is the toast's).
+ * Each button names its keyboard shortcut.
  */
 export function Toolbar({ className }: { className?: string }): ReactElement | null {
   const { t } = useTranslation(MAIL_NS)
@@ -43,7 +44,7 @@ export function Toolbar({ className }: { className?: string }): ReactElement | n
   const picker = selecting && triage.picker
   const accountPicker = selecting && triage.accountPicker
 
-  if (!selecting && triage.outcome === null) {
+  if (!triage.selectMode && triage.outcome === null) {
     return null
   }
   const context: ActionContext = {
@@ -62,27 +63,42 @@ export function Toolbar({ className }: { className?: string }): ReactElement | n
   }
   return (
     <div className={cn('flex flex-col gap-2', className)}>
-      {selecting && (
+      {triage.selectMode && (
         <div
           role="group"
           aria-label={t('triage.selectionLabel')}
           aria-busy={triage.busy}
           className="flex flex-wrap items-center gap-1"
         >
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t('triage.exitSelectMode')}
+            title={`${t('triage.exitSelectMode')} (${t('shortcuts.escapeKey')})`}
+            aria-keyshortcuts="Escape"
+            className="pointer-coarse:size-11"
+            onClick={() => {
+              triage.setSelectMode(false)
+            }}
+          >
+            <X aria-hidden="true" />
+          </Button>
           <span className="mr-auto text-sm text-muted-foreground">
             {actions.matching !== null
               ? t('matching.selected', { count: actions.matching })
               : t('triage.selected', { count: triage.selection.size })}
           </span>
-          <TriageButtons
-            context={context}
-            busy={triage.busy}
-            shortcuts
-            picker={picker}
-            accountPicker={accountPicker}
-            trigger={trigger}
-            accountTrigger={accountTrigger}
-          />
+          {selecting && (
+            <TriageButtons
+              context={context}
+              busy={triage.busy}
+              shortcuts
+              picker={picker}
+              accountPicker={accountPicker}
+              trigger={trigger}
+              accountTrigger={accountTrigger}
+            />
+          )}
         </div>
       )}
       {selecting && (

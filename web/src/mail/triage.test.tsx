@@ -6,7 +6,7 @@ import { DEFAULT_APPEARANCE, type UserJson } from '@/api/auth.ts'
 import { FakeEventSource, stubEventSource } from '@/test/fake-event-source.ts'
 import { bodiesTo, type FakeMailState, HOME, messageItem, messageView, refusal, stubMailApi, WORK } from '@/test/fake-mail-api.ts'
 import { scrollListToEnd } from '@/test/fake-virtualizer.ts'
-import { renderMailApp } from '@/test/mail-app.tsx'
+import { renderMailApp, selectAllBox } from '@/test/mail-app.tsx'
 
 const UNREAD = { seen: false, flagged: false, answered: false, forwarded: false, draft: false, handled: false }
 const inbox = Array.from({ length: 5 }, (_, index) =>
@@ -130,6 +130,9 @@ describe('triage', () => {
     expect(await selection()).toHaveTextContent('5 selected')
     await userEvent.click(all)
     expect(within(list).queryAllByRole('checkbox', { checked: true })).toHaveLength(0)
+    // Select mode stays, nothing selected, until it is left.
+    expect(await selection()).toHaveTextContent('0 selected')
+    await userEvent.keyboard('{Escape}')
     expect(screen.queryByRole('group', { name: 'Selected messages' })).not.toBeInTheDocument()
   })
 
@@ -291,7 +294,7 @@ describe('triage', () => {
     renderMailApp('/mail?q=%7B%7D')
 
     const list = await screen.findByRole('list', { name: 'Search results' })
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Select all' }))
+    await userEvent.click(await selectAllBox())
     // Not every account of the selection has an Archive folder.
     expect(within(await selection()).queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument()
     // Two accounts: no one folder list to move to.
@@ -339,13 +342,12 @@ describe('triage', () => {
     const group = await selection()
     await userEvent.click(within(group).getByRole('button', { name: 'Star' }))
     await reported('polite', 'Starred 1 message.')
-    expect(starToggle(list, 'Message 9')).toHaveAttribute('aria-pressed', 'true')
+    // In select mode the row's own toggles are away: its marks say it.
     expect(rowLink(list, 'Message 9')).toHaveAccessibleName(/Starred/)
     await userEvent.click(within(group).getByRole('button', { name: 'Unstar' }))
     await waitFor(() => {
-      expect(starToggle(list, 'Message 9')).toHaveAttribute('aria-pressed', 'false')
+      expect(rowLink(list, 'Message 9')).not.toHaveAccessibleName(/Starred/)
     })
-    expect(rowLink(list, 'Message 9')).not.toHaveAccessibleName(/Starred/)
 
     await userEvent.click(within(group).getByRole('button', { name: 'Mark as unread' }))
     expect(await within(list).findByRole('link', { name: /Unread:\s*Message 9Preview/ })).toBeInTheDocument()
@@ -370,17 +372,18 @@ describe('triage', () => {
     const group = await selection()
     await userEvent.click(within(group).getByRole('button', { name: 'Mark Handled' }))
     await reported('polite', 'Marked 1 message Handled.')
-    expect(handledToggle(list, 'Message 9')).toHaveAttribute('aria-pressed', 'true')
-    expect(handledToggle(list, 'Message 9')).toHaveAttribute('title', 'Clear Handled')
     expect(rowLink(list, 'Message 9')).toHaveAccessibleName(/Handled/)
     await userEvent.click(within(group).getByRole('button', { name: 'Clear Handled' }))
     await reported('polite', 'Cleared Handled on 1 message.')
-    expect(handledToggle(list, 'Message 9')).toHaveAttribute('aria-pressed', 'false')
     expect(rowLink(list, 'Message 9')).not.toHaveAccessibleName(/Handled/)
 
+    // Out of select mode, the row's own toggle.
+    await userEvent.click(within(group).getByRole('button', { name: 'Stop selecting' }))
+    expect(handledToggle(list, 'Message 9')).toHaveAttribute('aria-pressed', 'false')
     await userEvent.click(handledToggle(list, 'Message 8'))
     await reported('polite', 'Marked 1 message Handled.')
     expect(handledToggle(list, 'Message 8')).toHaveAttribute('aria-pressed', 'true')
+    expect(handledToggle(list, 'Message 8')).toHaveAttribute('title', 'Clear Handled')
     expect(starToggle(list, 'Message 8')).toHaveAttribute('aria-pressed', 'false')
     expect(bodiesTo(fetchMock, FLAG)).toEqual([
       { refs: [second?.ref], handled: true },
@@ -396,19 +399,28 @@ describe('triage', () => {
     const list = await messagesList()
     expect(within(row(list, 'Message 9')).queryByRole('button', { name: 'Handled' })).not.toBeInTheDocument()
     expect(starToggle(list, 'Message 9')).toHaveAttribute('title', "Star (the star is this account's Handled mark)")
-    await userEvent.click(within(list).getByRole('checkbox', { name: 'Select Message 9' }))
-    await userEvent.click(within(await selection()).getByRole('button', { name: 'Mark Handled' }))
+    const select9 = async (): Promise<HTMLElement> => {
+      await userEvent.click(within(list).getByRole('checkbox', { name: 'Select Message 9' }))
+      return selection()
+    }
+    const stop = async (): Promise<void> => {
+      await userEvent.click(within(await selection()).getByRole('button', { name: 'Stop selecting' }))
+    }
+    await userEvent.click(within(await select9()).getByRole('button', { name: 'Mark Handled' }))
     await reported('polite', 'Marked 1 message Handled.')
-    expect(starToggle(list, 'Message 9')).toHaveAttribute('aria-pressed', 'true')
     expect(within(row(list, 'Message 9')).getByRole('img', { name: 'Starred' })).toBeInTheDocument()
     expect(within(row(list, 'Message 9')).queryByRole('img', { name: 'Handled' })).not.toBeInTheDocument()
+    await stop()
+    expect(starToggle(list, 'Message 9')).toHaveAttribute('aria-pressed', 'true')
 
     // Starred, it is Handled.
     await userEvent.click(starToggle(list, 'Message 9'))
-    expect(await within(await selection()).findByRole('button', { name: 'Mark Handled' })).toBeInTheDocument()
+    expect(await within(await select9()).findByRole('button', { name: 'Mark Handled' })).toBeInTheDocument()
+    await stop()
     await userEvent.click(starToggle(list, 'Message 9'))
-    await userEvent.click(await within(await selection()).findByRole('button', { name: 'Clear Handled' }))
+    await userEvent.click(await within(await select9()).findByRole('button', { name: 'Clear Handled' }))
     await reported('polite', 'Cleared Handled on 1 message.')
+    await stop()
     expect(starToggle(list, 'Message 9')).toHaveAttribute('aria-pressed', 'false')
     expect(bodiesTo(fetchMock, FLAG)).toEqual([
       { refs: [second?.ref], handled: true },
@@ -446,6 +458,7 @@ describe('triage', () => {
     await userEvent.click(within(list).getByRole('checkbox', { name: 'Select Message 9' }))
     await userEvent.click(within(await selection()).getByRole('button', { name: 'Mark Handled' }))
     await reported('assertive', 'The mail server does not support this.')
+    await userEvent.click(within(await selection()).getByRole('button', { name: 'Stop selecting' }))
     expect(handledToggle(list, 'Message 9')).toHaveAttribute('aria-pressed', 'false')
 
     await userEvent.click(handledToggle(list, 'Message 8'))
@@ -453,12 +466,11 @@ describe('triage', () => {
     expect(handledToggle(list, 'Message 8')).toHaveAttribute('aria-pressed', 'false')
   })
 
-  it("stars and unstars one row from its star, leaving the selection and the open message as they are", async () => {
+  it("stars and unstars one row from its star, leaving the open message as it is and selecting nothing", async () => {
     const fetchMock = stubMailApi(state())
     const history = renderMailApp(`/mail?message=${String(third?.ref)}`)
 
     const list = await messagesList()
-    await userEvent.click(within(list).getByRole('checkbox', { name: 'Select Message 10' }))
     const star = starToggle(list, 'Message 9')
     expect(star).toHaveAccessibleName('Star')
     expect(star).toHaveAttribute('aria-pressed', 'false')
@@ -469,7 +481,7 @@ describe('triage', () => {
     expect(starToggle(list, 'Message 9')).toHaveAttribute('title', 'Unstar')
     expect(starToggle(list, 'Message 9')).toHaveAttribute('aria-pressed', 'true')
     expect(history.location.search).toContain(`message=${String(third?.ref)}`)
-    expect(await selection()).toHaveTextContent('1 selected')
+    expect(screen.queryByRole('group', { name: 'Selected messages' })).not.toBeInTheDocument()
     expect(within(list).getByRole('checkbox', { name: 'Select Message 9' })).not.toBeChecked()
 
     await userEvent.click(starToggle(list, 'Message 9'))
@@ -492,15 +504,14 @@ describe('triage', () => {
     expect(starToggle(list, 'Message 9')).toHaveAttribute('aria-pressed', 'false')
   })
 
-  it("leaves the s shortcut on the selection after a row's star was clicked", async () => {
+  it("leaves the s shortcut on the open message after a row's star was clicked", async () => {
     const fetchMock = stubMailApi(state())
-    renderMailApp('/mail')
+    renderMailApp(`/mail?message=${String(third?.ref)}`)
 
     const list = await messagesList()
-    await userEvent.click(within(list).getByRole('checkbox', { name: 'Select Message 8' }))
     await userEvent.click(starToggle(list, 'Message 9'))
     await reported('polite', 'Starred 1 message.')
-    // Focus is on the row's star: a button, so s is still a shortcut, and it acts on the selection.
+    // Focus is on the row's star: a button, so s is still a shortcut, and it acts on the open message.
     expect(document.activeElement).toBe(starToggle(list, 'Message 9'))
     await userEvent.keyboard('s')
     await waitFor(() => {
@@ -519,11 +530,10 @@ describe('triage', () => {
         hold: (request) => (request === 'POST /api/v1/mail/messages/archive' ? archive.promise : undefined),
       }),
     )
-    renderMailApp('/mail')
+    renderMailApp(`/mail?message=${String(third?.ref)}`)
 
     const list = await messagesList()
-    await userEvent.click(within(list).getByRole('checkbox', { name: 'Select Message 8' }))
-    await userEvent.click(within(await selection()).getByRole('button', { name: 'Archive' }))
+    await userEvent.click(within(await actions()).getByRole('button', { name: 'Archive' }))
     const star = starToggle(list, 'Message 9')
     await waitFor(() => {
       expect(star).toHaveAttribute('aria-disabled', 'true')
@@ -585,7 +595,7 @@ describe('triage', () => {
     renderMailApp('/mail?q=%7B%7D')
 
     await screen.findByRole('list', { name: 'Search results' })
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Select all' }))
+    await userEvent.click(await selectAllBox())
     await userEvent.click(within(await selection()).getByRole('button', { name: 'Move to Trash' }))
 
     await reported('assertive', 'Moved 50 messages to Trash.')
@@ -611,7 +621,7 @@ describe('triage', () => {
     renderMailApp('/mail?q=%7B%7D')
 
     await screen.findByRole('list', { name: 'Search results' })
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Select all' }))
+    await userEvent.click(await selectAllBox())
     expect(await selection()).toHaveTextContent('110 selected')
     await userEvent.click(within(await selection()).getByRole('button', { name: 'Move to Trash' }))
 
@@ -656,7 +666,7 @@ describe('triage', () => {
     renderMailApp('/mail')
 
     await messagesList()
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Select all' }))
+    await userEvent.click(await selectAllBox())
     await userEvent.click(within(await selection()).getByRole('button', { name: 'Archive' }))
     await reported('polite', 'Archived 25 messages.')
     expect(screen.queryByText('No messages in this folder.')).not.toBeInTheDocument()
@@ -707,28 +717,22 @@ describe('rows', () => {
   }
   const box = (list: HTMLElement, subject: string): HTMLElement => within(list).getByRole('checkbox', { name: `Select ${subject}` })
 
-  it('shows a checkbox on hover or focus until a row is selected, then on every row', async () => {
+  it('keeps a hidden real checkbox per row, named for its subject, and draws no box', async () => {
     stubMailApi(state())
     renderMailApp('/mail')
 
     const list = await messagesList()
-    expect(box(list, 'Message 9')).toHaveClass('opacity-0', 'group-hover/row:opacity-100', 'group-focus-within/row:opacity-100')
-    // A touch screen neither hovers nor wants the width: no checkbox until one is selected.
-    expect(box(list, 'Message 9')).toHaveClass('pointer-coarse:sr-only')
+    expect(box(list, 'Message 9')).toHaveClass('sr-only')
+    expect(box(list, 'Message 9')).not.toBeChecked()
     expect(list).toHaveAttribute('data-density', 'comfortable')
     expect(within(list).getByText('Preview of 9')).toBeInTheDocument()
+    // No marks until select mode starts.
+    expect(list.querySelector('[data-select-mark]')).toBeNull()
     await userEvent.click(box(list, 'Message 9'))
-    await waitFor(() => {
-      expect(box(list, 'Message 8')).not.toHaveClass('opacity-0')
-    })
-    expect(box(list, 'Message 8')).not.toHaveClass('pointer-coarse:sr-only')
-    // Then a finger's target on a touch screen: the box's label spans the row's height.
-    expect(box(list, 'Message 8')).toHaveClass('pointer-coarse:size-5')
-    expect(box(list, 'Message 8').closest('label')).toHaveClass('pointer-coarse:self-stretch', 'pointer-coarse:w-12')
-    await userEvent.click(box(list, 'Message 9'))
-    await waitFor(() => {
-      expect(box(list, 'Message 8')).toHaveClass('opacity-0')
-    })
+    expect(box(list, 'Message 9')).toBeChecked()
+    expect(box(list, 'Message 9')).toHaveClass('sr-only')
+    // The row outlines itself while its hidden checkbox has the keyboard's focus.
+    expect(row(list, 'Message 9')).toHaveClass('has-[input:focus-visible]:outline-2')
   })
 
   it('shows a set star and Handled as marks by the date, the toggles over the row', async () => {
@@ -754,7 +758,7 @@ describe('rows', () => {
     expect(within(row(list, 'Message 9')).queryByRole('img', { name: 'Starred' })).not.toBeInTheDocument()
   })
 
-  it('selects a row a finger is held on, opening nothing', async () => {
+  it('starts select mode with the row a finger is held on selected, opening nothing', async () => {
     stubMailApi(state())
     renderMailApp('/mail')
 
@@ -769,7 +773,9 @@ describe('rows', () => {
     fireEvent.pointerUp(link, { pointerId: 1, pointerType: 'touch' })
     fireEvent.click(link)
     expect(link).not.toHaveAttribute('aria-current')
-    expect(box(list, 'Message 8')).not.toHaveClass('pointer-coarse:sr-only')
+    // Select mode started with it: the other rows show an empty circle.
+    expect(await selection()).toHaveTextContent('1 selected')
+    expect(row(list, 'Message 8').querySelector('[data-select-mark]')).not.toBeNull()
   })
 
   it('highlights the whole open row, its checkbox gutter too', async () => {
@@ -1023,12 +1029,11 @@ describe('live counts over guessed ones', () => {
 })
 
 describe('message context menu', () => {
-  it('acts on an unselected row alone, leaving the selection as it was', async () => {
+  it('acts on the row alone outside select mode', async () => {
     const fetchMock = stubMailApi(state())
     renderMailApp('/mail')
 
     const list = await messagesList()
-    await userEvent.click(within(list).getByRole('checkbox', { name: 'Select Message 10' }))
     fireEvent.contextMenu(rowLink(list, 'Message 8'), { clientX: 40, clientY: 60 })
     const menu = screen.getByRole('menu', { name: 'Actions for Message 8' })
     expect(within(menu).getByRole('menuitem', { name: 'Reply' })).toHaveFocus()
@@ -1037,7 +1042,25 @@ describe('message context menu', () => {
 
     await reported('polite', 'Archived 1 message.')
     expect(bodiesTo(fetchMock, '/api/v1/mail/messages/archive')).toEqual([{ refs: [third?.ref], source_folder: 'INBOX' }])
-    expect(within(list).getByRole('checkbox', { name: 'Select Message 10' })).toBeChecked()
+    expect(within(list).queryAllByRole('checkbox', { checked: true })).toHaveLength(0)
+  })
+
+  it('acts on the selection in select mode, which an unselected row joins', async () => {
+    const fetchMock = stubMailApi(state())
+    renderMailApp('/mail')
+
+    const list = await messagesList()
+    await userEvent.click(within(list).getByRole('checkbox', { name: 'Select Message 10' }))
+    fireEvent.contextMenu(rowLink(list, 'Message 8'), { clientX: 40, clientY: 60 })
+    expect(within(list).getByRole('checkbox', { name: 'Select Message 8' })).toBeChecked()
+    const menu = screen.getByRole('menu', { name: 'Actions for Message 8' })
+    expect(within(menu).queryByRole('menuitem', { name: 'Reply' })).not.toBeInTheDocument()
+    await userEvent.click(within(menu).getByRole('menuitem', { name: 'Archive' }))
+
+    await reported('polite', 'Archived 2 messages.')
+    expect(bodiesTo(fetchMock, '/api/v1/mail/messages/archive')).toEqual([
+      { refs: [unread?.ref, third?.ref], source_folder: 'INBOX' },
+    ])
   })
 
   it('acts on the whole selection from a selected row, with no reply to several', async () => {
@@ -1061,13 +1084,46 @@ describe('message context menu', () => {
     renderMailApp('/mail')
 
     const list = await messagesList()
-    await userEvent.click(within(list).getByRole('checkbox', { name: 'Select Message 10' }))
     fireEvent.contextMenu(rowLink(list, 'Message 8'))
     await userEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Move to…' }))
 
     expect(await screen.findByRole('dialog', { name: 'Move to' })).toBeInTheDocument()
-    expect(within(list).getByRole('checkbox', { name: 'Select Message 8' })).toBeChecked()
-    expect(within(list).getByRole('checkbox', { name: 'Select Message 10' })).not.toBeChecked()
+    expect(within(list).queryAllByRole('checkbox', { checked: true })).toEqual([
+      within(list).getByRole('checkbox', { name: 'Select Message 8' }),
+    ])
+    // Closed unused, it leaves the list as it was: nothing selected, not in select mode.
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'Move to' })).not.toBeInTheDocument()
+    expect(within(list).queryAllByRole('checkbox', { checked: true })).toEqual([])
+    expect(screen.getByRole('button', { name: 'Select' })).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Selected messages' })).not.toBeInTheDocument()
+  })
+
+  it('opens the move picker on the selection in select mode, an unselected row joining it', async () => {
+    const fetchMock = stubMailApi(state())
+    renderMailApp('/mail')
+
+    const list = await messagesList()
+    // Another row already selected.
+    await userEvent.click(within(list).getByRole('checkbox', { name: 'Select Message 10' }))
+    fireEvent.contextMenu(rowLink(list, 'Message 8'))
+    await userEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Move to…' }))
+    const picker = await screen.findByRole('dialog', { name: 'Move to' })
+    expect(within(list).queryAllByRole('checkbox', { checked: true })).toHaveLength(2)
+    // Escape closes the picker first, select mode staying.
+    await userEvent.keyboard('{Escape}')
+    expect(picker).not.toBeInTheDocument()
+    expect(within(list).queryAllByRole('checkbox', { checked: true })).toHaveLength(2)
+    expect(await selection()).toHaveTextContent('2 selected')
+
+    await userEvent.click(within(await selection()).getByRole('button', { name: 'Move to…' }))
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Move to' })).getByRole('button', { name: 'Projects' }))
+    await reported('polite', 'Moved 2 messages to Projects.')
+    expect(bodiesTo(fetchMock, '/api/v1/mail/messages/move')).toEqual([
+      { refs: [unread?.ref, third?.ref], folder: 'Projects', source_folder: 'INBOX' },
+    ])
+    // The move took the last selected rows away: select mode ended with them.
+    expect(screen.getByRole('button', { name: 'Select' })).toBeInTheDocument()
   })
 
   it('leaves Shift+right-click to the browser', async () => {
@@ -1401,5 +1457,209 @@ describe("the open message's action bar", () => {
     expect(await screen.findByRole('dialog', { name: 'Move to' })).toBeInTheDocument()
     expect(within(bar).getByRole('button', { name: 'Move to…' })).toHaveAttribute('aria-expanded', 'true')
     expect(screen.queryByRole('group', { name: 'Selected messages' })).not.toBeInTheDocument()
+  })
+})
+
+describe('select mode', () => {
+  const box = (list: HTMLElement, subject: string): HTMLElement => within(list).getByRole('checkbox', { name: `Select ${subject}` })
+  const mark = (list: HTMLElement, subject: string): Element | null => row(list, subject).querySelector('[data-select-mark]')
+
+  it('starts from the Select button; a click on a row then selects it instead of opening it', async () => {
+    stubMailApi(state())
+    renderMailApp('/mail')
+
+    const list = await messagesList()
+    expect(mark(list, 'Message 9')).toBeNull()
+    expect(screen.queryByRole('checkbox', { name: 'Select all' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Select' }))
+    expect(await selection()).toHaveTextContent('0 selected')
+    expect(screen.getByRole('checkbox', { name: 'Select all' })).toBeInTheDocument()
+    expect(mark(list, 'Message 9')).toHaveClass('border-muted-foreground')
+
+    await userEvent.click(rowLink(list, 'Message 9'))
+    expect(box(list, 'Message 9')).toBeChecked()
+    expect(rowLink(list, 'Message 9')).not.toHaveAttribute('aria-current')
+    expect(row(list, 'Message 9')).toHaveClass('bg-accent', 'before:bg-primary')
+    expect(mark(list, 'Message 9')).toHaveClass('bg-primary')
+    expect(await selection()).toHaveTextContent('1 selected')
+    // A second click deselects it; select mode stays.
+    await userEvent.click(rowLink(list, 'Message 9'))
+    expect(box(list, 'Message 9')).not.toBeChecked()
+    expect(await selection()).toHaveTextContent('0 selected')
+  })
+
+  it('starts with *, and Escape leaves it, clearing the selection', async () => {
+    stubMailApi(state())
+    renderMailApp('/mail')
+
+    const list = await messagesList()
+    await userEvent.keyboard('*')
+    expect(await selection()).toHaveTextContent('0 selected')
+    await userEvent.click(rowLink(list, 'Message 8'))
+    expect(box(list, 'Message 8')).toBeChecked()
+    await userEvent.keyboard('{Escape}')
+    expect(box(list, 'Message 8')).not.toBeChecked()
+    expect(screen.queryByRole('group', { name: 'Selected messages' })).not.toBeInTheDocument()
+    expect(mark(list, 'Message 8')).toBeNull()
+  })
+
+  it('is left with its ✕, the selection cleared', async () => {
+    stubMailApi(state())
+    renderMailApp('/mail')
+
+    const list = await messagesList()
+    await userEvent.click(box(list, 'Message 9'))
+    const group = await selection()
+    await userEvent.click(within(group).getByRole('button', { name: 'Stop selecting' }))
+    expect(box(list, 'Message 9')).not.toBeChecked()
+    expect(screen.queryByRole('group', { name: 'Selected messages' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Select' })).toBeInTheDocument()
+  })
+
+  it('moves the focus along as it starts and ends from the keyboard, and says whether each row is selected', async () => {
+    stubMailApi(state())
+    renderMailApp('/mail')
+
+    const list = await messagesList()
+    const select = screen.getByRole('button', { name: 'Select' })
+    select.focus()
+    await userEvent.keyboard('{Enter}')
+    // The Select button gone, the focus is on Select all, not left on nothing.
+    expect(screen.getByRole('checkbox', { name: 'Select all' })).toHaveFocus()
+    expect(rowLink(list, 'Message 9')).toHaveAccessibleDescription('Not selected')
+    await userEvent.click(box(list, 'Message 9'))
+    expect(rowLink(list, 'Message 9')).toHaveAccessibleDescription('Selected')
+
+    within(await selection()).getByRole('button', { name: 'Stop selecting' }).focus()
+    await userEvent.keyboard('{Enter}')
+    expect(screen.getByRole('button', { name: 'Select' })).toHaveFocus()
+    expect(rowLink(list, 'Message 9')).not.toHaveAttribute('aria-describedby')
+  })
+
+  it('goes back from a message open in place of the list before leaving select mode on Escape', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: !query.includes('min-width'),
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }))
+    stubMailApi(state())
+    const history = renderMailApp('/mail')
+
+    let list = await messagesList()
+    await userEvent.keyboard('*')
+    await userEvent.click(rowLink(list, 'Message 8'))
+    // Enter still opens a row: on a phone, in place of the list.
+    rowLink(list, 'Message 9').focus()
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => {
+      expect(history.location.search).toContain(`message=${String(second?.ref)}`)
+    })
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(history.location.search).not.toContain('message=')
+    })
+    list = await messagesList()
+    expect(box(list, 'Message 8')).toBeChecked()
+    expect(await selection()).toHaveTextContent('1 selected')
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('group', { name: 'Selected messages' })).not.toBeInTheDocument()
+  })
+
+  it('does not start with * on an empty list, where no Select button shows either', async () => {
+    stubMailApi(state({ messages: { '1/INBOX': [] } }))
+    renderMailApp('/mail')
+
+    expect(await screen.findByText('No messages in this folder.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Select' })).not.toBeInTheDocument()
+    await userEvent.keyboard('*')
+    expect(screen.queryByRole('group', { name: 'Selected messages' })).not.toBeInTheDocument()
+  })
+
+  it('ends on a new source', async () => {
+    stubMailApi(state())
+    renderMailApp('/mail')
+
+    await messagesList()
+    await userEvent.click(screen.getByRole('button', { name: 'Select' }))
+    expect(await selection()).toHaveTextContent('0 selected')
+    await userEvent.click(within(screen.getByRole('tree', { name: 'Folders of work' })).getByRole('treeitem', { name: 'Archive' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('group', { name: 'Selected messages' })).not.toBeInTheDocument()
+    })
+  })
+
+  it('stays on, nothing selected, after the open message is moved away', async () => {
+    const fetchMock = stubMailApi(state())
+    renderMailApp(`/mail?message=${String(second?.ref)}`)
+
+    const list = await messagesList()
+    await userEvent.click(screen.getByRole('button', { name: 'Select' }))
+    await userEvent.keyboard('e')
+    await reported('polite', 'Archived 1 message.')
+    expect(bodiesTo(fetchMock, '/api/v1/mail/messages/archive')).toEqual([{ refs: [second?.ref], source_folder: 'INBOX' }])
+    expect(within(list).queryByRole('link', { name: /Message 9Preview/ })).not.toBeInTheDocument()
+    expect(await selection()).toHaveTextContent('0 selected')
+  })
+
+  it.each(['Control', 'Meta'])('starts with a %s+click on a row, selecting it, not opening it', async (key) => {
+    stubMailApi(state())
+    renderMailApp('/mail')
+
+    const list = await messagesList()
+    const user = userEvent.setup()
+    await user.keyboard(`{${key}>}`)
+    await user.click(rowLink(list, 'Message 8'))
+    await user.keyboard(`{/${key}}`)
+    expect(box(list, 'Message 8')).toBeChecked()
+    expect(rowLink(list, 'Message 8')).not.toHaveAttribute('aria-current')
+    expect(await selection()).toHaveTextContent('1 selected')
+  })
+
+  it('selects every row between two with Shift+click on the rows', async () => {
+    stubMailApi(state())
+    renderMailApp('/mail')
+
+    const list = await messagesList()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Select' }))
+    await user.click(rowLink(list, 'Message 9'))
+    await user.keyboard('{Shift>}')
+    await user.click(rowLink(list, 'Message 7'))
+    await user.keyboard('{/Shift}')
+    expect(await selection()).toHaveTextContent('3 selected')
+    expect(box(list, 'Message 8')).toBeChecked()
+    expect(box(list, 'Message 10')).not.toBeChecked()
+  })
+
+  it('opens the focused row with Enter, and selects it with Space', async () => {
+    stubMailApi(state())
+    renderMailApp('/mail')
+
+    const list = await messagesList()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Select' }))
+    rowLink(list, 'Message 9').focus()
+    await user.keyboard(' ')
+    expect(box(list, 'Message 9')).toBeChecked()
+    await user.keyboard('{Enter}')
+    await waitFor(() => {
+      expect(rowLink(list, 'Message 9')).toHaveAttribute('aria-current')
+    })
+    expect(box(list, 'Message 9')).toBeChecked()
+  })
+
+  it('keeps the unread cues on a selected row', async () => {
+    stubMailApi(state())
+    renderMailApp('/mail')
+
+    const list = await messagesList()
+    await userEvent.click(screen.getByRole('button', { name: 'Select' }))
+    await userEvent.click(rowLink(list, 'Message 10'))
+    const link = rowLink(list, 'Message 10')
+    expect(row(list, 'Message 10')).toHaveClass('bg-accent')
+    expect(link.querySelector('[data-unread-dot]')).toHaveClass('bg-primary')
+    const [top] = link.children
+    expect(top?.firstElementChild).toHaveClass('font-bold')
+    expect(top?.lastElementChild).toHaveClass('text-primary')
   })
 })

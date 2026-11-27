@@ -125,6 +125,14 @@ export interface Triage {
   /** Changing the selection, or clearing it, ends this. */
   select: (targets: Target[], selected: boolean) => void
   clearSelection: () => void
+  /**
+   * Select mode: a click on a row selects or deselects it instead of opening it, and the rows show
+   * whether they are. On once started (`setSelectMode`), and while anything is selected; a move
+   * that takes away the last selected rows ends it, as does a new source.
+   */
+  selectMode: boolean
+  /** Starts select mode, or leaves it, the selection cleared. */
+  setSelectMode: (on: boolean) => void
   /** Every message the list or search matches is selected (`selectMatching`), or `null`. */
   matching: Matching | null
   selectMatching: (matching: Matching) => void
@@ -174,6 +182,11 @@ export interface Triage {
   /** Where a drop opened the account picker: on that account's folders, that folder first. */
   accountPickerInto: Destination | null
   setAccountPicker: (open: boolean, into?: Destination) => void
+  /**
+   * Opens a picker on `row` alone, from its menu: the selection (and select mode) it had comes back
+   * if the picker closes without acting.
+   */
+  openPickerFor: (row: Target, picker: 'move' | 'account') => void
 }
 
 export const TriageContext = createContext<Triage | null>(null)
