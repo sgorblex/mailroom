@@ -1475,7 +1475,10 @@ WCAG 2.2 AA is the aim; what is enforced:
 - **Touch targets:** a phone's menu entries are 44 px high at least (a sheet's, `min-h-11` in `web/src/components/ui/menu.tsx`);
   on a touch screen (`pointer-coarse:`) the selection toolbar's buttons, *Refresh*, a row's actions
   once swiped into view, *Select*, select mode's ✕ and its whole rows (a tap anywhere on one
-  toggles it), *Select all* and a picker's entries are 44 px too, the desktop's density unchanged.
+  toggles it), *Select all*, a picker's entries and a filter row's switch (its touch area), Up,
+  Down, Edit and Remove (icons alone below `sm`), a rule set's Remove on `/filters` and the user
+  menu's avatar (its hit area) are 44 px too, the desktop's density unchanged; a sidebar folder's
+  and a saved view's More button show on a touch screen, not only on hover.
 - **Sheets and history:** a phone's sheet adds a history entry so that Back closes it
   (`web/src/components/ui/back-closes.ts`): pushed through the router's history at the same address,
   with the sheet depth beside the router's state, and gone back over through it, both with
