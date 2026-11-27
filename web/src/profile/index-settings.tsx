@@ -184,7 +184,8 @@ function AccountIndex({ account, query }: { account: Account; query: string }): 
   const [confirming, setConfirming] = useState<readonly IndexFolder[] | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const folders = status.data?.folders
-  const shown = useMemo(() => (folders === undefined ? [] : filterTree(indexTree(folders), query)), [folders, query])
+  const gmail = status.data?.gmail === true
+  const shown = useMemo(() => (folders === undefined ? [] : filterTree(indexTree(folders, gmail), query)), [folders, gmail, query])
   const switching = progress !== null
   const busy = switching || confirming !== null
 

@@ -283,6 +283,37 @@ describe('a view of folders', () => {
     expect(within(list).getByRole('link', { name: /A list post/ })).toBeInTheDocument()
   })
 
+  it("lists Gmail's system folders at the top level, by role, chosen by their real path", async () => {
+    const listed = state({ savedViews: [] })
+    listed.folders[HOME] = [
+      { path: 'INBOX', role: 'inbox', unread: 0, total: 1 },
+      { path: '[Gmail]', role: null, unread: 0, total: 0, selectable: false },
+      { path: '[Gmail]/Tutti i messaggi', role: 'all', unread: 0, total: 1 },
+      { path: '[Gmail]/Posta inviata', role: 'sent', unread: 0, total: 1 },
+      { path: '[Gmail]/Mine', role: null, unread: 0, total: 1 },
+    ]
+    const fetchMock = stubMailApi(listed)
+    renderMailApp('/mail')
+
+    await screen.findByRole('list', { name: 'Messages' })
+    await userEvent.click(screen.getByRole('button', { name: 'New view' }))
+    const dialog = screen.getByRole('dialog', { name: 'New view' })
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Sent')
+    const home = await within(dialog).findByRole('group', { name: 'home' })
+    await waitFor(() => {
+      expect(within(home).getAllByRole('checkbox').map((box) => box.closest('label')?.textContent)).toEqual(['Inbox', 'Sent', 'All mail', 'Mine'])
+    })
+    expect(within(home).queryByText('[Gmail]')).not.toBeInTheDocument()
+    await userEvent.click(folderBox(dialog, 'home', 'Sent'))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => {
+      expect(bodiesTo(fetchMock, '/api/v1/mail/views').filter(Boolean)).toEqual([
+        { name: 'Sent', sources: [{ account_id: HOME, folder: '[Gmail]/Posta inviata' }] },
+      ])
+    })
+  })
+
   it('is edited, its name and its folders, its list read again', async () => {
     const fetchMock = stubMailApi(state())
     renderMailApp('/mail?view=4')

@@ -459,6 +459,8 @@ function TreeItem({ node, level, tree }: { node: FolderNode; level: number; tree
   const item = {
     // Named here: the group it owns would otherwise join its name.
     'aria-label': unread > 0 ? `${name}, ${t('folders.unread', { count: unread })}` : name,
+    // A folder lifted out of Gmail's system container is told from a top-level one of the same name by its path.
+    'aria-description': level === 1 && node.path !== node.name ? node.path : undefined,
     'aria-level': level,
     'aria-expanded': branch ? open : undefined,
     'aria-owns': open ? groupId : undefined,

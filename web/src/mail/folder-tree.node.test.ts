@@ -17,7 +17,9 @@ import {
   listedUnread,
   nameProblem,
   renamedPath,
+  shownPath,
   subtreeUnread,
+  systemContainers,
   visibleNodes,
   type FolderNode,
 } from './folder-tree.ts'
@@ -63,12 +65,78 @@ describe('folderTree', () => {
 
   it('adds the levels the server did not list, and keeps the \\Noselect ones it did', () => {
     const tree = folderTree([
-      folder('[Gmail]', { selectable: false }),
-      folder('[Gmail]/Sent Mail', { role: 'sent' }),
+      folder('Kept', { selectable: false }),
+      folder('Kept/Sent Mail', { role: 'sent' }),
       folder('Lists/Nerds/Rust'),
     ])
-    expect(outline(tree)).toEqual(['[Gmail]', '  [Gmail]/Sent Mail', 'Lists*', '  Lists/Nerds*', '    Lists/Nerds/Rust'])
+    expect(outline(tree)).toEqual(['Kept', '  Kept/Sent Mail', 'Lists*', '  Lists/Nerds*', '    Lists/Nerds/Rust'])
     expect(tree[0]?.folder?.selectable).toBe(false)
+  })
+
+  it("lifts Gmail's system container out, its folders and a label under it at the top level, paths kept", () => {
+    const folders = [
+      folder('INBOX', { role: 'inbox' }),
+      folder('[Google Mail]', { selectable: false }),
+      folder('[Google Mail]/Tutti i messaggi', { role: 'all' }),
+      folder('[Google Mail]/Cestino', { role: 'trash' }),
+      folder('[Google Mail]/Bozze', { role: 'drafts' }),
+      folder('[Google Mail]/Posta inviata', { role: 'sent' }),
+      folder('[Google Mail]/Spam', { role: 'junk' }),
+      folder('[Google Mail]/Speciali', { role: 'flagged' }),
+      folder('[Google Mail]/Importanti'),
+      folder('[Google Mail]/Mine'),
+      folder('[Google Mail]/Mine/Deep'),
+      folder('Work'),
+    ]
+    expect(outline(folderTree(folders))).toEqual([
+      'INBOX',
+      '[Google Mail]/Posta inviata',
+      '[Google Mail]/Bozze',
+      '[Google Mail]/Cestino',
+      '[Google Mail]/Spam',
+      '[Google Mail]/Tutti i messaggi',
+      '[Google Mail]/Speciali',
+      '[Google Mail]/Importanti',
+      '[Google Mail]/Mine',
+      '  [Google Mail]/Mine/Deep',
+      'Work',
+    ])
+    expect(findNode(folderTree(folders), '[Google Mail]/Mine/Deep')?.name).toBe('Deep')
+    expect(systemContainers(folders)).toEqual(['[Google Mail]'])
+    // Listed or not, the container is known by its shape.
+    expect(systemContainers(folders.slice(2))).toEqual(['[Google Mail]'])
+    expect(shownPath('[Google Mail]/Mine/Deep', '/', ['[Google Mail]'])).toBe('Mine/Deep')
+    expect(shownPath('Work', '/', ['[Google Mail]'])).toBe('Work')
+  })
+
+  it('keeps any other level holding no mail: without All Mail, or holding mostly folders without a role', () => {
+    const noAll = [folder('Folders', { selectable: false }), folder('Folders/Sent', { role: 'sent' }), folder('Folders/Trash', { role: 'trash' })]
+    expect(outline(folderTree(noAll))).toEqual(['Folders', '  Folders/Sent', '  Folders/Trash'])
+    const mostlyLabels = [
+      folder('Archive', { selectable: false }),
+      folder('Archive/All', { role: 'all' }),
+      folder('Archive/2024'),
+      folder('Archive/2025'),
+    ]
+    expect(outline(folderTree(mostlyLabels))).toEqual(['Archive', '  Archive/All', '  Archive/2024', '  Archive/2025'])
+    expect(systemContainers([...noAll, ...mostlyLabels])).toEqual([])
+  })
+
+  it("lifts Gmail's container by its name when All Mail is hidden from IMAP, or by the shape alone where Gmail is known", () => {
+    const hidden = [
+      folder('INBOX', { role: 'inbox' }),
+      folder('[Gmail]', { selectable: false }),
+      folder('[Gmail]/Sent Mail', { role: 'sent' }),
+      folder('[Gmail]/Trash', { role: 'trash' }),
+      folder('[Gmail]/Important'),
+    ]
+    expect(outline(folderTree(hidden))).toEqual(['INBOX', '[Gmail]/Sent Mail', '[Gmail]/Trash', '[Gmail]/Important'])
+    const renamed = hidden.map((each) => ({ ...each, path: each.path.replace('[Gmail]', 'System') }))
+    expect(systemContainers(renamed)).toEqual([])
+    expect(systemContainers(renamed, true)).toEqual(['System'])
+    // Not Gmail: nothing is lifted, not even a level bearing its name.
+    expect(systemContainers(hidden, false)).toEqual([])
+    expect(outline(folderTree(hidden, false))).toEqual(['INBOX', '[Gmail]', '  [Gmail]/Sent Mail', '  [Gmail]/Trash', '  [Gmail]/Important'])
   })
 
   it('keeps each path whole on a server without a delimiter, or with another one', () => {
@@ -98,7 +166,8 @@ describe('the tree helpers', () => {
       folder('[Gmail]/Starred', { role: 'flagged', unread: 2 }),
       folder('[Gmail]/Spam', { role: 'junk', unread: 3 }),
     ])
-    expect(gmail.map(subtreeUnread)).toEqual([3])
+    // The container left out, Spam, All Mail and Starred are at the top level.
+    expect(gmail.map(subtreeUnread)).toEqual([3, 0, 0])
   })
 
   it('lists a folder with its subfolders as the server reads them, and counts their unread', () => {

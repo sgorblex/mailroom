@@ -99,6 +99,20 @@ describe('NotificationSettings', () => {
     expect(within(home).getAllByRole('checkbox').map((box) => box.closest('li')?.textContent)).toEqual(['INBOX'])
   })
 
+  it("names a folder under Gmail's system container without it, saving its path", async () => {
+    stubNotification('granted')
+    const listed = state()
+    const home = listed.index?.[HOME]
+    home?.folders.push(indexFolder('[Gmail]/Trash', { role: 'trash', enabled: true, state: 'ready' }))
+    const fetchMock = stubMailApi(listed)
+    renderSignedIn(<NotificationSettings />, ALICE)
+
+    const list = await folderList('home')
+    expect(within(list).getAllByRole('checkbox').map((box) => box.closest('li')?.textContent)).toEqual(['INBOX', 'Trash'])
+    await userEvent.click(within(list).getByRole('checkbox', { name: 'Trash' }))
+    expect(bodiesTo(fetchMock, `/api/v1/mail/notifications/accounts/${String(HOME)}`)).toEqual([{ folders: ['INBOX', '[Gmail]/Trash'] }])
+  })
+
   it("saves an account's folders all at once", async () => {
     stubNotification('granted')
     const fetchMock = stubMailApi(state())

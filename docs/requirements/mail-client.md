@@ -211,7 +211,15 @@ name; each level opens and closes, by mouse or with the arrow keys, and this bro
 which are open per account (at first, those above the role folders; always those above the
 folder shown). A level that holds only folders (`\Noselect`, or not listed at all) is not a
 link, and a closed level shows the unread count of everything under it (All Mail and Starred
-left out, as they count it again). The move picker and the role actions (Archive, Trash, Drafts,
+left out, as they count it again). Gmail's container of its system folders (`[Gmail]`,
+`[Google Mail]`: a top-level level holding no mail, most of its folders with a role) is left out
+of every folder tree (sidebar, view dialog, index settings) and of the notification settings'
+folder names, and its folders, a label under it too, are shown at the top level, in role order;
+their paths, everywhere else, stay the server's, and a lifted one's tree item carries its path
+as its description. Where the account is known to be Gmail (the index and notification
+settings), the shape is enough; the folder list carries no such flag, so there the level must
+also hold All Mail or bear Gmail's name (All Mail hidden from IMAP). A server's own virtual level
+of that shape holding an `\All` folder would be lifted too: accepted. The move picker and the role actions (Archive, Trash, Drafts,
 Sent) use selectable folders only. Each listed folder has a menu (its ⋯ button, a right-click,
 or Shift+F10 on it) to mark all its mail read, make a subfolder, rename or move it and delete
 it, and each account a button for a new top-level folder: see
