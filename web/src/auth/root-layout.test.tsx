@@ -18,7 +18,7 @@ import { stubEventSource } from '@/test/fake-event-source.ts'
 import { AuthProvider } from './auth-provider.tsx'
 import { RootLayout } from './root-layout.tsx'
 
-function renderApp(path = '/'): void {
+function renderApp(path = '/'): { unmount: () => void } {
   const rootRoute = createRootRoute({ component: RootLayout })
   const homeRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -32,7 +32,7 @@ function renderApp(path = '/'): void {
       </main>
     ),
   })
-  const pages = Object.entries({ '/profile': 'Profile page', '/accounts': 'Accounts page', '/filters/$ruleSetId': 'Rule set page' }).map(
+  const pages = Object.entries({ '/mail': 'Mail page', '/profile': 'Profile page', '/accounts': 'Accounts page', '/filters/$ruleSetId': 'Rule set page' }).map(
     ([at, text]) => createRoute({ getParentRoute: () => rootRoute, path: at, component: () => <p>{text}</p> }),
   )
   const router = createRouter({
@@ -41,7 +41,7 @@ function renderApp(path = '/'): void {
   })
   // The router restores scroll positions, which jsdom does not implement.
   vi.stubGlobal('scrollTo', vi.fn())
-  render(
+  return render(
     <QueryClientProvider client={createQueryClient()}>
       <AuthProvider>
         <RouterProvider router={router} />
@@ -129,6 +129,7 @@ const zoneSaves = (fetchMock: ReturnType<typeof vi.fn>): unknown[] =>
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 describe('RootLayout', () => {
@@ -297,6 +298,31 @@ describe('RootLayout', () => {
     expect(current).toHaveClass('bg-accent-soft', 'text-accent-soft-foreground')
     expect(within(header).getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current')
     expect(within(tabs).getByRole('link', { name: 'Filters' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('keeps the header in view under the deploy banner, its measured height in --app-header', async () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(57)
+    stubApi(true)
+    const { unmount } = renderApp()
+
+    expect(await screen.findByText('Home page')).toBeInTheDocument()
+    // jsdom lays nothing out: the classes are what keep it there.
+    const header = screen.getByRole('banner')
+    expect(header).toHaveClass('sticky', 'top-(--deploy-banner)', 'z-30')
+    expect(header).not.toHaveClass('max-md:hidden')
+    expect(document.documentElement.style.getPropertyValue('--app-header')).toBe('57px')
+    unmount()
+    expect(document.documentElement.style.getPropertyValue('--app-header')).toBe('')
+  })
+
+  it("gives way to the mail screen's own header on a phone, the tab bar still there", async () => {
+    stubApi(true, ['mail'])
+    renderApp('/mail')
+
+    expect(await screen.findByText('Mail page')).toBeInTheDocument()
+    // `max-md:hidden`: below `md` only, where the tab bar holds Home and More the user menu's pages.
+    expect(screen.getByRole('banner')).toHaveClass('sticky', 'max-md:hidden')
+    expect(within(navs().tabs).getByRole('link', { name: 'Mail' })).toHaveAttribute('aria-current', 'page')
   })
 
   it('opens the user menu from the keyboard, goes to the Profile, and gives focus back on Escape', async () => {

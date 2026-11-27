@@ -166,7 +166,11 @@ a window under 1,024 px, `lg`) always opens a message in place of the list, with
 **On a phone** (any window below `lg`, 1024 px, where the sidebar is no column) the list takes the
 width under a **Mail header**: ☰ (*Folders*), the name of what the list shows (the folder, the
 view, or *Search results*), *Search mail*, which shows the search form and puts the cursor in it
-(shown anyway while a search is, when it only puts the cursor there), and *Compose*. ☰ opens the **folders drawer**, the sidebar
+(shown anyway while a search is, when it only puts the cursor there), and *Compose*. It stays in
+view as the page scrolls; below `md` it is the screen's only header, the app's giving way to it
+(the tab bar reaches the other pages), and from `md` it sticks under the app's. While a message
+or the composer takes the screen it hides too, so below `md` neither header shows then. ☰ opens
+the **folders drawer**, the sidebar
 (account switcher, views, folder tree) sliding in from the left as a modal dialog: focus moves
 into it and stays there, the page behind out of reach; Escape, a tap on the scrim, its *Close
 the folders* button or a folder or view picked from it closes it, and the focus goes back to ☰;

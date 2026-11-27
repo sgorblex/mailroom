@@ -389,6 +389,21 @@ describe('ProfileScreen', () => {
     expect(within(nav).getByRole('link', { name: 'Mail' })).toHaveAttribute('aria-current', 'location')
   })
 
+  it('keeps the nav and the groups clear of the deploy banner and the sticky app header', () => {
+    stubApi()
+    renderSignedIn(<ProfileScreen />, ALICE, ['mail'])
+    // jsdom lays nothing out: the classes are what keep them there.
+    expect(screen.getByRole('navigation', { name: 'Profile sections' })).toHaveClass(
+      'sticky',
+      'top-(--sticky-top)',
+      'lg:top-[calc(var(--sticky-top)+1.5rem)]',
+    )
+    expect(screen.getByRole('region', { name: 'Mail' })).toHaveClass(
+      'scroll-mt-[calc(var(--sticky-top)+4rem)]',
+      'lg:scroll-mt-[calc(var(--sticky-top)+1.5rem)]',
+    )
+  })
+
   it('marks the last group once the page is scrolled to its end', () => {
     stubApi()
     Element.prototype.scrollIntoView = vi.fn()

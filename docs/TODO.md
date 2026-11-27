@@ -394,7 +394,8 @@ To discuss before this milestone starts; none of it is decided.
 - [ ] **Settings by category** — per-account settings apart, after choosing an account, and
       unified where that makes sense; categories for the rest.
 - [ ] **Settings searchable** — a search box over the settings.
-- [ ] **Header always in view** — the top bar stays visible on long pages such as the Profile.
+- [x] **Header always in view** — the top bar stays visible on long pages such as the Profile; on a
+      phone's Mail the Mail header takes its place.
 - [ ] **More in the command palette** — many more entries, above all actions: most of those in the
       context menu.
 - [ ] **Appearance from the mail view** — density and the like changed without leaving the mail,

@@ -20,9 +20,9 @@ function hashSection<Id extends string>(ids: readonly Id[]): Id | null {
 
 /**
  * Whether the section has reached the top of the page as read: its top is no lower than its scroll
- * margin (where a nav link puts it, under the sticky nav) and a quarter of the window more. The
- * slack keeps the mark on a section a click scrolled to when the scroll stops a little short, as
- * it does when the page above changes height while it runs.
+ * margin (where a nav link puts it, under the sticky header and nav) and a quarter of the window
+ * more. The slack keeps the mark on a section a click scrolled to when the scroll stops a little
+ * short, as it does when the page above changes height while it runs.
  */
 function reached(element: HTMLElement | null): boolean {
   if (element === null) {

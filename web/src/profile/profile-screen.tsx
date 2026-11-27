@@ -125,7 +125,7 @@ export function ProfileScreen(): ReactElement {
       <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[11rem_minmax(0,1fr)] lg:items-start lg:gap-10">
         <nav
           aria-label={t('profile.sections.label')}
-          className="sticky top-(--deploy-banner) z-10 -mx-4 border-b bg-background px-4 py-2 md:-mx-6 md:px-6 lg:top-[calc(var(--deploy-banner)+1.5rem)] lg:mx-0 lg:border-b-0 lg:p-0"
+          className="sticky top-(--sticky-top) z-10 -mx-4 border-b bg-background px-4 py-2 md:-mx-6 md:px-6 lg:top-[calc(var(--sticky-top)+1.5rem)] lg:mx-0 lg:border-b-0 lg:p-0"
         >
           <ul className="flex gap-1 overflow-x-auto text-sm lg:flex-col lg:overflow-visible">
             {ids.map((id) => (
@@ -156,7 +156,7 @@ export function ProfileScreen(): ReactElement {
               id={group.id}
               tabIndex={-1}
               aria-labelledby={`${group.id}-group`}
-              className="flex scroll-mt-[calc(var(--deploy-banner)+4rem)] flex-col gap-4 outline-none lg:scroll-mt-[calc(var(--deploy-banner)+1.5rem)]"
+              className="flex scroll-mt-[calc(var(--sticky-top)+4rem)] flex-col gap-4 outline-none lg:scroll-mt-[calc(var(--sticky-top)+1.5rem)]"
             >
               <h2 id={`${group.id}-group`} className="text-lg font-semibold tracking-tight">
                 {t(`profile.sections.${group.id}`)}

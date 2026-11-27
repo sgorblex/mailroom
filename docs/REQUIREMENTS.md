@@ -76,9 +76,12 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
   *Accessibility*.
 - **Navigation.** Every signed-in page sits under one header: the Mailroom mark, the instance's
   pages with an icon each (Mail, Filters and Activity only where it runs them, Users only to an
-  admin), the current one marked, and a user menu with the Profile, the API status and Sign out. On a phone the
-  header keeps the mark and the user menu, and a tab bar at the bottom holds Home, Mail and Filters
-  (as the instance has them), with the other pages, the Profile and Sign out under More. Both menus
+  admin), the current one marked, and a user menu with the Profile, the API status and Sign out. It
+  stays in view as the page scrolls, under the deploy banner. On a phone the header keeps the mark
+  and the user menu, and a tab bar at the bottom holds Home, Mail and Filters (as the instance has
+  them), with the other pages, the Profile and Sign out under More; on Mail the phone shows the
+  Mail header in its place, and while a message or the composer takes the screen neither shows
+  ([`requirements/mail-client.md`](requirements/mail-client.md)). Both menus
   work from the keyboard (the ARIA menu button pattern); on a phone they, and every other menu, are
   sheets at the foot of the screen that Back closes ([`requirements/mail-client.md`](requirements/mail-client.md)). The web app installs on a phone's home
   screen or as a desktop app, with Mailroom's icon (on staging, as *Mailroom staging* with the icon

@@ -247,10 +247,15 @@
     --tab-bar: calc(3.75rem + env(safe-area-inset-bottom));
   }
 
-  /* The deploy banner's height (deploy-banner.tsx sets it while shown): what anything sticking to
-     the top of the page leaves above it. */
+  /* The deploy banner's and the app header's heights (deploy-banner.tsx and app-shell.tsx set them
+     while shown), and their sum: what anything sticking to the top of the page, or scrolled to as
+     an anchor, leaves above it. */
   :root {
     --deploy-banner: 0px;
+    --app-header: 0px;
+    --sticky-top: calc(var(--deploy-banner) + var(--app-header));
+    /* Focus or a scroll moving up stops below them, not under them. */
+    scroll-padding-top: var(--sticky-top);
   }
   @media (width >= 48rem) {
     :root {
