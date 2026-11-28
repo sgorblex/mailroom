@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useAccountName } from '@/accounts/accounts-context.ts'
 import { ApiRequestError } from '@/api/http.ts'
 import { muteThread, unmuteThread, type MutedThread } from '@/api/mail.ts'
+import { useMutedChanged } from '@/filters/queries.ts'
 
 import { MAIL_NS } from './i18n.ts'
 import { mailErrorMessage } from './messages.ts'
@@ -20,15 +21,25 @@ export function MuteProvider({ children }: { children: ReactNode }): ReactElemen
   const accountName = useAccountName()
   const [muted, setMuted] = useState<ReadonlyMap<string, MutedThread>>(new Map())
   const pending = useRef(new Set<string>())
+  // The Filters screen's list of muted conversations, cached, is read again.
+  const mutedChanged = useMutedChanged()
 
-  const settle = useCallback((ref: string, thread: MutedThread) => {
-    setMuted((previous) => new Map(previous).set(ref, thread))
-  }, [])
+  const settle = useCallback(
+    (ref: string, thread: MutedThread) => {
+      setMuted((previous) => new Map(previous).set(ref, thread))
+      mutedChanged()
+    },
+    [mutedChanged],
+  )
 
   /** The thread is unmuted: every message shown as muted by it says so no more. */
-  const forget = useCallback((thread: MutedThread) => {
-    setMuted((previous) => new Map([...previous].filter(([, each]) => each.id !== thread.id)))
-  }, [])
+  const forget = useCallback(
+    (thread: MutedThread) => {
+      setMuted((previous) => new Map([...previous].filter(([, each]) => each.id !== thread.id)))
+      mutedChanged()
+    },
+    [mutedChanged],
+  )
 
   const unmuteRef = useCallback(
     async (ref: string, thread: MutedThread) => {

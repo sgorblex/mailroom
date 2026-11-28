@@ -1,18 +1,20 @@
-import { useCallback, type ReactElement, type ReactNode } from 'react'
+import { type ReactElement, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useQuery } from '@tanstack/react-query'
 import { Link, Navigate, useRouter } from '@tanstack/react-router'
 import { AlarmClock, Clock, Inbox, Star, Tag } from 'lucide-react'
 
 import { AccountName } from '@/accounts/account-name.tsx'
-import { fetchHome, type HomeSummary, type MailSummary, type RuleSetGlance } from '@/api/home.ts'
+import { type HomeSummary, type MailSummary, type RuleSetGlance } from '@/api/home.ts'
 import { apiErrorMessage } from '@/api/http.ts'
 import { ALL_INBOXES } from '@/api/mail.ts'
 import { useAppearance, useAuth, useTimeZone } from '@/auth/auth-context.ts'
 import { HOME_PAGES, navPages, type NavPath } from '@/auth/nav-pages.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { formatDateTime } from '@/lib/format.ts'
-import { useLoad } from '@/lib/use-load.ts'
 import { cn } from '@/lib/utils.ts'
+
+import { homeQuery } from './home-query.ts'
 
 /**
  * Where `/` goes: when the app opens on it (the tab's first page, nothing to go back to), the page the
@@ -36,25 +38,26 @@ export function HomeRoute(): ReactElement {
  */
 export function HomeScreen(): ReactElement {
   const { t } = useTranslation()
-  const load = useCallback((signal: AbortSignal) => fetchHome(signal), [])
-  const { state, retry } = useLoad(load, (error) => apiErrorMessage(error, t('home.loadFailed')))
+  // Read again on each opening, the cached summary (the preload's too) shown meanwhile.
+  const summary = useQuery({ ...homeQuery, refetchOnMount: 'always' })
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 p-4 md:p-6">
       <h1 className="text-2xl font-semibold tracking-tight">{t('home.title')}</h1>
-      {state.kind === 'loading' && (
+      {summary.isPending && (
         <p role="status" className="text-muted-foreground">
           {t('home.loading')}
         </p>
       )}
-      {state.kind === 'failed' && (
+      {/* Also when the summary is cached: shown still, but no longer up to date. */}
+      {summary.isError && (
         <div className="flex flex-col items-start gap-2">
-          <p role="alert">{state.message}</p>
-          <Button variant="outline" size="sm" onClick={retry}>
+          <p role="alert">{apiErrorMessage(summary.error, t('home.loadFailed'))}</p>
+          <Button variant="outline" size="sm" onClick={() => void summary.refetch()}>
             {t('auth.retry')}
           </Button>
         </div>
       )}
-      {state.kind === 'loaded' && <Cards summary={state.value} />}
+      {summary.data !== undefined && <Cards summary={summary.data} />}
       <FeatureTiles />
     </main>
   )

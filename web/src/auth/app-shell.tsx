@@ -6,6 +6,7 @@ import { Ellipsis, LogOut } from 'lucide-react'
 import type { Feature } from '@/api/auth.ts'
 import { useAuth } from '@/auth/auth-context.ts'
 import { navPages, type NavPage, type NavPath } from '@/auth/nav-pages.ts'
+import { usePreloadScreens } from '@/auth/preload-screens.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Menu, type MenuItem } from '@/components/ui/menu.tsx'
 import { heightVariable } from '@/lib/height-variable.ts'
@@ -26,7 +27,8 @@ const measureHeader = heightVariable('--app-header')
  * on every page, from the header's button (the mail screen's own on a phone) or Ctrl/⌘+K. The page
  * draws under the notch (`viewport-fit=cover`), so the shell and the tab bar keep clear of the
  * left and right safe areas themselves. Mounted only while signed in, so a sign-out failure shown
- * here goes away with it.
+ * here goes away with it; once signed in, the screens not opened yet are preloaded
+ * (`usePreloadScreens`).
  */
 export function AppShell({
   features,
@@ -44,6 +46,8 @@ export function AppShell({
   const [signingOut, setSigningOut] = useState(false)
   const [paletteFailure, setPaletteFailure] = useState<string | null>(null)
   const pages = navPages(features, isAdmin)
+  // The screens not opened yet, fetched while the app is idle.
+  usePreloadScreens(features, isAdmin, username)
   const onMail = useMatchRoute()({ to: '/mail', fuzzy: true }) !== false
 
   function onSignOut(): void {

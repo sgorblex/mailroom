@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { AccountsContext, useAccountName } from '@/accounts/accounts-context.ts'
 import { addFilter, addRuleSet, changeRuleSet, listRuleSets, setRunFilters, type RuleSet } from '@/api/filters.ts'
 import { Button } from '@/components/ui/button.tsx'
+import { useRuleSetsChanged } from '@/filters/queries.ts'
 
 import { useFiltersOffered } from './filter-draft.ts'
 import { MAIL_NS } from './i18n.ts'
@@ -41,6 +42,7 @@ export function SpamFilterOffer(): ReactElement | null {
 
 function Offer({ offer, onClose }: { offer: SpamOffer; onClose: () => void }): ReactElement {
   const { t } = useTranslation(MAIL_NS)
+  const ruleSetsChanged = useRuleSetsChanged()
   const accounts = useContext(AccountsContext)
   const accountName = useAccountName()
   const [ruleSet, setRuleSet] = useState<RuleSet | null>(null)
@@ -98,6 +100,7 @@ function Offer({ offer, onClose }: { offer: SpamOffer; onClose: () => void }): R
       enabled: true,
       spec: { criterion: { type: 'from_is', args: { addr: address } }, action: { type: 'junk' } },
     })
+    ruleSetsChanged()
     setRuleSet(target)
   }
 
@@ -131,6 +134,7 @@ function Offer({ offer, onClose }: { offer: SpamOffer; onClose: () => void }): R
                 onClick={() =>
                   void act(async () => {
                     setRuleSet(await changeRuleSet(ruleSet.id, { enabled: true }))
+                    ruleSetsChanged()
                     close.current?.focus()
                   }, t('spamOffer.turnOnFailed'))
                 }

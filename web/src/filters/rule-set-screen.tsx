@@ -34,6 +34,7 @@ import { loadSiblings } from './siblings.ts'
 import { RunPanel } from './run-panel.tsx'
 import { readsAge } from './spec.ts'
 import { readVocabulary, VocabularyError, type Vocabulary } from './vocabulary.ts'
+import { useRuleSetsChanged } from './queries.ts'
 import { FILTERS_NS } from './i18n.ts'
 
 interface Loaded {
@@ -136,6 +137,11 @@ function RuleSetEditor({ ruleSet: initial, account, accounts, vocabulary, siblin
     [refreshHistory],
   )
   const missesMarks = useMissesMarks(ruleSet, filters, initial.automatic_misses_marks)
+  const ruleSetsChanged = useRuleSetsChanged()
+  // What the Filters screen and the palette cached of it is stale once it changes here.
+  useEffect(() => {
+    ruleSetsChanged()
+  }, [ruleSet, filters, ruleSetsChanged])
 
   return (
     <AccountsContext value={accounts}>
@@ -282,6 +288,7 @@ function RuleSetHeader({
   const title = useRef<HTMLHeadingElement>(null)
   const allAccounts = ruleSet.account_id === ALL_ACCOUNTS
   const keywordsOf = useAccountKeywords()
+  const ruleSetsChanged = useRuleSetsChanged()
 
   // The page just opened (from the list, a sibling): focus on its title, not left on the link now gone.
   useEffect(() => {
@@ -298,6 +305,7 @@ function RuleSetHeader({
     setError(null)
     try {
       await removeRuleSet(ruleSet.id)
+      ruleSetsChanged()
       await navigate({ to: '/filters' })
     } catch (failure) {
       setError(filterErrorMessage(t, failure, t('filters.actionFailed')))
