@@ -344,6 +344,25 @@ describe('Mail on a phone', () => {
     }
   })
 
+  it('names every action on a selection in its More menu, as the icons do not', async () => {
+    stubMailApi(state())
+    renderMailApp('/mail')
+    const list = await screen.findByRole('list', { name: 'Messages' })
+    await userEvent.click(within(list).getByRole('checkbox', { name: 'Select Message 9' }))
+    const bar = await screen.findByRole('group', { name: 'Selected messages' })
+
+    await userEvent.click(within(bar).getByRole('button', { name: 'More' }))
+    const sheet = screen.getByRole('dialog', { name: 'Actions on the selected messages' })
+    const menu = within(sheet).getByRole('menu')
+    for (const name of [/Move to Trash/, /Move to…/, /Mark Handled/, /Star/, /Mark as unread/]) {
+      expect(within(menu).getByRole('menuitem', { name })).toBeInTheDocument()
+    }
+    // A picker opens from it as from its icon.
+    await userEvent.click(within(menu).getByRole('menuitem', { name: /Move to…/ }))
+    expect(await screen.findByRole('dialog', { name: 'Move to' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Actions on the selected messages' })).not.toBeInTheDocument()
+  })
+
   it('leaves the docked action bar height free for the toasts', async () => {
     stubMailApi(state())
     renderMailApp(`/mail?message=${encodeURIComponent(opened.ref)}`)

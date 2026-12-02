@@ -22,9 +22,12 @@ import {
   Trash2,
   type LucideIcon,
 } from 'lucide-react'
+import { createElement } from 'react'
+import type { TFunction } from 'i18next'
 
 import type { AccountId } from '@/api/accounts.ts'
 import { messagePrintUrl, messageSourceUrl, type PrefillMode } from '@/api/mail.ts'
+import type { MenuItem } from '@/components/ui/menu.tsx'
 
 import type { Compose } from './compose-context.ts'
 import type { Muting } from './mute-context.ts'
@@ -399,4 +402,29 @@ export function mailAction(id: string): MailAction {
     throw new Error(`no mail action ${id}`)
   }
   return action
+}
+
+/**
+ * A triage action of the registry's as an item of a More menu, by name, with its icon; greyed out
+ * with the reason where it cannot be done here. Chosen while an action runs (`busy`), it does nothing.
+ */
+export function triageMenuItem(
+  t: TFunction,
+  action: MailAction,
+  context: ActionContext,
+  { busy, shortcuts, uGoesBack }: { busy: () => boolean; shortcuts: boolean; uGoesBack: boolean },
+): MenuItem {
+  const reason = unavailableReason(action, context)
+  return {
+    id: action.id,
+    label: t(action.label(context)),
+    icon: createElement(action.icon(context), { 'aria-hidden': true, className: 'size-4' }),
+    shortcut: reason === null ? triageShortcut(action, shortcuts, uGoesBack) : undefined,
+    disabledReason: reason === null ? null : t(reason),
+    onSelect: () => {
+      if (!busy()) {
+        action.run(context)
+      }
+    },
+  }
 }

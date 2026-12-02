@@ -610,6 +610,9 @@ MCP `message_read` still never set `\Seen`.
   whether the originals go to Trash, the default, or are deleted for good, then the folder;
   deleting for good asks first, naming how many and from which account to which),
   Star/Unstar, Mark Handled/Clear Handled ([Handled](filters.md#handled)), Mark read/unread.
+  On a phone, where an icon's name never shows, a labelled *More* button opens all of them by
+  name in the bottom-sheet menu; the icons that do not fit beside it give way as the message's
+  action bar's do.
 - **A context menu on each row** (a right-click, or Shift+F10 or the context-menu key on it)
   offers the toolbar's actions, with Reply, Reply all, Forward, Print and Download .eml when it
   acts on one message,

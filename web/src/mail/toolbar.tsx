@@ -1,19 +1,21 @@
 import { createElement, useEffect, useRef, useState, type ReactElement, type ReactNode, type Ref, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
-import { X } from 'lucide-react'
+import { MoreHorizontal, X } from 'lucide-react'
 
 import type { AccountId } from '@/api/accounts.ts'
 import { useAccountName } from '@/accounts/accounts-context.ts'
 import type { MailFolder, MoveRemoval } from '@/api/mail.ts'
 import { useBackCloses, type SheetClose } from '@/components/ui/back-closes.ts'
 import { Button } from '@/components/ui/button.tsx'
+import { Menu } from '@/components/ui/menu.tsx'
 import { Sheet } from '@/components/ui/sheet.tsx'
-import { usePhoneAtOpen } from '@/lib/media-query.ts'
+import { MD_QUERY, useMediaQuery, usePhoneAtOpen } from '@/lib/media-query.ts'
 import { cn } from '@/lib/utils.ts'
 
 import { AccountMovePicker, MoveForGoodDialog } from './account-move-picker.tsx'
-import { listedActions, triageShortcut, unavailableReason, type ActionContext } from './action-registry.ts'
+import { useOverflow } from './action-overflow.ts'
+import { listedActions, triageMenuItem, triageShortcut, unavailableReason, type ActionContext } from './action-registry.ts'
 import { useCompose } from './compose-context.ts'
 import { MAIL_NS } from './i18n.ts'
 import { useUGoesBack } from './reading-pane.ts'
@@ -31,7 +33,9 @@ const ALERT_ID = 'triage-outcome-alert'
  * In select mode, its way out (as Escape), how many are selected and the actions on the selection
  * (the open message has its own, `MessageActions`), with what the last action did when it did not
  * go through in full (shown here, announced by `OutcomeAnnouncer`; one that did is the toast's).
- * Each button names its keyboard shortcut.
+ * Each button names its keyboard shortcut. On a phone, where an icon says too little and a title
+ * never shows, a labelled More button opens every action by name in the bottom-sheet menu, and the
+ * icons that do not fit beside it are left out (in `OVERFLOW_ORDER`).
  */
 export function Toolbar({ className }: { className?: string }): ReactElement | null {
   const { t } = useTranslation(MAIL_NS)
@@ -40,9 +44,27 @@ export function Toolbar({ className }: { className?: string }): ReactElement | n
   const compose = useCompose()
   const trigger = useRef<HTMLButtonElement>(null)
   const accountTrigger = useRef<HTMLButtonElement>(null)
+  const uGoesBack = useUGoesBack()
   const selecting = triage.selection.size > 0 && actions.targets.length > 0
   const picker = selecting && triage.picker
   const accountPicker = selecting && triage.accountPicker
+  const phone = !useMediaQuery(MD_QUERY, true)
+  const row = useRef<HTMLDivElement>(null)
+  const moreButton = useRef<HTMLButtonElement>(null)
+  // The More button the menu is open under.
+  const [menu, setMenu] = useState<HTMLElement | null>(null)
+  // Whether the open picker was chosen from the More menu, which then takes focus back.
+  const [fromMenu, setFromMenu] = useState(false)
+  const count =
+    actions.matching !== null ? t('matching.selected', { count: actions.matching }) : t('triage.selected', { count: triage.selection.size })
+  const listed = selecting
+    ? listedActions('triage', { actions, message: null, account: null, compose, openPicker: () => undefined })
+    : []
+  const overflow = useOverflow(row, phone ? `${listed.map((action) => action.id).join(' ')} ${count}` : '', phone)
+  const hidden = phone ? overflow : undefined
+  if (menu !== null && !(phone && selecting)) {
+    setMenu(null)
+  }
 
   if (!triage.selectMode && triage.outcome === null) {
     return null
@@ -54,6 +76,7 @@ export function Toolbar({ className }: { className?: string }): ReactElement | n
     compose,
     // The toolbar's buttons open and close their pickers.
     openPicker: (kind) => {
+      setFromMenu(false)
       if (kind === 'move') {
         triage.setPicker(!picker)
       } else {
@@ -65,10 +88,11 @@ export function Toolbar({ className }: { className?: string }): ReactElement | n
     <div className={cn('flex flex-col gap-2', className)}>
       {triage.selectMode && (
         <div
+          ref={row}
           role="group"
           aria-label={t('triage.selectionLabel')}
           aria-busy={triage.busy}
-          className="flex flex-wrap items-center gap-1"
+          className={cn('flex items-center gap-1', !phone && 'flex-wrap')}
         >
           <Button
             variant="ghost"
@@ -83,11 +107,7 @@ export function Toolbar({ className }: { className?: string }): ReactElement | n
           >
             <X aria-hidden="true" />
           </Button>
-          <span className="mr-auto text-sm text-muted-foreground">
-            {actions.matching !== null
-              ? t('matching.selected', { count: actions.matching })
-              : t('triage.selected', { count: triage.selection.size })}
-          </span>
+          <span className="mr-auto shrink-0 text-sm whitespace-nowrap text-muted-foreground">{count}</span>
           {selecting && (
             <TriageButtons
               context={context}
@@ -97,9 +117,56 @@ export function Toolbar({ className }: { className?: string }): ReactElement | n
               accountPicker={accountPicker}
               trigger={trigger}
               accountTrigger={accountTrigger}
+              overflow={hidden}
             />
           )}
+          {selecting && phone && (
+            <Button
+              ref={moreButton}
+              type="button"
+              variant="outline"
+              size="sm"
+              className="shrink-0 pointer-coarse:min-h-11"
+              aria-haspopup="menu"
+              aria-expanded={menu !== null}
+              // The menu's click-outside does not see this press: a second tap closes the menu.
+              onPointerDown={(event) => {
+                event.stopPropagation()
+              }}
+              onClick={(event) => {
+                setMenu(menu === null ? event.currentTarget : null)
+              }}
+            >
+              <MoreHorizontal aria-hidden="true" />
+              {t('triage.more')}
+            </Button>
+          )}
         </div>
+      )}
+      {menu !== null && (
+        <Menu
+          label={t('triage.moreLabel')}
+          heading={count}
+          anchor={menu}
+          items={listed.map((action) =>
+            triageMenuItem(
+              t,
+              action,
+              {
+                ...context,
+                openPicker: (kind) => {
+                  context.openPicker(kind)
+                  setFromMenu(true)
+                },
+              },
+              // A phone has no keys to name.
+              { busy: () => triage.busy, shortcuts: false, uGoesBack },
+            ),
+          )}
+          onClose={() => {
+            setMenu(null)
+          }}
+        />
       )}
       {selecting && (
         <TriagePickers
@@ -113,8 +180,9 @@ export function Toolbar({ className }: { className?: string }): ReactElement | n
           onCloseAccountPicker={() => {
             triage.setAccountPicker(false)
           }}
-          trigger={trigger}
-          accountTrigger={accountTrigger}
+          // A picker chosen from the More menu gives focus back to the More button.
+          trigger={fromMenu ? moreButton : trigger}
+          accountTrigger={fromMenu ? moreButton : accountTrigger}
         />
       )}
       {triage.outcome !== null && <OutcomeNotice outcome={triage.outcome} onDismiss={triage.dismissOutcome} />}

@@ -496,6 +496,8 @@
     "selectAll": "Select all",
     "selectMode": "Select",
     "exitSelectMode": "Stop selecting",
+    "more": "More",
+    "moreLabel": "Actions on the selected messages",
     "rowSelected": "Selected",
     "rowNotSelected": "Not selected",
     "select": "Select {{subject}}",
