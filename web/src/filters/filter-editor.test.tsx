@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Filter, FilterFields } from '@/api/filters.ts'
 import schema from '@/test/filter-schema.json'
 import { expectNoAxeViolations } from '@/test/axe.ts'
+import { chooseFolder } from '@/test/filters-app.tsx'
 
 import { FilterEditor } from './filter-editor.tsx'
 import type { FoldersState } from './folders.ts'
@@ -104,9 +105,8 @@ describe('the filter tree editor', () => {
 
     const trash = screen.getByRole('group', { name: 'Action 1' })
     const folder = within(trash).getByLabelText('Folder')
-    expect(folder).toHaveValue('')
-    expect(within(folder).getByRole('option', { name: "The account's default" })).toBeInTheDocument()
-    await userEvent.selectOptions(folder, 'Trash')
+    expect(folder).toHaveTextContent("The account's default")
+    await chooseFolder(folder, 'Trash')
     await userEvent.click(screen.getByRole('button', { name: 'Remove Action 2' }))
     expect(screen.getByRole('button', { name: 'Remove Action 1' })).toBeDisabled()
 

@@ -1140,6 +1140,7 @@
     "placeholder": "Cerca cartelle",
     "none": "Nessuna cartella corrisponde.",
     "count_one": "{{count}} cartella",
-    "count_other": "{{count}} cartelle"
+    "count_other": "{{count}} cartelle",
+    "close": "Chiudi"
   }
 }

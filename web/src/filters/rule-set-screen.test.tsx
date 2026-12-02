@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { expectNoAxeViolations } from '@/test/axe.ts'
 import { FILTER_EDITED, type FakeState, HOME, sentBody, stubFiltersApi, WORK } from '@/test/fake-filters-api.ts'
 import { formatDay } from '@/lib/format.ts'
-import { renderFiltersApp } from '@/test/filters-app.tsx'
+import { chooseFolder, folderChoices, renderFiltersApp } from '@/test/filters-app.tsx'
 import { createQueryClient } from '@/lib/query-client.ts'
 
 import { ruleSetsKey } from './queries.ts'
@@ -225,8 +225,7 @@ describe('RuleSetScreen', () => {
       'leaf:mark_as_read',
     )
     const move = within(form).getByRole('group', { name: 'Action 2' })
-    expect(within(move).getByLabelText('Folder')).toBeRequired()
-    await userEvent.selectOptions(within(move).getByLabelText('Folder'), 'Lists / Nerds')
+    await chooseFolder(within(move).getByLabelText('Folder'), 'Lists / Nerds')
     await userEvent.click(within(form).getByRole('button', { name: 'Add filter' }))
 
     const list = await filterList()
@@ -519,7 +518,7 @@ describe('RuleSetScreen', () => {
     await vi.waitFor(() => {
       expect(within(action).getByLabelText('Folder')).toBeEnabled()
     })
-    await userEvent.selectOptions(within(action).getByLabelText('Folder'), 'Archive')
+    await chooseFolder(within(action).getByLabelText('Folder'), 'Archive')
     await userEvent.selectOptions(within(action).getByLabelText('Type of Action 1'), 'Move to another account')
 
     // Only the other accounts; the folder waits for one, and the work account's is not kept.
@@ -529,7 +528,7 @@ describe('RuleSetScreen', () => {
       'home',
     ])
     expect(within(action).getByLabelText('Folder')).toBeDisabled()
-    expect(within(action).getByLabelText('Folder')).toHaveDisplayValue('Choose the account first')
+    expect(within(action).getByLabelText('Folder')).toHaveTextContent('Choose the account first')
     expect(account).toBeRequired()
 
     await userEvent.selectOptions(account, 'home')
@@ -537,12 +536,9 @@ describe('RuleSetScreen', () => {
     await vi.waitFor(() => {
       expect(folder).toBeEnabled()
     })
-    expect(within(folder).getAllByRole('option').map((option) => option.textContent)).toEqual([
-      'Choose a folder',
-      'INBOX',
-      'Family',
-    ])
-    await userEvent.selectOptions(folder, 'Family')
+    expect(folder).toHaveTextContent('Choose a folder')
+    expect(await folderChoices(folder)).toEqual(['INBOX', 'Family'])
+    await chooseFolder(folder, 'Family')
     await userEvent.click(within(form).getByRole('button', { name: 'Add filter' }))
 
     const list = await filterList()
@@ -595,7 +591,7 @@ describe('RuleSetScreen', () => {
     // Its folders are not asked for: the stored one stays, with nothing else to pick.
     const folder = within(within(form).getByRole('group', { name: 'Action 1' })).getByLabelText('Folder')
     expect(folder).toBeDisabled()
-    expect(folder).toHaveDisplayValue('Family')
+    expect(folder).toHaveTextContent('Family')
     expect(fetchMock.mock.calls.map(([url]) => String(url))).not.toContain('/api/v1/accounts/9/folders')
     await userEvent.click(within(form).getByRole('button', { name: 'Save' }))
     expect(await within(form).findByRole('alert')).toHaveTextContent(
@@ -856,7 +852,7 @@ describe('when a rule set runs', () => {
     await vi.waitFor(() => {
       expect(folder).toBeEnabled()
     })
-    await userEvent.selectOptions(folder, 'Archive')
+    await chooseFolder(folder, 'Archive')
     expect(automatic).toHaveAccessibleDescription(
       /Outside INBOX, changes made by other apps or by the server are found within 5 minutes\.$/,
     )
