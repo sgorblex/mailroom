@@ -6,6 +6,7 @@ import type { Appearance } from '@/api/auth.ts'
 import type { MessageItem } from '@/api/mail.ts'
 import { useAccountHandled } from '@/accounts/accounts-context.ts'
 import { useAppearance } from '@/auth/auth-context.ts'
+import { matchesMedia, REDUCED_MOTION_QUERY } from '@/lib/media-query.ts'
 import { cn } from '@/lib/utils.ts'
 
 import { MAIL_ACTIONS, unavailableReason, type ActionContext } from './action-registry.ts'
@@ -29,6 +30,20 @@ const FLING_MIN = 40
 const STILL_MS = 100
 /** A pointer click this soon after a swipe ends is the swipe's own, not a tap. */
 const SWIPE_CLICK_MS = 500
+/** How long a row that leaves takes to slide off its side, then to close up over its action's colour. */
+const SLIDE_MS = 200
+const CLOSE_MS = 200
+/**
+ * Rows swiped away whose action has not finished: no other swipe starts meanwhile, as none does
+ * while an action runs (`triage.busy`), which would turn it away unsaid once its row had gone.
+ */
+let leavingRows = 0
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    window.setTimeout(resolve, ms)
+  })
+}
 
 type SwipeKind = Appearance['swipe_left']
 
@@ -87,7 +102,8 @@ function swipeOf(kind: Exclude<SwipeKind, 'menu'>, actions: TriageActions): { id
  * browser keeps vertical scrolling (`touch-action: pan-y`); a swipe is sideways only once the
  * finger has gone further sideways than up or down. While it moves, the action shows behind the
  * row, in its colour once letting go would run it: past `SWIPE_SHARE` of the width, or flung.
- * Short of that the row goes back. A side whose action is none, or unavailable here, does not move.
+ * Short of that the row goes back. A row the action takes away slides off and closes up over that
+ * colour before the action runs. A side whose action is none, or unavailable here, does not move.
  * Over the row's end come its `RowActions`, on hover or focus, and where a side's action is `menu`,
  * once swiped to it. In select mode, no swipe and no row actions.
  */
@@ -154,7 +170,10 @@ export function SwipeRow({
   const [offset, setOffset] = useState(0)
   const [dragging, setDragging] = useState(false)
   const [armed, setArmed] = useState(false)
+  // The side the row was last pulled to: its colour stays behind it while it glides back.
+  const [side, setSide] = useState(0)
   const gesture = useRef<Gesture | null>(null)
+  const outer = useRef<HTMLDivElement>(null)
   // When the last swipe ended: the pointer click right after it is swallowed, so a swipe opens nothing.
   const swipedAt = useRef<number | null>(null)
 
@@ -163,7 +182,7 @@ export function SwipeRow({
 
   function onPointerDown(event: PointerEvent<HTMLDivElement>): void {
     swipedAt.current = null
-    if (event.pointerType !== 'touch' || gesture.current !== null || triage.busy || (left === null && right === null)) {
+    if (event.pointerType !== 'touch' || gesture.current !== null || triage.busy || leavingRows > 0 || (left === null && right === null)) {
       return
     }
     gesture.current = {
@@ -208,6 +227,9 @@ export function SwipeRow({
     // Only towards a side that acts.
     const shown = dx < 0 ? (left === null ? 0 : dx) : right === null ? 0 : dx
     held.dx = shown
+    if (shown !== 0) {
+      setSide(Math.sign(shown))
+    }
     setOffset(shown)
     setArmed(shown !== 0 && commits(shown, held.width, held.speed))
   }
@@ -227,49 +249,86 @@ export function SwipeRow({
     const { dx } = held
     const swipe = dx < 0 ? left : dx > 0 ? right : null
     if (cancelled || swipe === null || !commits(dx, held.width, speed)) {
-      setArmed(false)
-      setOffset(0)
+      goBack()
       return
     }
     if (swipe.action === 'menu') {
-      setArmed(false)
-      setOffset(0)
+      goBack()
       setRevealed(true)
       return
     }
     if (!swipe.leaves) {
-      setArmed(false)
-      setOffset(0)
+      goBack()
       void triage.run(swipe.action, [message])
       return
     }
-    // Away off the row's side, its action still in its colour, until the move ends: then the row
-    // is gone, or comes back where it failed.
+    // Away off the row's side, then its height closes up over the action's colour, which stays
+    // until the row is gone: only then does the action run, so a quick answer cannot cut the
+    // colour short. Where the move fails, the row comes back.
+    // Armed whatever the last move read: a fling commits on its speed at letting go.
+    setArmed(true)
     setOffset(Math.sign(dx) * held.width)
-    void triage.run(swipe.action, [message]).finally(() => {
-      setArmed(false)
-      setOffset(0)
-    })
+    void leave(swipe.action)
   }
 
-  const shown = offset < 0 ? left : offset > 0 ? right : null
+  /** The row back in place, its colour behind it until it gets there. */
+  function goBack(): void {
+    setArmed(false)
+    setOffset(0)
+    const moving = !matchesMedia(REDUCED_MOTION_QUERY, false)
+    window.setTimeout(
+      () => {
+        // Unless pulled again meanwhile.
+        if (gesture.current?.sideways !== true) {
+          setSide(0)
+        }
+      },
+      moving ? SLIDE_MS : 0,
+    )
+  }
+
+  async function leave(action: Action): Promise<void> {
+    const box = outer.current
+    const moving = !matchesMedia(REDUCED_MOTION_QUERY, false)
+    leavingRows += 1
+    try {
+      if (moving && box !== null) {
+        await wait(SLIDE_MS)
+        box.style.height = `${String(box.offsetHeight)}px`
+        // Laid out at its height first, so that the change to 0 is a transition.
+        box.getBoundingClientRect()
+        box.style.transition = `height ${String(CLOSE_MS)}ms ease-out`
+        box.style.height = '0px'
+        await wait(CLOSE_MS)
+      }
+      await triage.run(action, [message])
+    } finally {
+      leavingRows -= 1
+      if (box !== null) {
+        box.style.height = ''
+        box.style.transition = ''
+      }
+      setArmed(false)
+      setOffset(0)
+      setSide(0)
+    }
+  }
+
+  const shown = side < 0 ? left : side > 0 ? right : null
   const Icon = shown?.icon
   return (
-    <div className={cn('relative w-full', offset !== 0 && 'overflow-hidden')}>
+    <div ref={outer} className={cn('relative w-full', offset !== 0 && 'overflow-hidden')}>
       {shown !== null && Icon !== undefined && (
         <div
           aria-hidden="true"
           className={cn(
             'absolute inset-0 flex items-center gap-2 px-5 text-sm font-medium',
-            offset < 0 ? 'justify-end' : 'justify-start',
-            !armed
-              ? 'bg-muted text-muted-foreground'
-              : shown.destructive
-                ? 'bg-destructive text-destructive-foreground'
-                : 'bg-primary text-primary-foreground',
+            side < 0 ? 'justify-end' : 'justify-start',
+            // One colour, the action's, from the first move: only its icon says when letting go would act.
+            shown.destructive ? 'bg-destructive text-destructive-foreground' : 'bg-primary text-primary-foreground',
           )}
         >
-          <Icon className="size-4 shrink-0" />
+          <Icon className={cn('size-4 shrink-0 transition-transform motion-reduce:transition-none', armed && 'scale-125')} />
           {shown.label}
         </div>
       )}
@@ -278,7 +337,7 @@ export function SwipeRow({
         className={cn(
           'relative flex w-full items-start',
           (left !== null || right !== null) && 'touch-pan-y touch-pinch-zoom',
-          offset !== 0 && 'bg-background',
+          side !== 0 && 'bg-background',
           !dragging && 'transition-transform duration-200 motion-reduce:transition-none',
         )}
         style={offset === 0 ? undefined : { transform: `translateX(${String(offset)}px)` }}

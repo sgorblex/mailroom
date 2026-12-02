@@ -425,7 +425,7 @@ Part of this milestone (decided 2026-12-02):
 
 - [x] **Select mode's actions on a phone** — the selection bar has a labelled *More* that opens
       the bottom-sheet menu (Move, Trash, Handled, Star…), not only toolbar icons.
-- [ ] **Swipe to trash** — its red background shows for a split second only.
+- [x] **Swipe to trash** — its red background shows for a split second only.
 - [ ] **Move and trash at once** — the row leaves on the click, comes back on Undo, and comes back
       with an error if the server refuses; today it leaves once the server answers.
 - [ ] **One searchable folder picker** — moving a message picks its destination from a searchable
