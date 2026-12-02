@@ -196,7 +196,6 @@
     "saveConfirm": "Salva",
     "cannotSave": "Una ricerca di parole, o con la ricerca di Gmail, non può essere una vista: le viste leggono l'indice della posta, che non cerca nel testo.",
     "cannotSaveInView": "Una ricerca in una vista di cartelle non può essere una vista a sé.",
-    "cannotSaveSources": "Una ricerca nelle cartelle che hai scelto diventa una vista di quelle cartelle solo senza altri termini: una vista tiene cartelle o una ricerca, non entrambe.",
     "name": "Nome",
     "cancel": "Annulla",
     "renameTitle": "Rinomina “{{name}}”",
@@ -221,6 +220,8 @@
     "saved": "Vista “{{name}}” salvata.",
     "folders": "Cartelle",
     "foldersNote": "La vista elenca insieme queste cartelle e le legge dall'indice della posta: le cartelle non indicizzate restano fuori.",
+    "search": "Ricerca in queste cartelle",
+    "searchNote": "Facoltativa: la vista elenca allora solo ciò che questa ricerca trova nelle sue cartelle; lasciata vuota, le elenca per intero. Niente in: o account: qui: sono le cartelle a dire dove.",
     "noFolderChosen": "Scegli almeno una cartella.",
     "foldersChosen_one": "{{count}} cartella scelta.",
     "foldersChosen_other": "{{count}} cartelle scelte.",
@@ -258,6 +259,9 @@
       "changeFailed": "Impossibile modificare la vista.",
       "nameInvalid": "La vista non può avere questo nome.",
       "foldersInvalid": "La vista non può essere salvata così: controlla il nome e le cartelle.",
+      "searchScope": "Qui niente in: o account:: sono le cartelle della vista a dire dove legge la sua ricerca.",
+      "searchText": "Le parole da cercare non possono restare in una vista: le viste leggono l'indice della posta. Usa termini from:, subject:, is: o has:.",
+      "searchRefused": "La vista non può tenere questa ricerca.",
       "accountGone": "Un account di questa vista è stato rimosso.",
       "shownFailed": "Impossibile salvare quali viste mostra la barra laterale."
     }

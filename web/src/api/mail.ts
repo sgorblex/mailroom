@@ -395,13 +395,13 @@ export function matchBody({ query, subfolders, filtered = false }: MatchScope): 
 
 const viewSourceSchema = z.object({ account_id: accountIdSchema, folder: z.string() })
 
-/** A saved view: folders of any of the user's accounts (`sources`), or a search line (`query`). */
+/** A saved view: folders of any of the user's accounts (`sources`), a search line (`query`), or both: that search in those folders. */
 const savedViewSchema = z.object({
   id: z.number(),
   name: z.string(),
   sources: z.array(viewSourceSchema).nullable(),
   query: z.string().nullable(),
-  /** A search reads its folder's subfolders too; absent from an older API, which has none. */
+  /** A search reads its folder's (beside `sources`, each one's) subfolders too; absent from an older API, which has none. */
   subfolders: z.boolean().default(false),
   position: z.number(),
 })
@@ -463,9 +463,12 @@ export async function listViews(signal?: AbortSignal): Promise<SavedView[]> {
   return answer.views
 }
 
-/** Saves a search line (in the search syntax) as a view, last; `subfolders`, its folder's subfolders searched too. */
-export function createView(name: string, query: string, subfolders = false): Promise<SavedView> {
-  return apiPostJson(viewsPath, { name, query, ...(subfolders ? { subfolders } : {}) }, { schema: savedViewSchema })
+/**
+ * Saves a search line (in the search syntax) as a view, last; `subfolders`, its folder's subfolders
+ * searched too; with `sources`, the search read in those folders (its line then names no folder or account).
+ */
+export function createView(name: string, query: string, subfolders = false, sources?: ViewSource[]): Promise<SavedView> {
+  return apiPostJson(viewsPath, { name, query, ...(subfolders ? { subfolders } : {}), ...(sources === undefined ? {} : { sources }) }, { schema: savedViewSchema })
 }
 
 /** Saves folders of any of the user's accounts as a view, last: one to `MAX_VIEW_FOLDERS`. */
@@ -477,8 +480,11 @@ export function renameView(id: number, name: string): Promise<SavedView> {
   return changeView(id, { name })
 }
 
-/** Renames a view, or gives it other folders (which it then is), or both. */
-export function changeView(id: number, change: { name?: string; sources?: ViewSource[] }): Promise<SavedView> {
+/**
+ * Renames a view, or gives it other folders, another search or both (which it then is: of the two,
+ * the one not given is dropped), or all of these; `subfolders` with them, else without.
+ */
+export function changeView(id: number, change: { name?: string; sources?: ViewSource[]; query?: string; subfolders?: boolean }): Promise<SavedView> {
   return apiPatchJson(`${viewsPath}/${String(id)}`, change, { schema: savedViewSchema })
 }
 

@@ -267,3 +267,33 @@ def test_a_folder_with_its_subfolders(mailbox: Mailbox, db_session: Session, use
     assert folders_queued(db_session) == {1: wanted}
     missing = refused(mailbox.client, account=1, folder="Nowhere", subfolders=True)
     assert missing == (404, "mailbox_missing")
+
+
+def test_a_view_keeping_a_search_syncs_its_folders_subfolders(
+    mailbox: Mailbox, db_session: Session, user: User
+) -> None:
+    create_folders(mailbox.server, mailbox.login, "Projects", "Lone")
+    listed = mailbox.get("/accounts/1/folders")["folders"]
+    delimiter = next(f["delimiter"] for f in listed if f["path"] == "INBOX")
+    create_folders(mailbox.server, mailbox.login, f"Projects{delimiter}A")
+    ids = {path: ready(db_session, user, 1, path) for path in ("Projects", "Lone")}
+    ids["A"] = ready(db_session, user, 1, f"Projects{delimiter}A")
+    created = [
+        mailbox.client.post(
+            f"{MAIL}/views",
+            json={
+                "name": name,
+                "sources": [{"account_id": 1, "folder": folder}],
+                "query": "is:unread",
+                "subfolders": True,
+            },
+        ).json()["id"]
+        for name, folder in (("Projects", "Projects"), ("Every", "*"))
+    ]
+    # Each folder with its subfolders; an account's every folder has them in already.
+    asked = [ask(mailbox.client, view=view) for view in created]
+    [(args, _, _)] = queued(db_session)
+    assert {key: sorted(folders) for key, folders in args["refreshes"].items()} == {
+        asked[0]: sorted([ids["Projects"], ids["A"]]),
+        asked[1]: sorted(ids.values()),
+    }

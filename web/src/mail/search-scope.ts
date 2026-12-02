@@ -19,7 +19,7 @@ export interface SearchScope {
   subfolders: boolean
   /** A view of several folders, which are then searched in place of `account` and `folder`; a built-in view has no name of its own (*All inboxes*: only with subfolders). */
   view: { id: ViewKey; name: string | null } | null
-  /** The terms the box starts with: the criteria of a view that is a search. */
+  /** The terms the box starts with: the criteria of a view that is a search, or keeps one in its folders. */
   line: string
 }
 
@@ -38,7 +38,8 @@ export function viewScope(view: ShownView | undefined, accounts: Account[], inbo
     return ALL_MAIL
   }
   if (view.sources !== null) {
-    return { ...EVERY_INBOX, view: { id: view.id, name: view.name } }
+    // Its folders are searched; the search it keeps in them is the box's to start with.
+    return { ...EVERY_INBOX, view: { id: view.id, name: view.name }, line: view.query ?? '' }
   }
   const parsed = parseSearch(view.query ?? '')
   if (!parsed.ok) {

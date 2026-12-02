@@ -84,7 +84,11 @@ def refresh(
                 with_subfolders
                 for source in sources
                 for with_subfolders in service.listed_sources(
-                    ctx, user.id, source.account, source.folder, subfolders=True
+                    ctx,
+                    user.id,
+                    source.account,
+                    source.folder,
+                    subfolders=source.folder != service.ALL_FOLDERS,
                 )
             ]
     elif isinstance(body, RefreshSources):

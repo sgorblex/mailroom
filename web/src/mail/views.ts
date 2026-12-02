@@ -65,11 +65,16 @@ function inboxSubfolders(folders: readonly MailFolder[] | undefined): string[] {
 /**
  * `query` as a line a view can keep; `null` when it cannot be one: words to search or Gmail's own
  * syntax (the index searches neither), a view it is searched in, or a double quote the syntax cannot write.
+ * Of a search in folders picked (`sources`), the line of its other terms, which say no folder or account.
  */
 export function savableLine(query: SearchQuery): string | null {
   const { gmail_query: gmailQuery, view, sources, query: groups, ...parsed } = query
-  if (view !== undefined || sources !== undefined || parsed.text !== undefined || gmailQuery !== undefined) {
+  if (view !== undefined || parsed.text !== undefined || gmailQuery !== undefined) {
     return null
+  }
+  if (sources !== undefined) {
+    delete parsed.account
+    delete parsed.folder
   }
   if (Object.values(parsed).some((value) => typeof value === 'string' && value.includes('"'))) {
     return null
@@ -83,12 +88,17 @@ export function savableLine(query: SearchQuery): string | null {
 }
 
 /**
- * The folders of a search over folders picked (`sources`) that a view of folders can keep: only
- * one without criteria, a view keeping its folders or a line, not both; `null` otherwise.
+ * What a view keeps of `query`: its line (`savableLine`), the folders it was searched in
+ * (`sources`), or both, that search in those folders; `null` when it cannot be one, its terms
+ * not a line a view can keep.
  */
-export function savableSources(query: SearchQuery): ViewSource[] | null {
+export function savableSearch(query: SearchQuery): { line: string | null; sources: ViewSource[] | null } | null {
   const { sources, ...rest } = query
-  return sources !== undefined && Object.keys(rest).length === 0 ? sources : null
+  const line = savableLine(query)
+  if (sources === undefined) {
+    return line === null ? null : { line, sources: null }
+  }
+  return Object.keys(rest).length > 0 && line === null ? null : { line, sources }
 }
 
 /**
@@ -113,6 +123,11 @@ function viewFolders(view: ShownView, accounts: readonly AccountId[], listed: Li
   return view.sources?.map((source) => ({ account: source.account_id, folder: source.folder })) ?? null
 }
 
+/** Whether `view` is a saved view keeping a search, alone or in its folders. */
+function keepsSearch(view: ShownView): boolean {
+  return !isBuiltInView(view) && view.query !== null
+}
+
 /** The unread messages in an account's folders counted once (`foldersUnread`): `null` or `undefined` while not known. */
 export type CountedOnce = (account: AccountId, folders: readonly string[]) => number | null | undefined
 
@@ -130,7 +145,7 @@ export function overlappingFolders(
   accounts: readonly AccountId[],
   folders: Listed,
 ): { account: AccountId; folders: string[] }[] {
-  const read = viewFolders(view, accounts, null) ?? []
+  const read = keepsSearch(view) ? [] : (viewFolders(view, accounts, null) ?? [])
   const out: { account: AccountId; folders: string[] }[] = []
   for (const account of accounts) {
     const listed = folders(account)
@@ -150,8 +165,8 @@ export function overlappingFolders(
 
 /**
  * The unread count of a view's folders, from the folder lists already read (`folders`): of the
- * accounts listed so far, the others left out until they are; `null` for a search, or while none
- * is. A folder no longer there counts nothing. On Gmail a message in two of them counts once: All
+ * accounts listed so far, the others left out until they are; `null` for a search (in its folders
+ * too), or while none is. A folder no longer there counts nothing. On Gmail a message in two of them counts once: All
  * Mail alone when the view has it, else as `once` counts its labels (their sum until it knows).
  * `withSubfolders`: *All inboxes* takes in INBOX's subfolders.
  */
@@ -162,8 +177,9 @@ export function viewUnread(
   withSubfolders = false,
   once: CountedOnce = () => undefined,
 ): number | null {
-  // Sent, drafts, archive, junk and trash: their unread mail asks nothing of the user.
-  if (isRoleView(view)) {
+  // Sent, drafts, archive, junk and trash: their unread mail asks nothing of the user. A view
+  // keeping a search counts only what it matches, which the folders' counts cannot say.
+  if (isRoleView(view) || keepsSearch(view)) {
     return null
   }
   const read = viewFolders(view, accounts, withSubfolders ? folders : null)
@@ -237,7 +253,8 @@ export function viewInterest(scopes: readonly IndexScope[], most: number): { acc
 }
 
 /**
- * What a view reads, as scopes live events are matched against: each folder, or the search's
+ * What a view reads, as scopes live events are matched against: each folder (with its
+ * subfolders, of a view keeping them), or the search's
  * folder (INBOX by default) of its account (every account by default); none for a search that no
  * longer reads. `listed`, for *All inboxes* with INBOX's subfolders: those of the folders listed;
  * `lists`, the folders listed, whose delimiter splits a search's subfolders and which name the
@@ -257,8 +274,13 @@ export function viewScopes(
     delimiter: null,
   })
   const read = viewFolders(view, ids, isRoleView(view) ? lists : listed)
+  const delimiter = (id: AccountId): string | null => lists?.(id)?.find((each) => each.delimiter !== null)?.delimiter ?? null
   if (read !== null) {
-    return read.map(({ account, folder }) => scope([account], folder))
+    // A view keeping its folders' subfolders (with a search) reads them too.
+    const deep = !isBuiltInView(view) && view.subfolders
+    return read.map(({ account, folder }) =>
+      deep && folder !== '*' ? { ...scope([account], folder), subfolders: true, delimiter: delimiter(account) } : scope([account], folder),
+    )
   }
   if (isBuiltInView(view) || view.query === null) {
     return []
@@ -280,6 +302,6 @@ export function viewScopes(
   return searched.map((id) => ({
     ...scope([id], folder ?? 'INBOX'),
     subfolders: true,
-    delimiter: lists?.(id)?.find((each) => each.delimiter !== null)?.delimiter ?? null,
+    delimiter: delimiter(id),
   }))
 }

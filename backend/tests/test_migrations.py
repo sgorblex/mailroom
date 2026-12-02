@@ -834,3 +834,52 @@ def test_past_runs_get_the_cause_their_trigger_tells(
 
         command.downgrade(config, "202611252000")
         assert _rows(engine, ran) == before
+
+
+def test_a_view_keeps_folders_and_a_search_and_goes_on_downgrade(
+    throwaway_databases: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``202612021000``: a view may keep both, never neither; the downgrade deletes those keeping
+    both, its default filter with it, and closes up the rest."""
+    from alembic import command
+    from alembic.config import Config
+
+    from mailroom.db_migrations import alembic_ini_path
+    from mailroom_core.store import upgrade
+
+    with throwaway_databases.migrated(lambda _: None) as engine:
+        monkeypatch.setenv("DATABASE_URL", engine.url.render_as_string(hide_password=False))
+        config = Config(str(alembic_ini_path()))
+        config.attributes["quiet"] = True
+        upgrade(engine, CORE_MIGRATIONS)
+        command.upgrade(config, "202611271200")
+        user = _insert(
+            engine, "insert into app.user (username, password_hash) values ('u', 'x') returning id"
+        )
+        add = (
+            "insert into app.saved_view (user_id, name, sources, query, position) "
+            "values (:u, :n, cast(:s as jsonb), :q, :p) returning id"
+        )
+        with pytest.raises(IntegrityError):
+            _insert(engine, add, u=user, n="both", s='[[1, "INBOX"]]', q="is:unread", p=0)
+
+        command.upgrade(config, "202612021000")
+        with pytest.raises(IntegrityError):
+            _insert(engine, add, u=user, n="neither", s=None, q=None, p=0)
+        _insert(engine, add, u=user, n="folders", s='[[1, "INBOX"]]', q=None, p=0)
+        both = _insert(engine, add, u=user, n="both", s='[[1, "INBOX"]]', q="is:unread", p=1)
+        _insert(engine, add, u=user, n="search", s=None, q="is:flagged", p=2)
+        _insert(
+            engine,
+            "insert into app.default_filter (user_id, saved_view_id, query) "
+            "values (:u, :v, 'is:unread')",
+            u=user,
+            v=both,
+        )
+
+        command.downgrade(config, "202611271200")
+        views = "select name, position from app.saved_view order by position"
+        assert _rows(engine, views) == [("folders", 0), ("search", 1)]
+        assert _rows(engine, "select id from app.default_filter") == []
+        with pytest.raises(IntegrityError):
+            _insert(engine, add, u=user, n="both", s='[[1, "INBOX"]]', q="is:unread", p=2)

@@ -10,6 +10,7 @@ import { renderMailApp } from '@/test/mail-app.tsx'
 
 const LISTS: SavedView = { id: 4, name: 'Lists', sources: [{ account_id: WORK, folder: 'Lists' }], query: null, subfolders: false, position: 0 }
 const UNREAD: SavedView = { id: 5, name: 'Unread from Ada', sources: null, query: 'from:ada is:unread', subfolders: false, position: 1 }
+const FLAGGED_LISTS: SavedView = { id: 6, name: 'Starred lists', sources: [{ account_id: WORK, folder: 'Lists' }], query: 'is:flagged', subfolders: false, position: 2 }
 
 function state(fields: Partial<FakeMailState> = {}): FakeMailState {
   return {
@@ -461,6 +462,135 @@ describe('a view of folders', () => {
     await userEvent.click(await waitFor(() => folderBox(dialog, 'work', 'Inbox')))
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(text)
+  })
+
+  it('keeping a search in them, counts nothing and is edited keeping its search, or without it once cleared', async () => {
+    const fetchMock = stubMailApi(state({ savedViews: [{ ...LISTS }, { ...UNREAD }, { ...FLAGGED_LISTS }] }))
+    renderMailApp('/mail?view=6')
+
+    expect(await screen.findByText('No messages in this view.')).toBeInTheDocument()
+    // Its folders' unread counts would count what its search leaves out.
+    await waitFor(() => {
+      expect(viewNames()).toEqual(['All inboxes1', 'Lists4', 'Unread from Ada', 'Starred lists'])
+    })
+    await userEvent.click(within(await openMenu('Starred lists')).getByRole('menuitem', { name: 'Edit…' }))
+    let dialog = screen.getByRole('dialog', { name: 'Edit “Starred lists”' })
+    expect(within(dialog).getByRole('textbox', { name: 'Search in these folders' })).toHaveValue('is:flagged')
+    await userEvent.click(await waitFor(() => folderBox(dialog, 'work', 'Inbox')))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+    const both = [
+      { account_id: WORK, folder: 'Lists' },
+      { account_id: WORK, folder: 'INBOX' },
+    ]
+    await waitFor(() => {
+      expect(bodiesTo(fetchMock, '/api/v1/mail/views/6')).toEqual([{ sources: both, query: 'is:flagged' }])
+    })
+
+    await userEvent.click(within(await openMenu('Starred lists')).getByRole('menuitem', { name: 'Edit…' }))
+    dialog = screen.getByRole('dialog', { name: 'Edit “Starred lists”' })
+    await userEvent.clear(within(dialog).getByRole('textbox', { name: 'Search in these folders' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await waitFor(() => {
+      expect(bodiesTo(fetchMock, '/api/v1/mail/views/6').at(-1)).toEqual({ sources: both })
+    })
+  })
+
+  it('is made with a search in its folders', async () => {
+    const fetchMock = stubMailApi(state({ savedViews: [] }))
+    renderMailApp('/mail')
+
+    await screen.findByRole('list', { name: 'Messages' })
+    await userEvent.click(screen.getByRole('button', { name: 'New view' }))
+    const dialog = screen.getByRole('dialog', { name: 'New view' })
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Unread lists')
+    await userEvent.click(await waitFor(() => folderBox(dialog, 'work', 'Lists')))
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Search in these folders' }), ' is:unread ')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+    const lists = [{ account_id: WORK, folder: 'Lists' }]
+    await waitFor(() => {
+      expect(bodiesTo(fetchMock, '/api/v1/mail/views').filter(Boolean)).toEqual([{ name: 'Unread lists', query: 'is:unread', sources: lists }])
+    })
+    await waitFor(() => {
+      expect(within(views()).getByRole('link', { name: /^Unread lists/ })).toHaveAttribute('aria-current', 'page')
+    })
+  })
+
+  it('offers a search to a view of folders, empty, and keeps it one of folders left so', async () => {
+    const fetchMock = stubMailApi(state())
+    renderMailApp('/mail?view=4')
+
+    await screen.findByRole('link', { name: /A list post/ })
+    await userEvent.click(within(await openMenu('Lists')).getByRole('menuitem', { name: 'Edit…' }))
+    let dialog = screen.getByRole('dialog', { name: 'Edit “Lists”' })
+    expect(within(dialog).getByRole('textbox', { name: 'Search in these folders' })).toHaveValue('')
+    await userEvent.click(await waitFor(() => folderBox(dialog, 'work', 'Inbox')))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+    const both = [
+      { account_id: WORK, folder: 'Lists' },
+      { account_id: WORK, folder: 'INBOX' },
+    ]
+    await waitFor(() => {
+      expect(bodiesTo(fetchMock, '/api/v1/mail/views/4')).toEqual([{ sources: both }])
+    })
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+
+    await userEvent.click(within(await openMenu('Lists')).getByRole('menuitem', { name: 'Edit…' }))
+    dialog = screen.getByRole('dialog', { name: 'Edit “Lists”' })
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Search in these folders' }), 'is:flagged')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await waitFor(() => {
+      expect(bodiesTo(fetchMock, '/api/v1/mail/views/4').at(-1)).toEqual({ sources: both, query: 'is:flagged' })
+    })
+  })
+
+  it.each([
+    ['in:Archive is:unread', "No in: or account: here: the view's folders say where its search reads."],
+    ['board meeting', "Words to search for can't be kept in a view: views read the mail index. Use from:, subject:, is: or has: terms."],
+    ['is:nothing', 'is: takes unread, read, flagged, handled.'],
+  ])('checks the search %s as typed, on its field, sending nothing', async (line, text) => {
+    const fetchMock = stubMailApi(state())
+    renderMailApp('/mail?view=4')
+
+    await screen.findByRole('link', { name: /A list post/ })
+    await userEvent.click(within(await openMenu('Lists')).getByRole('menuitem', { name: 'Edit…' }))
+    const dialog = screen.getByRole('dialog', { name: 'Edit “Lists”' })
+    const search = within(dialog).getByRole('textbox', { name: 'Search in these folders' })
+    await userEvent.type(search, line)
+    expect(search).not.toHaveAttribute('aria-invalid')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+    expect(search).toHaveAttribute('aria-invalid', 'true')
+    expect(search).toHaveAccessibleDescription(expect.stringContaining(text))
+    expect(search).toHaveFocus()
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument()
+    expect(bodiesTo(fetchMock, '/api/v1/mail/views/4')).toEqual([])
+    // Mended, the error goes as it is typed.
+    await userEvent.clear(search)
+    await userEvent.type(search, 'is:unread')
+    expect(search).not.toHaveAttribute('aria-invalid')
+  })
+
+  it('says a search the server refuses on the search field, not as its name and folders', async () => {
+    const refusal = { status: 400, body: { detail: { code: 'invalid_argument', field: 'query', message: 'x' } } }
+    stubMailApi(state({ refuse: { 'PATCH /api/v1/mail/views/4': refusal } }))
+    renderMailApp('/mail?view=4')
+
+    await screen.findByRole('link', { name: /A list post/ })
+    await userEvent.click(within(await openMenu('Lists')).getByRole('menuitem', { name: 'Edit…' }))
+    const dialog = screen.getByRole('dialog', { name: 'Edit “Lists”' })
+    const search = within(dialog).getByRole('textbox', { name: 'Search in these folders' })
+    await userEvent.type(search, 'is:unread')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => {
+      expect(search).toHaveAttribute('aria-invalid', 'true')
+    })
+    expect(search).toHaveAccessibleDescription(expect.stringContaining("The view can't keep this search."))
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument()
+    await userEvent.type(search, ' is:flagged')
+    expect(search).not.toHaveAttribute('aria-invalid')
   })
 
   it('left with no folders says so, and is given others from there', async () => {

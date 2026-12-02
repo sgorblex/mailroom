@@ -1318,10 +1318,11 @@ function viewRoutes(state: FakeMailState, url: URL, init?: RequestInit): Respons
     if (typeof body['name'] === 'string') {
       view.name = body['name']
     }
-    if (body['sources'] !== undefined) {
-      view.sources = body['sources'] as SavedView['sources']
-      view.query = null
-      view.subfolders = false
+    // Folders and a search given together are the view, either alone the view's both.
+    if (body['sources'] !== undefined || body['query'] !== undefined) {
+      view.sources = (body['sources'] as SavedView['sources'] | undefined) ?? null
+      view.query = (body['query'] as string | undefined) ?? null
+      view.subfolders = body['subfolders'] === true
     }
     return json(200, view)
   }

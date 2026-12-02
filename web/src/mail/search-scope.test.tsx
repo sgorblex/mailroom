@@ -167,6 +167,18 @@ describe('where a search is made', () => {
     expect(screen.getByText('Searching in: Archive · home')).toBeInTheDocument()
   })
 
+  it('starts from the terms a view keeps in its folders, which it searches', async () => {
+    const kept: SavedView = { ...LISTS, id: 7, name: 'Unread lists', query: 'is:unread', position: 3 }
+    const fetchMock = stubMailApi(state({ savedViews: [LISTS, UNREAD, BROKEN, kept] }))
+    renderMailApp('/mail?account=1&view=7')
+
+    expect(await screen.findByText('Searching in: Unread lists')).toBeInTheDocument()
+    expect(box()).toHaveValue('is:unread')
+    await userEvent.type(box(), ' from:ada{Enter}')
+    await results()
+    expect(bodiesTo(fetchMock, SEARCH)).toEqual([{ view: 7, from: 'ada', unread: true }])
+  })
+
   it('takes in the subfolders of a view that is a search kept with them, said so', async () => {
     const fetchMock = stubMailApi(state({ savedViews: [{ ...UNREAD, subfolders: true }] }))
     renderMailApp('/mail?account=1&view=5')

@@ -3,8 +3,9 @@
 views' folders and by the ``in:`` of the saved searches whose ``account:`` names its account, as
 the desktop-notification folders follow it (``mailroom.mail.notifications``), a search scoped
 to the deleted folder alone going with it; a removed account leaves the views' folders, and its
-saved searches go with it. Apart from ``saved_views``, which reads through the mail service, so
-the service and the account removal can call it."""
+saved searches go with it. A view keeping folders and a search follows as a view of folders: its
+search names no folder or account. Apart from ``saved_views``, which reads through the mail
+service, so the service and the account removal can call it."""
 
 from __future__ import annotations
 
@@ -59,7 +60,8 @@ def _follow(
 ) -> None:
     """Passes each of the user's views' paths of the account that is ``folder`` or under it, and
     each such ``in:`` of a saved search reading the account alone, to ``change``: its new path,
-    or None to drop it. A view left with no folder stays, listing nothing; a search left with no
+    or None to drop it. A view left with no folder stays, listing nothing (one keeping a search
+    too keeps it, to be given folders again); a search left with no
     ``in:`` is deleted, never widened to INBOX, and the rest close up. Committed."""
     old = segments(folder, delimiter)
 
@@ -144,8 +146,9 @@ def forget_account(
     db: Session, user_id: int, account_id: int, accounts: Sequence[AccountConfig]
 ) -> None:
     """Takes the account's folders out of the user's views, a view left with none listing
-    nothing, and deletes the saved searches reading it alone, as its rule sets go; the rest close
-    up. ``accounts`` are the user's, the account still among them. Not committed."""
+    nothing (its search, if it keeps one, kept), and deletes the saved searches reading it alone,
+    as its rule sets go; the rest close up. ``accounts`` are the user's, the account still among
+    them. Not committed."""
     views = list(
         db.scalars(
             select(SavedView)
@@ -155,7 +158,11 @@ def forget_account(
     )
     kept: list[SavedView] = []
     for view in views:
-        if view.query is not None and _reads_only(view.query, account_id, accounts):
+        if (
+            view.sources is None
+            and view.query is not None
+            and _reads_only(view.query, account_id, accounts)
+        ):
             db.delete(view)
             continue
         if view.sources is not None:

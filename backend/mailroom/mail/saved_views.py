@@ -1,8 +1,9 @@
 """The user's saved views (``app.saved_view``; ``docs/requirements/mail-client.md``, *Views*):
-some folders of any of their accounts, or a search in the search syntax, named and ordered in the
-sidebar, and the built-in views, which are no rows: *All inboxes* (INBOX of every account, with
-its subfolders or without) and the views by folder role (*All sent*, *All drafts*, *All archive*,
-*All junk*, *All trash*: that folder of every account). Each is read from the mail index
+some folders of any of their accounts, a search in the search syntax, or both (that search in
+those folders only), named and ordered in the sidebar, and the built-in views, which are no
+rows: *All inboxes* (INBOX of every account, with its subfolders or without) and the views by
+folder role (*All sent*, *All drafts*, *All archive*, *All junk*, *All trash*: that folder of
+every account). Each is read from the mail index
 (``service.view_messages``); a view by role reads its folders off the index live. Which built-in
 views the sidebar shows is the user's (``user.shown_views``).
 A folder renamed or deleted, or an account removed, is followed by the views
@@ -59,6 +60,10 @@ MAX_SOURCES: Final = 100
 """Folders of one view."""
 MAX_NAME: Final = 100
 _NAME_CONSTRAINT: Final = "uq_saved_view_user_id"
+_SCOPE_IN_SOURCES: Final = (
+    "A view's folders say where its search reads: give the search no in: or account:."
+)
+_NOTHING: Final = "Give the view folders, a search, or both."
 
 
 def _path(folder: str) -> str:
@@ -108,6 +113,11 @@ def _parsed(query: str) -> ParsedSearch:
         raise error.refusal() from None
 
 
+def _query_refused(message: str, **extra: object) -> Refusal:
+    """A view's search refused (``invalid_argument``), ``field`` naming it for the client."""
+    return Refusal("invalid", "invalid_argument", message, extra={"field": "query", **extra})
+
+
 def _own_number(parsed: ParsedSearch, accounts: Sequence[int]) -> None:
     """Refuses (``not_found``) an ``account:`` naming by its number an account not among
     ``accounts``, which would read nothing."""
@@ -121,14 +131,28 @@ def _own_number(parsed: ParsedSearch, accounts: Sequence[int]) -> None:
         raise account_not_found(coded=True)
 
 
-def _query(query: str, accounts: Sequence[int]) -> str:
+def _query(query: str, accounts: Sequence[int], *, in_sources: bool = False) -> str:
     """``query`` once it parses, the index can answer it (no text) and an account number in it
-    is the user's."""
-    parsed = _parsed(query)
+    is the user's; ``in_sources``, read in the view's folders, it names no ``in:`` or
+    ``account:``."""
+    try:
+        parsed = parse_search(query)
+    except SearchSyntaxError as error:
+        raise _query_refused(error.message, syntax=error.code) from None
     if parsed.query().reads_text():
-        raise Refusal("invalid", "invalid_argument", service.TEXT_REFUSED)
+        raise _query_refused(service.TEXT_REFUSED)
+    if in_sources and (parsed.folder is not None or parsed.account is not None):
+        raise _query_refused(_SCOPE_IN_SOURCES)
     _own_number(parsed, accounts)
     return query.strip()
+
+
+def _criteria(sources: Sequence[tuple[int, str]] | None, query: str | None) -> str | None:
+    """``query`` as given; None for a blank one beside ``sources``: no criteria, the folders read
+    whole, as a blank search alone reads its scope whole."""
+    if sources is not None and query is not None and not query.strip():
+        return None
+    return query
 
 
 def _subfolders(query: str | None, subfolders: bool) -> bool:
@@ -176,8 +200,12 @@ def create_view(
     query: str | None = None,
     subfolders: bool = False,
 ) -> SavedView:
-    """A new view, last in the order: ``sources`` or ``query``, exactly one of them; a search
-    with ``subfolders`` reads its folder's subfolders too."""
+    """A new view, last in the order: ``sources``, ``query``, or both (the search read in those
+    folders only); a search with ``subfolders`` reads its folder's (or each of ``sources``')
+    subfolders too."""
+    if sources is None and query is None:
+        raise Refusal("invalid", "invalid_argument", _NOTHING)
+    query = _criteria(sources, query)
     name = _name(name)
     count = db.scalar(select(func.count()).where(SavedView.user_id == user_id)) or 0
     if count >= MAX_VIEWS:
@@ -188,7 +216,7 @@ def create_view(
         user_id=user_id,
         name=name,
         sources=None if sources is None else _sources(sources, accounts),
-        query=None if query is None else _query(query, accounts),
+        query=None if query is None else _query(query, accounts, in_sources=sources is not None),
         subfolders=_subfolders(query, subfolders),
         position=count,
     )
@@ -209,19 +237,21 @@ def change_view(
     query: str | None = None,
     subfolders: bool | None = None,
 ) -> SavedView:
-    """Rename the view, or give it other folders or another search (which it then is), with its
-    folder's subfolders or without (``subfolders``, else without); or have its search take them
-    in or not. Its row is locked, as ``view_scopes`` locks the views it follows a folder change
-    in, so neither's update is lost to the other's."""
+    """Rename the view, or give it other folders, another search or both (which it then is: what
+    is not given is dropped), with its folder's subfolders or without (``subfolders``, else
+    without); or have its search take them in or not. Its row is locked, as ``view_scopes``
+    locks the views it follows a folder change in, so neither's update is lost to the other's."""
     view = owned_view(db, user_id, view_id, lock=True)
+    query = _criteria(sources, query)
     if name is not None:
         kept = _name(name)
         _check_name(db, user_id, kept, view.id)
         view.name = kept
-    if sources is not None:
-        view.sources, view.query = _sources(sources, accounts), None
-    if query is not None:
-        view.sources, view.query = None, _query(query, accounts)
+    if sources is not None or query is not None:
+        view.sources = None if sources is None else _sources(sources, accounts)
+        view.query = (
+            None if query is None else _query(query, accounts, in_sources=sources is not None)
+        )
     if sources is not None or query is not None or subfolders is not None:
         view.subfolders = _subfolders(view.query, bool(subfolders))
     _commit(db)
@@ -299,6 +329,17 @@ def view_tag(key: ViewKey) -> str:
     return str(key)
 
 
+@dataclass(frozen=True, slots=True)
+class Searched:
+    """The folders a search in a view reads; among them the Gmail All Mail folders read as *All
+    archive* (``service.RoleSources``), which the search reads so too; ``subfolders``: each with
+    its subfolders, as a saved view keeping them reads them."""
+
+    sources: list[Source]
+    archives: set[Source]
+    subfolders: bool = False
+
+
 def searched_folders(
     ctx: AppContext,
     db: Session,
@@ -307,20 +348,19 @@ def searched_folders(
     *,
     subfolders: bool = False,
     via: Via = "web",
-) -> tuple[list[Source], set[Source]]:
-    """The folders of the view, which a search in it reads, and among them the Gmail All Mail
-    folders read as *All archive* (``service.RoleSources``), which the search reads so too;
-    ``invalid_argument`` for a view that is a search itself: its criteria are the caller's to ask
-    for."""
+) -> Searched:
+    """The folders of the view, which a search in it reads (of a view keeping folders and a
+    search, its folders: its criteria are the caller's to ask for, as the web's box starts with
+    them); ``invalid_argument`` for a view that is a search alone: search with its terms."""
     view = shown_view(db, user_id, key, subfolders=subfolders)
     if isinstance(view, SavedView) and view.sources is None:
         msg = "That view is a search: search with its terms instead."
         raise Refusal("invalid", "invalid_argument", msg)
     if isinstance(view, RoleView):
         found = service.role_view_sources(ctx, user_id, view.role, via=via)
-        return found.sources, found.archives
+        return Searched(found.sources, found.archives)
     sources, _ = reading(ctx, db, user_id, view, subfolders=subfolders, via=via)
-    return sources, set()
+    return Searched(sources, set(), isinstance(view, SavedView) and view.subfolders)
 
 
 def _inboxes(ctx: AppContext, db: Session, user_id: int, *, subfolders: bool) -> list[Source]:
@@ -346,7 +386,8 @@ def reading(
 ) -> tuple[list[Source], SearchQuery | None]:
     """What ``service.view_messages`` reads for ``view`` (None: *All inboxes*, with
     ``subfolders`` INBOX's subfolders too; a view by role, that folder of each account whose
-    server could say, on Gmail All Mail for *All archive*). A search reads
+    server could say, on Gmail All Mail for *All archive*). A view of folders reads them, its
+    search (if it keeps one) as the criteria; a search alone reads
     ``in:``'s folder (``*``: every folder), else INBOX, of ``account:``'s account, else of
     every account, as ``POST /search`` does; ``not_found`` for an account that is not the
     user's."""
@@ -354,9 +395,10 @@ def reading(
         return _inboxes(ctx, db, user_id, subfolders=subfolders), None
     if isinstance(view, RoleView):
         return service.role_view_sources(ctx, user_id, view.role, via=via).sources, None
-    if view.sources is not None:
-        return [Source(int(account), str(path)) for account, path in view.sources], None
     # Checked when saved; refused, not a failure, should the syntax have changed since.
+    if view.sources is not None:
+        sources = [Source(int(account), str(path)) for account, path in view.sources]
+        return sources, None if view.query is None else _parsed(view.query).query()
     parsed = _parsed(view.query or "")
     folder = _path(parsed.folder or "INBOX")
     mine = service.account_ids(ctx, user_id)

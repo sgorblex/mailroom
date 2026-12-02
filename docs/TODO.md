@@ -413,8 +413,7 @@ To discuss before this milestone starts; none of it is decided.
       the web, the API and MCP; the index, IMAP and Gmail search the same tree.
 - [x] **Several folders and accounts in one search** — a *Search in* picker under *More options*,
       beyond today's one `in:` and one `account:` (or `*`): `sources` on the search, count, bulk
-      and refresh routes. Saved as a view only without other terms (`saved_view` keeps folders or
-      a line, not both).
+      and refresh routes. Saved as a view keeping both, its other terms searched in those folders.
 - [x] **Default filter on lists** — a filter such as "hide handled" on lists and searches: per
       folder or saved view, off by default, a removable chip with the count it hides, kept by a
       search started there but never by *Search all mail*; a row that stops matching stays until
