@@ -657,15 +657,20 @@ MCP `message_read` still never set `\Seen`.
   neither they nor `t` send anything; where it is not known, they are offered and the server's
   `unsupported` is shown as any failure. The mail is drawn without waiting for that answer,
   asked apart from the accounts: until it comes, that is not known.
-- Results update the list in place: moved or trashed rows disappear, flags change on the row, and
-  failed groups are shown with the mail error wording; a group of a move to another account
+- Results update the list in place, at once, before the server answers: moved or trashed rows
+  disappear (and the reader showing one closes), flags change on the row (a conversation's row once
+  its messages are done; a row still being marked read once that has answered). What the server
+  then refuses, or does not answer for, comes back on the list as it was, its rows selected again
+  (the reader stays closed), and failed groups are shown
+  with the mail error wording; a group of a move to another account
   whose copies were made but whose originals stayed says they are in both.
 - **Undo:** an action that went through in full says so in a toast at the foot of the screen,
   which stays across a change of folder or search and closes after 8 s, the clock paused while
   the pointer is on it or focus is in it; a live region announces it. An action's failure stays a
   notice under the toolbar, without Undo, and a new action closes the toast. For a move, archive,
   report of spam or trash the toast offers **Undo**, which moves each source folder's messages
-  back from the `new_refs` the action answered (50 refs a request) and reads the list again; when a group
+  back from the `new_refs` the action answered (50 refs a request) and reads the list again (a row
+  the list still holds from before the move shows again at once); when a group
   answered no `new_refs` (or fewer than it moved) the toast says it cannot be undone instead.
   For a flag change (star, Handled, read) Undo sets back the flags it changed on each message,
   the refs being the same. A move to another account offers no Undo. Undo sends its own requests,

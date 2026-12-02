@@ -82,7 +82,12 @@ export function failureKey(failure: Failure): string {
  * they landed (`refs`, the new ones), or set back the flags it changed, per message.
  */
 export type Undo =
-  | { kind: 'move'; groups: { account: AccountId; folder: string; refs: string[] }[] }
+  | {
+      kind: 'move'
+      groups: { account: AccountId; folder: string; refs: string[] }[]
+      /** The rows the move took off the list, by ref: on Undo, back at once where the list still holds them. */
+      left: string[]
+    }
   | { kind: 'flag'; accounts: AccountId[]; restores: { change: FlagChange; refs: string[] }[]; before: [string, Flags][] }
 
 /** A sender just reported as spam: the mail screen offers a filter sending their mail to Junk. */
