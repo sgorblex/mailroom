@@ -607,8 +607,11 @@ MCP `message_read` still never set `\Seen`.
 - **Toolbar** above the list, shown in select mode, acting on the selection: Archive
   (hidden when the account has no selectable archive-role folder), Report spam (likewise without a
   junk-role one), Trash, Move to… (a picker over
-  the account's selectable folders, Drafts, Sent and the folder the messages are in left out),
-  Move to another account… (when the user has an account none of them is in: the account, then
+  the account's selectable folders, Drafts, Sent and the folder the messages are in left out:
+  a search box over the list, which narrows it as the user types (every word, in the folder's
+  name, the levels above it or its path), ↑ ↓ and Enter choosing from the box; a dropdown under
+  the toolbar on a desktop, the whole screen on a phone; the account move picker's folders
+  likewise), Move to another account… (when the user has an account none of them is in: the account, then
   whether the originals go to Trash, the default, or are deleted for good, then the folder;
   deleting for good asks first, naming how many and from which account to which),
   Star/Unstar, Mark Handled/Clear Handled ([Handled](filters.md#handled)), Mark read/unread.
@@ -2416,7 +2419,7 @@ folder off the index is read live, as before the index.
 - **Web.** With the mail client, the *Settings*' Accounts page sets the age limit (empty: none),
   the same for every account, and each account's page has an *Indexed folders* row: how many of
   its folders are indexed and how far back, the folders folded behind their count until its button
-  opens them as a tree of checkboxes (nested lists, built as the
+  opens them over the page (the whole screen on a phone) as a tree of checkboxes (nested lists, built as the
   folder pane's tree: split on each folder's `delimiter`, roles first, a level the server did not
   list added): a filter box above the tree keeps the folders whose path has its text (any
   case) and the levels above them; a parent's checkbox ticks or unticks it with every switchable
@@ -2663,8 +2666,8 @@ in `push-settings.tsx`), its own category:
   on a device where push is on, push takes their place.
 - **Folders that notify**: the notification choice, the same for push on every device and for an
   open tab; INBOX by default. Folded behind a count across the accounts and the first few names
-  (*3 folders, change*); opened, one account at a time (picked above when there are several), each
-  with how many of its folders notify.
+  (*3 folders, change*); opened over the page, one account at a time (picked above when there are
+  several), each with how many of its folders notify, ticked in the searchable folder picker.
 
 Across sign-outs: turning push on remembers in this browser (`localStorage`
 `mailroom.push.wanted`, per username the device's *hide content* and name, kept in step as they

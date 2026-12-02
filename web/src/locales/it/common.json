@@ -639,7 +639,8 @@
     "foldedSummary": "Indicizzate: {{count}} di {{total}} cartelle",
     "showFolders": "Mostra le cartelle",
     "foldersButton_one": "{{count}} cartella",
-    "foldersButton_other": "{{count}} cartelle"
+    "foldersButton_other": "{{count}} cartelle",
+    "foldersOf": "Cartelle indicizzate di {{account}}"
   },
   "notificationSettings": {
     "title": "Notifiche",
@@ -1131,6 +1132,14 @@
     },
     "edit": "Modifica",
     "change": "Cambia",
-    "show": "Mostra"
+    "show": "Mostra",
+    "done": "Fatto"
+  },
+  "folderSearch": {
+    "search": "Cerca in {{label}}",
+    "placeholder": "Cerca cartelle",
+    "none": "Nessuna cartella corrisponde.",
+    "count_one": "{{count}} cartella",
+    "count_other": "{{count}} cartelle"
   }
 }

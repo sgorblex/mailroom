@@ -218,6 +218,7 @@ export function IndexedFolders({ account }: { account: Account }): ReactElement 
         </>
       }
       open={data === undefined ? t('mailIndex.showFolders') : t('mailIndex.foldersButton', { count: data.folders.length })}
+      dialog={{ label: t('mailIndex.foldersOf', { account: account.display_name }), closeLabel: t('settings.done') }}
     >
       {() => data !== undefined && <IndexTree account={account} status={data} />}
     </EditorRow>

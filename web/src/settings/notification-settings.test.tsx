@@ -56,7 +56,7 @@ async function openFolders(): Promise<void> {
 async function folderList(name: string): Promise<HTMLElement> {
   await openFolders()
   await userEvent.selectOptions(await screen.findByRole('combobox', { name: PICKER }), name)
-  return screen.findByRole('list', { name: `Folders of ${name} that notify` })
+  return screen.findByRole('listbox', { name: `Folders of ${name} that notify` })
 }
 
 afterEach(() => {
@@ -107,12 +107,12 @@ describe('NotificationSettings', () => {
     renderSignedIn(<NotificationSettings />, ALICE)
 
     const work = await folderList('work')
-    expect(within(work).getAllByRole('checkbox').map((box) => box.closest('li')?.textContent)).toEqual(['INBOX', 'Archive', 'All'])
-    expect(within(work).getByRole('checkbox', { name: 'INBOX' })).toBeChecked()
-    expect(within(work).getByRole('checkbox', { name: 'Archive' })).not.toBeChecked()
+    expect(within(work).getAllByRole('option').map((option) => option.textContent)).toEqual(['INBOX', 'Archive', 'All'])
+    expect(within(work).getByRole('option', { name: 'INBOX' })).toHaveAttribute('aria-selected', 'true')
+    expect(within(work).getByRole('option', { name: 'Archive' })).toHaveAttribute('aria-selected', 'false')
     // On Gmail only INBOX's new mail is told apart, read from All Mail.
     const home = await folderList('home')
-    expect(within(home).getAllByRole('checkbox').map((box) => box.closest('li')?.textContent)).toEqual(['INBOX'])
+    expect(within(home).getAllByRole('option').map((option) => option.textContent)).toEqual(['INBOX'])
   })
 
   it('folds the folders behind how many notify, INBOX by default, one account at a time', async () => {
@@ -153,8 +153,8 @@ describe('NotificationSettings', () => {
     renderSignedIn(<NotificationSettings />, ALICE)
 
     const list = await folderList('home')
-    expect(within(list).getAllByRole('checkbox').map((box) => box.closest('li')?.textContent)).toEqual(['INBOX', 'Trash'])
-    await userEvent.click(within(list).getByRole('checkbox', { name: 'Trash' }))
+    expect(within(list).getAllByRole('option').map((option) => option.textContent)).toEqual(['INBOX', 'Trash'])
+    await userEvent.click(within(list).getByRole('option', { name: 'Trash' }))
     expect(bodiesTo(fetchMock, `/api/v1/mail/notifications/accounts/${String(HOME)}`)).toEqual([{ folders: ['INBOX', '[Gmail]/Trash'] }])
   })
 
@@ -164,10 +164,10 @@ describe('NotificationSettings', () => {
     renderSignedIn(<NotificationSettings />, ALICE)
 
     const work = await folderList('work')
-    await userEvent.click(within(work).getByRole('checkbox', { name: 'Archive' }))
-    expect(await within(work).findByRole('checkbox', { name: 'Archive' })).toBeChecked()
-    await userEvent.click(within(work).getByRole('checkbox', { name: 'INBOX' }))
-    expect(await within(work).findByRole('checkbox', { name: 'INBOX' })).not.toBeChecked()
+    await userEvent.click(within(work).getByRole('option', { name: 'Archive' }))
+    expect(await within(work).findByRole('option', { name: 'Archive' })).toHaveAttribute('aria-selected', 'true')
+    await userEvent.click(within(work).getByRole('option', { name: 'INBOX' }))
+    expect(await within(work).findByRole('option', { name: 'INBOX' })).toHaveAttribute('aria-selected', 'false')
     expect(bodiesTo(fetchMock, `/api/v1/mail/notifications/accounts/${String(WORK)}`)).toEqual([
       { folders: ['INBOX', 'Archive'] },
       { folders: ['Archive'] },

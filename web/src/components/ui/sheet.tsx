@@ -1,6 +1,8 @@
 import type { ReactElement, ReactNode } from 'react'
+import { X } from 'lucide-react'
 
 import { useBackCloses, type SheetClose } from '@/components/ui/back-closes.ts'
+import { Button } from '@/components/ui/button.tsx'
 import { Dialog } from '@/components/ui/dialog.tsx'
 import { useKeyboardInset } from '@/lib/keyboard-inset.ts'
 
@@ -12,23 +14,68 @@ import { useKeyboardInset } from '@/lib/keyboard-inset.ts'
  * while open; `onClose` unmounts it. `children` may take the sheet's `close`, which runs what
  * follows a choice once the sheet and its history entry are gone. While `busy` (a form saving),
  * Escape and the scrim leave it open; Back, which cannot be refused, still closes it, and what the
- * save would have run after it then does not (`close` closes once).
+ * save would have run after it then does not (`close` closes once). `full`, given the close
+ * button's name, takes the whole screen instead, for a long list searched from its top (a folder
+ * picker): its title over it, beside that button.
  */
 export function Sheet({
   label,
   title,
   busy = false,
+  full,
   onClose,
   children,
 }: {
   label: string
   title?: string
   busy?: boolean
+  /** The whole screen, the close button named so. */
+  full?: { closeLabel: string }
   onClose: () => void
   children: ReactNode | ((close: SheetClose) => ReactNode)
 }): ReactElement {
   const close = useBackCloses(onClose)
   const keyboard = useKeyboardInset()
+  if (full !== undefined) {
+    return (
+      <Dialog
+        label={label}
+        onCancel={() => {
+          if (!busy) {
+            close()
+          }
+        }}
+        style={{ height: `calc(100dvh - ${String(keyboard)}px)` }}
+        className="m-0 max-h-none w-full max-w-none rounded-none border-0 p-0"
+      >
+        <div
+          data-sheet=""
+          className="flex h-full flex-col pt-[env(safe-area-inset-top)] pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
+        >
+          <div className="flex shrink-0 items-center gap-2 border-b py-1 pr-1 pl-4">
+            <p aria-hidden="true" className="min-w-0 flex-1 truncate text-sm font-medium">
+              {title ?? label}
+            </p>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="shrink-0 pointer-coarse:size-11"
+              aria-label={full.closeLabel}
+              onClick={() => {
+                if (!busy) {
+                  close()
+                }
+              }}
+            >
+              <X aria-hidden="true" />
+            </Button>
+          </div>
+          <div className="flex min-h-0 flex-1 flex-col px-2 pt-2">{typeof children === 'function' ? children(close) : children}</div>
+        </div>
+      </Dialog>
+    )
+  }
   return (
     <Dialog
       label={label}

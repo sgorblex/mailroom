@@ -16,6 +16,8 @@ import { Button } from '@/components/ui/button.tsx'
 import { DEFAULT_NOTIFYING, notificationAccess, notifies, notifyingFolders, type NotificationAccess } from '@/mail/notification-choice.ts'
 import { ACCOUNT_NOT_FOUND, mailErrorMessage } from '@/mail/messages.ts'
 import { ACCOUNTS_KEY, indexStatusKey, NOTIFICATIONS_KEY, READ_ON_MOUNT } from '@/mail/queries.ts'
+import { folderOption } from '@/mail/folder-options.ts'
+import { FolderSearch } from '@/mail/folder-search.tsx'
 import { shownPath } from '@/mail/folder-tree.ts'
 import { isSameFolder } from '@/mail/triage-context.ts'
 import { indexContainers } from '@/settings/index-tree.ts'
@@ -106,6 +108,7 @@ export function NotificationSettings(): ReactElement {
               ? t('settings.show')
               : t('notificationSettings.foldersButton', { count: notifyingNames.length })
           }
+          dialog={{ label: t('notificationSettings.foldersTitle'), closeLabel: t('settings.done') }}
         >
           {() =>
             chosen.data !== undefined &&
@@ -187,28 +190,15 @@ function AccountFolders({ account, chosen }: { account: Account; chosen: Account
             {t('notificationSettings.foldedSummary', { count: chosenHere.length, total: folders.length })}
             {chosenHere.length > 0 && `: ${fewNames(t, chosenHere.map((folder) => shownPath(folder.path, folder.delimiter, containers)))}`}
           </p>
-          <ul
-            aria-label={t('desktopNotifications.folders', { account: account.display_name })}
-            className="flex flex-col divide-y rounded-lg border"
-          >
-            {folders.map((folder, position) => {
-              const inputId = `${headingId}-${String(position)}`
-              return (
-                <li key={folder.path} className="flex items-center gap-3 p-3">
-                  <input
-                    id={inputId}
-                    type="checkbox"
-                    checked={notifies(chosen, account.id, folder.path)}
-                    disabled={saving}
-                    onChange={(event) => void toggle(folder.path, event.target.checked)}
-                  />
-                  <label htmlFor={inputId} title={folder.path} className="min-w-0 truncate text-sm font-medium">
-                    {shownPath(folder.path, folder.delimiter, containers)}
-                  </label>
-                </li>
-              )
-            })}
-          </ul>
+          <FolderSearch
+            label={t('desktopNotifications.folders', { account: account.display_name })}
+            options={folders.map((folder) => folderOption(folder.path, folder.delimiter, null, containers))}
+            checked={new Set(chosenHere.map((folder) => folder.path))}
+            disabled={saving}
+            // The list scrolls under the search box, which stays in sight.
+            className="max-h-[60dvh]"
+            onChoose={(option) => void toggle(option.id, !notifies(chosen, account.id, option.id))}
+          />
         </>
       )}
       {failure !== null && (

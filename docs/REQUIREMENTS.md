@@ -104,9 +104,11 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
   which takes the focus; the palette offers each section as *Settings: <name>* beside the categories.
   A form changed and not saved asks before the page is left.
   Each setting says its default (*Default: …*, or an empty field's placeholder); a long folder list
-  (an account's indexed folders, the folders that notify) is folded behind its row's count; the
-  folders that notify, chosen across accounts, show one account at a time, picked above them when
-  there are several.
+  (an account's indexed folders, the folders that notify) is folded behind its row's count, whose
+  button opens it over the page (the whole screen on a phone, a dialog elsewhere, *Done* closing
+  it), never on the page, which would grow as tall; the folders that notify, chosen across
+  accounts, show one account at a time, picked above them when there are several, in the
+  searchable folder picker (the move picker's) ticking several.
   The old `/profile` leads to the settings (its `#<group>` to that group's category, its
   `sso_error` to Security) and `/accounts` to Accounts; an SSO link comes back to
   `/settings/security`.

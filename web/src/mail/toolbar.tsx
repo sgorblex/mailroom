@@ -17,6 +17,9 @@ import { AccountMovePicker, MoveForGoodDialog } from './account-move-picker.tsx'
 import { useOverflow } from './action-overflow.ts'
 import { listedActions, triageMenuItem, triageShortcut, unavailableReason, type ActionContext } from './action-registry.ts'
 import { useCompose } from './compose-context.ts'
+import { folderOption } from './folder-options.ts'
+import { FolderSearch } from './folder-search.tsx'
+import { systemContainers } from './folder-tree.ts'
 import { MAIL_NS } from './i18n.ts'
 import { useUGoesBack } from './reading-pane.ts'
 import { folderName, mailCodeMessage, mailErrorMessage } from './messages.ts'
@@ -405,8 +408,8 @@ function ToolButton({
 }
 
 /**
- * A picker of the toolbar's, `label` naming it: inline under the toolbar, or on a phone (as the
- * window was when it opened) a sheet that Back closes. Its content takes `close`, which closes the
+ * A picker of the toolbar's, `label` naming it: inline under the toolbar, a dropdown, or on a
+ * phone (as the window was when it opened) a sheet over the whole screen that Back closes. Its content takes `close`, which closes the
  * picker and then runs what a choice does.
  */
 function PickerFrame({
@@ -418,18 +421,32 @@ function PickerFrame({
   onClose: () => void
   children: (close: SheetClose) => ReactNode
 }): ReactElement {
+  const { t } = useTranslation(MAIL_NS)
   const phone = usePhoneAtOpen()
   // The desktop's close: no history entry, but once only, as the sheet's.
   const plain = useBackCloses(onClose, false)
   if (phone) {
+    // The whole screen: a long list of folders, searched from its top.
     return (
-      <Sheet label={label} onClose={onClose}>
-        {(close) => <div className="flex flex-col gap-1 pb-2">{children(close)}</div>}
+      <Sheet label={label} full={{ closeLabel: t('triage.closePicker') }} onClose={onClose}>
+        {(close) => <div className="flex min-h-0 flex-1 flex-col gap-1 pb-2">{children(close)}</div>}
       </Sheet>
     )
   }
   return (
-    <div role="dialog" aria-label={label} className="flex flex-col gap-1 rounded-lg border p-2">
+    // Escape in its search box (which the screen's keys leave alone) closes it, once the box is empty.
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+    <div
+      role="dialog"
+      aria-label={label}
+      className="flex flex-col gap-1 rounded-lg border p-2"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && !event.defaultPrevented) {
+          event.preventDefault()
+          plain()
+        }
+      }}
+    >
       {children(plain)}
     </div>
   )
@@ -443,36 +460,22 @@ function MovePicker({
   onChoose: (folder: MailFolder) => void
 }): ReactElement {
   const { t } = useTranslation(MAIL_NS)
-  const first = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    first.current?.focus()
-  }, [])
+  const containers = systemContainers(folders)
+  if (folders.length === 0) {
+    return <p className="px-2 text-sm text-muted-foreground">{t('triage.noFolders')}</p>
+  }
   return (
-    <>
-      <p className="px-2 text-xs text-muted-foreground">{t('triage.moveTo')}</p>
-      {folders.length === 0 ? (
-        <p className="px-2 text-sm text-muted-foreground">{t('triage.noFolders')}</p>
-      ) : (
-        <ul className="flex max-h-64 flex-col overflow-y-auto in-data-sheet:max-h-none">
-          {folders.map((folder, index) => (
-            <li key={folder.path}>
-              <Button
-                ref={index === 0 ? first : undefined}
-                variant="ghost"
-                size="sm"
-                title={folder.path}
-                className="w-full justify-start focus-visible:ring-inset pointer-coarse:min-h-11"
-                onClick={() => {
-                  onChoose(folder)
-                }}
-              >
-                <span className="truncate">{folderName(t, folder)}</span>
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
+    <FolderSearch
+      label={t('triage.moveTo')}
+      options={folders.map((folder) => folderOption(folder.path, folder.delimiter, folder.role === null ? null : folderName(t, folder), containers))}
+      className="max-h-80 in-data-sheet:max-h-none in-data-sheet:flex-1"
+      onChoose={(option) => {
+        const folder = folders.find((each) => each.path === option.id)
+        if (folder !== undefined) {
+          onChoose(folder)
+        }
+      }}
+    />
   )
 }
 

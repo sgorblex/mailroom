@@ -428,10 +428,11 @@ Part of this milestone (decided 2026-12-02):
 - [x] **Swipe to trash** — its red background shows for a split second only.
 - [x] **Move and trash at once** — the row leaves on the click, comes back on Undo, and comes back
       with an error if the server refuses; today it leaves once the server answers.
-- [ ] **One searchable folder picker** — moving a message picks its destination from a searchable
+- [x] **One searchable folder picker** — moving a message picks its destination from a searchable
       list: full screen on a phone, a dropdown with a search box on a desktop. Settings that choose
       among many folders (indexed folders, folders that notify…) show a summary that opens the
-      same picker, so the page never grows tall.
+      same picker, so the page never grows tall. Done so; the indexed folders open their tree (its
+      own filter box, a parent ticking its subfolders) over the page rather than the flat picker.
 
 After this milestone, to design first:
 

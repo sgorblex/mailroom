@@ -238,13 +238,15 @@ describe('triage', () => {
     await userEvent.click(move)
     expect(move).toHaveAttribute('aria-expanded', 'true')
     const picker = screen.getByRole('dialog', { name: 'Move to' })
-    expect(within(picker).getAllByRole('button').map((button) => button.textContent)).toEqual([
+    expect(within(picker).getAllByRole('option').map((option) => option.textContent)).toEqual([
       'Archive',
       'Trash',
       'Projects',
     ])
-    expect(within(picker).getByRole('button', { name: 'Archive' })).toHaveFocus()
-    await userEvent.click(within(picker).getByRole('button', { name: 'Projects' }))
+    // The search box has focus, the first folder highlighted: Enter would choose it.
+    expect(within(picker).getByRole('combobox', { name: 'Search Move to' })).toHaveFocus()
+    expect(within(picker).getByRole('option', { name: 'Archive' })).toHaveAttribute('aria-selected', 'true')
+    await userEvent.click(within(picker).getByRole('option', { name: 'Projects' }))
 
     await reported('polite', 'Moved 1 message to Projects.')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -267,7 +269,7 @@ describe('triage', () => {
     const list = await messagesList()
     await userEvent.click(within(list).getByRole('checkbox', { name: 'Select Message 8' }))
     await userEvent.click(within(await selection()).getByRole('button', { name: 'Move to…' }))
-    const projects = within(screen.getByRole('dialog', { name: 'Move to' })).getByRole('button', { name: 'Projects' })
+    const projects = within(screen.getByRole('dialog', { name: 'Move to' })).getByRole('option', { name: 'Projects' })
     act(() => {
       projects.click()
       projects.click()
@@ -1190,7 +1192,7 @@ describe('message context menu', () => {
     expect(await selection()).toHaveTextContent('2 selected')
 
     await userEvent.click(within(await selection()).getByRole('button', { name: 'Move to…' }))
-    await userEvent.click(within(screen.getByRole('dialog', { name: 'Move to' })).getByRole('button', { name: 'Projects' }))
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Move to' })).getByRole('option', { name: 'Projects' }))
     await reported('polite', 'Moved 2 messages to Projects.')
     expect(bodiesTo(fetchMock, '/api/v1/mail/messages/move')).toEqual([
       { refs: [unread?.ref, third?.ref], folder: 'Projects', source_folder: 'INBOX' },
@@ -1429,7 +1431,7 @@ describe("the open message's action bar", () => {
     expect(within(list).getByRole('checkbox', { name: 'Select Message 8' })).toBeChecked()
 
     await userEvent.click(move)
-    await userEvent.click(within(screen.getByRole('dialog', { name: 'Move to' })).getByRole('button', { name: 'Projects' }))
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Move to' })).getByRole('option', { name: 'Projects' }))
     await waitFor(() => {
       expect(bodiesTo(fetchMock, '/api/v1/mail/messages/move')).toEqual([
         { refs: [second?.ref], folder: 'Projects', source_folder: 'INBOX' },

@@ -134,7 +134,7 @@ describe('undo', () => {
     await select(list, 'Message 9')
     await userEvent.click(within(await selection()).getByRole('button', { name: 'Move to another account…' }))
     const picker = screen.getByRole('dialog', { name: 'Move to another account' })
-    await userEvent.click(await within(picker).findByRole('button', { name: 'Inbox' }))
+    await userEvent.click(await within(picker).findByRole('option', { name: 'Inbox' }))
     await waitFor(() => {
       expect(toast('polite')).toHaveTextContent(/Moved 1 message to Inbox in/)
     })
