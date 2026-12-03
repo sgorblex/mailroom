@@ -2,7 +2,10 @@
 
 **Runs in production since 0.2.0** (28 October 2026), on the operator's host, from the Quadlet units
 below adapted to it. Staging runs the same images from Gitea's `staging` branch
-([`requirements/ci-cd.md`](requirements/ci-cd.md) — *Staging*). A release tag builds and pushes both images, and the
+([`requirements/ci-cd.md`](requirements/ci-cd.md) — *Staging*); its web container is given
+`MAILROOM_DEPLOY_ENV=staging` too, as one `Environment=` line (not the API's environment file,
+which holds secrets nginx has no use for), so it is installed as *Mailroom staging* with its own
+icon. Production's web container needs nothing. A release tag builds and pushes both images, and the
 host's config repository deploys them ([`requirements/ci-cd.md`](requirements/ci-cd.md) — *Release
 and deploy*).
 

@@ -5,6 +5,8 @@ Documentation=https://docs.podman.io/en/latest/markdown/podman-systemd.unit.5.ht
 [Container]
 Image=localhost/mailroom-web:latest
 Pod=mailroom.pod
+# Production needs nothing; staging serves its own manifest and icons when told:
+#Environment=MAILROOM_DEPLOY_ENV=staging
 
 [Service]
 Restart=always
