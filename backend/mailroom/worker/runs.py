@@ -34,7 +34,7 @@ from mailroom.accounts.store import AccountNotFound, load_accounts, user_store
 from mailroom.audit import Entry, write_records_in
 from mailroom.auth.users import time_zone_of
 from mailroom.config.features import features_from_env
-from mailroom.filters.changes import RunDone, wake_failed, wake_in
+from mailroom.filters.changes import RunDone, stop_chain, wake_failed, wake_in
 from mailroom.filters.mute import NEWEST as MUTE_NEWEST
 from mailroom.filters.mute import ThreadJoins
 from mailroom.filters.runs import (
@@ -189,23 +189,9 @@ def _wake(
             # Deeper meanwhile, when another run asked for it too while it waited.
             depth = db.scalar(select(FilterRun.depth).where(FilterRun.id == cause.run_id))
             cause = replace(cause, depth=max(cause.depth, depth or 0))
-        stopped = wake_in(db, user_id, changes, by=cause)
-        if stopped and cause.run_id is not None:
-            db.execute(
-                update(FilterRun).where(FilterRun.id == cause.run_id).values(chain_stopped=True)
-            )
+        if wake_in(db, user_id, changes, by=cause):
+            stop_chain(db, user_id, cause)
         db.commit()
-        if stopped:
-            logger.warning(
-                "run_chain_stopped",
-                extra={
-                    "event": "run_chain_stopped",
-                    "user_id": user_id,
-                    "rule_set_id": cause.rule_set_id,
-                    "run_id": cause.run_id,
-                    "depth": cause.depth,
-                },
-            )
     except Exception as exc:
         # A rollback that fails too leaves nothing to undo.
         with suppress(Exception):

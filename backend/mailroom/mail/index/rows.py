@@ -3,6 +3,7 @@ the folder's counts."""
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Final
 
 from sqlalchemy import BigInteger, any_, bindparam, func, literal, not_, select, update
@@ -54,16 +55,30 @@ def flag_kinds(flags: frozenset[str]) -> tuple[list[str], list[str]]:
     )
 
 
+@dataclass(frozen=True, slots=True)
+class FlagChange:
+    """A row's flags (system flags and keywords together) and labels, before and after."""
+
+    uid: int
+    message_id: str | None
+    before: frozenset[str]
+    after: frozenset[str]
+    labels_before: frozenset[str]
+    labels_after: frozenset[str]
+
+
 def apply_flags(
     db: Session,
     user_id: int,
     folder_id: int,
     flags: Mapping[int, frozenset[str]],
     labels: Mapping[int, tuple[str, ...]] | None = None,
+    *,
+    found: list[FlagChange] | None = None,
 ) -> int:
     """Store ``flags`` (system flags and keywords together, by UID), and on Gmail ``labels``
-    (those of the same UIDs), on the folder's rows that differ; how many changed. UIDs without a
-    row are left out."""
+    (those of the same UIDs), on the folder's rows that differ; how many changed, each added to
+    ``found`` when given. UIDs without a row are left out."""
     uids = bindparam("uids", sorted(flags), type_=ARRAY(BigInteger))
     held = db.execute(
         select(
@@ -71,15 +86,18 @@ def apply_flags(
             MailIndexMessage.flags,
             MailIndexMessage.keywords,
             MailIndexMessage.labels,
+            MailIndexMessage.message_id,
         ).where(
             MailIndexMessage.folder_id == folder_id,
             MailIndexMessage.user_id == user_id,
             MailIndexMessage.uid == any_(uids),
         )
     )
-    current = {
-        uid: (sorted(system), sorted(keywords), list(kept)) for uid, system, keywords, kept in held
-    }
+    current: dict[int, tuple[list[str], list[str], list[str]]] = {}
+    message_ids: dict[int, str | None] = {}
+    for uid, system, keywords, kept, message_id in held:
+        current[uid] = (sorted(system), sorted(keywords), list(kept))
+        message_ids[uid] = message_id
     changes: list[dict[str, Any]] = []
     for uid, server in flags.items():
         if uid not in current:
@@ -90,6 +108,18 @@ def apply_flags(
             changes.append(
                 {"at": uid, "new_flags": system, "new_keywords": keywords, "new_labels": new_labels}
             )
+            if found is not None:
+                old_system, old_keywords, old_labels = current[uid]
+                found.append(
+                    FlagChange(
+                        uid,
+                        message_ids[uid],
+                        frozenset((*old_system, *old_keywords)),
+                        frozenset((*system, *keywords)),
+                        frozenset(old_labels),
+                        frozenset(new_labels),
+                    )
+                )
     if changes:
         statement = (
             update(MailIndexMessage)

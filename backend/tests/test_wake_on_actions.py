@@ -539,8 +539,9 @@ def test_a_chain_stops_at_the_cap_and_keeps_what_it_did_as_its_own(
     assert not runs(db_session, back)[0].chain_stopped
     assert db_session.scalars(select(TransferLedger)).all() == []
     kept = {row.folder: row for row in db_session.scalars(select(OwnChange))}
-    assert kept.keys() == {"Archive", "Other"}
+    assert kept.keys() == {"Archive", "Other", "INBOX"}
     archive = kept["Archive"]
+    assert (kept["INBOX"].left, kept["INBOX"].arrivals, archive.left) == (True, 0, False)
     assert (archive.run_id, archive.rule_set_id, archive.depth) == (run_id, own, MAX_DEPTH)
     assert (archive.uid_validity, archive.uids, archive.arrivals) == (7, [12], 1)
     [record] = [r for r in caplog.records if r.msg == "run_chain_stopped"]

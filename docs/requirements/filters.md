@@ -10,8 +10,8 @@ in the browser, tried with a dry run, and run by the worker. Product scope:
   nothing for that account: no trigger fires and *Run now* is refused. Editing, enabling a rule
   set and dry runs work either way.
 - A **rule set** belongs to one account and one folder, and has a **trigger**:
-  - `automatic` — runs when something concerning it happens in the folder: new mail (IMAP IDLE),
-    or what Mailroom itself did there, from the web, an agent or another rule set's run.
+  - `automatic` — runs when something concerning it happens in the folder: new mail or a mark,
+    done by Mailroom itself (the web, an agent or another rule set's run) or found on the server.
     [*Automatic rule sets*](#automatic-rule-sets);
   - `scheduled` — runs every `interval_minutes`;
   - `manual` — runs only on *Run now*.
@@ -158,7 +158,6 @@ the wait, a mark leaves a run that finds nothing to do.
 
 What calls it:
 
-- **IMAP IDLE**, with mail arriving.
 - **The app's own actions**, once the server confirmed them (`mailroom.filters.changes`), from
   the web or an agent alike, in bulk too (one wake per folder): a move, archive, report as spam
   or trash is mail arriving in its destination (another account's for a move to it, and the
@@ -177,18 +176,53 @@ What calls it:
   became of it: the folders its moves put mail in, another account's included, and the marks its
   finished filters left on messages still in its folder (its marker, cleared, included). Never its
   own rule set: what a run did to its folder does not run it again.
+- **What the server shows**, done by another client or by the server's own sorting: the mail
+  index's sync (each turn, IDLE, a refresh) wakes for the new mail it stores and for the flags
+  that really changed on its rows (set or cleared, old and new compared); on Gmail, All Mail's
+  new mail is also mail arriving in its labels' folders, a label added is mail arriving in that
+  label's folder, and the label kept as Handled is that mark. A snoozed message brought back and
+  a filter's copy from another account (the ledger's; on Gmail, a snoozed message's label added
+  back, by its Message-ID) wake nothing. A first sync or a rebuild (a UIDVALIDITY changed) tells
+  no mail apart as new: once done, it wakes the folder's rule sets (on Gmail's All Mail, its
+  labels' folders') once, as mail arriving, for what came before it. The folders of `automatic`
+  rule sets the index does not keep (all of them without the mail client; on Gmail with All Mail
+  indexed, all but INBOX and the user's labels', such as Sent, Important or Starred) get a
+  **status check** every 5 minutes and whenever an IDLE watch on one hears of a change: one
+  STATUS each (UIDNEXT, and HIGHESTMODSEQ where the server has CONDSTORE), no SELECT. New UIDs
+  are mail arriving; a HIGHESTMODSEQ that moved is a mark of unknown kind (new mail moves it too),
+  which concerns a rule set whose marker or a criterion reads any mark. A folder's first check (no
+  record of it: just made automatic or enabled, or on a first deploy), or one after its
+  UIDVALIDITY changed, wakes its rule sets as mail arriving: what came since it was last checked
+  is unknown. Either way, what Mailroom did itself is told apart (below):
+  the web's and an agent's woke what they concern already and wake nothing again; a run's wake at
+  its depth, never its own rule set nor one it woke already; the rest at depth 0. A wake that fails
+  is logged and never fails the sync or the check.
+
+  On Gmail, a watch on All Mail queues its sync on any FETCH it hears, whatever it carries
+  (FLAGS, MODSEQ or X-GM-LABELS), as on EXISTS and EXPUNGE. Whether Gmail announces a label added
+  or removed over IDLE at all is untested (no real account to try it on), so it is not relied on:
+  one it does not announce is found by the next turn, Gmail moving the message's mod-sequence
+  when its labels change (up to 5 minutes).
 
 **Chains.** A run woken by another's actions records it (`woken_by`) and its place in the chain
 (`depth`, 0 for anything else); a waiting run another asks for takes the deeper place. A run at
 depth 5 wakes nothing: it records `chain_stopped` when its actions concerned a rule set, logged
-as `run_chain_stopped` (ids only): two rule sets moving mail back and forth stop.
+as `run_chain_stopped` (ids only): two rule sets moving mail back and forth stop, also when IDLE,
+the sync or the status check sees each move, since a run's changes found there keep its depth.
 
 **The app's own changes.** What woke rule sets above is also kept 15 minutes as Mailroom's own
 (`own_change`, one row per folder, ids only): the messages that arrived, by UID where the server
 said (COPYUID), else by their Message-ID's SHA-256, and how many; the marks set and cleared, on
-which UIDs; and for a run, its id, its rule set and its depth. Kept only while the account has a
-runnable `automatic` rule set; it goes with the user or the account. It lets the index's sync tell
-what it finds on the server from another client's changes.
+which UIDs; whether messages left the folder; and for a run, its id, its rule set and its depth.
+Kept only while the account has a runnable `automatic` rule set; it goes with the user or the
+account. What the sync finds is told apart against it: an arrival by its UID, else its
+Message-ID, else as one of a row's arrivals not found yet (used up once found); a mark by its
+name on its UID (or on every message, for a folder marked read); on Gmail's All Mail, the rows of
+its labels' folders count too. A status check's mark of unknown kind is the app's when the folder
+has a row with marks, messages leaving it or arriving, since the last check. Limits: the record cannot tell
+an arrival or a mark from another client's of the same kind in the same folder within those 15
+minutes when neither carries a UID or Message-ID it holds (such a change then wakes at the run's
+depth, or not at all for the web's own); past 15 minutes, an echo not yet seen wakes at depth 0.
 
 `automatic` was called `new_mail`: the API and MCP still take that name for it, and answer
 `automatic`, as the export does. A past run keeps the trigger it recorded.
@@ -424,10 +458,11 @@ Schema `app`; every row belongs to the user who owns the account.
 | --- | --- |
 | `rule_set` | `id`, `user_id`, `account_id` (null: all accounts, a `user` rule set only), `folder` (`text[]`, path segments), `name`, `trigger` (`automatic` \| `scheduled` \| `manual`), `interval_minutes` (`scheduled` only), `mark` (its marker: `none` \| `starred` \| `handled`), `enabled`, `disabled_reason` (why the app turned it off, or null), `kind` (`user` \| `mute`, one `mute` per account at most), timestamps |
 | `filter` | `id`, `rule_set_id`, `position`, `name`, `enabled`, `spec` (`jsonb`, a filter spec), timestamps |
-| `transfer_ledger` | `user_id`, `account_id`, `folder` (as the server names it), `uid_validity`, `uid` (the key), `created_at`: a copy a `move_to_account` made |
+| `transfer_ledger` | `user_id`, `account_id`, `folder` (as the server names it), `uid_validity`, `uid` (the key), `message_id_hash` (a snoozed message's, else null), `created_at`: a copy a `move_to_account` made, or a snoozed message brought back |
 | `muted_thread` | `id`, `user_id`, `account_id`, `message_ids` (`jsonb`, at most 200), `gm_thrid` (Gmail's thread id, or null), `created_at` |
 | `filter_run` | `id`, `rule_set_id`, `account_id` (the account it ran on), `trigger`, `created_at`, `started_at` (null while queued), `finished_at`, `dry_run`, `result` (`jsonb`, the filter engine's run report), `error`, `woken_by` (the run whose actions woke it; null once that is gone), `depth`, `chain_stopped` |
-| `own_change` | `user_id`, `account_id`, `folder`, `run_id`, `rule_set_id`, `depth` (null but for a run's), `uid_validity`, `uids`, `message_ids` (SHA-256), `arrivals`, `marked`, `cleared`, `marked_uids` (null: every message), `created_at`, `expires_at`: a change of Mailroom's own, [kept 15 minutes](#automatic-rule-sets) |
+| `own_change` | `user_id`, `account_id`, `folder`, `run_id`, `rule_set_id`, `depth` (null but for a run's), `uid_validity`, `uids`, `message_ids` (SHA-256), `arrivals`, `marked`, `cleared`, `marked_uids` (null: every message), `left`, `created_at`, `expires_at`: a change of Mailroom's own, [kept 15 minutes](#automatic-rule-sets) |
+| `rule_folder_status` | `user_id`, `account_id`, `folder` (the key), `uid_validity`, `uid_next`, `highest_modseq`, `checked_at`: what the last [status check](#automatic-rule-sets) of a folder off the index read |
 
 What an account keeps [Handled](#handled) as is `account_handled(user_id, account_id, mark)`, no row
 for the star; it goes with the account or the user. The per-account toggle is `account_filter_settings(user_id, account_id, run_filters bool default

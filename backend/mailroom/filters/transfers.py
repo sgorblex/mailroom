@@ -163,11 +163,14 @@ def inbox_folded(path: str) -> str:
     return _INBOX.sub("INBOX", path, count=1)
 
 
-def ledger_copies(db: Session, user_id: int, refs: Sequence[str]) -> None:
-    """Add the messages ``refs`` name to the user's ledger (a move's copies, or snoozed messages
-    brought back, ``mailroom.worker.snoozes``), and forget the entries older than
-    ``LEDGER_DAYS``. Commits ``db``. Raises ``MailError`` (``unsupported``) when the database
-    refuses: the moves left then stop, a copy unrecorded being one a run could move on."""
+def ledger_copies(
+    db: Session, user_id: int, refs: Sequence[str], *, message_id_hash: str | None = None
+) -> None:
+    """Add the messages ``refs`` name to the user's ledger (a move's copies, or a snoozed message
+    brought back, ``mailroom.worker.snoozes``, with its Message-ID's ``message_id_hash``), and
+    forget the entries older than ``LEDGER_DAYS``. Commits ``db``. Raises ``MailError``
+    (``unsupported``) when the database refuses: the moves left then stop, a copy unrecorded
+    being one a run could move on."""
     rows = []
     for text in refs:
         ref = parse_ref(text)
@@ -178,6 +181,7 @@ def ledger_copies(db: Session, user_id: int, refs: Sequence[str]) -> None:
                 "folder": inbox_folded(ref.folder),
                 "uid_validity": ref.uid_validity,
                 "uid": ref.uid,
+                "message_id_hash": message_id_hash,
             }
         )
     try:
@@ -223,6 +227,19 @@ def ledger_uids(
             select(TransferLedger.uid).where(
                 *_of_ledger_folder(user_id, account_id, path),
                 TransferLedger.uid_validity == uid_validity,
+            )
+        )
+    )
+
+
+def ledger_message_ids(db: Session, user_id: int, account_id: int, path: str) -> set[str]:
+    """The Message-ID hashes the ledger holds for ``path`` of the account, of any UIDVALIDITY,
+    inside ``db``'s transaction."""
+    return set(
+        db.scalars(
+            select(TransferLedger.message_id_hash).where(
+                *_of_ledger_folder(user_id, account_id, path),
+                TransferLedger.message_id_hash.is_not(None),
             )
         )
     )

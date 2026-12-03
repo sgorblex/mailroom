@@ -2,8 +2,9 @@
 
 A run is queued as an ``app.filter_run`` row with no ``started_at`` plus the job
 ``run_rule_set(run_id)``, in one transaction: by Run now (the API), by the scheduled dispatcher
-below, by the IDLE supervisor (``mailroom.worker.idle``) when a folder gets new mail, and when the
-app's own actions changed a folder (``mailroom.filters.changes``). Those run only with the
+below, when the app's own actions changed a folder (``mailroom.filters.changes``), and when the
+index's sync or the check of the rule sets' folders off it finds a change made elsewhere
+(``mailroom.filters.own``). Those run only with the
 ``filters`` feature. A mark waits first (``MARK_WAIT``), as a ``wake_rule_set`` job.
 
 With the ``mail`` feature, the index dispatcher queues ``sync_account`` for every account every 5
@@ -14,6 +15,11 @@ send or a filter run asks for, or one a job left with more to fetch. The index's
 turn, and what a job left) is queued at ``ROUTINE_PRIORITY``, so a sync asked for and a filter run
 wait at most for the share under way, however long the turn. ``refresh_folders`` syncs an account's
 folders a user refreshed, in shares likewise, its first ahead of every other job.
+
+With ``filters``, ``dispatch_rule_folders`` queues ``check_rule_folders`` every 5 minutes for each
+account with a runnable ``automatic`` rule set, as an IDLE watch on one of its folders does on a
+change: a STATUS of the folders the index does not keep (``mailroom.worker.rule_folders``). The
+index's sync wakes the rule sets for the folders it keeps (``mailroom.mail.index.sync``).
 
 A held send's ``send_draft`` is queued by the mail service (``defer_scheduled_send``) in the
 transaction writing its ``app.scheduled_send`` row, to run at its time (``mailroom.worker.sends``);
@@ -50,6 +56,7 @@ from mailroom.worker.index import (
     run_folder_sync,
     run_turn_share,
 )
+from mailroom.worker.rule_folders import check_rule_folders as check_folders
 from mailroom.worker.runs import execute_run
 from mailroom.worker.sends import send_scheduled
 from mailroom.worker.snoozes import wake_snooze as wake_snoozed
@@ -84,6 +91,11 @@ SYNC_FOLDER: Final = "sync_folder"
 REFRESH_FOLDERS: Final = "refresh_folders"
 """The job running one share of the refreshes the user asked of an account's folders (its
 ``folder_ids``; ``refreshes``: those each refresh still awaits, by its id)."""
+CHECK_RULE_FOLDERS: Final = "check_rule_folders"
+"""The job checking an account's folders of ``automatic`` rule sets off the index
+(``mailroom.worker.rule_folders``)."""
+DISPATCH_RULE_FOLDERS: Final = "dispatch_rule_folders"
+"""The periodic job queueing ``check_rule_folders`` for every account with such a rule set."""
 SEND_DRAFT: Final = "send_draft"
 """The job sending one scheduled draft (its ``app.scheduled_send`` row) through the send gate."""
 WAKE_SNOOZE: Final = "wake_snooze"
@@ -229,6 +241,36 @@ def sync_folder(user_id: int, account_id: int, folder_id: int) -> None:
             # A first sync's, or a burst's older mail: its newest is in.
             queue_folder_sync(db, user_id, account_id, folder_id, priority=ROUTINE_PRIORITY)
             db.commit()
+
+
+@app.periodic(cron="*/5 * * * *")
+@app.task(name=DISPATCH_RULE_FOLDERS, queueing_lock=DISPATCH_RULE_FOLDERS)
+def dispatch_rule_folders(timestamp: int) -> None:
+    """Every 5 minutes, with filters: queue ``check_rule_folders`` for every account with a
+    runnable ``automatic`` rule set, with or without the mail client."""
+    _ = timestamp
+    if not features_from_env().filters:
+        return
+    with worker_context().sessions() as db:
+        accounts = db.execute(
+            runnable_rule_sets("automatic")
+            .with_only_columns(RuleSet.user_id, AccountFilterSettings.account_id)
+            .distinct()
+        ).all()
+        for user_id, account_id in sorted(accounts):
+            queue_rule_folder_check(db, user_id, account_id, priority=ROUTINE_PRIORITY)
+        db.commit()
+
+
+@app.task(name=CHECK_RULE_FOLDERS)
+def check_rule_folders(user_id: int, account_id: int, *, idle: bool = False) -> None:
+    """Check the account's folders of ``automatic`` rule sets off the index
+    (``mailroom.worker.rule_folders``)."""
+    if not features_from_env().filters:
+        return
+    context = worker_context()
+    with context.sessions() as db:
+        check_folders(db, context.mailboxes, user_id, account_id, idle=idle)
 
 
 @app.task(name=SEND_DRAFT)
@@ -521,6 +563,39 @@ def queue_folder_sync(
         account_id=account_id,
         folder_id=folder_id,
     )
+
+
+def queue_rule_folder_check(
+    db: Session,
+    user_id: int,
+    account_id: int,
+    *,
+    priority: int = ASKED_PRIORITY,
+    idle: bool = False,
+) -> bool:
+    """Queue ``check_rule_folders`` for the account (the caller commits), one waiting per account
+    at most, at the highest ``priority`` asked of it, and ``idle`` once a watch asked; whether it
+    was queued."""
+    queueing_lock = f"rule_folders:{user_id}:{account_id}"
+    queued = _defer_once(
+        db,
+        CHECK_RULE_FOLDERS,
+        lock=mailbox_lock(user_id, account_id),
+        queueing_lock=queueing_lock,
+        priority=priority,
+        user_id=user_id,
+        account_id=account_id,
+        idle=idle,
+    )
+    if not queued and idle:
+        idled = text(
+            f"UPDATE {PROCRASTINATE_SCHEMA}.procrastinate_jobs"
+            """ SET args = args || '{"idle": true}'::jsonb"""
+            " WHERE queueing_lock = :queueing_lock AND status = 'todo'"
+        )
+        with procrastinate_sql(db):
+            db.execute(idled, {"queueing_lock": queueing_lock})
+    return queued
 
 
 def queue_refresh(

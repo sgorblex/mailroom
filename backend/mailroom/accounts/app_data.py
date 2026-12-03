@@ -1,8 +1,9 @@
 """The app's own rows about a user's accounts (schema ``app``), beside mailroom-core's: the Run
 filters switch, and forgetting all of it when an account or its user goes (the user's remembered
 remote-content senders and senders read as text, muted threads, ledger of copies moved between
-accounts, the app's own recent changes, mail index, notification folders, signatures, held sends,
-snoozes and vacation replies, and its folders in the saved views too)."""
+accounts, the app's own recent changes, the rule sets' folders' last status, mail index,
+notification folders, signatures, held sends, snoozes and vacation replies, and its folders in the
+saved views too)."""
 
 from __future__ import annotations
 
@@ -26,6 +27,7 @@ from mailroom.models import (
     MutedThread,
     OwnChange,
     RemoteContentSender,
+    RuleFolderStatus,
     RuleSet,
     SavedView,
     SenderViewPreference,
@@ -98,9 +100,8 @@ def forget_account(store: AccountStore, db: Session, user_id: int, account_id: i
             MutedThread.user_id == user_id, MutedThread.account_id == account_id
         )
     )
-    db.execute(
-        delete(OwnChange).where(OwnChange.user_id == user_id, OwnChange.account_id == account_id)
-    )
+    for kept in (OwnChange, RuleFolderStatus):
+        db.execute(delete(kept).where(kept.user_id == user_id, kept.account_id == account_id))
     db.execute(
         delete(MailIndexFolder).where(
             MailIndexFolder.user_id == user_id, MailIndexFolder.account_id == account_id
@@ -178,6 +179,7 @@ def forget_user_accounts(db: Session, user_id: int) -> None:
     db.execute(delete(MutedThread).where(MutedThread.user_id == user_id))
     db.execute(delete(TransferLedger).where(TransferLedger.user_id == user_id))
     db.execute(delete(OwnChange).where(OwnChange.user_id == user_id))
+    db.execute(delete(RuleFolderStatus).where(RuleFolderStatus.user_id == user_id))
     db.execute(delete(MailIndexFolder).where(MailIndexFolder.user_id == user_id))
     db.execute(delete(MailNotificationFolders).where(MailNotificationFolders.user_id == user_id))
     db.execute(delete(RemoteContentSender).where(RemoteContentSender.user_id == user_id))

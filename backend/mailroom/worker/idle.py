@@ -1,5 +1,7 @@
-"""The worker's IMAP IDLE watches: new mail runs the ``automatic`` rule sets, and any change to an
-indexed folder (new mail, a flag, an expunge) syncs its index.
+"""The worker's IMAP IDLE watches: any change to a watched folder (new mail, a flag, an expunge)
+syncs it when it is indexed, the sync waking the ``automatic`` rule sets it concerns, and else
+checks the account's folders of those rule sets (``mailroom.worker.rule_folders``), which wakes
+them.
 
 ``IdleSupervisor`` runs on a thread of the worker process. It works out which folders to watch
 (``wanted_folders``): with filters, each folder the runnable ``automatic`` rule sets run on
@@ -18,10 +20,11 @@ Each watch is mailroom-core's ``IdleWatch`` on the user's connections from the w
 (``Mailboxes.lease``, held only to look the server's delimiter up and build the watch), on a
 connection of its own outside the pool's, implicit TLS or STARTTLS. A rule set names its folder by
 segments: the supervisor learns each account's delimiter from its watches, so a folder of several
-segments shares the index's watch once it is known. The IDLE connection never acts: new mail
-queues ``run_rule_set`` jobs, and any change a ``sync_folder`` job (one waiting per folder), which
-run one at a time per mailbox. So does every (re)connection of a watch, for what changed while the
-folder was not watched.
+segments shares the index's watch once it is known. The IDLE connection never acts: a change
+queues a ``sync_folder`` job (one waiting per folder) or a ``check_rule_folders`` one (one waiting
+per account), which run one at a time per mailbox. So does every (re)connection of a watch, for
+what changed while the folder was not watched. Either tells the app's own changes from others'
+(``mailroom.filters.own``), so a chain of runs stops at its depth through what IDLE sees too.
 """
 
 from __future__ import annotations
@@ -39,11 +42,14 @@ from sqlalchemy import and_, select
 
 from mailroom.accounts.store import AccountNotFound, account_password, load_accounts, user_store
 from mailroom.errors import SECRETS_KEY_MISSING
-from mailroom.filters.wake import ARRIVED
 from mailroom.mail.connections import PASSWORD_MISSING, PASSWORD_MISSING_TEXT, PasswordMissing
 from mailroom.mail.index import INTEREST_CHANNEL, prune_interest
 from mailroom.models import AccountFilterSettings, MailIndexFolder, MailViewInterest, RuleSet
-from mailroom.worker.tasks import queue_folder_sync, runnable_rule_sets, wake_rule_sets
+from mailroom.worker.tasks import (
+    queue_folder_sync,
+    queue_rule_folder_check,
+    runnable_rule_sets,
+)
 from mailroom_core.mail import IdleWatch, MailError
 
 if TYPE_CHECKING:
@@ -98,10 +104,11 @@ class Reactions:
     """What a watched folder's events do."""
 
     rule_folder: tuple[str, ...] | None = None
-    """The folder of runnable ``automatic`` rule sets, as they name it: new mail queues their
-    runs."""
+    """The folder of runnable ``automatic`` rule sets, as they name it: off the index, any change
+    queues the check of the account's folders of those rule sets."""
     index_folder: int | None = None
-    """The indexed folder's id (``app.mail_index_folder``): any change queues its sync."""
+    """The indexed folder's id (``app.mail_index_folder``): any change queues its sync, which
+    wakes the rule sets too."""
 
 
 type _Account = tuple[int, int]
@@ -409,27 +416,26 @@ class _FolderReactor:
         self.reactions = reactions
 
     def connected(self) -> None:
-        self._react(new_mail=True, changed=True)
+        self._react()
 
     def changed(self, change: IdleChange) -> None:
-        moved = change.new_mail or bool(change.expunged) or _fetched(change)
-        self._react(new_mail=change.new_mail, changed=moved)
+        if change.new_mail or change.expunged or _fetched(change):
+            self._react()
 
     def delimiter(self, delimiter: str | None) -> None:
         self._supervisor.learn_delimiter(self._folder, self._fingerprint, delimiter)
 
-    def _react(self, *, new_mail: bool, changed: bool) -> None:
+    def _react(self) -> None:
         reactions, folder = self.reactions, self._folder
-        rule_folder = reactions.rule_folder if new_mail else None
-        index_folder = reactions.index_folder if changed else None
-        if rule_folder is None and index_folder is None:
+        if reactions.rule_folder is None and reactions.index_folder is None:
             return
         try:
             with self._supervisor.sessions() as db:
-                if rule_folder is not None:
-                    wake_rule_sets(db, folder.user_id, folder.account_id, rule_folder, ARRIVED)
-                if index_folder is not None:
-                    queue_folder_sync(db, folder.user_id, folder.account_id, index_folder)
+                if reactions.index_folder is not None:
+                    # Its sync wakes the rule sets on it too.
+                    queue_folder_sync(db, folder.user_id, folder.account_id, reactions.index_folder)
+                else:
+                    queue_rule_folder_check(db, folder.user_id, folder.account_id, idle=True)
                 db.commit()
         except Exception:
             logger.exception(
