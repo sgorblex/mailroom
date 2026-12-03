@@ -63,6 +63,21 @@ interface SectionBase {
   feature?: readonly Feature[]
   /** Its name and the words a search finds it by, under `settings.sections.<id>` in `common`. */
   keywords: `settings.sections.${string}.keywords`
+  /**
+   * Whether it shows anything for this user, for a section that may render nothing: one that does
+   * not is not offered by the search nor the palette. Always when left out.
+   */
+  available?: (context: SectionContext) => boolean
+}
+
+/** What the web reads of the instance and the user for the sections' `available`. */
+export interface SectionContext {
+  /** Whether passwords work; `null` while not known. */
+  passwords: boolean | null
+  /** Whether sign-in through the identity provider is on. */
+  sso: boolean
+  /** How many sign-ins the user has linked. */
+  linkedSignIns: number
 }
 
 /**
@@ -130,14 +145,19 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   { id: 'index', category: 'accounts', scope: 'account', feature: MAIL, keywords: keywords('index'), node: fromAccount(accounts, 'IndexedFolders') },
   { id: 'vacation', category: 'accounts', scope: 'account', feature: MAIL, keywords: keywords('vacation'), node: fromAccount(accounts, 'Vacation') },
   { id: 'account-quota', category: 'accounts', scope: 'account', keywords: keywords('account-quota'), node: fromAccount(accounts, 'AccountQuota') },
-  { id: 'password', category: 'security', scope: 'user', keywords: keywords('password'), node: from(security, 'Password') },
-  { id: 'linked-sign-in', category: 'security', scope: 'user', keywords: keywords('linked-sign-in'), node: from(security, 'LinkedSignIns') },
+  { id: 'password', category: 'security', scope: 'user', keywords: keywords('password'), available: ({ passwords }) => passwords === true, node: from(security, 'Password') },
+  { id: 'linked-sign-in', category: 'security', scope: 'user', keywords: keywords('linked-sign-in'), available: ({ sso, linkedSignIns }) => sso || linkedSignIns > 0, node: from(security, 'LinkedSignIns') },
   { id: 'sessions', category: 'security', scope: 'user', keywords: keywords('sessions'), node: from(security, 'SignedInSessions') },
   { id: 'connected-apps', category: 'apps', scope: 'user', feature: ['mcp'], keywords: keywords('connected-apps'), node: from(apps, 'Connected') },
   { id: 'api-tokens', category: 'apps', scope: 'user', feature: ANY, keywords: keywords('api-tokens'), node: from(apps, 'Tokens') },
   { id: 'your-data', category: 'apps', scope: 'user', feature: ANY, keywords: keywords('your-data'), node: from(apps, 'Data') },
   { id: 'instance', category: 'instance', scope: 'instance', keywords: keywords('instance'), node: from(instance, 'Instance') },
 ]
+
+/** A section's name, its key in `common` (beside its `keywords`). */
+export function sectionTitle(section: Pick<SettingsSection, 'id'>): `settings.sections.${string}.title` {
+  return `settings.sections.${section.id}.title`
+}
 
 /** Whether an instance running `features` offers `section` to a user who is an admin or not. */
 function sectionOffered(section: SettingsSection, features: ReadonlySet<Feature>, isAdmin: boolean): boolean {

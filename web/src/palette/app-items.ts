@@ -10,7 +10,8 @@ import { apiErrorMessage } from '@/api/http.ts'
 import { AuthContext, useAppearance } from '@/auth/auth-context.ts'
 import { navPages } from '@/auth/nav-pages.ts'
 import { ACCOUNTS_KEY } from '@/mail/queries.ts'
-import { offeredCategories } from '@/settings/registry.ts'
+import { offeredCategories, offeredSections, sectionTitle, type SettingsSection } from '@/settings/registry.ts'
+import { placeWhere, sectionPlaces, useAvailableSections, useOpenPlace } from '@/settings/settings-search.ts'
 
 import type { PaletteItem } from './palette.ts'
 import type { SignOutEntry } from './palette-host.tsx'
@@ -24,9 +25,10 @@ const LOOK_CHOICES = [
 ] as const
 
 /**
- * The entries of every page: the app's pages and the settings' categories, each rule set by name where
- * the instance runs filters, the look's choices other than the current ones, and Sign out. A
- * choice the server refuses goes to `onFailure`.
+ * The entries of every page: the app's pages, the settings' categories and their sections (an
+ * account section once per account), each rule set by name where the instance runs filters, the
+ * look's choices other than the current ones, and Sign out. A choice the server refuses goes to
+ * `onFailure`.
  */
 export function useAppPaletteItems(signOut: SignOutEntry | undefined, onFailure: (message: string) => void): PaletteItem[] {
   const { t } = useTranslation()
@@ -47,6 +49,9 @@ export function useAppPaletteItems(signOut: SignOutEntry | undefined, onFailure:
     }),
   )
   const paths = new Set<string>(pages.map((page) => page.id))
+  const offered = signedIn === null ? [] : offeredSections(features, signedIn.is_admin)
+  /** A section with its category's id is listed as that category. */
+  const categoryOwn = (section: SettingsSection): boolean => section.scope !== 'account' && section.id === section.category
   const categories = (signedIn === null ? [] : offeredCategories(features, signedIn.is_admin))
     // A category that is also one of the app's pages (Accounts) is listed once, as that page.
     .filter((category) => !paths.has(`page:/settings/${category}`))
@@ -63,7 +68,24 @@ export function useAppPaletteItems(signOut: SignOutEntry | undefined, onFailure:
   )
 
   const filters = signedIn !== null && features.has('filters')
-  const accounts = useQuery({ queryKey: ACCOUNTS_KEY, queryFn: ({ signal }) => listAccounts(signal), enabled: filters })
+  const accounts = useQuery({ queryKey: ACCOUNTS_KEY, queryFn: ({ signal }) => listAccounts(signal), enabled: signedIn !== null })
+  const openPlace = useOpenPlace()
+  const available = useAvailableSections(offered)
+  const sections = sectionPlaces(
+    available.filter((section) => !categoryOwn(section)),
+    accounts.data ?? [],
+  ).map(
+      (place): PaletteItem => ({
+        id: `settingsSection:${place.key}`,
+        group: 'sections',
+        label: t('palette.settingsSection', { section: t(sectionTitle(place.section)) }),
+        detail: placeWhere(place, t),
+        keywords: `${t(place.section.keywords)} ${t('palette.settingsKeywords')}`,
+        run: () => {
+          openPlace(place)
+        },
+      }),
+    )
   const owners: RuleSetAccount[] = filters ? [ALL_ACCOUNTS, ...(accounts.data ?? []).map((account) => account.id)] : []
   const ruleSets = useQueries({
     queries: owners.map((owner) => ({
@@ -116,5 +138,6 @@ export function useAppPaletteItems(signOut: SignOutEntry | undefined, onFailure:
     signOut === undefined
       ? []
       : [{ id: 'signOut', group: 'account', label: t('auth.signOut'), disabledReason: signOut.disabledReason, run: signOut.run }]
-  return [...pages, ...categories, ...ruleSetItems, ...look, ...account]
+  // The sections last: many, they give way to the rest where both match as well.
+  return [...pages, ...categories, ...ruleSetItems, ...look, ...account, ...sections]
 }
