@@ -4,7 +4,7 @@ import path from "node:path";
 import babel from "@rolldown/plugin-babel";
 import tailwindcss from "@tailwindcss/vite";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
-import { defineConfig, loadEnv, type Plugin, type PluginOption } from "vite";
+import { build, defineConfig, loadEnv, type Plugin, type PluginOption, type Rolldown } from "vite";
 
 /** Missing, empty, or whitespace-only values are treated as unset (defaults apply). */
 function trimmedNonEmptyEnv(env: Record<string, string>, key: string): string | undefined {
@@ -59,6 +59,73 @@ function noEval(): Plugin {
   };
 }
 
+const SERVICE_WORKER_ENTRY = path.resolve(import.meta.dirname, "src/sw/sw.ts");
+
+/** The service worker as one classic script (an IIFE: a module worker is not registered
+ * everywhere), bundled with its imports, the locales' strings included; refused if it evaluates
+ * strings, as the app's chunks are. */
+async function bundleServiceWorker(minify: boolean): Promise<string> {
+  const built = await build({
+    configFile: false,
+    logLevel: "warn",
+    publicDir: false,
+    resolve: { alias: { "@": path.resolve(import.meta.dirname, "./src") } },
+    build: {
+      write: false,
+      minify,
+      sourcemap: false,
+      copyPublicDir: false,
+      lib: { entry: SERVICE_WORKER_ENTRY, formats: ["iife"], name: "mailroomServiceWorker" },
+      rolldownOptions: { checks: { bundlerTimings: false } },
+    },
+  });
+  const outputs = (Array.isArray(built) ? built : [built]) as Rolldown.RolldownOutput[];
+  const chunk = outputs.flatMap((output) => output.output).find((each) => each.type === "chunk");
+  if (chunk?.type !== "chunk") {
+    throw new Error("The service worker built to no script.");
+  }
+  const found = EVAL.exec(chunk.code);
+  if (found !== null) {
+    throw new Error("The service worker evaluates strings, which the CSP refuses.");
+  }
+  return chunk.code;
+}
+
+/**
+ * `/sw.js`, the service worker, at the origin's root so that it may control all of it, under a
+ * name that never changes (the browser checks it for updates, which nginx serves `no-cache`): a
+ * file of the build's, and a route of the dev server's bundled afresh on each request.
+ */
+function serviceWorker(): Plugin {
+  return {
+    name: "mailroom-service-worker",
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        if (request.url?.split("?")[0] !== "/sw.js") {
+          next();
+          return;
+        }
+        bundleServiceWorker(false).then(
+          (code) => {
+            response.setHeader("Content-Type", "text/javascript; charset=utf-8");
+            response.setHeader("Cache-Control", "no-cache");
+            response.end(code);
+          },
+          (error: unknown) => {
+            next(error);
+          },
+        );
+      });
+    },
+    async generateBundle() {
+      if (this.environment.config.build.ssr) {
+        return;
+      }
+      this.emitFile({ type: "asset", fileName: "sw.js", source: await bundleServiceWorker(true) });
+    },
+  };
+}
+
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const isTest = mode === "test";
@@ -93,7 +160,7 @@ export default defineConfig(({ mode }) => {
   // React Compiler memoises components and hooks at build time, where it can.
   const plugins: PluginOption[] = [react(), babel({ presets: [reactCompilerPreset()] }), noEval()];
   if (!isTest) {
-    plugins.push(tailwindcss());
+    plugins.push(tailwindcss(), serviceWorker());
   }
 
   return {

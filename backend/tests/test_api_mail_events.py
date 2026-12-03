@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import json
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast
 
@@ -22,7 +23,7 @@ from mailroom.config.features import Features
 from mailroom.errors import Refusal
 from mailroom.mail import events
 from mailroom.mail.events import EventHub, IndexNote, MailEvent, folder_events
-from mailroom.mail.index import NOTIFY_CHANNEL, notify
+from mailroom.mail.index import NOTIFY_CHANNEL, hold_interest, notify
 from mailroom.models import MailIndexFolder, MailViewInterest
 from mailroom.observability.logging_config import configure_logging
 from mailroom_core import mail as core
@@ -221,6 +222,8 @@ def test_an_event_is_one_sse_frame_whatever_its_text() -> None:
     assert frame.startswith("event: new_mail\ndata: ")
     assert frame.endswith("\n\n")
     assert frame.count("\n") == 3
+    numbered = MailEvent("new_mail", {}, id="ab12:7").encode().decode()
+    assert numbered == "id: ab12:7\nevent: new_mail\ndata: {}\n\n"
 
 
 # The hub's streams.
@@ -264,6 +267,156 @@ def test_a_user_may_hold_a_few_streams_at_once(monkeypatch: pytest.MonkeyPatch) 
     hub.open(1, None)
 
 
+def test_events_get_ids_and_a_stream_opened_again_gets_what_it_missed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    hub = _hub()
+    first = hub.open(1, None)
+    hub.publish(1, [MailEvent("folder_changed", {"n": 1})])
+    received = first.queue.get_nowait()
+    assert received is not None
+    assert received.id is not None
+    hub.close_stream(first)
+    # While no stream is open the user's events are kept, ids counting on.
+    hub.publish(1, [MailEvent("folder_changed", {"n": 2}), MailEvent("new_mail", {"n": 3})])
+    again = hub.open(1, None, since=received.id)
+    missed = [again.queue.get_nowait() for _ in range(again.queue.qsize())]
+    assert [(event.name, event.data) for event in missed if event is not None] == [
+        ("folder_changed", {"n": 2}),
+        ("new_mail", {"n": 3}),
+    ]
+    # Another process's ids (another epoch), or none: nothing replayed.
+    _, _, seq = received.id.partition(":")
+    for since in (f"other:{seq}", None, "x"):
+        assert hub.open(1, None, since=since).queue.qsize() == 0
+
+    # More missed than kept: nothing replayed, the browser reads afresh.
+    monkeypatch.setattr(events, "REPLAY_BOUND", 2)
+    hub = _hub()
+    stream = hub.open(1, None)
+    hub.publish(1, [MailEvent("folder_changed", {})])
+    last = stream.queue.get_nowait()
+    assert last is not None
+    hub.close_stream(stream)
+    hub.publish(1, [MailEvent("folder_changed", {}) for _ in range(3)])
+    assert hub.open(1, None, since=last.id).queue.qsize() == 0
+
+
+def test_a_users_events_are_forgotten_a_while_after_their_last_stream(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    hub = _hub()
+    stream = hub.open(1, None)
+    hub.publish(1, [MailEvent("folder_changed", {})])
+    last = stream.queue.get_nowait()
+    assert last is not None
+    hub.close_stream(stream)
+    later = events.time.monotonic() + events.REPLAY_SECONDS + 1
+    monkeypatch.setattr(events.time, "monotonic", lambda: later)
+    hub.publish(1, [MailEvent("folder_changed", {})])
+    assert hub.open(2, None).queue.qsize() == 0  # any open prunes
+    assert hub.open(1, None, since=last.id).queue.qsize() == 0
+    # Nobody's stream, nobody's events: publishing to a user without one keeps nothing.
+    hub.publish(3, [MailEvent("folder_changed", {})])
+    assert 3 not in hub._replays  # noqa: SLF001
+
+
+def test_a_named_stream_is_found_by_its_name_the_newest_keeping_it() -> None:
+    hub = _hub()
+    name = "a" * 16
+    old = hub.open(1, None, name=name)
+    new = hub.open(1, None, name=name)
+    assert hub.find(1, name) is new
+    assert old.name is None
+    assert hub.find(2, name) is None
+    hub.close_stream(new)
+    assert hub.find(1, name) is None
+
+
+STREAM_NAME = "browser-stream-01"
+
+
+def test_an_open_stream_views_another_folder_in_place(
+    user_client: TestClient,
+    application: FastAPI,
+    db_session: Session,
+    user: User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _folder(db_session, user)
+    _folder(db_session, user, "Archive")
+    hub = _hub()
+    monkeypatch.setattr(application.state, "mail_events", hub)
+    stream = hub.open(user.id, (ACCOUNT, "INBOX"), name=STREAM_NAME)
+    other = hub.open(user.id, (ACCOUNT, "INBOX"))
+    hold_interest(db_session, user.id, ACCOUNT, "INBOX", datetime.now(UTC), announce=False)
+    db_session.commit()
+    url = f"{EVENTS}/interest"
+
+    moved = user_client.post(
+        url, json={"stream": STREAM_NAME, "account": ACCOUNT, "folder": "Archive"}
+    )
+    assert moved.status_code == 204
+    assert stream.interest == (ACCOUNT, "Archive")
+    # Another stream still views INBOX: its interest stays.
+    assert sorted(_interests(db_session)) == [
+        (user.id, ACCOUNT, "Archive"),
+        (user.id, ACCOUNT, "INBOX"),
+    ]
+
+    hub.close_stream(other)
+    back = user_client.post(
+        url, json={"stream": STREAM_NAME, "account": ACCOUNT, "folder": "inbox"}
+    )
+    assert back.status_code == 204
+    assert stream.interest == (ACCOUNT, "INBOX")
+    assert _interests(db_session) == [(user.id, ACCOUNT, "INBOX")]
+    cleared = user_client.post(url, json={"stream": STREAM_NAME, "account": None, "folder": None})
+    assert cleared.status_code == 204
+    assert stream.interest is None
+    assert _interests(db_session) == []
+    assert not stream.ended
+
+    for body, status, code in (
+        ({"stream": "x" * 20, "account": ACCOUNT, "folder": "INBOX"}, 404, "stream_not_found"),
+        ({"stream": STREAM_NAME, "account": ACCOUNT, "folder": None}, 400, "invalid_interest"),
+    ):
+        refused = user_client.post(url, json=body)
+        assert (refused.status_code, refused.json()["detail"]["code"]) == (status, code)
+    assert (
+        user_client.post(url, json={"stream": "short", "account": None, "folder": None}).status_code
+        == 422
+    )
+
+
+def test_a_stream_closing_while_its_new_folder_is_held_leaves_no_interest(
+    user_client: TestClient,
+    application: FastAPI,
+    db_session: Session,
+    user: User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from mailroom.api.routes.mail import events as events_route
+
+    _folder(db_session, user)
+    _folder(db_session, user, "Archive")
+    hub = _hub()
+    monkeypatch.setattr(application.state, "mail_events", hub)
+    stream = hub.open(user.id, None, name=STREAM_NAME)
+    hold_one = events_route._hold_one  # noqa: SLF001
+
+    def closed_meanwhile(db: Session, user_id: int, interest: Any) -> None:
+        hub.close_stream(stream)  # its ``finally`` dropped the interest not held yet
+        hold_one(db, user_id, interest)
+
+    monkeypatch.setattr(events_route, "_hold_one", closed_meanwhile)
+    moved = user_client.post(
+        f"{EVENTS}/interest", json={"stream": STREAM_NAME, "account": ACCOUNT, "folder": "Archive"}
+    )
+    assert moved.status_code == 204
+    assert _interests(db_session) == []
+
+
 # The stream, as a browser holds it.
 
 
@@ -294,7 +447,7 @@ class Opened:
         """The next event, past any comment."""
         while (frame := await self.frame()).startswith(":"):
             pass
-        name, data = frame.split("\n")
+        name, data = [line for line in frame.split("\n") if not line.startswith("id: ")]
         return name.removeprefix("event: "), json.loads(data.removeprefix("data: "))
 
     async def leave(self) -> None:
@@ -445,9 +598,18 @@ def test_a_quiet_stream_beats_and_a_folder_off_the_index_is_not_held(
         assert await stream.frame() == ": heartbeat"
         assert _interests(db_session) == []
         hub.publish(user.id, [MailEvent("folder_changed", {"folder": "Archive"})])
-        assert await stream.event() == ("folder_changed", {"folder": "Archive"})
+        frame = await stream.frame()
+        assert frame.endswith('event: folder_changed\ndata: {"folder":"Archive"}')
         await stream.leave()
         assert user.id not in hub._streams  # noqa: SLF001
+
+        # Opened again with the last id it received: what came meanwhile arrives first.
+        hub.publish(user.id, [MailEvent("folder_changed", {"folder": "Sent"})])
+        last = frame.split("\n")[0].removeprefix("id: ")
+        again = await open_stream(application, cookie, f"since={last}")
+        assert await again.frame() == ": open"
+        assert await again.event() == ("folder_changed", {"folder": "Sent"})
+        await again.leave()
 
     run_stream(scenario)
 

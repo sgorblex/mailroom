@@ -154,12 +154,31 @@ and may try to run script, track the reader, phish, or — through the MCP — i
   background as its colours) and its icons, drawn from the header's mark (an SVG, PNGs at 192 and
   512, a maskable 512, and a 180 `apple-touch-icon`), let a phone or a desktop browser install the
   app. nginx serves the manifest as `application/manifest+json`, which its stock types lack;
-  `default-src 'self'` covers loading it, so the CSP names no `manifest-src`. There is no service
-  worker: the installed app needs the server as the tab does. `web/src/manifest.node.test.ts`
+  `default-src 'self'` covers loading it, so the CSP names no `manifest-src`. The service worker
+  shows pushed notifications only (below): it caches nothing, so the installed app needs the
+  server as the tab does. `web/src/manifest.node.test.ts`
   checks the manifest, its icons' sizes, the links in `index.html` and the nginx location. The
   PNGs are committed; `mise run web-icons` renders them again with `rsvg-convert`, the 192 and 512
   from `web/public/icon.svg` and the maskable 512 and `apple-touch-icon` from the full-bleed
-  `web/icons/icon-maskable.svg` (kept outside `public/`, so it is not shipped).
+  `web/icons/icon-maskable.svg` (kept outside `public/`, so it is not shipped), and the notifications'
+  status-bar badge (`badge-96.png`, the mark alone in white on transparent) from `web/icons/badge.svg`.
+- **A push-only service worker** (`web/src/sw/sw.ts`, [`mail-client.md`](mail-client.md) —
+  *Service worker*): no fetch handler (none would slow every request) and no cache. Built as a
+  classic script (an IIFE, not a module worker, which not every browser registers) by a Vite
+  plugin of its own (`web/vite.config.ts`): a second, small build bundling it with the locales'
+  `push.json`, written as `dist/sw.js` under a name that never changes; the dev server bundles it
+  afresh at `/sw.js` on each request. The build fails if it evaluates strings, as for the app's
+  chunks. Typed under the WebWorker lib (`web/tsconfig.sw.json`, out of the app's project);
+  its decisions are pure functions (`web/src/sw/notifications.ts`) with tests. nginx serves it
+  at the root (`location = /sw.js`), so it controls the whole origin without
+  `Service-Worker-Allowed`, with `Cache-Control: no-cache` (each update check revalidates it) and
+  the server's headers repeated, as that location's own header drops them (checked by
+  `web/src/sw/serving.node.test.ts`). The CSP needs nothing more: the worker is a same-origin
+  script, and fetches nothing but the app's own API when its push service renews a subscription
+  (`pushsubscriptionchange`: `GET /api/v1/me/push` for the key when the browser gives none, `POST
+  …/devices` with the session cookie, a same-origin request the CSRF check takes). A pushed text
+  reaches a notification only, as plain text; a page it opens is a path of the app's as the URL
+  parser reads it (tabs and line breaks dropped), never another origin.
 - **Staging installs as Mailroom staging.** `web/public/manifest-staging.webmanifest` is the same
   manifest named *Mailroom staging*, its icons the same mark with a band of the deploy banner's
   amber along the bottom (`*-staging*` beside each production file, rendered by the same
@@ -807,7 +826,9 @@ What it does and the routes: [`mail-client.md`](mail-client.md). How:
   its body starts, so a browser gone before that leaves nothing behind, and each heartbeat checks
   its session again: signed out or expired, the stream ends and drops its interest. Limits: 10 streams per user per process
   (one more is 429), a queue of 100 events per stream (a stream behind by that much is closed,
-  `mail_events_dropped`), a heartbeat comment every 25 s, which keeps a proxy's read timeout
+  `mail_events_dropped`), each user's last 50 events kept in the process's memory for a stream
+  that connects again (`since`), while the user has one open there and 5 minutes after (never
+  written anywhere, gone with the process), a heartbeat comment every 25 s, which keeps a proxy's read timeout
   from closing a quiet stream (it must exceed 25 s) and renews the interest. `X-Accel-Buffering:
   no` keeps nginx from buffering the stream; a host proxy that buffers responses must not buffer
   `text/event-stream` ([`../deploy.md`](../deploy.md)). Uvicorn gives open requests 5 s at a
@@ -815,8 +836,9 @@ What it does and the routes: [`mail-client.md`](mail-client.md). How:
   `mail_events_dropped` and `mail_events_read_failed` (`user_id`, the error's type) and
   `mail_interest_failed` (`user_id`, the error's type); never a folder, a sender or a subject.
 - **Desktop notifications** ([`mail-client.md`](mail-client.md), *Desktop notifications*) are
-  the browser's own, shown by the page from the user's own stream: no push service, nothing sent
-  elsewhere. Push notifications, which reach a device with no tab open, are another thing, opt-in
+  the browser's own, shown by the page from the user's own stream (through the service worker's
+  registration where there is one): no push service, nothing sent elsewhere; none while this
+  browser gets pushes. Push notifications, which reach a device with no tab open, are another thing, opt-in
   per device: *Web Push* below. A notification's text is the sender and subject alone, as plain text. The browser's
   permission is asked only from the Profile's button. Changing the folders logs
   `notification_folders_changed` (`user_id`, `account_id`, how many folders), never a path.

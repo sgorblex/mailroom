@@ -4,6 +4,7 @@ import type { ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { readNotificationFolders, type AccountNotifications, type LiveEvent } from '@/api/mail.ts'
+import { pushHere } from '@/push/push.ts'
 
 import { useLiveEvents, type Viewing } from './live-context.ts'
 import { mayNotify, notifies, showNotification } from './notification-choice.ts'
@@ -13,11 +14,20 @@ import { useFocusedViewing } from './viewing-channel.ts'
 /** How long the folder choice read for a notification is used before it is read again. */
 const CHOICE_STALE_MS = 60_000
 
+/** The mail screen's page of `folder`, with `message` open. */
+function pageOf(account: number, folder: string, message?: string): string {
+  const query = new URLSearchParams({ account: String(account), folder, ...(message === undefined ? {} : { message }) })
+  return `/mail?${query.toString()}`
+}
+
 /**
  * New mail in a folder the user chose, as desktop notifications while this tab is open and
  * allowed to show them: one per message the event names (the newest 3), their sender and subject
  * only, and "N new messages" when there were more; none for the folder the focused tab shows,
- * this one or another (`useFocusedViewing`).
+ * this one or another (`useFocusedViewing`), and none while pushes reach this browser
+ * (`pushHere`), whose service worker shows them; where this browser's device hides content, they
+ * say only that mail came. Shown through the service worker where there is
+ * one (whose click opens the page), else as the page's own.
  * Clicking one focuses the tab and opens the message (the folder, for the summary).
  */
 export function DesktopNotifications({ viewing }: { viewing: Viewing | null }): ReactElement | null {
@@ -27,7 +37,11 @@ export function DesktopNotifications({ viewing }: { viewing: Viewing | null }): 
   const seen = useFocusedViewing(viewing)
 
   async function notify(event: Extract<LiveEvent, { type: 'new_mail' }>): Promise<void> {
-    if (!mayNotify() || seen(event.account, event.folder)) {
+    if (!mayNotify()) {
+      return
+    }
+    const push = await pushHere()
+    if (push.active || (await seen(event.account, event.folder))) {
       return
     }
     let chosen: AccountNotifications[]
@@ -43,31 +57,34 @@ export function DesktopNotifications({ viewing }: { viewing: Viewing | null }): 
     if (!notifies(chosen, event.account, event.folder)) {
       return
     }
-    const show = (title: string, options: NotificationOptions, message?: string): boolean => {
-      const notification = showNotification(title, options)
-      notification?.addEventListener('click', (click) => {
-        click.preventDefault()
-        window.focus()
-        notification.close()
-        void navigate({ to: '/mail', search: { account: event.account, folder: event.folder, message } })
-      })
+    const show = async (title: string, options: NotificationOptions, message?: string): Promise<boolean> => {
+      const notification = await showNotification(title, { ...options, data: { url: pageOf(event.account, event.folder, message) } })
+      if (notification !== null && notification !== 'worker') {
+        notification.addEventListener('click', (click) => {
+          click.preventDefault()
+          window.focus()
+          notification.close()
+          void navigate({ to: '/mail', search: { account: event.account, folder: event.folder, message } })
+        })
+      }
       return notification !== null
     }
     for (const message of event.messages) {
-      // The tag keeps another open tab from showing the same message twice.
-      const shown = show(
-        message.sender === '' ? t('desktopNotifications.unknownSender') : message.sender,
-        { body: message.subject === '' ? t('desktopNotifications.noSubject') : message.subject, tag: `mailroom:${message.ref}` },
-        message.ref,
-      )
+      // The tag keeps another open tab, or a push, from showing the same message twice.
+      const shown = push.hideContent
+        ? await show(t('desktopNotifications.hidden'), { tag: `mailroom:${message.ref}` }, message.ref)
+        : await show(
+            message.sender === '' ? t('desktopNotifications.unknownSender') : message.sender,
+            { body: message.subject === '' ? t('desktopNotifications.noSubject') : message.subject, tag: `mailroom:${message.ref}` },
+            message.ref,
+          )
       if (!shown) {
         return
       }
     }
     if (event.count > event.messages.length) {
-      show(t('desktopNotifications.summary', { count: event.count }), {
-        tag: `mailroom:${String(event.account)}:${event.folder}`,
-      })
+      const summary = push.hideContent ? t('desktopNotifications.hiddenMany') : t('desktopNotifications.summary', { count: event.count })
+      await show(summary, { tag: `mailroom:${String(event.account)}:${event.folder}` })
     }
   }
 

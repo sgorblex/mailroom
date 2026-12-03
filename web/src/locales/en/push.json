@@ -1,0 +1,12 @@
+{
+  "app": "Mailroom",
+  "appStaging": "Mailroom staging",
+  "testBody": "Notifications reach this device.",
+  "newMessage": "New message",
+  "newMessages": "New messages",
+  "unknownSender": "(unknown sender)",
+  "noSubject": "(no subject)",
+  "summaryIn": "{{count}} new messages in {{folder}}",
+  "inbox": "Inbox",
+  "generic": "Something new in Mailroom"
+}

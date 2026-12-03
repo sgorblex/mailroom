@@ -641,6 +641,8 @@
     "saveFailed": "Could not change this folder.",
     "unknownSender": "(unknown sender)",
     "noSubject": "(no subject)",
+    "hidden": "New message",
+    "hiddenMany": "New messages",
     "summary_one": "{{count}} new message",
     "summary_other": "{{count}} new messages"
   },

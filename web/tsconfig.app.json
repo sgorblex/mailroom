@@ -34,5 +34,7 @@
     "allowUnusedLabels": false,
     "allowUnreachableCode": false
   },
-  "include": ["src"]
+  "include": ["src"],
+  // The service worker's entry, under the WebWorker lib: tsconfig.sw.json.
+  "exclude": ["src/sw/sw.ts"]
 }

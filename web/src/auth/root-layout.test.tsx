@@ -193,7 +193,9 @@ describe('RootLayout', () => {
     renderApp()
 
     expect(await screen.findByText('Home page')).toBeInTheDocument()
-    expect(sources.instances.map((source) => [source.url, source.withCredentials])).toEqual([['/api/v1/mail/events', true]])
+    expect(sources.instances.map((source) => [source.url.replace(/name=[0-9a-f]{32}/, 'name=…'), source.withCredentials])).toEqual([
+      ['/api/v1/mail/events?name=…', true],
+    ])
     await userEvent.click(within(await openUserMenu()).getByRole('menuitem', { name: 'Sign out' }))
     expect(await screen.findByLabelText('Password')).toBeInTheDocument()
     expect(sources.current()).toBeUndefined()

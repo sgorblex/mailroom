@@ -145,6 +145,8 @@ export interface FakeMailState {
   newSenders?: string[]
   /** Refuses the choice of All inboxes with subfolders. */
   failSave?: boolean
+  /** `POST /mail/events/interest` answers 404 `stream_not_found`, as for a stream the server lost. */
+  streamGone?: boolean
   /** The user's own age limit of the index, which `PUT /auth/me/index-max-age` sets; none unless it says otherwise. */
   indexMaxAgeDays?: number | null
   /** The instance's cap on it; none unless it says otherwise. */
@@ -1266,6 +1268,11 @@ export function stubMailApi(state: FakeMailState): Mock {
       }
       const { inbox_subfolders } = JSON.parse(init?.body as string) as { inbox_subfolders: boolean }
       return json(200, { username: 'alice', is_admin: false, time_zone: null, mark_read_subfolders: true, index_max_age_days: null, conversations: false, inbox_subfolders, undo_send_seconds: 10 })
+    }
+    if (path === '/api/v1/mail/events/interest' && init?.method === 'POST') {
+      return state.streamGone === true
+        ? json(404, { detail: { code: 'stream_not_found', message: 'That live update stream is not open here.' } })
+        : new Response(null, { status: 204 })
     }
     if (path === '/api/v1/mail/refresh' && init?.method === 'POST') {
       return json(202, { refresh_id: state.refreshing === null ? null : REFRESH_ID })

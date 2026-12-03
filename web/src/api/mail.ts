@@ -700,10 +700,30 @@ export function parseLiveEvent(type: LiveEventType, data: string): LiveEvent | n
   return parsed.success ? ({ type, ...parsed.data } as LiveEvent) : null
 }
 
-/** The signed-in user's live updates stream; `viewing` names the folder the browser shows. */
-export function mailEventsUrl(viewing: { account: AccountId; folder: string } | null): string {
-  const query = viewing === null ? {} : { account: viewing.account, folder: viewing.folder }
+/**
+ * The signed-in user's live updates stream; `viewing` names the folder the browser shows, `name`
+ * the browser's own for the stream (`changeLiveViewing`), `since` the last event's id it received
+ * on a stream that closed, for the server to send what came after it first, when it kept it.
+ */
+export function mailEventsUrl(
+  viewing: { account: AccountId; folder: string } | null,
+  stream: { name?: string; since?: string } = {},
+): string {
+  const query = {
+    ...(viewing === null ? {} : { account: viewing.account, folder: viewing.folder }),
+    ...(stream.name === undefined ? {} : { name: stream.name }),
+    ...(stream.since === undefined || stream.since === '' ? {} : { since: stream.since }),
+  }
   return `${getApiBaseUrl()}${withQuery(`${base}/events`, query)}`
+}
+
+/** Points the open stream `name` at another folder (null: none) without closing it; 404 `stream_not_found` once it closed. */
+export function changeLiveViewing(name: string, viewing: { account: AccountId; folder: string } | null): Promise<null> {
+  return apiPostJson(`${base}/events/interest`, {
+    stream: name,
+    account: viewing?.account ?? null,
+    folder: viewing?.folder ?? null,
+  })
 }
 
 const accountNotificationsSchema = z.object({ account_id: accountIdSchema, folders: z.array(z.string()) })

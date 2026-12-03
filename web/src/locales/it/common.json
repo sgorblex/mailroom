@@ -641,6 +641,8 @@
     "saveFailed": "Impossibile cambiare questa cartella.",
     "unknownSender": "(mittente sconosciuto)",
     "noSubject": "(nessun oggetto)",
+    "hidden": "Nuovo messaggio",
+    "hiddenMany": "Nuovi messaggi",
     "summary_one": "{{count}} nuovo messaggio",
     "summary_other": "{{count}} nuovi messaggi"
   },
