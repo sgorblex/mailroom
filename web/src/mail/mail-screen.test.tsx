@@ -118,6 +118,29 @@ describe('MailScreen', () => {
     expect(within(list).getByRole('button', { name: 'Star', pressed: true })).toBeInTheDocument()
   })
 
+  it("shows Gmail's system folders at the top level, without their container", async () => {
+    const listed = state()
+    listed.folders[WORK] = [
+      { path: 'INBOX', role: 'inbox', unread: 3, total: 30 },
+      { path: '[Gmail]', role: null, unread: 0, total: 0, selectable: false },
+      { path: '[Gmail]/Posta inviata', role: 'sent', unread: 0, total: 4 },
+      { path: '[Gmail]/Tutti i messaggi', role: 'all', unread: 0, total: 40 },
+      { path: '[Gmail]/Spam', role: 'junk', unread: 0, total: 1 },
+      { path: '[Gmail]/Mine', role: null, unread: 0, total: 1 },
+    ]
+    stubMailApi(listed)
+    renderMailApp('/mail')
+
+    const folders = await screen.findByRole('tree', { name: 'Folders of work' })
+    const items = within(folders).getAllByRole('treeitem')
+    expect(items.map((item) => item.getAttribute('aria-label'))).toEqual(['Inbox, 3 unread', 'Sent', 'Junk', 'All mail', 'Mine'])
+    expect(items.map((item) => item.getAttribute('aria-level'))).toEqual(['1', '1', '1', '1', '1'])
+    expect(within(folders).getByRole('treeitem', { name: 'Sent' })).toHaveAttribute('title', '[Gmail]/Posta inviata')
+    // A lifted label is told from a top-level folder of the same name by its path.
+    expect(within(folders).getByRole('treeitem', { name: 'Mine' })).toHaveAttribute('aria-description', '[Gmail]/Mine')
+    expect(within(folders).getByRole('treeitem', { name: 'Inbox, 3 unread' })).not.toHaveAttribute('aria-description')
+  })
+
   it('marks the rows of messages answered or forwarded', async () => {
     const flags = { seen: true, flagged: false, draft: false, handled: false }
     const messages = {

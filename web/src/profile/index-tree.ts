@@ -1,5 +1,5 @@
 import type { IndexFolder, MailFolder } from '@/api/mail.ts'
-import { folderTree, type FolderNode } from '@/mail/folder-tree.ts'
+import { folderTree, systemContainers, type FolderNode } from '@/mail/folder-tree.ts'
 
 /** A level of an account's folders as the index settings show them; `folder: null` for a level the server did not list. */
 export interface IndexNode {
@@ -29,9 +29,10 @@ function asMailFolder(folder: IndexFolder): MailFolder {
 /**
  * The account's folders as a tree, as the mail screen's folder pane builds it (`folderTree`): each
  * path split on its delimiter, the levels the server did not list added without a folder, and on
- * every level the folders with a role first.
+ * every level the folders with a role first, Gmail's system container left out (`gmail`: the
+ * index status's, whether the account is Gmail).
  */
-export function indexTree(folders: readonly IndexFolder[]): IndexNode[] {
+export function indexTree(folders: readonly IndexFolder[], gmail: boolean): IndexNode[] {
   const byPath = new Map(folders.map((folder) => [folder.path, folder]))
   const convert = (node: FolderNode): IndexNode => ({
     path: node.path,
@@ -39,7 +40,12 @@ export function indexTree(folders: readonly IndexFolder[]): IndexNode[] {
     folder: node.folder === null ? null : (byPath.get(node.folder.path) ?? null),
     children: node.children.map(convert),
   })
-  return folderTree(folders.map(asMailFolder)).map(convert)
+  return folderTree(folders.map(asMailFolder), gmail).map(convert)
+}
+
+/** The paths of the account's system containers, which the trees leave out (`systemContainers`). */
+export function indexContainers(folders: readonly IndexFolder[], gmail: boolean): string[] {
+  return systemContainers(folders.map(asMailFolder), gmail)
 }
 
 /** A folder the user can switch on or off the index (not a Gmail label, not a live folder). */

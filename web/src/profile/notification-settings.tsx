@@ -15,7 +15,9 @@ import { Button } from '@/components/ui/button.tsx'
 import { notificationAccess, notifies, type NotificationAccess } from '@/mail/notification-choice.ts'
 import { ACCOUNT_NOT_FOUND, mailErrorMessage } from '@/mail/messages.ts'
 import { ACCOUNTS_KEY, indexStatusKey, NOTIFICATIONS_KEY, READ_ON_MOUNT } from '@/mail/queries.ts'
+import { shownPath } from '@/mail/folder-tree.ts'
 import { isSameFolder } from '@/mail/triage-context.ts'
+import { indexContainers } from '@/profile/index-tree.ts'
 import { PushSettings } from '@/profile/push-settings.tsx'
 
 /**
@@ -121,6 +123,7 @@ function AccountFolders({ account, chosen }: { account: Account; chosen: Account
   const headingId = `desktop-notifications-${String(account.id)}`
   const gmail = status.data?.gmail === true
   const folders = status.data?.folders.filter((folder) => notifying(folder, gmail))
+  const containers = indexContainers(status.data?.folders ?? [], gmail)
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
       <h5 id={headingId} className="text-sm">
@@ -150,8 +153,8 @@ function AccountFolders({ account, chosen }: { account: Account; chosen: Account
                     disabled={saving}
                     onChange={(event) => void toggle(folder.path, event.target.checked)}
                   />
-                  <label htmlFor={inputId} className="min-w-0 truncate text-sm font-medium">
-                    {folder.path}
+                  <label htmlFor={inputId} title={folder.path} className="min-w-0 truncate text-sm font-medium">
+                    {shownPath(folder.path, folder.delimiter, containers)}
                   </label>
                 </li>
               )

@@ -41,12 +41,8 @@ function compare(a: FolderNode, b: FolderNode): number {
   return rank(a) - rank(b) || a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
 }
 
-/**
- * The account's folders as a tree: each path split on its delimiter, a level the server did not
- * list added as a node without a folder. On every level the folders with a role come first, in
- * `FOLDER_ROLES` order, then the others by name.
- */
-export function folderTree(folders: readonly MailFolder[]): FolderNode[] {
+/** The account's folders as a tree, unsorted: each path split on its delimiter, an unlisted level added without a folder. */
+function buildTree(folders: readonly MailFolder[]): FolderNode[] {
   const roots: FolderNode[] = []
   const nodes = new Map<string, FolderNode>()
   for (const folder of folders) {
@@ -67,9 +63,61 @@ export function folderTree(folders: readonly MailFolder[]): FolderNode[] {
       siblings = node.children
     })
   }
+  return roots
+}
+
+/** The names Gmail gives its system container, in every language. */
+const GMAIL_CONTAINERS: ReadonlySet<string> = new Set(['[Gmail]', '[Google Mail]'])
+
+/**
+ * Gmail's container of its system folders: a top-level level that holds no mail itself, most of
+ * whose folders have a role. Where the account is known to be Gmail or not (`gmail`, the index
+ * status's), that shape is enough, or nothing is lifted. Where it is not known (the folder list
+ * carries no flag), the level must also hold All Mail (`\All`, Gmail's layout in every language)
+ * or bear Gmail's name (All Mail hidden from IMAP). A server's own virtual level of that shape
+ * (a Dovecot `virtual` namespace holding an `\All` folder and role folders) would be lifted too:
+ * accepted, its folders keep their paths.
+ */
+function isSystemContainer(node: FolderNode, gmail: boolean | undefined): boolean {
+  if (gmail === false || node.folder?.selectable === true) {
+    return false
+  }
+  const withRole = node.children.filter((child) => child.folder?.role != null).length
+  if (withRole * 2 <= node.children.length) {
+    return false
+  }
+  return gmail === true || GMAIL_CONTAINERS.has(node.path) || node.children.some((child) => child.folder?.role === 'all')
+}
+
+/** The paths of the account's system containers (`isSystemContainer`), which the trees leave out. */
+export function systemContainers(folders: readonly MailFolder[], gmail?: boolean): string[] {
+  return buildTree(folders)
+    .filter((node) => isSystemContainer(node, gmail))
+    .map((node) => node.path)
+}
+
+/**
+ * The account's folders as a tree: each path split on its delimiter, a level the server did not
+ * list added as a node without a folder. Gmail's system container is left out and its folders
+ * (Sent, Drafts, Spam, Trash, All Mail…, a user's label too) shown at the top level instead;
+ * their paths stay the server's. On every level the folders with a role come first, in
+ * `FOLDER_ROLES` order, then the others by name. `gmail`: whether the account is Gmail, where
+ * known (`isSystemContainer`).
+ */
+export function folderTree(folders: readonly MailFolder[], gmail?: boolean): FolderNode[] {
+  const roots = buildTree(folders).flatMap((node) => (isSystemContainer(node, gmail) ? node.children : [node]))
   const sorted = (level: FolderNode[]): FolderNode[] =>
     level.sort(compare).map((node) => ({ ...node, children: sorted(node.children) }))
   return sorted(roots)
+}
+
+/** `path` as the trees place it: without the system container (`systemContainers`) above it. */
+export function shownPath(path: string, delimiter: string | null, containers: readonly string[]): string {
+  if (delimiter === null || delimiter === '') {
+    return path
+  }
+  const container = containers.find((each) => path.startsWith(each + delimiter))
+  return container === undefined ? path : path.slice(container.length + delimiter.length)
 }
 
 /** Folders that show mail kept elsewhere too (Gmail's All Mail and Starred): their unread counts it again. */
