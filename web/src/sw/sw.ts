@@ -1,9 +1,9 @@
 /**
  * Mailroom's service worker, served as `/sw.js` for the whole origin
  * (`docs/requirements/mail-client.md`, *Notifications*): it shows pushed new mail and opens a
- * notification's page on a click, and keeps a subscription its push service renewed
- * (`renewal.ts`). Nothing else: no fetch handler and no cache (offline is a
- * later milestone), so the app's requests never pass through it.
+ * notification's page on a click, or does what its button says (*Archive*, *Mark read*), and keeps
+ * a subscription its push service renewed (`renewal.ts`). Nothing else: no fetch handler and no
+ * cache (offline is a later milestone), so the app's requests never pass through it.
  *
  * Its texts are the locales' `push.json`, in the browser's language as the pages pick it
  * (`resolveLanguage` on `navigator.languages`); its icon is staging's when it was registered as
@@ -11,6 +11,7 @@
  */
 import { resolveLanguage } from '@/i18n/language.ts'
 
+import { failureNotification, mailAction, messageOf, runAction, type ActedMessage, type MailAction } from './actions.ts'
 import {
   appPath,
   ASK_SHOWN,
@@ -27,6 +28,7 @@ import {
   type AskShown,
   type OpenPage,
   type Place,
+  type PushStrings,
 } from './notifications.ts'
 import { CHOICES_CACHE, CHOICES_PATH, choicesFor, DEVICES_PATH, renewalBody } from './renewal.ts'
 
@@ -36,6 +38,9 @@ declare const self: ServiceWorkerGlobalScope
 const ANSWER_MS = 300
 
 const staging = new URL(self.location.href).searchParams.get('env') === 'staging'
+const icon = staging ? '/icon-staging-192.png' : '/icon-192.png'
+
+const strings = (): PushStrings => PUSH_STRINGS[resolveLanguage(self.navigator.languages)]
 
 self.addEventListener('install', () => {
   void self.skipWaiting()
@@ -61,17 +66,22 @@ self.addEventListener('pushsubscriptionchange', (event) => {
 })
 
 self.addEventListener('notificationclick', (event) => {
-  event.notification.close()
-  const data: unknown = event.notification.data
-  const url = typeof data === 'object' && data !== null ? (data as { url?: unknown }).url : undefined
-  event.waitUntil(openPage(appPath(url) ?? '/'))
+  const { notification } = event
+  notification.close()
+  const data: unknown = notification.data
+  const url = appPath(typeof data === 'object' && data !== null ? (data as { url?: unknown }).url : undefined) ?? '/'
+  const action = mailAction(event.action)
+  const message = messageOf(data)
+  if (action !== null && message !== null) {
+    event.waitUntil(act(action, message, notification.tag, url))
+    return
+  }
+  event.waitUntil(openPage(url))
 })
 
 async function showPush(raw: string | null): Promise<void> {
   const payload = parsePayload(raw)
-  const strings = PUSH_STRINGS[resolveLanguage(self.navigator.languages)]
-  const icon = staging ? '/icon-staging-192.png' : '/icon-192.png'
-  const { title, options } = notificationFor(payload, { strings, icon, staging })
+  const { title, options } = notificationFor(payload, { strings: strings(), icon, staging })
   const place = payloadPlace(payload)
   const decision = suppression(place, place === null ? [] : await shownPlaces(), strictUserVisibleOnly(self.navigator.userAgent))
   if (decision === 'skip') {
@@ -87,6 +97,17 @@ async function showPush(raw: string | null): Promise<void> {
   for (const notification of await self.registration.getNotifications({ tag })) {
     notification.close()
   }
+}
+
+/** Does a button's `action` to `message` with the session's cookie, as the pages would; its
+ * notification is closed already, and a failure shows one saying why, opening `url` on a click. */
+async function act(action: MailAction, message: ActedMessage, tag: string, url: string): Promise<void> {
+  const reason = await runAction(action, message, (path, init) => self.fetch(path, init))
+  if (reason === null) {
+    return
+  }
+  const { title, options } = failureNotification(action, reason, { strings: strings(), icon, tag, url })
+  await self.registration.showNotification(title, options)
 }
 
 /** The folders the app's visible windows show while focused, as each says within `ANSWER_MS`. */

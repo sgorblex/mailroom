@@ -32,5 +32,5 @@
     "allowUnusedLabels": false,
     "allowUnreachableCode": false
   },
-  "include": ["src/sw/sw.ts", "src/sw/notifications.ts", "src/sw/renewal.ts", "src/i18n/language.ts", "src/locales/*/push.json"]
+  "include": ["src/sw/sw.ts", "src/sw/notifications.ts", "src/sw/actions.ts", "src/sw/renewal.ts", "src/i18n/language.ts", "src/locales/*/push.json"]
 }

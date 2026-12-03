@@ -2431,8 +2431,9 @@ subscribe names the key the browser used, and one the server refuses as replaced
   mail a filter moved there is followed. Its sender and subject are fetched when it is pushed.
 - **What it says**: per folder, the newest 3 one by one, the sender as the title and the subject
   as the body, then one *N new messages* when more came at once, as the desktop notifications
-  do; a click opens the message (the folder, for the summary). A device that *hides content* is
-  told only that mail came. Mail read before its push goes is not pushed.
+  do; a click opens the message (the folder, for the summary), and *Archive* and *Mark read*
+  act on it without opening it ([below](#service-worker)). A device that *hides content* is told
+  only that mail came. Mail read before its push goes is not pushed.
 
 ### Notifications settings
 
@@ -2520,6 +2521,19 @@ handles pushes and notification clicks only: no fetch handler, no cache (offline
   device with the session's cookie, naming the endpoint it replaces, whose device keeps its name
   and choices. Failing that (offline, signed out), the page subscribes again when push is wanted
   here.
+- **Buttons**: a `new_mail` notification that is not hidden offers *Archive* and *Mark read*
+  where the browser supports notification actions (the Chromium-based ones: Chrome and Edge on the
+  desktop and Android); Firefox, Safari and iOS show none, so the notification there has none. A
+  summary, a hidden one (which carries no ref) and a test have none. A button closes the notification and does it as
+  the pages would: `POST /api/v1/mail/messages/archive` `{refs: [ref], source_folder: folder}`
+  (a Gmail All Mail ref leaves that folder only) or `…/messages/flag` `{refs: [ref], seen: true}`,
+  the payload's ref and folder, with the session's cookie from the app's origin (the cross-site
+  check reads `Sec-Fetch-Site: same-origin`), so the user is who acts, in the audit log too, and
+  the account's rule sets wake as for any web action. No undo. On a failure a notification says
+  *Couldn't archive the message* or *Couldn't mark the message as read* and why: signed out, the
+  message is no longer there (404, `not_found`, `stale_reference`), the account's login needs
+  fixing (`auth_failed`, `password_missing`), no Archive folder (`unsupported`), Mailroom could not
+  be reached, or the server's error; a click on it opens the message.
 
 ## Views
 
