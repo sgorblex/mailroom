@@ -2,6 +2,7 @@ import { useState, type ReactElement, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useFeature, useMailLayer } from '@/auth/auth-context.ts'
+import { BuildInfo } from '@/components/build-info.tsx'
 import { useSectionSpy } from '@/lib/use-section-spy.ts'
 import { cn } from '@/lib/utils.ts'
 import { ApiTokens } from '@/profile/api-tokens.tsx'
@@ -172,6 +173,7 @@ export function ProfileScreen(): ReactElement {
               </div>
             </section>
           ))}
+          <BuildInfo />
         </div>
       </div>
     </main>

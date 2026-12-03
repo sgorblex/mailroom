@@ -904,6 +904,12 @@
       "description": "The record of what was done to your mail."
     }
   },
+  "build": {
+    "version": "Mailroom {{version}}",
+    "versionAndCommit": "Mailroom {{version}}, commit {{sha}}",
+    "outdated": "This page is an older build than the server's.",
+    "reload": "Reload"
+  },
   "deployBanner": {
     "text": "{{env}}: a test instance, not your real Mailroom."
   }
