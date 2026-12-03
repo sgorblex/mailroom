@@ -1,3 +1,5 @@
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
+
 /**
  * The order the message's action bar gives its actions up to its More menu when they do not fit
  * on one row, first first: Handled, Report spam, the move pickers, then Reply all and Forward; Mark
@@ -45,4 +47,58 @@ export function overflowingActions(items: readonly BarItem[], room: number, gap:
     }
   }
   return out
+}
+
+const NONE: ReadonlySet<string> = new Set()
+
+function sameSet(one: ReadonlySet<string>, other: ReadonlySet<string>): boolean {
+  return one.size === other.size && [...one].every((id) => other.has(id))
+}
+
+/**
+ * The actions of the bar `row` that go to its More menu for the rest to fit on one row (see
+ * `overflowingActions`), measured again as the row changes width and as `listed` (its actions, by
+ * id) changes. A hidden button counts at the width it had when last shown. None until laid out.
+ * Docked (at the foot of a narrow screen) or not, its buttons take other widths: on changing, all
+ * show again to be measured anew.
+ */
+export function useOverflow(row: RefObject<HTMLElement | null>, listed: string, docked: boolean): ReadonlySet<string> {
+  const [overflow, setOverflow] = useState<ReadonlySet<string>>(NONE)
+  const [measuredDocked, setMeasuredDocked] = useState(docked)
+  if (measuredDocked !== docked) {
+    setMeasuredDocked(docked)
+    setOverflow(NONE)
+  }
+  const widths = useRef(new Map<string, number>())
+  useLayoutEffect(() => {
+    const element = row.current
+    if (element === null || typeof ResizeObserver === 'undefined') {
+      return
+    }
+    const fit = (): void => {
+      const items: BarItem[] = [...element.children].flatMap((child, index) => {
+        if (!(child instanceof HTMLElement)) {
+          return []
+        }
+        const id = child.dataset['action'] ?? `fixed ${String(index)}`
+        if (!child.hidden) {
+          // The separator's room is mostly its margins.
+          const style = getComputedStyle(child)
+          const margins = (Number.parseFloat(style.marginLeft) || 0) + (Number.parseFloat(style.marginRight) || 0)
+          widths.current.set(id, child.offsetWidth + margins)
+        }
+        return [{ id, width: widths.current.get(id) ?? 0 }]
+      })
+      const gap = Number.parseFloat(getComputedStyle(element).columnGap)
+      const next = element.clientWidth > 0 ? overflowingActions(items, element.clientWidth, Number.isNaN(gap) ? 0 : gap) : NONE
+      setOverflow((current) => (sameSet(current, next) ? current : next))
+    }
+    fit()
+    const observer = new ResizeObserver(fit)
+    observer.observe(element)
+    return () => {
+      observer.disconnect()
+    }
+  }, [row, listed, docked])
+  return overflow
 }

@@ -9,8 +9,8 @@ import { Menu, type MenuItem } from '@/components/ui/menu.tsx'
 import { LG_QUERY, useMediaQuery } from '@/lib/media-query.ts'
 import { cn } from '@/lib/utils.ts'
 
-import { overflowingActions, type BarItem } from './action-overflow.ts'
-import { listedActions, triageShortcut, unavailableReason, type ActionContext, type MailAction } from './action-registry.ts'
+import { useOverflow } from './action-overflow.ts'
+import { listedActions, triageMenuItem, unavailableReason, type ActionContext, type MailAction } from './action-registry.ts'
 import { useCompose } from './compose-context.ts'
 import { useDraftFilter } from './filter-draft.ts'
 import { MAIL_NS } from './i18n.ts'
@@ -23,60 +23,6 @@ import { useTriageActions } from './triage-actions.ts'
 import { useOpenMessage, useTriage } from './triage-context.ts'
 
 type Picker = 'move' | 'account'
-
-const NONE: ReadonlySet<string> = new Set()
-
-function sameSet(one: ReadonlySet<string>, other: ReadonlySet<string>): boolean {
-  return one.size === other.size && [...one].every((id) => other.has(id))
-}
-
-/**
- * The actions of the bar `row` that go to its More menu for the rest to fit on one row (see
- * `overflowingActions`), measured again as the row changes width and as `listed` (its actions, by
- * id) changes. A hidden button counts at the width it had when last shown. None until laid out.
- * Docked (at the foot of a narrow screen) or not, its buttons take other widths: on changing, all
- * show again to be measured anew.
- */
-function useOverflow(row: RefObject<HTMLElement | null>, listed: string, docked: boolean): ReadonlySet<string> {
-  const [overflow, setOverflow] = useState<ReadonlySet<string>>(NONE)
-  const [measuredDocked, setMeasuredDocked] = useState(docked)
-  if (measuredDocked !== docked) {
-    setMeasuredDocked(docked)
-    setOverflow(NONE)
-  }
-  const widths = useRef(new Map<string, number>())
-  useLayoutEffect(() => {
-    const element = row.current
-    if (element === null || typeof ResizeObserver === 'undefined') {
-      return
-    }
-    const fit = (): void => {
-      const items: BarItem[] = [...element.children].flatMap((child, index) => {
-        if (!(child instanceof HTMLElement)) {
-          return []
-        }
-        const id = child.dataset['action'] ?? `fixed ${String(index)}`
-        if (!child.hidden) {
-          // The separator's room is mostly its margins.
-          const style = getComputedStyle(child)
-          const margins = (Number.parseFloat(style.marginLeft) || 0) + (Number.parseFloat(style.marginRight) || 0)
-          widths.current.set(id, child.offsetWidth + margins)
-        }
-        return [{ id, width: widths.current.get(id) ?? 0 }]
-      })
-      const gap = Number.parseFloat(getComputedStyle(element).columnGap)
-      const next = element.clientWidth > 0 ? overflowingActions(items, element.clientWidth, Number.isNaN(gap) ? 0 : gap) : NONE
-      setOverflow((current) => (sameSet(current, next) ? current : next))
-    }
-    fit()
-    const observer = new ResizeObserver(fit)
-    observer.observe(element)
-    return () => {
-      observer.disconnect()
-    }
-  }, [row, listed, docked])
-  return overflow
-}
 
 /**
  * The open message's action bar, all from the action registry: Reply, Reply all and Forward, which
@@ -191,21 +137,8 @@ export function MessageActions({ account, messageRef }: { account: AccountId; me
       action.run(context)
     },
   })
-  const triageItem = (action: MailAction): MenuItem => {
-    const reason = unavailableReason(action, context)
-    return {
-      id: action.id,
-      label: t(action.label(context)),
-      icon: createElement(action.icon(context), { 'aria-hidden': true, className: 'size-4' }),
-      shortcut: reason === null ? triageShortcut(action, shared, uGoesBack) : undefined,
-      disabledReason: reason === null ? null : t(reason),
-      onSelect: () => {
-        if (!triage.busy) {
-          action.run(context)
-        }
-      },
-    }
-  }
+  const triageItem = (action: MailAction): MenuItem =>
+    triageMenuItem(t, action, context, { busy: () => triage.busy, shortcuts: shared, uGoesBack })
   const formItem = (action: MailAction): MenuItem => {
     const reason = unavailableReason(action, context)
     return {
