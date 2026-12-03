@@ -14,9 +14,10 @@ from mailroom.api.routes.mail._shared import mail_router
 from mailroom.api.routes.mail.folders import FolderPath
 from mailroom.api.routes.mail.read import PAGE_SIZE, Cursor, Group, Limit, MessagePage
 from mailroom.auth.users import BuiltInView
-from mailroom.mail import saved_views, service
+from mailroom.mail import default_filters, saved_views, service
 from mailroom.models import SavedView
 from mailroom_core.config import MAX_SAFE_INTEGER
+from mailroom_core.mail import SearchQuery
 
 ViewId = Annotated[int, Path(ge=1, le=MAX_SAFE_INTEGER)]
 ShownViewKey = Annotated[int, Field(ge=1, le=MAX_SAFE_INTEGER)] | BuiltInView
@@ -204,6 +205,9 @@ def view_messages(
     unread: Annotated[bool, Query(description="Unread messages only (a quick filter).")] = False,
     flagged: Annotated[bool, Query(description="Starred messages only.")] = False,
     has_attachment: Annotated[bool, Query(description="Messages with attachments only.")] = False,
+    default_filter: Annotated[
+        bool, Query(description="Apply the saved view's default filter, if it has one.")
+    ] = False,
 ) -> ViewPage:
     """The view's messages, newest first, from the mail index (a view by role reads its folders
     off it live); narrowed by the quick filters on, as a folder's list is."""
@@ -218,6 +222,13 @@ def view_messages(
     narrowed = saved_views.narrowed(
         query, unread=unread, flagged=flagged, has_attachment=has_attachment
     )
+    line = (
+        default_filters.view_filter(db, user.id, view.id)
+        if default_filter and isinstance(view, SavedView)
+        else None
+    )
+    if line is not None and (narrowed is not None or query is None):
+        narrowed = default_filters.applied(narrowed or SearchQuery(), line)
     if narrowed is None and query is not None:
         conversations: list[Any] | None = [] if group == "thread" else None
         return ViewPage(

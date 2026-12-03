@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { ArrowDown, ArrowUp, Bookmark, Eye, Folders, MoreHorizontal, Pencil, Plus, Search, Trash2, type LucideIcon } from 'lucide-react'
+import { ArrowDown, ArrowUp, Bookmark, Eye, Folders, ListFilter, MoreHorizontal, Pencil, Plus, Search, Trash2, type LucideIcon } from 'lucide-react'
 
 import type { Account, AccountId } from '@/api/accounts.ts'
 import { ApiRequestError } from '@/api/http.ts'
@@ -41,11 +41,24 @@ import { Input } from '@/components/ui/input.tsx'
 import { Menu, type MenuItem } from '@/components/ui/menu.tsx'
 import { cn } from '@/lib/utils.ts'
 
+import { DefaultFilterDialog } from './default-filter.tsx'
+import { filterOf } from './default-filters.ts'
 import { Buttons } from './folder-dialogs.tsx'
 import { folderTree, type FolderNode } from './folder-tree.ts'
 import { MAIL_NS } from './i18n.ts'
 import { mailErrorMessage } from './messages.ts'
-import { ALL_MESSAGES_KEY, foldersUnreadKey, indexStatusKey, LIST_KEPT, messagesKey, useListedFolders, VIEWS_KEY, viewsQuery } from './queries.ts'
+import {
+  ALL_MESSAGES_KEY,
+  DEFAULT_FILTERS_KEY,
+  defaultFiltersQuery,
+  foldersUnreadKey,
+  indexStatusKey,
+  LIST_KEPT,
+  messagesKey,
+  useListedFolders,
+  VIEWS_KEY,
+  viewsQuery,
+} from './queries.ts'
 import { ALL_INBOXES_ICON, ROLE_ICONS } from './role-icons.ts'
 import { isSameFolder, useAccountFolders } from './triage-context.ts'
 import { builtInViewName, overlappingFolders, savableLine, savableSources, viewUnread, type CountedOnce, type ShownView } from './views.ts'
@@ -78,7 +91,12 @@ function viewErrorMessage(t: TFunction, failure: unknown, action: ViewAction): s
 
 type ViewAction = 'save' | 'folders' | 'change'
 
-type ViewDialog = { kind: 'new' } | { kind: 'edit'; view: SavedView } | { kind: 'rename'; view: SavedView } | { kind: 'delete'; view: SavedView }
+type ViewDialog =
+  | { kind: 'new' }
+  | { kind: 'edit'; view: SavedView }
+  | { kind: 'rename'; view: SavedView }
+  | { kind: 'delete'; view: SavedView }
+  | { kind: 'defaultFilter'; view: SavedView }
 
 /**
  * The sidebar's views: the built-in views the user shows (*All inboxes*, then those by role, chosen
@@ -284,7 +302,7 @@ export function SavedViewActions({
 
 /**
  * A saved view's actions, as its menu and the command palette run them: edit a view of folders
- * (its name and folders) or rename a search, move it up or down, delete it; `newView` makes a view
+ * (its name and folders) or rename a search, its default filter, move it up or down, delete it; `newView` makes a view
  * of folders. `dialogs` renders the one open; what each did goes to `onNotice` (`null` as the next
  * starts). Deleting the view shown (`current`) goes to `accountId`'s inbox.
  */
@@ -303,6 +321,7 @@ function useViewActions({
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const views = useQuery(viewsQuery())
+  const defaults = useQuery(defaultFiltersQuery())
   const [dialog, setDialog] = useState<ViewDialog | null>(null)
   const saved = views.data ?? []
   const open = (next: ViewDialog): void => {
@@ -349,6 +368,14 @@ function useViewActions({
             },
           },
     ]
+    items.push({
+      id: 'defaultFilter',
+      label: t('defaultFilter.menu'),
+      icon: <ListFilter aria-hidden="true" />,
+      onSelect: () => {
+        open({ kind: 'defaultFilter', view })
+      },
+    })
     if (at > 0) {
       items.push({ id: 'moveUp', label: t('views.moveUp'), icon: <ArrowUp aria-hidden="true" />, onSelect: () => void move(view, -1) })
     }
@@ -375,6 +402,8 @@ function useViewActions({
       return
     }
     queryClient.setQueryData<SavedView[]>(VIEWS_KEY, (old) => old?.filter((each) => each.id !== view.id))
+    // Its default filter went with it.
+    void queryClient.invalidateQueries({ queryKey: DEFAULT_FILTERS_KEY })
     onNotice({ text: t('views.deleted', { name: view.name }), alert: false })
     if (current === view.id) {
       void navigate({ to: '/mail', search: { account: accountId } })
@@ -406,6 +435,21 @@ function useViewActions({
           }}
           onDone={(view) => {
             done('rename', view)
+          }}
+        />
+      )}
+      {dialog?.kind === 'defaultFilter' && !defaults.isPending && (
+        <DefaultFilterDialog
+          target={{ view: dialog.view.id }}
+          name={dialog.view.name}
+          current={filterOf(defaults.data, { view: dialog.view.id })?.query ?? null}
+          onCancel={() => {
+            setDialog(null)
+          }}
+          onDone={(line) => {
+            setDialog(null)
+            const name = dialog.view.name
+            onNotice({ text: line === null ? t('defaultFilter.cleared', { name }) : t('defaultFilter.set', { name }), alert: false })
           }}
         />
       )}

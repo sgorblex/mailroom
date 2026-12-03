@@ -27,10 +27,17 @@ from mailroom.api.routes.mail._shared import (
 from mailroom.api.token_access import open_to_tokens
 from mailroom.auth.users import BuiltInView
 from mailroom.filters.drafts import MessageDraft, message_draft
-from mailroom.mail import remote_senders, saved_views, sender_views, service, unsubscribe
+from mailroom.mail import (
+    default_filters,
+    remote_senders,
+    saved_views,
+    sender_views,
+    service,
+    unsubscribe,
+)
 from mailroom.mail.print_page import printable_page
 from mailroom_core.config import MAX_SAFE_INTEGER
-from mailroom_core.mail import DISPLAYED_IMAGES, FORWARDED
+from mailroom_core.mail import DISPLAYED_IMAGES, FORWARDED, SearchQuery
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -413,13 +420,34 @@ class MessageDetail(BaseModel):
 def messages(
     account_id: AccountId,
     ctx: Context,
+    db: DbSession,
     user: CurrentUser,
     folder: Annotated[str, Query(min_length=1, max_length=service.MAX_FOLDER)] = "INBOX",
     limit: Limit = PAGE_SIZE,
     cursor: Cursor = None,
     subfolders: bool = False,
     group: Group = None,
+    default_filter: Annotated[
+        bool, Query(description="Apply the folder's default filter, if it has one.")
+    ] = False,
 ) -> MessagePage:
+    line = None
+    if default_filter:
+        line = default_filters.folder_filter(db, user.id, account_id, folder)
+    if line is not None:
+        filtered = service.search(
+            ctx,
+            user.id,
+            account_id,
+            folder,
+            default_filters.applied(SearchQuery(), line),
+            limit=limit,
+            cursor=cursor,
+            subfolders=subfolders,
+            group=group == "thread",
+            via=ctx.origin.via,
+        )
+        return MessagePage.of(filtered)
     page = service.list_messages(
         ctx,
         user.id,
@@ -480,7 +508,7 @@ def search(request: SearchRequest, ctx: Context, db: DbSession, user: CurrentUse
             ctx,
             user.id,
             sources,
-            request.query(),
+            request.filtered_query(db, user.id, request.view),
             archives=archives,
             limit=request.limit,
             cursor=request.cursor,
@@ -493,7 +521,7 @@ def search(request: SearchRequest, ctx: Context, db: DbSession, user: CurrentUse
         user.id,
         request.account,
         request.folder,
-        request.query(),
+        request.filtered_query(db, user.id),
         limit=request.limit,
         cursor=request.cursor,
         subfolders=request.subfolders,

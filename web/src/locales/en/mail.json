@@ -896,5 +896,47 @@
       "no_text_part": "It has no plain-text part.",
       "too_large": "The whole message is over the attachment limit: a receiving server may refuse it."
     }
+  },
+  "defaultFilter": {
+    "menu": "Default filter…",
+    "title": "Default filter of “{{name}}”",
+    "note": "Whenever this list opens, it shows only the messages matching these terms, as a search would (is:unread, -is:handled, from:…). No in: or account:, and no words to search for.",
+    "line": "Terms",
+    "save": "Save",
+    "cancel": "Cancel",
+    "clear": "Clear filter",
+    "set": "Default filter set for {{name}}.",
+    "cleared": "Default filter cleared for {{name}}.",
+    "chip": "Filter: {{filter}}",
+    "hidden_one": "{{count}} hidden",
+    "hidden_other": "{{count}} hidden",
+    "remove": "Show all messages this time",
+    "apply": "Apply the default filter",
+    "failedToLoad": "The default filter couldn't load: the list shows everything.",
+    "useSearch": "Use as default filter",
+    "errors": {
+      "empty": "Give it at least one term, or clear it.",
+      "scope": "No in: or account: here: the filter is this list's own.",
+      "text": "Words to search for can't be a default filter: lists read the mail index. Use from:, subject:, is: or has: terms.",
+      "refused": "That can't be a default filter.",
+      "tooMany": "You have too many default filters: clear one first.",
+      "failed": "The default filter could not be saved."
+    },
+    "terms": {
+      "is": {
+        "unread": "Unread",
+        "read": "Read",
+        "flagged": "Starred",
+        "handled": "Handled",
+        "has_attachment": "With attachments"
+      },
+      "not": {
+        "unread": "Read",
+        "read": "Unread",
+        "flagged": "Not starred",
+        "handled": "Not handled",
+        "has_attachment": "Without attachments"
+      }
+    }
   }
 }

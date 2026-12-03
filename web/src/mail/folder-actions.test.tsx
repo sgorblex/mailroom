@@ -52,6 +52,7 @@ describe('folder actions', () => {
     const items = within(menu).getAllByRole('menuitem')
     expect(items.map((item) => item.textContent)).toEqual([
       'Mark all as readNo unread messages.',
+      'Default filter…',
       'New subfolder…',
       'Rename or move…',
       'Delete…',
@@ -61,7 +62,7 @@ describe('folder actions', () => {
     await userEvent.keyboard('{ArrowDown}')
     expect(items[2]).toHaveFocus()
     await userEvent.keyboard('{ArrowUp}{ArrowUp}{ArrowUp}')
-    expect(items[3]).toHaveFocus()
+    expect(items[4]).toHaveFocus()
     await userEvent.keyboard('{Escape}')
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
     expect(projects).toHaveFocus()
@@ -78,6 +79,7 @@ describe('folder actions', () => {
     const menu = screen.getByRole('menu', { name: 'Actions for Projects' })
     expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
       'Mark all as readNo unread messages.',
+      'Default filter…',
       'New subfolder…',
       'Rename or move…',
       'Delete…',

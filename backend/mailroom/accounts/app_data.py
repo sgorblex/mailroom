@@ -3,7 +3,8 @@ filters switch, and forgetting all of it when an account or its user goes (the u
 remote-content senders and senders read as text, muted threads, ledger of copies moved between
 accounts, the app's own recent changes, the rule sets' folders' last status, mail index,
 notification folders, new mail waiting to be pushed, signatures, held sends, snoozes and vacation
-replies, and its folders in the saved views and the saved searches reading it alone too)."""
+replies, its folders in the saved views and the saved searches reading it alone too, and its
+folders' default filters)."""
 
 from __future__ import annotations
 
@@ -14,12 +15,13 @@ from sqlalchemy.dialects.postgresql import insert
 
 from mailroom.accounts.store import core_user_id, load_accounts, remove_account
 from mailroom.filters.transfers import forget_target
-from mailroom.mail import view_scopes
+from mailroom.mail import default_filters, view_scopes
 from mailroom.mail.vacation import forget_vacation
 from mailroom.models import (
     AccountFilterSettings,
     AccountHandled,
     ApiToken,
+    DefaultFilter,
     FilterRun,
     IdentitySignature,
     MailIndexFolder,
@@ -128,6 +130,7 @@ def forget_account(store: AccountStore, db: Session, user_id: int, account_id: i
     )
     _drop_from_grants(db, user_id, account_id)
     view_scopes.forget_account(db, user_id, account_id, loaded.settings.account)
+    default_filters.forget_account(db, user_id, account_id)
     _forget_scheduled(db, user_id, account_id)
     _forget_snoozes(db, user_id, account_id)
     forget_vacation(db, user_id, account_id)
@@ -177,6 +180,7 @@ def forget_user_accounts(db: Session, user_id: int) -> None:
     db.execute(delete(PushCandidate).where(PushCandidate.user_id == user_id))
     db.execute(delete(RemoteContentSender).where(RemoteContentSender.user_id == user_id))
     db.execute(delete(SenderViewPreference).where(SenderViewPreference.user_id == user_id))
+    db.execute(delete(DefaultFilter).where(DefaultFilter.user_id == user_id))
     db.execute(delete(SavedView).where(SavedView.user_id == user_id))
     db.execute(delete(IdentitySignature).where(IdentitySignature.user_id == user_id))
     _forget_scheduled(db, user_id)

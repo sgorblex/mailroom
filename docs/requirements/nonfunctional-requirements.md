@@ -230,6 +230,10 @@ and may try to run script, track the reader, phish, or — through the MCP — i
   and folder paths or a search line the user wrote (with whether it reads its folder's
   subfolders, `subfolders`, revision `202611261600`), kept plain and never logged; read only scoped
   to their user, they go with it, and an account's removal drops its folders from them.
+- **Default filters** (`app.default_filter`, revision `202611271200`,
+  [`mail-client.md`](mail-client.md#default-filters)): per user, a folder path of an account or a
+  saved view, and the search line the user wrote, kept plain and never logged; read only scoped to
+  their user, they go with it, with their view, and with their folder or account.
 - **Signatures** (`app.identity_signature`, [`mail-client.md`](mail-client.md#signatures)): per
   user, account and identity address, the HTML (sanitised) and text the user wrote, kept plain and
   never logged; they go with their account and their user.

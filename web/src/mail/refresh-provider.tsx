@@ -59,6 +59,7 @@ export function RefreshProvider({
   const queryClient = useQueryClient()
   const { show } = useToast()
   const [running, setRunning] = useState<string | null>(null)
+  const [refreshes, setRefreshes] = useState(0)
   const current = useRef<AbortController | null>(null)
   useEffect(
     () => () => {
@@ -84,6 +85,11 @@ export function RefreshProvider({
       try {
         const refreshId = await askRefresh(latest.current.scope, signal)
         const done = refreshId === null || (await finished(refreshId, signal))
+        if (!signal.aborted) {
+          // Counted as the read starts: the next read of the list is this one (one under way is
+          // cancelled for it), not a live update's that came in meanwhile.
+          setRefreshes((count) => count + 1)
+        }
         await queryClient.invalidateQueries({ queryKey: messagesKey(source, null) })
         if (!done && !signal.aborted) {
           show({ message: latest.current.t('refresh.slow') })
@@ -112,6 +118,6 @@ export function RefreshProvider({
   }, [source, queryClient, show])
 
   const busy = running === source
-  const value = useMemo(() => ({ busy, refresh }), [busy, refresh])
+  const value = useMemo(() => ({ busy, refreshes, refresh }), [busy, refreshes, refresh])
   return <RefreshContext value={value}>{children}</RefreshContext>
 }

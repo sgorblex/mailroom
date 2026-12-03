@@ -7,6 +7,7 @@ from mailroom.models.account import AccountFilterSettings, AccountHandled
 from mailroom.models.api_token import ApiToken
 from mailroom.models.audit import AuditRecord
 from mailroom.models.base import Base
+from mailroom.models.default_filter import DefaultFilter
 from mailroom.models.filters import (
     Filter,
     FilterMatchDay,
@@ -37,6 +38,7 @@ __all__ = [
     "ApiToken",
     "AuditRecord",
     "Base",
+    "DefaultFilter",
     "ExternalIdentity",
     "Filter",
     "FilterMatchDay",

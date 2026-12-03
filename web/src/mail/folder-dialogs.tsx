@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactElement, type Ref, type SubmitEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
+import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 
 import type { AccountId } from '@/api/accounts.ts'
@@ -13,10 +14,13 @@ import { Dialog } from '@/components/ui/dialog.tsx'
 import { Input } from '@/components/ui/input.tsx'
 import { ResponsiveDialog } from '@/components/ui/responsive-dialog.tsx'
 
+import { DefaultFilterDialog } from './default-filter.tsx'
+import { filterOf } from './default-filters.ts'
 import { accountDelimiter, ancestorPaths, isWithin, MAX_FOLDER_NAME, nameProblem, pathSegments } from './folder-tree.ts'
 import { MAIL_NS } from './i18n.ts'
 import { isStale, markReadError, markScopeRead, type MarkReadOutcome, type MarkReadScope } from './mark-folder-read.ts'
 import { folderName, mailErrorMessage } from './messages.ts'
+import { defaultFiltersQuery } from './queries.ts'
 import { isSameFolder, roleFolder } from './triage-context.ts'
 
 /** The folder action whose dialog is open. */
@@ -25,6 +29,7 @@ export type FolderDialog =
   | { kind: 'rename'; folder: MailFolder }
   | { kind: 'delete'; folder: MailFolder }
   | { kind: 'markRead'; scope: MarkReadScope }
+  | { kind: 'defaultFilter'; folder: MailFolder }
 
 /** What a dialog did, for the sidebar to follow. */
 export type FolderDone =
@@ -32,6 +37,7 @@ export type FolderDone =
   | { kind: 'renamed'; answer: FolderRenamed }
   | { kind: 'deleted'; path: string }
   | { kind: 'markedRead'; scope: MarkReadScope; outcome: MarkReadOutcome }
+  | { kind: 'defaultFilter'; path: string; line: string | null }
 
 export function FolderDialogs({
   accountId,
@@ -76,7 +82,40 @@ export function FolderDialogs({
       )
     case 'markRead':
       return <MarkReadDialog accountId={accountId} scope={dialog.scope} onCancel={onCancel} onDone={onDone} onStale={onStale} />
+    case 'defaultFilter':
+      return <FolderFilterDialog accountId={accountId} folder={dialog.folder} onCancel={onCancel} onDone={onDone} />
   }
+}
+
+/** The folder's default filter, as kept (read from the cache the lists read too). */
+function FolderFilterDialog({
+  accountId,
+  folder,
+  onCancel,
+  onDone,
+}: {
+  accountId: AccountId
+  folder: MailFolder
+  onCancel: () => void
+  onDone: (done: FolderDone) => void
+}): ReactElement | null {
+  const { t } = useTranslation(MAIL_NS)
+  const filters = useQuery(defaultFiltersQuery())
+  if (filters.isPending) {
+    return null
+  }
+  const target = { account: accountId, folder: folder.path }
+  return (
+    <DefaultFilterDialog
+      target={target}
+      name={folderName(t, folder)}
+      current={filterOf(filters.data, target)?.query ?? null}
+      onCancel={onCancel}
+      onDone={(line) => {
+        onDone({ kind: 'defaultFilter', path: folder.path, line })
+      }}
+    />
+  )
 }
 
 /** The last segment of a folder's path: what a rename starts from and a dialog calls it. */

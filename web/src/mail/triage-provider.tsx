@@ -888,8 +888,10 @@ export function TriageProvider({
     },
     [sourceKey, updateScope],
   )
+  const [bulkActions, setBulkActions] = useState(0)
   const bulkDone = useCallback(
     (touched: AccountId[]) => {
+      setBulkActions((count) => count + 1)
       for (const account of new Set(touched)) {
         loadFolders(account, true)
       }
@@ -984,6 +986,7 @@ export function TriageProvider({
       bulk: scope.bulk,
       setBulk,
       bulkDone,
+      bulkActions,
       openMessage,
       setOpen,
       setVisible,
@@ -1022,6 +1025,7 @@ export function TriageProvider({
       scope.bulk,
       setBulk,
       bulkDone,
+      bulkActions,
       openMessage,
       setOpen,
       setVisible,

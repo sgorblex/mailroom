@@ -896,5 +896,47 @@
       "no_text_part": "Non ha una parte in testo semplice.",
       "too_large": "Il messaggio intero supera il limite degli allegati: un server che lo riceve potrebbe rifiutarlo."
     }
+  },
+  "defaultFilter": {
+    "menu": "Filtro predefinito…",
+    "title": "Filtro predefinito di “{{name}}”",
+    "note": "Ogni volta che questo elenco si apre, mostra solo i messaggi che corrispondono a questi termini, come farebbe una ricerca (is:unread, -is:handled, from:…). Niente in: o account:, e niente parole da cercare.",
+    "line": "Termini",
+    "save": "Salva",
+    "cancel": "Annulla",
+    "clear": "Togli il filtro",
+    "set": "Filtro predefinito impostato per {{name}}.",
+    "cleared": "Filtro predefinito tolto da {{name}}.",
+    "chip": "Filtro: {{filter}}",
+    "hidden_one": "{{count}} nascosto",
+    "hidden_other": "{{count}} nascosti",
+    "remove": "Mostra tutti i messaggi per questa volta",
+    "apply": "Applica il filtro predefinito",
+    "failedToLoad": "Il filtro predefinito non si è caricato: l'elenco mostra tutto.",
+    "useSearch": "Usa come filtro predefinito",
+    "errors": {
+      "empty": "Dagli almeno un termine, oppure toglilo.",
+      "scope": "Qui niente in: o account:: il filtro è di questo elenco.",
+      "text": "Le parole da cercare non possono essere un filtro predefinito: gli elenchi leggono l'indice della posta. Usa termini from:, subject:, is: o has:.",
+      "refused": "Questo non può essere un filtro predefinito.",
+      "tooMany": "Hai troppi filtri predefiniti: togline uno prima.",
+      "failed": "Non è stato possibile salvare il filtro predefinito."
+    },
+    "terms": {
+      "is": {
+        "unread": "Non letti",
+        "read": "Letti",
+        "flagged": "Speciali",
+        "handled": "Gestiti",
+        "has_attachment": "Con allegati"
+      },
+      "not": {
+        "unread": "Letti",
+        "read": "Non letti",
+        "flagged": "Non speciali",
+        "handled": "Non gestiti",
+        "has_attachment": "Senza allegati"
+      }
+    }
   }
 }

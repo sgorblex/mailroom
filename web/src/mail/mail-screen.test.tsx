@@ -314,8 +314,17 @@ describe('MailScreen', () => {
 
   it('reads a list ahead only when an account is known, and never shows a wrong guess', async () => {
     window.localStorage.setItem('mailroom.ui.mail.account', '99')
-    const fetchMock = stubMailApi(state())
+    // The accounts come once the default filters have: the list is read ahead under them.
+    let accountsIn = (): void => undefined
+    const accountsHeld = new Promise<void>((resolve) => {
+      accountsIn = resolve
+    })
+    const fetchMock = stubMailApi(state({ hold: (request) => (request === 'GET /api/v1/accounts' ? accountsHeld : undefined) }))
     renderMailApp('/mail')
+    await waitFor(() => {
+      expect(queriesTo(fetchMock, '/api/v1/mail/accounts/99/messages')).toHaveLength(1)
+    })
+    accountsIn()
 
     expect(await screen.findByRole('link', { name: new RegExp(plain.subject) })).toBeInTheDocument()
     // The account remembered is gone: its guess was read, and the first account's list is shown.

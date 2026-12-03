@@ -141,6 +141,8 @@ export interface Triage {
   setBulk: (action: MatchingAction | null) => void
   /** A bulk action ended, having touched `accounts`: the list and their folders are read again, the selection cleared. */
   bulkDone: (accounts: AccountId[]) => void
+  /** How many bulk actions ended here: a list holding rows (`MessageList`'s `holdRows`) lets them go at its next read, as at a refresh. */
+  bulkActions: number
   /**
    * The open message as it is now, for code acting later (a key, an answer); what renders it reads
    * `useOpenMessage`, apart, so opening one does not draw again all that reads this.

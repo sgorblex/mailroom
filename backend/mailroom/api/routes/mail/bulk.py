@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
-from mailroom.api.deps import Context, CurrentUser
+from mailroom.api.deps import Context, CurrentUser, DbSession
 from mailroom.api.routes.mail._shared import MatchRequest, mail_router
 from mailroom.api.routes.mail.organize import GroupOutcome
 from mailroom.api.routes.mail.read import SourceFailure
@@ -76,13 +76,13 @@ class BulkAnswer(BaseModel):
 
 @mail_router.post("/messages/count")
 @open_to_tokens("mail_organize")
-def count(request: CountRequest, ctx: Context, user: CurrentUser) -> MatchCount:
+def count(request: CountRequest, ctx: Context, db: DbSession, user: CurrentUser) -> MatchCount:
     matching = service.count_matching(
         ctx,
         user.id,
         request.account,
         request.folder,
-        request.query(),
+        request.filtered_query(db, user.id),
         subfolders=request.subfolders,
         action=None if request.action is None else _action(request.action),
         sources=request.searched_sources(),
@@ -96,13 +96,13 @@ def count(request: CountRequest, ctx: Context, user: CurrentUser) -> MatchCount:
 
 @mail_router.post("/messages/bulk")
 @open_to_tokens("mail_organize")
-def bulk(request: BulkRequest, ctx: Context, user: CurrentUser) -> BulkAnswer:
+def bulk(request: BulkRequest, ctx: Context, db: DbSession, user: CurrentUser) -> BulkAnswer:
     result = service.act_on_matching(
         ctx,
         user.id,
         request.account,
         request.folder,
-        request.query(),
+        request.filtered_query(db, user.id),
         _action(request.action),
         expected=request.expected,
         subfolders=request.subfolders,

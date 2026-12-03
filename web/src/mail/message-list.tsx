@@ -29,6 +29,7 @@ import { ACCOUNT_NOT_FOUND, folderName, mailCodeMessage, mailErrorMessage } from
 import { keptRows, keptTail, withKept, type Kept, type Tail } from './list-tail.ts'
 import { useLongPress } from './long-press.ts'
 import { fetchPage, LIST_KEPT, messagesKey, prefetchMessage } from './queries.ts'
+import { useRefresh } from './refresh-context.ts'
 import type { MailSearch } from './route-search.ts'
 import { SelectMatching } from './select-matching.tsx'
 import { SELECT_MODE_KEY } from './shortcuts.ts'
@@ -56,7 +57,10 @@ const HOVER_PREFETCH_MS = 100
  * take whole. Invalidating its first page (`messagesKey`) reads the list again, keeping it on show
  * meanwhile: new rows come in at the top, and the rows loaded below it stay, as do the rows in
  * view unless it was at the very top. Under quick filters, a row this screen changed so it no
- * longer matches stays too, until the source changes.
+ * longer matches stays too, until the source changes; under a default filter (`holdRows`), every
+ * row gone from the list read again stays, changed here or elsewhere, until the list is left,
+ * refreshed (the Refresh button) or a bulk action here ends (`bulkActions`). A row kept is no longer
+ * one the list matches: it is not among "all matching", nor selected with them.
  */
 export const MessageList = memo(function MessageList({
   source,
@@ -64,6 +68,7 @@ export const MessageList = memo(function MessageList({
   match,
   searching,
   filtered = false,
+  holdRows = false,
   subfolders = false,
   view = false,
 }: {
@@ -75,6 +80,8 @@ export const MessageList = memo(function MessageList({
   searching: boolean
   /** Narrowed by quick filters: an empty list is no match, not an empty folder. */
   filtered?: boolean
+  /** Under a default filter: a row gone from a read of the list again stays until it is left or refreshed. */
+  holdRows?: boolean
   /** Read with its subfolders. */
   subfolders?: boolean
   /** A view's list: its rows name their account and folder, and it is no folder. */
@@ -94,24 +101,43 @@ export const MessageList = memo(function MessageList({
   const [more, setMore] = useState<More>({ kind: 'idle' })
   const triage = useTriage()
   const { removed, setVisible, refreshed, flagsOf } = triage
+  const { refreshes } = useRefresh()
+  // A refresh, or a bulk action here, since the list was last read: its next read shows the list as it is.
+  const generation = refreshes + triage.bulkActions
   const { density } = useAppearance().appearance
   const { selectMode } = triage
   // Under quick filters, a row this screen changed so it no longer matches (read on opening it
   // under Unread) stays on show, read again too, until the source changes.
   const [kept, setKept] = useState<readonly Kept[]>([])
-  const shown = (page: MessagePage | undefined, rows: Tail | null): MessageItem[] =>
-    withKept([...(page?.messages ?? []), ...(rows?.rows ?? [])], kept)
+  // The rows read (a page and what was loaded below it), and those shown: with the rows kept.
+  const readRows = (page: MessagePage | undefined, rows: Tail | null): MessageItem[] => [...(page?.messages ?? []), ...(rows?.rows ?? [])]
+  const shown = (page: MessagePage | undefined, rows: Tail | null): MessageItem[] => withKept(readRows(page, rows), kept)
   // The first page read again: what was loaded after it stays below it.
-  const [read, setRead] = useState({ at: first.dataUpdatedAt, page: first.data })
+  const [read, setRead] = useState({ at: first.dataUpdatedAt, page: first.data, generation })
   if (read.at !== first.dataUpdatedAt) {
     const nextTail = keptTail(read.page, tail, first.data)
-    setRead({ at: first.dataUpdatedAt, page: first.data })
+    setRead({ at: first.dataUpdatedAt, page: first.data, generation })
     setTail(nextTail)
-    if (filtered) {
+    if (holdRows) {
+      // A refresh (the Refresh button) or a bulk action here shows the list as it is now; a read
+      // again otherwise (live updates, a change here) takes no row out, but a conversation the
+      // list now shows by a newer message. What is read, not what is shown: a row kept is not listed.
+      const next = readRows(first.data, nextTail)
+      const listed = new Set(next.flatMap((message) => [message.ref, ...(message.conversation?.refs ?? [])]))
+      setKept(
+        generation !== read.generation
+          ? []
+          : keptRows(
+              shown(read.page, tail).filter((message) => !removed.has(message.ref)),
+              next,
+              (message) => ![message.ref, ...(message.conversation?.refs ?? [])].some((ref) => listed.has(ref)),
+            ),
+      )
+    } else if (filtered) {
       setKept(
         keptRows(
           shown(read.page, tail).filter((message) => !removed.has(message.ref)),
-          shown(first.data, nextTail),
+          readRows(first.data, nextTail),
           (message) => {
             const row = listRow(message)
             return changedHere(row, flagsOf(row))
@@ -137,6 +163,10 @@ export const MessageList = memo(function MessageList({
   const page = first.status === 'success' ? first.data : null
   // Rows moved away since are gone in place.
   const messages = (page === null ? [] : shown(page, tail)).filter((message) => !removed.has(message.ref)).map(listRow)
+  const readRefs = new Set(readRows(page ?? undefined, tail).map((message) => message.ref))
+  const heldRefs = new Set(kept.flatMap(({ row }) => (readRefs.has(row.ref) ? [] : [row.ref])))
+  // A row is selected as its checkbox shows: every one the list matches while all matching are.
+  const isSelected = (ref: string): boolean => (triage.matching !== null && !heldRefs.has(ref)) || triage.selection.has(ref)
   useEffect(() => {
     setVisible(messages)
   })
@@ -296,8 +326,10 @@ export const MessageList = memo(function MessageList({
   }
 
   const failures = uniqueFailures([...first.data.failures, ...(tail?.failures ?? [])])
-  // Every loaded row selected, and more to load: the rest of what the list matches can be.
-  const allLoaded = messages.length > 0 && messages.every((message) => triage.selection.has(message.ref))
+  // Every loaded row the list matches selected, and more to load: the rest of what it matches can
+  // be. A row kept on show no longer matches: it is none of them.
+  const matchingRows = messages.filter((message) => !heldRefs.has(message.ref))
+  const allLoaded = matchingRows.length > 0 && matchingRows.every((message) => triage.selection.has(message.ref))
   const offerMatching = match !== undefined && (triage.matching !== null || (allLoaded && nextCursor !== null))
 
   return (
@@ -336,7 +368,9 @@ export const MessageList = memo(function MessageList({
               {t('triage.selectMode')}
             </Button>
           )}
-          {offerMatching && <SelectMatching loaded={messages.length} scope={match} />}
+          {offerMatching && (
+            <SelectMatching loaded={matchingRows.length} held={messages.filter((message) => heldRefs.has(message.ref))} scope={match} />
+          )}
           {selectMode && (
             <>
               <span id={`${stateId}-on`} hidden>
@@ -361,7 +395,7 @@ export const MessageList = memo(function MessageList({
                 if (message === undefined) {
                   return null
                 }
-                const checked = triage.matching !== null || triage.selection.has(message.ref)
+                const checked = isSelected(message.ref)
                 const press = longPress.bind(() => {
                   toggle(row.index, !checked, false)
                 })
@@ -392,7 +426,7 @@ export const MessageList = memo(function MessageList({
                     // every matching message is selected), else itself alone.
                     draggable
                     onDragStart={(event) => {
-                      const inSelection = triage.matching !== null || triage.selection.has(message.ref)
+                      const inSelection = isSelected(message.ref)
                       const targets = inSelection ? [...triage.selection.values()] : [message]
                       startMessageDrag(event.dataTransfer, targets, t('list.dragging', { count: targets.length }))
                     }}
@@ -520,6 +554,7 @@ export const MessageList = memo(function MessageList({
         <MessageMenu
           key={`${menu.row.ref} ${String(menu.point.x)} ${String(menu.point.y)}`}
           row={menu.row}
+          selected={isSelected(menu.row.ref)}
           anchor={menu.anchor}
           point={menu.point}
           onClose={closeMenu}
@@ -556,11 +591,14 @@ function currentRow({ message, thread }: MailSearch): string | undefined {
  */
 function MessageMenu({
   row,
+  selected,
   anchor,
   point,
   onClose,
 }: {
   row: MessageItem
+  /** In the selection, as its checkbox shows. */
+  selected: boolean
   anchor: HTMLElement
   point: MenuPoint
   onClose: () => void
@@ -571,8 +609,6 @@ function MessageMenu({
   const draftFilter = useDraftFilter()
   const muting = useMuting()
   const snoozing = useSnoozing()
-  // Every row is selected, as its checkbox shows, while every matching message is.
-  const selected = triage.matching !== null || triage.selection.has(row.ref)
   const targets = selected ? [...triage.selection.values()] : [row]
   // On the selection, the toolbar's actions: on every matching message when they are selected.
   const actions = useTriageActions(selected ? undefined : targets)

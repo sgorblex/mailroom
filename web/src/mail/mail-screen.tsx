@@ -10,10 +10,13 @@ import { accountErrorMessage } from '@/accounts/messages.ts'
 import { type AccountId, listAccounts, type Account } from '@/api/accounts.ts'
 import {
   ALL_INBOXES,
+  folderHidden,
   isBuiltInView,
   listMessages,
   searchMessages,
+  viewHidden,
   viewMessages,
+  type DefaultFilter,
   type MailFolder,
   type MatchScope,
   type MessagePage,
@@ -27,6 +30,8 @@ import { readDevicePref, writeDevicePref } from '@/lib/device-prefs.ts'
 import { cn } from '@/lib/utils.ts'
 
 import { ComposeBar } from './compose-bar.tsx'
+import { DefaultFilterChip, DefaultFilterFailed, DefaultFilterOff } from './default-filter.tsx'
+import { filterTarget, filtering, listFilter, listFilters } from './default-filters.ts'
 import { useCompose } from './compose-context.ts'
 import { ComposeProvider } from './compose-provider.tsx'
 import { Composer } from './composer.tsx'
@@ -59,7 +64,7 @@ import { SnoozeProvider } from './snooze-provider.tsx'
 import { RefreshButton } from './refresh-button.tsx'
 import { useRefresh } from './refresh-context.ts'
 import { RefreshProvider } from './refresh-provider.tsx'
-import { ACCOUNTS_KEY, messagesKey, readListAhead, viewsQuery } from './queries.ts'
+import { ACCOUNTS_KEY, defaultFiltersQuery, messagesKey, readListAhead, viewsQuery } from './queries.ts'
 import { ToastHost } from './toast.tsx'
 import { SpamFilterOffer } from './spam-filter-offer.tsx'
 import { OutcomeAnnouncer, Toolbar } from './toolbar.tsx'
@@ -94,12 +99,15 @@ export function MailScreen(): ReactElement {
   useQuery({ ...keywordsQuery(), refetchOnMount: 'always' })
   const [sheet, setSheet] = useState(false)
   const savedViews = useQuery(viewsQuery()).data
+  // Asked beside the accounts: a list, and its reading ahead, wait for them, to read under its
+  // default filter or not.
+  const defaults = useQuery(defaultFiltersQuery()).data
   const grouped = useConversations()
   // Read once: another tab switching account must not change the one this tab shows.
   const [remembered] = useState(() => readDevicePref<AccountId | null>(ACCOUNT_PREF, null, isAccountId))
   const { included } = useInboxSubfolders()
   const viewed = useViewSubfolders(search.view)
-  useListAhead(accounts.status === 'pending', search, remembered, grouped, included)
+  useListAhead(accounts.status === 'pending', search, remembered, grouped, included, defaults)
   const routed = search.account
   const known = accounts.data?.some((account) => account.id === routed) === true
   // The account the route shows, kept for the next `/mail` without one. Written when the route
@@ -159,6 +167,7 @@ export function MailScreen(): ReactElement {
   const requested = search.sub ?? storedSubfolders(accountId, folder)
   const listed = listQuery(accountId, folder, search.q, search.only)
   const view = shownView(search)
+  const line = listFilter(defaults, filterTarget(accountId, folder, listed, view), search.unfiltered)
   const viewOfKey = (key: ViewKey): ShownView | undefined => viewOf(key, savedViews)
   const closeList = (): void => {
     void navigate({ to: '/mail', search: (previous) => ({ ...previous, list: undefined }), replace: true })
@@ -169,7 +178,10 @@ export function MailScreen(): ReactElement {
         <MuteProvider>
           <TriageProvider
             sourceKey={grouping(
-              view === undefined ? sourceKey(accountId, folder, requested, listed, included, viewed) : viewSource(view, included, search.only),
+              filtering(
+                view === undefined ? sourceKey(accountId, folder, requested, listed, included, viewed) : viewSource(view, included, search.only),
+                line,
+              ),
               grouped,
             )}
             sourceFolder={
@@ -231,14 +243,15 @@ function ListRefresh({
   const { included } = useInboxSubfolders()
   const view = shownView(search)
   const viewed = useViewSubfolders(search.view)
+  const listed = listQuery(accountId, folder, search.q, search.only)
+  const { line } = listFilters(useQuery(defaultFiltersQuery()).data, filterTarget(accountId, folder, listed, view), search.unfiltered)
   if (view !== undefined) {
     return (
-      <RefreshProvider scope={viewRefresh(view, included)} source={grouping(viewSource(view, included, search.only), grouped)}>
+      <RefreshProvider scope={viewRefresh(view, included)} source={grouping(filtering(viewSource(view, included, search.only), line), grouped)}>
         {children}
       </RefreshProvider>
     )
   }
-  const listed = listQuery(accountId, folder, search.q, search.only)
   const scope =
     listed === undefined
       ? { account: String(accountId), folder, subfolders }
@@ -252,7 +265,7 @@ function ListRefresh({
             subfolders: searchesSubfolders(accountId, folder, subfolders, listed, included, viewed),
           }
   return (
-    <RefreshProvider scope={scope} source={grouping(sourceKey(accountId, folder, subfolders, listed, included, viewed), grouped)}>
+    <RefreshProvider scope={scope} source={grouping(filtering(sourceKey(accountId, folder, subfolders, listed, included, viewed), line), grouped)}>
       {children}
     </RefreshProvider>
   )
@@ -480,23 +493,24 @@ function useFocusClosedRow(overlaid: boolean, shown: string | undefined): void {
  * What each part reads of the URL, a selection: opening a message draws again the panes, which
  * show it, not the whole screen, and the list's own source not at all.
  */
-function screenSearch({ account, folder, sub, q, only, view, list }: MailSearch): ScreenSearch {
-  return { account, folder, sub, q, only, view, list }
+function screenSearch({ account, folder, sub, q, only, unfiltered, view, list }: MailSearch): ScreenSearch {
+  return { account, folder, sub, q, only, unfiltered, view, list }
 }
-type ScreenSearch = Pick<MailSearch, 'account' | 'folder' | 'sub' | 'q' | 'only' | 'view' | 'list'>
+type ScreenSearch = Pick<MailSearch, 'account' | 'folder' | 'sub' | 'q' | 'only' | 'unfiltered' | 'view' | 'list'>
 
 function panesSearch({ message, thread, q, only, view }: MailSearch): PanesSearch {
   return { message, thread, q, only, view }
 }
 type PanesSearch = Pick<MailSearch, 'message' | 'thread' | 'q' | 'only' | 'view'>
 
-function refreshSearch({ view, q, only }: MailSearch): Pick<MailSearch, 'view' | 'q' | 'only'> {
-  return { view, q, only }
+function refreshSearch({ view, q, only, unfiltered }: MailSearch): ListingSearch {
+  return { view, q, only, unfiltered }
 }
 
-function listingSearch({ view, q, only }: MailSearch): Pick<MailSearch, 'view' | 'q' | 'only'> {
-  return { view, q, only }
+function listingSearch({ view, q, only, unfiltered }: MailSearch): ListingSearch {
+  return { view, q, only, unfiltered }
 }
+type ListingSearch = Pick<MailSearch, 'view' | 'q' | 'only' | 'unfiltered'>
 
 function MailShortcuts({ accountId, onHelp }: { accountId: AccountId; onHelp: () => void }): null {
   const { refresh } = useRefresh()
@@ -574,18 +588,22 @@ function shownFolder(folder: string, q: SearchQuery | undefined): string | undef
   return shown === '*' ? undefined : shown
 }
 
-/** Reads a page of the folder's messages, or the search's when there is one (`merged`: with the subfolders). */
+/**
+ * Reads a page of the folder's messages, or the search's when there is one (`merged`: with the
+ * subfolders; `filtered`: under the default filter of its folder or view).
+ */
 function pageReader(
   accountId: AccountId,
   folder: string,
   merged: boolean,
   query: SearchQuery | null,
   grouped: boolean,
+  filtered: boolean,
 ): (cursor: string | null, signal: AbortSignal) => Promise<MessagePage> {
   return (cursor, signal) =>
     query === null
-      ? listMessages(accountId, { folder, subfolders: merged, cursor, grouped }, signal)
-      : searchMessages(query, { subfolders: merged, cursor, grouped }, signal)
+      ? listMessages(accountId, { folder, subfolders: merged, cursor, grouped, filtered }, signal)
+      : searchMessages(query, { subfolders: merged, cursor, grouped, filtered }, signal)
 }
 
 /**
@@ -597,13 +615,15 @@ function listAhead(
   remembered: AccountId | null,
   grouped: boolean,
   included: boolean,
+  filters: readonly DefaultFilter[] | undefined,
 ): { source: string; read: (signal: AbortSignal) => Promise<unknown> } | null {
   const view = shownView(search)
   if (view !== undefined) {
     const only = search.only ?? []
+    const line = listFilter(filters, typeof view === 'number' ? { view } : null, search.unfiltered)
     return {
-      source: grouping(viewSource(view, included, only), grouped),
-      read: (signal) => viewMessages(view, null, signal, viewOptions(view, grouped, included, only)),
+      source: grouping(filtering(viewSource(view, included, only), line), grouped),
+      read: (signal) => viewMessages(view, null, signal, viewOptions(view, grouped, included, only, line !== null)),
     }
   }
   const accountId = search.account ?? remembered
@@ -615,29 +635,41 @@ function listAhead(
   const requested = search.sub ?? storedSubfolders(accountId, folder)
   const listed = listQuery(accountId, folder, search.q, search.only)
   const merged = listed === undefined ? requested : searchesSubfolders(accountId, folder, requested, listed, included)
-  const read = pageReader(accountId, folder, merged, listed ?? null, grouped)
+  const line = listFilter(filters, filterTarget(accountId, folder, listed, undefined), search.unfiltered)
+  const read = pageReader(accountId, folder, merged, listed ?? null, grouped, line !== null)
   // Read ahead without the saved views: a search kept with its subfolders is read again once open.
-  return { source: grouping(sourceKey(accountId, folder, requested, listed, included, null), grouped), read: (signal) => read(null, signal) }
+  return {
+    source: grouping(filtering(sourceKey(accountId, folder, requested, listed, included, null), line), grouped),
+    read: (signal) => read(null, signal),
+  }
 }
 
 /**
  * While the accounts load, starts reading the first page of the list most likely shown
- * (`listAhead`), so the list does not wait for the accounts to ask for it. A guess the accounts
- * prove wrong (an account removed) is never shown.
+ * (`listAhead`), so the list does not wait for the accounts to ask for it, once the default
+ * `filters` are known: read under the list's own, as the list reads it, never twice. A guess the
+ * accounts prove wrong (an account removed) is never shown; none is read when they come first.
  */
-function useListAhead(pending: boolean, search: ScreenSearch, remembered: AccountId | null, grouped: boolean, included: boolean): void {
+function useListAhead(
+  pending: boolean,
+  search: ScreenSearch,
+  remembered: AccountId | null,
+  grouped: boolean,
+  included: boolean,
+  filters: readonly DefaultFilter[] | undefined,
+): void {
   const queryClient = useQueryClient()
   const started = useRef(false)
   useEffect(() => {
-    if (!pending || started.current) {
+    if (!pending || started.current || filters === undefined) {
       return
     }
     started.current = true
-    const ahead = listAhead(search, remembered, grouped, included)
+    const ahead = listAhead(search, remembered, grouped, included, filters)
     if (ahead !== null) {
       void readListAhead(queryClient, ahead.source, ahead.read)
     }
-  }, [pending, search, remembered, grouped, included, queryClient])
+  }, [pending, search, remembered, grouped, included, filters, queryClient])
 }
 
 /** What a refresh of `view`'s list syncs; `included`, *All inboxes* with INBOX's subfolders. */
@@ -645,14 +677,15 @@ function viewRefresh(view: ViewKey, included: boolean): RefreshScope {
   return view === ALL_INBOXES && included ? { view, subfolders: true } : { view }
 }
 
-/** How `view`'s list is read; `included` as `viewRefresh`'s; `only`, the quick filters on. */
+/** How `view`'s list is read; `included` as `viewRefresh`'s; `only`, the quick filters on; `filtered`, under its default filter. */
 function viewOptions(
   view: ViewKey,
   grouped: boolean,
   included: boolean,
   only: readonly QuickFilter[],
-): { grouped: boolean; subfolders: boolean; only: readonly QuickFilter[] } {
-  return { grouped, subfolders: view === ALL_INBOXES && included, only }
+  filtered: boolean,
+): { grouped: boolean; subfolders: boolean; only: readonly QuickFilter[]; filtered: boolean } {
+  return { grouped, subfolders: view === ALL_INBOXES && included, only, filtered }
 }
 
 /** Names the list shown: a folder, or a search (`q` is a new object on every navigation). */
@@ -676,7 +709,8 @@ function grouping(source: string, grouped: boolean): string {
 }
 
 /**
- * The folder's messages, or the search's when there is one, narrowed by the quick filters, by
+ * The folder's messages, or the search's when there is one, narrowed by the quick filters and by
+ * the default filter of its folder or view (a chip above it says so, and how many it hides), by
  * conversation when the user groups them; a new source starts over.
  */
 const Listing = memo(function Listing({
@@ -690,22 +724,31 @@ const Listing = memo(function Listing({
   folder: string
   subfolders: boolean
 }): ReactElement {
-  const { view, q, only } = useSearch({ from: '/mail', select: listingSearch, structuralSharing: true })
+  const { t } = useTranslation(MAIL_NS)
+  const { view, q, only, unfiltered } = useSearch({ from: '/mail', select: listingSearch, structuralSharing: true })
   const listed = listQuery(accountId, folder, q, only)
   const grouped = useConversations()
   const { included } = useInboxSubfolders()
   const viewed = useViewSubfolders(view)
-  const key = grouping(sourceKey(accountId, folder, subfolders, listed, included, viewed), grouped)
+  const defaults = useQuery(defaultFiltersQuery())
+  const pending = defaults.isPending
+  const { line, kept } = listFilters(defaults.data, filterTarget(accountId, folder, listed, undefined), unfiltered)
+  const filtered = line !== null
+  const key = grouping(filtering(sourceKey(accountId, folder, subfolders, listed, included, viewed), line), grouped)
   const searchKey = listed === undefined ? null : JSON.stringify(listed)
   const query = useMemo(() => (searchKey === null ? null : (JSON.parse(searchKey) as SearchQuery)), [searchKey])
   const merged = query === null ? subfolders : searchesSubfolders(accountId, folder, subfolders, query, included, viewed)
-  const loadPage = useMemo(() => pageReader(accountId, folder, merged, query, grouped), [accountId, folder, query, merged, grouped])
-  // What "select all matching" acts on: the search, or the folder as a search with no criteria.
-  // A search in a view of folders is none: as in the view, only loaded rows are acted on.
+  const loadPage = useMemo(
+    () => pageReader(accountId, folder, merged, query, grouped, filtered),
+    [accountId, folder, query, merged, grouped, filtered],
+  )
+  // What "select all matching" acts on: the search, or the folder as a search with no criteria,
+  // under the default filter the list is read with. A search in a view of folders is none: as in
+  // the view, only loaded rows are acted on.
   const searchedView = query?.view
   const match = useMemo<MatchScope | undefined>(
-    () => (query?.view === undefined ? { query: query ?? { account: String(accountId), folder }, subfolders: merged } : undefined),
-    [accountId, folder, query, merged],
+    () => (query?.view === undefined ? { query: query ?? { account: String(accountId), folder }, subfolders: merged, filtered } : undefined),
+    [accountId, folder, query, merged, filtered],
   )
   // What the composer does changes these two folders' lists under the user's eyes.
   const { revision } = useCompose()
@@ -762,17 +805,40 @@ const Listing = memo(function Listing({
         <QuickFilters only={only} />
         <RefreshButton />
       </div>
+      {line !== null && (
+        <DefaultFilterChip
+          line={line}
+          source={key}
+          // How many messages the folder's default filter hides; a search's is not counted.
+          count={q === undefined ? (signal) => folderHidden(accountId, folder, { subfolders: merged, grouped }, signal) : null}
+        />
+      )}
+      {line === null && kept !== null && <DefaultFilterOff />}
+      {defaults.isError && (
+        <DefaultFilterFailed
+          onRetry={() => {
+            void defaults.refetch()
+          }}
+        />
+      )}
       <LiveNotice />
       {scope !== null && <IndexingNotice scope={scope} />}
-      <MessageList
-        key={key}
-        source={key}
-        loadPage={loadPage}
-        match={match}
-        searching={q !== undefined}
-        filtered={only !== undefined}
-        subfolders={merged}
-      />
+      {pending ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t('list.loading')}
+        </p>
+      ) : (
+        <MessageList
+          key={key}
+          source={key}
+          loadPage={loadPage}
+          match={match}
+          searching={q !== undefined}
+          filtered={only !== undefined || filtered}
+          holdRows={filtered}
+          subfolders={merged}
+        />
+      )}
     </>
   )
 })
@@ -784,14 +850,19 @@ const Listing = memo(function Listing({
  * does one of them getting ready. A view whose folders are all gone says so instead, with its edit.
  */
 const ViewListing = memo(function ViewListing({ accounts, view }: { accounts: Account[]; view: ViewKey }): ReactElement {
+  const { t } = useTranslation(MAIL_NS)
   const grouped = useConversations()
   const { included } = useInboxSubfolders()
-  const { only } = useSearch({ from: '/mail', select: listingSearch, structuralSharing: true })
+  const { only, unfiltered } = useSearch({ from: '/mail', select: listingSearch, structuralSharing: true })
   const filters = useMemo(() => only ?? [], [only])
-  const source = grouping(viewSource(view, included, filters), grouped)
+  const defaults = useQuery(defaultFiltersQuery())
+  const pending = defaults.isPending
+  const { line, kept } = listFilters(defaults.data, typeof view === 'number' ? { view } : null, unfiltered)
+  const filtered = line !== null
+  const source = grouping(filtering(viewSource(view, included, filters), line), grouped)
   const loadPage = useCallback(
-    (cursor: string | null, signal: AbortSignal) => viewMessages(view, cursor, signal, viewOptions(view, grouped, included, filters)),
-    [view, grouped, included, filters],
+    (cursor: string | null, signal: AbortSignal) => viewMessages(view, cursor, signal, viewOptions(view, grouped, included, filters, filtered)),
+    [view, grouped, included, filters, filtered],
   )
   const saved = useQuery(viewsQuery()).data
   const shown = viewOf(view, saved)
@@ -829,14 +900,37 @@ const ViewListing = memo(function ViewListing({ accounts, view }: { accounts: Ac
           <RefreshButton />
         </div>
       )}
+      {!noFolders && line !== null && typeof view === 'number' && (
+        <DefaultFilterChip line={line} source={source} count={(signal) => viewHidden(view, grouped, signal)} />
+      )}
+      {!noFolders && line === null && kept !== null && <DefaultFilterOff />}
+      {!noFolders && defaults.isError && (
+        <DefaultFilterFailed
+          onRetry={() => {
+            void defaults.refetch()
+          }}
+        />
+      )}
       <LiveNotice />
       {noFolders ? (
         <NoFoldersNotice accounts={accounts} view={shown} />
+      ) : pending ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t('list.loading')}
+        </p>
       ) : (
         <>
           <NotIndexedNotice source={source} loadPage={loadPage} />
           {(view === 'all_junk' || view === 'all_trash') && <IndexOffer view={view} source={source} loadPage={loadPage} />}
-          <MessageList source={source} loadPage={loadPage} searching={false} filtered={only !== undefined} view />
+          <MessageList
+            key={source}
+            source={source}
+            loadPage={loadPage}
+            searching={false}
+            filtered={only !== undefined || filtered}
+            holdRows={filtered}
+            view
+          />
         </>
       )}
     </>
