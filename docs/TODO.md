@@ -471,6 +471,10 @@ After this milestone, to design first (to place in a later milestone):
       the ones they use stay icons on the bar and the rest go to *More*.
 - [ ] **Leave select mode with the last tick** — unticking the only selected message leaves select
       mode.
+- [ ] **Own actions on pushed mail** — the user chooses the buttons a new-mail notification shows
+      (today Archive and Mark read, fixed), such as Trash, Handled or Star.
+- [ ] **Scroll issues** — reported after 0.18.0 in production, not described yet: ask which
+      screens and what goes wrong before fixing.
 
 ### Milestone H: Account sign-in
 
