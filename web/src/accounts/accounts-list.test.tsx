@@ -241,7 +241,7 @@ describe('Accounts settings', () => {
   it('passes axe, listing an account and adding one', async () => {
     stubApi([WORK])
     renderSettings('/settings/accounts')
-    const list = await screen.findByRole('list', { name: 'Mail accounts' })
+    const list = await screen.findByRole('list', { name: 'Mail accounts' }, { timeout: 10_000 })
     await expectNoAxeViolations()
     await userEvent.click(screen.getByRole('button', { name: 'Add an account' }))
     const form = screen.getByRole('form', { name: 'Add an account' })

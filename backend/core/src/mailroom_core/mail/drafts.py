@@ -30,6 +30,7 @@ from mailroom_core.mail.compose import (
 )
 from mailroom_core.mail.download import body_text, part_content
 from mailroom_core.mail.errors import MailError, mail_error
+from mailroom_core.mail.index import gmail_uid
 from mailroom_core.mail.organize import trash_messages
 from mailroom_core.mail.outgoing import (
     MAX_HTML_BYTES,
@@ -52,7 +53,7 @@ from mailroom_core.mail.selected import (
 from mailroom_core.render import html_to_text, outgoing_html
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Sequence
+    from collections.abc import Callable, Iterable, Sequence
 
     from mailroom_core.config import AccountConfig, Limits
     from mailroom_core.mail.attachments import AttachmentSource
@@ -244,9 +245,48 @@ def draft_source(connections: MailConnections, ref: MessageRef, max_bytes: int) 
     return connections.with_mailbox(ref.account, ref.folder, True, run)
 
 
+def drafts_copy(connections: MailConnections, ref: MessageRef) -> MessageRef:
+    """`ref` itself in the account's Drafts folder; on Gmail, a draft named in All Mail (as the
+    index knows every message) found again in Drafts by its Gmail id, so that it can be edited
+    and sent. `invalid_argument` for anything else, a message of All Mail that is no draft
+    included."""
+    drafts = connections.special_folder(ref.account, "drafts").path
+    if ref.folder == drafts:
+        return ref
+
+    def gmail_id(context: MailboxContext) -> int | None:
+        if not context.gmail:
+            return None
+        check_fresh(ref, context.uid_validity)
+        data = context.client.fetch([ref.uid], ["X-GM-MSGID"]).get(ref.uid)
+        if data is None:
+            raise MailError("not_found")
+        found = data.get(b"X-GM-MSGID")
+        return found if isinstance(found, int) else None
+
+    def in_drafts(gmail: int) -> Callable[[MailboxContext], MessageRef | None]:
+        def run(context: MailboxContext) -> MessageRef | None:
+            uid = gmail_uid(context, gmail)
+            if uid is None:
+                return None
+            return MessageRef(ref.account, drafts, context.uid_validity, uid)
+
+        return run
+
+    all_mail = next((f for f in connections.folders(ref.account) if f.role == "all"), None)
+    if all_mail is not None and ref.folder == all_mail.path:
+        gmail = connections.with_mailbox(ref.account, ref.folder, True, gmail_id)
+        if gmail is not None:
+            copy = connections.with_mailbox(ref.account, drafts, True, in_drafts(gmail))
+            if copy is not None:
+                return copy
+    raise MailError("invalid_argument", "That message is not in Drafts.")
+
+
 def read_draft(connections: MailConnections, ref: MessageRef) -> Draft:
-    """Reads a draft back under EXAMINE."""
-    check_in_drafts(connections, ref)
+    """Reads a draft back under EXAMINE: one named in Gmail's All Mail is read in Drafts
+    (`drafts_copy`), so the ref it answers is the one a save or a send then takes."""
+    ref = drafts_copy(connections, ref)
 
     def run(context: MailboxContext) -> Draft:
         check_fresh(ref, context.uid_validity)

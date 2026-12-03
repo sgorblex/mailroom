@@ -10,6 +10,7 @@ from mailroom_core.mail import (
     MailConnections,
     MailError,
     MessageInput,
+    MessageRef,
     OutgoingAttachment,
     appended_uid,
     check_sendable,
@@ -17,8 +18,11 @@ from mailroom_core.mail import (
     save_draft,
 )
 from mailroom_core.mail.compose import is_own_draft
+from mailroom_core.mail.drafts import drafts_copy
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from mailroom_core.config import AccountConfig
 
 
@@ -89,3 +93,86 @@ def test_uploads_over_the_cap_are_refused_first() -> None:
 def test_a_foreign_header_is_not_a_mark() -> None:
     assert not is_own_draft(b"X-Mailroom-Draft: maybe\r\n")
     assert is_own_draft(b"X-MAILROOM-DRAFT: 1\r\n")
+
+
+class GmailClient:
+    """A folder of a fake Gmail: FETCH X-GM-MSGID by UID, UID SEARCH X-GM-MSGID by id."""
+
+    def __init__(self, ids: dict[int, int]) -> None:
+        self.ids = ids
+
+    def fetch(self, uids: list[int], items: list[str]) -> dict[int, dict[bytes, int]]:
+        assert items == ["X-GM-MSGID"]
+        return {uid: {b"X-GM-MSGID": self.ids[uid]} for uid in uids if uid in self.ids}
+
+    def _raw_command_untagged(self, command: bytes, arguments: list[object]) -> list[bytes]:
+        assert command == b"SEARCH"
+        wanted = int(cast("bytes", arguments[-1]))
+        return [b" ".join(str(uid).encode() for uid, id_ in self.ids.items() if id_ == wanted)]
+
+
+def gmail_connections(folders: dict[str, dict[int, int]], *, gmail: bool = True) -> MailConnections:
+    """An account whose Drafts is `[Gmail]/Drafts` and All Mail `[Gmail]/All Mail`, each folder's
+    messages given as UID: Gmail id."""
+    paths = {"drafts": "[Gmail]/Drafts", "all": "[Gmail]/All Mail"}
+
+    def with_mailbox(_account: int, path: str, _read_only: bool, fn: Callable[[object], object]):
+        client = GmailClient(folders.get(path, {}))
+        return fn(
+            SimpleNamespace(gmail=gmail, uid_validity=7, client=client, path=path, handled=None)
+        )
+
+    return cast(
+        "MailConnections",
+        SimpleNamespace(
+            special_folder=lambda _account, role: SimpleNamespace(path=paths[role]),
+            folders=lambda _account: [SimpleNamespace(role=r, path=p) for r, p in paths.items()],
+            with_mailbox=with_mailbox,
+        ),
+    )
+
+
+def test_a_gmail_draft_named_in_all_mail_is_found_in_drafts() -> None:
+    connections = gmail_connections(
+        {"[Gmail]/All Mail": {12: 99, 13: 98}, "[Gmail]/Drafts": {4: 99}}
+    )
+    found = drafts_copy(connections, MessageRef(1, "[Gmail]/All Mail", 7, 12))
+    assert found == MessageRef(1, "[Gmail]/Drafts", 7, 4)
+
+
+def test_a_draft_already_in_drafts_is_itself() -> None:
+    ref = MessageRef(1, "[Gmail]/Drafts", 7, 4)
+    assert drafts_copy(nothing_opens_but_drafts(), ref) is ref
+
+
+def nothing_opens_but_drafts() -> MailConnections:
+    return cast(
+        "MailConnections",
+        SimpleNamespace(
+            special_folder=lambda _account, _role: SimpleNamespace(path="[Gmail]/Drafts")
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    ("ref", "gmail"),
+    [
+        (MessageRef(1, "[Gmail]/All Mail", 7, 13), True),  # in All Mail, not in Drafts
+        (MessageRef(1, "[Gmail]/All Mail", 7, 12), False),  # no Gmail ids off Gmail
+        (MessageRef(1, "INBOX", 7, 12), True),  # neither Drafts nor All Mail
+    ],
+)
+def test_a_message_that_is_no_draft_is_refused(ref: MessageRef, gmail: bool) -> None:
+    connections = gmail_connections(
+        {"[Gmail]/All Mail": {12: 99, 13: 98}, "[Gmail]/Drafts": {4: 99}}, gmail=gmail
+    )
+    with pytest.raises(MailError) as raised:
+        drafts_copy(connections, ref)
+    assert raised.value.code == "invalid_argument"
+
+
+def test_a_gone_all_mail_message_is_not_found() -> None:
+    connections = gmail_connections({"[Gmail]/All Mail": {}})
+    with pytest.raises(MailError) as raised:
+        drafts_copy(connections, MessageRef(1, "[Gmail]/All Mail", 7, 12))
+    assert raised.value.code == "not_found"
