@@ -819,6 +819,16 @@ Code: `mailroom.auth.api_tokens`, `mailroom.api.deps`, `mailroom.api.token_acces
   from its network to any `host:port` (internal services included) and learn from the failure kind
   whether something answered. Accepted because only admin-created users sign in;
   revisit before anyone else can.
+- **Sign-in through the provider** ([`mail-client.md`](mail-client.md) — *Sign-in through the
+  provider*): off per provider unless `MAILROOM_PUBLIC_URL` and its
+  `MAILROOM_{GOOGLE,MICROSOFT}_CLIENT_ID` and `_CLIENT_SECRET` are set. The client secret stays
+  in the environment, sent only to the provider's token endpoint. A flow is stored in
+  `app.account_sign_in_state` (revision `202612031000`; deleted with its user) under the SHA-256
+  of `state`, for 10 minutes, single use, at most 10 a user, with the PKCE verifier. The refresh
+  token is sealed as the account's password is; access tokens live in memory only. Logs:
+  `account_signed_in` (`user_id`, `account_id`, `provider`, `new`), `account_sign_in_failed`,
+  `account_sign_in_refused` (with the `outcome`), `account_token_unavailable`; never a token or a
+  code.
 
 ### Mail client
 

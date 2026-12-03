@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from mailroom.accounts import app_data
 from mailroom.accounts.handled import handled_mark, handled_marks
+from mailroom.accounts.provider_sign_in import provider_servers, provider_tokens
 from mailroom.accounts.store import (
     ACCOUNT_NAME_TAKEN,
     AccountError,
@@ -93,6 +94,12 @@ class ListedAccount(StoredAccount):
     """What to call the account: its ``name``, else its login. Read-only: an edit sends
     ``name``."""
     has_password: bool
+    """For an account signed in through its provider: whether its sign-in is stored (false: sign
+    in again)."""
+    sign_in: Literal["google", "microsoft"] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    """The provider the account signs in through; None, and left out, for a password."""
     run_filters: bool | None = Field(default=None, exclude_if=lambda value: value is None)
     """None, and left out, where the instance does not run filters."""
     attachment_max_mb: float
@@ -190,6 +197,7 @@ def _listed(
             **account.model_dump(mode="json", exclude={"auth"}),
             "display_name": account.name or account.login,
             "has_password": has_password,
+            "sign_in": account.auth.provider if account.auth.type == "xoauth2" else None,
             "run_filters": run_filters,
             "attachment_max_mb": attachment_limit_mb(limits),
             "max_recipients": limits.max_recipients,
@@ -278,11 +286,22 @@ def change_account(
     *,
     via: Via = "web",
 ) -> ListedAccount:
-    """Replace ``account_id``'s ``fields``; ``password`` None keeps the stored one."""
+    """Replace ``account_id``'s ``fields``; ``password`` None keeps the stored one, and with it
+    how the account signs in. An account signed in through its provider keeps the provider's
+    servers, whatever ``fields`` say, so its token only ever goes to them; a password given makes
+    it a password account again."""
     require_account(ctx, user_id, account_id)
     key = ctx.subkey if password is None else require_subkey(ctx.subkey)
     store = ctx.store(user_id)
-    raw = password_account(account_id, fields)
+    try:
+        stored_auth = load_accounts(store).account(account_id).auth
+    except AccountNotFound:
+        raise account_not_found() from None
+    kept_auth = None
+    if stored_auth.type == "xoauth2" and password is None:
+        fields = {**fields, **provider_servers(stored_auth.provider)}
+        kept_auth = stored_auth.model_dump()
+    raw = password_account(account_id, fields, kept_auth)
     try:
         account = save_account(store, key, raw, password, new=False)
     except AccountNotFound:
@@ -292,6 +311,8 @@ def change_account(
     except (RevisionConflict, SettingsBusy) as exc:
         raise _store_refusal(exc) from None
     ctx.drop_mail_connections(user_id, account_id)
+    if stored_auth.type == "xoauth2" and password is not None:
+        provider_tokens().forget(store.user_id, account_id)
     _log(
         "account_changed",
         user_id,
@@ -312,15 +333,24 @@ def change_account(
 def remove_account(
     ctx: AppContext, db: Session, user_id: int, account_id: int, *, via: Via = "web"
 ) -> None:
-    """Remove the account with its rule sets and the app's rows about it."""
+    """Remove the account with its rule sets and the app's rows about it. A sign-in through the
+    provider is not revoked there: Google would revoke every sign-in of the same address through
+    this instance's client with it, another account's too."""
     require_account(ctx, user_id, account_id)
+    store = ctx.store(user_id)
     try:
-        app_data.forget_account(ctx.store(user_id), db, user_id, account_id)
+        auth = load_accounts(store).account(account_id).auth
+    except AccountNotFound:
+        raise account_not_found() from None
+    try:
+        app_data.forget_account(store, db, user_id, account_id)
     except AccountNotFound:
         raise account_not_found() from None
     except (RevisionConflict, SettingsBusy) as exc:
         raise _store_refusal(exc) from None
     ctx.drop_mail_connections(user_id, account_id)
+    if auth.type == "xoauth2":
+        provider_tokens().forget(store.user_id, account_id)
     _log("account_removed", user_id, via, account_id=account_id)
 
 

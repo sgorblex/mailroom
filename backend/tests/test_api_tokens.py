@@ -419,6 +419,7 @@ PUBLIC = {
     "/auth/oidc/config",
     "/auth/oidc/start",
     "/auth/oidc/callback",
+    "/accounts/oauth/callback",
 }
 """Read without ``require_caller``: a token is nothing to them, and no cookie is no session."""
 

@@ -3,7 +3,6 @@ with redirects, or a page that moves on by itself), and each user's linked sign-
 
 from __future__ import annotations
 
-import html
 import logging
 import re
 from datetime import datetime
@@ -11,9 +10,10 @@ from typing import TYPE_CHECKING, Annotated, Any
 from urllib.parse import parse_qs, urlsplit
 
 from fastapi import APIRouter, Cookie, Query, Request, Response
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
+from mailroom.api.continue_page import continue_to
 from mailroom.api.csrf import is_cross_site
 from mailroom.api.deps import ConfiguredSso, CurrentUser, DbSession, SessionCookie, configured_sso
 from mailroom.auth.oidc import OidcError
@@ -81,28 +81,6 @@ def _redirect(location: str) -> RedirectResponse:
     response = RedirectResponse(location, status_code=303)
     response.headers["Cache-Control"] = "no-store"
     return response
-
-
-def _continue_to(location: str) -> HTMLResponse:
-    """A page that goes on to ``location``, a safe path, by itself. The callback answers a
-    sign-in with it rather than a redirect: the browser then reaches ``location`` from this site,
-    not at the end of a chain through the provider, so the ``SameSite=Strict`` session cookie it
-    sets goes along (Firefox and Safari withhold it from such a chain's first page)."""
-    target = html.escape(location, quote=True)
-    page = (
-        '<!doctype html><html><head><meta charset="utf-8">'
-        f'<meta http-equiv="refresh" content="0;url={target}"><title>Mailroom</title></head>'
-        f'<body><a href="{target}">Continue</a></body></html>'
-    )
-    return HTMLResponse(
-        page,
-        headers={
-            "Cache-Control": "no-store",
-            # The callback's address carries the provider's code and state.
-            "Referrer-Policy": "no-referrer",
-            "Content-Security-Policy": "default-src 'none'",
-        },
-    )
 
 
 def _failed(failure: SsoError) -> RedirectResponse:
@@ -237,7 +215,7 @@ def sso_callback(
     binding: Annotated[str | None, Cookie(alias=BINDING_COOKIE_NAME)] = None,
 ) -> Response:
     """Where the provider sends the browser back: signs in (or links) and goes to ``return_to``,
-    or goes there with ``sso_error``. A sign-in goes on through :func:`_continue_to`."""
+    or goes there with ``sso_error``. A sign-in goes on through :func:`continue_to`."""
     sso = configured_sso(request)
     if sso is None:
         return _failed(SsoError("not_configured"))
@@ -248,7 +226,7 @@ def sso_callback(
         return _failed(failure)
     response: Response
     if done.intent in ("login", "mcp"):
-        response = _continue_to(done.return_to)
+        response = continue_to(done.return_to)
     else:
         response = _redirect(done.return_to)
     response.delete_cookie(BINDING_COOKIE_NAME, **_binding_cookie_attributes())

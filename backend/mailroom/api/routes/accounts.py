@@ -6,14 +6,20 @@ from __future__ import annotations
 
 import logging
 from datetime import date
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING, Annotated, Literal
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from mailroom.accounts import service
-from mailroom.accounts.autoconfig import Autoconfig, AutoconfigAnswer, address_domain
+from mailroom.accounts import provider_sign_in, service
+from mailroom.accounts.autoconfig import (
+    Autoconfig,
+    AutoconfigAnswer,
+    address_domain,
+    with_sign_in,
+)
 from mailroom.accounts.service import (
     AGENT_ACCOUNT_FIELDS,
     ListedAccount,
@@ -21,13 +27,17 @@ from mailroom.accounts.service import (
     StoredEndpoint,
     StoredIdentity,
 )
+from mailroom.accounts.store import AccountError
+from mailroom.api.continue_page import continue_to
 from mailroom.api.deps import AccountId, Context, CurrentUser, DbSession
 from mailroom.api.token_access import ACCOUNT_GROUPS, open_to_tokens
 from mailroom.errors import Refusal
 from mailroom.filters.handled import HandledSetting, change_handled, handled_setting
 from mailroom.mail import service as mail
 from mailroom.mail import signatures, vacation
+from mailroom_core.config import AccountColour
 from mailroom_core.mail import MAX_HANDLED_NAME
+from mailroom_core.store import RevisionConflict, SettingsBusy
 
 if TYPE_CHECKING:
     from mailroom_core.mail import QuotaUsage
@@ -36,6 +46,8 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 accounts_router = APIRouter(prefix="/accounts")
+sign_in_callback_router = APIRouter(prefix="/accounts/oauth")
+"""The provider's callback, outside the routes that need the session (``finish_sign_in`` does)."""
 
 # Long enough for an app password or an OAuth token pasted in.
 MAX_SECRET_LENGTH = 4096
@@ -69,6 +81,36 @@ class NewAccount(AccountFields):
 class AccountUpdate(AccountFields):
     password: str | None = Field(default=None, min_length=1, max_length=MAX_SECRET_LENGTH)
     """Absent: keep the stored one."""
+
+
+class SignInDraft(BaseModel):
+    """A new account's fields as the form has them, before its provider's sign-in: its login and
+    servers come from the provider."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, max_length=64)
+    colour: AccountColour | None = None
+    login: str = Field(max_length=320)
+    """The address to sign in as: the provider's must be it."""
+    send_mode: Literal["off", "drafts", "approval", "direct"]
+    identities: list[IdentityBody] = Field(default=[], max_length=50)
+    auto_approve: list[str] = Field(default=[], max_length=200)
+
+
+class SignInStart(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    provider: Literal["google", "microsoft"]
+    account_id: int | None = None
+    """An existing account to sign in again, or to switch to the provider."""
+    account: SignInDraft | None = None
+    """A new account; exactly one of the two."""
+
+
+class SignInStarted(BaseModel):
+    url: str
+    """The provider's page to send the browser to."""
 
 
 class LoginTest(BaseModel):
@@ -227,7 +269,117 @@ async def autoconfig(
             "outcome": "none" if suggestion is None else suggestion.source,
         },
     )
+    if suggestion is not None:
+        suggestion = with_sign_in(suggestion, provider_sign_in.provider_tokens().clients)
     return AutoconfigAnswer(domain=domain, suggestion=suggestion)
+
+
+@accounts_router.get("/oauth/providers")
+def sign_in_providers(user: CurrentUser) -> list[Literal["google", "microsoft"]]:
+    """The providers an account can sign in through on this instance (an OAuth client set up)."""
+    del user
+    return sorted(provider_sign_in.provider_tokens().clients)
+
+
+@accounts_router.post("/oauth/start")
+def start_sign_in(
+    body: SignInStart, ctx: Context, db: DbSession, user: CurrentUser
+) -> SignInStarted:
+    """Start signing an account in through its provider: the URL to send the browser to, which
+    comes back to ``/accounts/oauth/callback``. ``sign_in_unavailable`` (409) when the instance
+    has no client for the provider, ``sign_in_busy`` (429) past the flows one user may have."""
+    tokens = provider_sign_in.provider_tokens()
+    if body.provider not in tokens.clients:
+        msg = "This instance cannot sign in through that provider."
+        raise Refusal("conflict", "sign_in_unavailable", msg)
+    if (body.account_id is None) == (body.account is None):
+        msg = "Name an account or describe a new one."
+        raise Refusal("invalid", "invalid_sign_in", msg)
+    if body.account_id is not None:
+        login_hint = service.require_account(ctx, user.id, body.account_id).login
+        draft = None
+    else:
+        assert body.account is not None
+        login_hint = body.account.login
+        draft = body.account.model_dump(mode="json", exclude_none=True)
+    try:
+        url = provider_sign_in.begin(
+            db,
+            tokens,
+            user.id,
+            body.provider,
+            login_hint=login_hint,
+            account_id=body.account_id,
+            draft=draft,
+        )
+    except provider_sign_in.SignInError:
+        msg = "Too many sign-ins under way: finish or wait for one."
+        raise Refusal("busy", "sign_in_busy", msg) from None
+    return SignInStarted(url=url)
+
+
+type SignInState = Annotated[str | None, Query(max_length=provider_sign_in.MAX_STATE_LENGTH)]
+type SignInCode = Annotated[str | None, Query(max_length=provider_sign_in.MAX_CODE_LENGTH)]
+type SignInProviderError = Annotated[str | None, Query(max_length=200)]
+
+
+@sign_in_callback_router.get("/callback")
+def sign_in_callback(
+    state: SignInState = None, code: SignInCode = None, error: SignInProviderError = None
+) -> HTMLResponse:
+    """Where the provider sends the browser back, without the session: its cookie is
+    ``SameSite=Strict``, so the browser withholds it at the end of the provider's cross-site
+    redirect. A page that goes on, from this site, to ``/accounts/oauth/finish``, which has it."""
+    query = {
+        name: value
+        for name, value in (("state", state), ("code", code), ("error", error))
+        if value is not None
+    }
+    return continue_to(f"/api/v1/accounts/oauth/finish?{urlencode(query)}")
+
+
+@accounts_router.get("/oauth/finish")
+def finish_sign_in(
+    ctx: Context,
+    db: DbSession,
+    user: CurrentUser,
+    state: SignInState = None,
+    code: SignInCode = None,
+    error: SignInProviderError = None,
+) -> RedirectResponse:
+    """Where the callback's page goes on to, with the session: adds or signs the account in, then
+    goes to its settings (``?signed_in=<provider>``); on a failure, to the accounts
+    (``?sign_in_error=<code>``) or the account's settings."""
+    try:
+        done = provider_sign_in.complete(
+            db,
+            provider_sign_in.provider_tokens(),
+            ctx.store(user.id),
+            ctx.subkey,
+            user.id,
+            state=state,
+            code=code,
+            error=error,
+        )
+    except provider_sign_in.SignInError as failure:
+        return _sign_in_redirect(failure.account_id, sign_in_error=failure.code)
+    except AccountError as exc:
+        logger.info(
+            "account_sign_in_refused",
+            extra={"event": "account_sign_in_refused", "user_id": user.id, "outcome": exc.code},
+        )
+        return _sign_in_redirect(None, sign_in_error="failed")
+    except RevisionConflict, SettingsBusy:
+        return _sign_in_redirect(None, sign_in_error="busy")
+    if not done.new:
+        ctx.drop_mail_connections(user.id, done.account.id)
+    provider = done.account.auth.provider if done.account.auth.type == "xoauth2" else ""
+    return _sign_in_redirect(done.account.id, signed_in=provider)
+
+
+def _sign_in_redirect(account_id: int | None, **query: str) -> RedirectResponse:
+    path = "/settings/accounts" if account_id is None else f"/settings/accounts/{account_id}"
+    return RedirectResponse(f"{path}?{urlencode(query)}", status_code=303)
 
 
 @accounts_router.post("", status_code=201)

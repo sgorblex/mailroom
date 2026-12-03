@@ -24,11 +24,12 @@ from dataclasses import dataclass, replace
 from functools import partial
 from typing import TYPE_CHECKING, Final, cast
 
-from mailroom.accounts.store import AccountNotFound, account_password, load_accounts
+from mailroom.accounts.store import AccountNotFound, load_accounts
 from mailroom.audit import WEB, AuditTrail, Origin
 from mailroom.errors import Refusal, mail_refusal
 from mailroom.filters import changes
 from mailroom.mail import signatures
+from mailroom.mail.connections import PASSWORD_MISSING_TEXT, PasswordMissing, login_secret
 from mailroom.mail.index import writes as index_writes
 from mailroom.mail.service._shared import (
     _Accounts,
@@ -132,11 +133,15 @@ def smtp_sender(
         except AccountNotFound:
             return None
 
-    return gate.SmtpSender(
-        account,
-        lambda account_id: account_password(store, subkey, account_id),
-        ssl_context=ssl_context,
-    )
+    def secret(account_id: int) -> str:
+        # Before anything is sent: a send whose account cannot log in any more failed, it did
+        # not perhaps go.
+        try:
+            return login_secret(store, subkey, account_id)
+        except PasswordMissing:
+            raise MailError("auth_failed", PASSWORD_MISSING_TEXT) from None
+
+    return gate.SmtpSender(account, secret, ssl_context=ssl_context)
 
 
 def _smtp(ctx: AppContext, user_id: int) -> gate.SmtpSender:

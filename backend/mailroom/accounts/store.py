@@ -103,10 +103,13 @@ def accounts_with_password(store: AccountStore) -> frozenset[int]:
     return frozenset(store.secrets())
 
 
-def password_account(account_id: int | None, fields: Mapping[str, Json]) -> dict[str, Json]:
-    """The account as mailroom-core stores it from its ``fields``: password auth, the secret kept
-    apart; a new account (``account_id`` None) is given its id when saved."""
-    account: dict[str, Json] = {**fields, "auth": {"type": "password"}}
+def password_account(
+    account_id: int | None, fields: Mapping[str, Json], auth: Mapping[str, Json] | None = None
+) -> dict[str, Json]:
+    """The account as mailroom-core stores it from its ``fields``: ``auth`` (password auth unless
+    given), the secret kept apart; a new account (``account_id`` None) is given its id when
+    saved."""
+    account: dict[str, Json] = {**fields, "auth": dict(auth or {"type": "password"})}
     return account if account_id is None else {"id": account_id, **account}
 
 

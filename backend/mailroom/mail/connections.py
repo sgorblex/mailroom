@@ -14,9 +14,10 @@ import ssl
 from typing import TYPE_CHECKING, Final, Protocol
 
 from mailroom.accounts.handled import handled_mark
+from mailroom.accounts.provider_sign_in import ProviderError, provider_tokens
 from mailroom.accounts.store import AccountNotFound, account_password, load_accounts, user_store
 from mailroom.errors import SECRETS_KEY_MISSING
-from mailroom_core.mail import MailConnections
+from mailroom_core.mail import MailConnections, MailError
 
 if TYPE_CHECKING:
     from sqlalchemy.engine import Engine
@@ -30,7 +31,10 @@ logger = logging.getLogger(__name__)
 
 MAIL_CA_FILE_ENV: Final = "MAILROOM_MAIL_CA_FILE"
 PASSWORD_MISSING: Final = "password_missing"
-PASSWORD_MISSING_TEXT: Final = "No stored password opens for this account: enter it again."
+PASSWORD_MISSING_TEXT: Final = (
+    "No stored password or sign-in opens for this account: enter the password or sign in again."
+)
+SIGN_IN_UNAVAILABLE_TEXT: Final = "The account's provider could not be reached to sign in."
 SECRETS_KEY_MISSING_TEXT: Final = (
     "MAILROOM_SECRETS_KEY is not set: no stored password can be opened."
 )
@@ -89,10 +93,7 @@ def user_connections(
             return None
 
     def password(account_id: int) -> str:
-        found = account_password(store, subkey, account_id)
-        if found is None:
-            raise PasswordMissing
-        return found
+        return login_secret(store, subkey, account_id)
 
     def handled(account_id: int) -> HandledMark:
         with source.engine.connect() as connection:
@@ -106,6 +107,30 @@ def user_connections(
         timeouts=timeouts,
         handled=handled,
     )
+
+
+def login_secret(store: AccountStore, subkey: SecretsSubkey | None, account_id: int) -> str:
+    """What the account logs in with: its password, or, signed in through its provider, an access
+    token (``mailroom.accounts.provider_sign_in``). Raises ``PasswordMissing`` when none opens or
+    the provider no longer takes the sign-in, ``MailError`` (``unreachable``) when the provider
+    cannot be asked, ``AccountNotFound``."""
+    found = account_password(store, subkey, account_id)
+    if found is None or subkey is None:
+        raise PasswordMissing
+    account = load_accounts(store).account(account_id)
+    if account.auth.type != "xoauth2":
+        return found
+    try:
+        return provider_tokens().access_token(store, subkey, account, found)
+    except ProviderError as exc:
+        if exc.code == "refused":
+            raise PasswordMissing from None
+        logger.warning(
+            "account_token_unavailable: %s",
+            exc.message,
+            extra={"event": "account_token_unavailable", "account_id": account_id},
+        )
+        raise MailError("unreachable", SIGN_IN_UNAVAILABLE_TEXT) from None
 
 
 def unusable(

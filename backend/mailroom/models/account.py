@@ -1,6 +1,9 @@
 from __future__ import annotations
 
-from sqlalchemy import BigInteger, Boolean, ForeignKey, Text, false
+from datetime import datetime
+
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, String, Text, false
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from mailroom.models.base import Base
@@ -28,3 +31,20 @@ class AccountHandled(Base):
     account_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     mark: Mapped[str] = mapped_column(Text)
     """``keyword:<name>`` or ``label:<name>`` (``mailroom_core.mail.parse_handled``)."""
+
+
+class AccountSignInState(Base):
+    """A sign-in through a mail provider under way (``mailroom.accounts.provider_sign_in``), from
+    its start to the provider's callback, single use. Only the SHA-256 of ``state`` is kept."""
+
+    __tablename__ = "account_sign_in_state"
+
+    state_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey(User.id, ondelete="CASCADE"), index=True)
+    provider: Mapped[str] = mapped_column(Text)
+    code_verifier: Mapped[str] = mapped_column(Text)
+    account_id: Mapped[int | None] = mapped_column(BigInteger)
+    """The account signing in again or switching to the provider; None for a new one."""
+    draft: Mapped[dict[str, object] | None] = mapped_column(JSONB)
+    """A new account's fields as the form had them, but its login and servers."""
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
