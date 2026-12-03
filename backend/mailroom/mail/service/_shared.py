@@ -1,11 +1,11 @@
 """What more than one of the mail service's modules uses: the bounds every front end puts on what
-it takes (``MAX_FOLDER``, ``MAX_CURSOR``, ``MAX_TERM``, ``MAX_REF_LENGTH``); the user's accounts as
-one call finds them (``_accounts``) and the checks on them (``unknown_account``, ``_usable``); the
-checks on the refs that name them (``_message_ref``, ``_ref_accounts``, ``unknown_message``); the
-runners of a call on their connections (``_run``, ``_call``, logged); ``_Stoppable``, the
-connections of a writing call that refuse every step once its deadline has passed; and
-``_special_path`` and ``_find_special_path``, where a write left what its answer does not name,
-for the mail index."""
+it takes (``MAX_FOLDER``, ``MAX_CURSOR``, ``MAX_SEARCH_CURSOR``, ``MAX_TERM``, ``MAX_LINE``,
+``MAX_REF_LENGTH``); the user's accounts as one call finds them (``_accounts``) and the checks on
+them (``unknown_account``, ``_usable``); the checks on the refs that name them
+(``_message_ref``, ``_ref_accounts``, ``unknown_message``); the runners of a call on their
+connections (``_run``, ``_call``, logged); ``_Stoppable``, the connections of a writing call that
+refuse every step once its deadline has passed; and ``_special_path`` and
+``_find_special_path``, where a write left what its answer does not name, for the mail index."""
 
 from __future__ import annotations
 
@@ -51,8 +51,13 @@ MAX_FOLDER: Final = 1000
 MAX_CURSOR: Final = 65536
 """A cursor holds a position per folder still being read: a search over every folder of
 several accounts makes long ones (mailroom-core checks their structure)."""
+MAX_SEARCH_CURSOR: Final = MAX_CURSOR + 13
+"""A search's cursor: one as long as ``MAX_CURSOR`` bound to its query by a 12-character tag and a
+dot (``read.bound_cursor``)."""
 MAX_TERM: Final = 500
 """The bounds every front end puts on what it takes (a folder path, a cursor, a search term)."""
+MAX_LINE: Final = 2000
+"""The longest line of the search syntax a front end takes."""
 MAX_REF_LENGTH: Final = 4096
 """The longest ref a front end takes (a ref holds its folder's path)."""
 _LOOKUP_SECONDS: Final = 5.0

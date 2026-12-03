@@ -29,7 +29,14 @@ keep calling ``service.X``.
 """
 
 from mailroom.mail.index.reads import Conversation, ConversationPage, ListedSummary
-from mailroom.mail.service._shared import MAX_CURSOR, MAX_FOLDER, MAX_REF_LENGTH, MAX_TERM
+from mailroom.mail.service._shared import (
+    MAX_CURSOR,
+    MAX_FOLDER,
+    MAX_LINE,
+    MAX_REF_LENGTH,
+    MAX_SEARCH_CURSOR,
+    MAX_TERM,
+)
 from mailroom.mail.service.addresses import MAX_PREFIX, suggest_addresses
 from mailroom.mail.service.bulk import BULK_BATCH, BULK_MAX, act_on_matching, count_matching
 from mailroom.mail.service.compose import (
@@ -157,11 +164,13 @@ __all__ = [
     "MAX_CURSOR",
     "MAX_FOLDER",
     "MAX_FOLDER_NAME",
+    "MAX_LINE",
     "MAX_MESSAGE_COUNT",
     "MAX_PREFIX",
     "MAX_QUOTE_CHARS",
     "MAX_REFS",
     "MAX_REF_LENGTH",
+    "MAX_SEARCH_CURSOR",
     "MAX_TERM",
     "REFRESHES_PER_MINUTE",
     "SEND_HOLDS_THE_DRAFT",

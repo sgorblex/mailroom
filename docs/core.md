@@ -280,6 +280,13 @@ X-Original-To. Deliberate choices:
 - **Gmail attachments by X-GM-RAW:** Gmail ignores SEARCH HEADER, so on a Gmail account
   `has_attachment` becomes Gmail's own `has:attachment` (X-GM-RAW), grouped with any `gmail_query`
   into that one criterion.
+- **A tree of criteria:** `SearchQuery.where` (a `SearchCondition`: `SearchTerm`, `AllOf`,
+  `AnyOf`, `Negated`) is ANDed with the fields; `condition_keys` writes it after them as IMAP's
+  prefix `OR` (nested, balanced, for more than two) and `NOT`, each operand a group, so a literal
+  never opens one; a term is the field's key, Handled the session's mark, an attachment on Gmail
+  `X-GM-RAW has:attachment`. Elsewhere a negated attachment term is `unsupported`: the
+  `multipart/mixed` approximation, negated, would be wrong both ways. An `AllOf` or `AnyOf` of no
+  term is a `ValueError` (a caller's bug: IMAP cannot say it).
 
 ### Folder changes
 
@@ -365,7 +372,8 @@ finds: mail that arrived since the listing stays unread. It returns the count an
 
 `mailroom_core.mail.bulk` acts on every message a search matches rather than on refs.
 `count_matching(connections, accounts, folder, query, subfolders=, action=)` counts what
-`search_messages` would list (`search_sources` gives each account's folders and criteria), and
+`search_messages` would list (`search_sources` gives each account's folders, `search_paths`,
+and criteria, `search_criteria`, which a host reading an index asks only for a live read), and
 with a `BulkAction` (`BulkFlag`, `BulkMove`, `BulkTrash`) only what it would change: a flag
 change adds the negation of the flags it sets (`UNSEEN` for `seen`…, ORed) to the search, a
 move or a trash `UNDELETED`.

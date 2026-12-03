@@ -225,6 +225,8 @@ export interface SearchQuery {
   has_attachment?: boolean
   handled?: boolean
   gmail_query?: string
+  /** The line's groups (OR, `-`, parentheses) as a line of the search syntax, ANDed with the fields. */
+  query?: string
 }
 
 export const SEARCH_TEXT_FIELDS = [
@@ -237,6 +239,7 @@ export const SEARCH_TEXT_FIELDS = [
   'since',
   'before',
   'gmail_query',
+  'query',
 ] as const
 export const SEARCH_FLAG_FIELDS = ['unread', 'flagged', 'handled', 'has_attachment'] as const
 

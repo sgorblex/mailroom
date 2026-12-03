@@ -278,7 +278,8 @@
         "since": "Since",
         "before": "Before",
         "has_attachment": "With attachments",
-        "gmail_query": "Gmail search"
+        "gmail_query": "Gmail search",
+        "query": "Groups (OR, -, parentheses)"
       },
       "ruleSet": "Add it to a rule set of the inbox",
       "newRuleSet": "A new rule set",

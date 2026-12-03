@@ -4,6 +4,9 @@ server keeps keywords."""
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import json
 import logging
 import threading
 import time
@@ -23,7 +26,7 @@ from mailroom.mail import remote_senders
 from mailroom.mail.connections import PASSWORD_MISSING, PASSWORD_MISSING_TEXT, PasswordMissing
 from mailroom.mail.index import reads as index_reads
 from mailroom.mail.index.reads import Conversation
-from mailroom.mail.search_syntax import EVERY, named_accounts
+from mailroom.mail.search_syntax import EVERY, condition_json, named_accounts
 from mailroom.mail.service._shared import (
     _accounts,
     _call,
@@ -82,6 +85,9 @@ ACCOUNT_SECONDS: Final = 25.0
 failures), inside the pool's 30 s deadline, so the others still answer."""
 HOST_CODES: Final = MappingProxyType({PASSWORD_MISSING: PASSWORD_MISSING_TEXT})
 _ANOTHER_LISTS: Final = "That cursor is another list's; use the one from this list's previous page."
+_ANOTHER_SEARCH: Final = (
+    "That cursor is another search's; use the one from this search's previous page."
+)
 """The app's own codes an account of an all-accounts search fails with that its cursor carries,
 each with its fixed message."""
 
@@ -248,11 +254,13 @@ def search(
     again (nor checking its password), until paging ends. Over one account and one folder, its
     error is refused, as for a list, unless it reads subfolders too. Without ``text`` and
     ``gmail_query``, read from the index when every folder is indexed and ready
-    (``_from_index``), else live; ``group`` as for a list."""
+    (``_from_index``), else live; ``group`` as for a list. Its cursors are bound to ``query``
+    (``_bound``)."""
     check_search(folder, query, subfolders=subfolders)
+    cursor = _unbound(cursor, query)
     accounts = _accounts(ctx, user_id)
     if account == ALL_ACCOUNTS:
-        return _search_several(
+        page = _search_several(
             ctx,
             user_id,
             accounts,
@@ -265,12 +273,13 @@ def search(
             group=group,
             via=via,
         )
+        return _bound(page, query)
     _usable(ctx, user_id, accounts, account)
     one = account
 
     def read(connections: MailConnections) -> Page:
         def sources() -> list[Source]:
-            paths, _ = core.search_sources(connections, one, folder, query, subfolders=subfolders)
+            paths = core.search_paths(connections, one, folder, subfolders=subfolders)
             return [Source(one, path) for path in paths]
 
         indexed = _from_index(
@@ -295,7 +304,7 @@ def search(
     page = _with_password_failures(ctx, user_id, page)
     if folder != ALL_FOLDERS and not subfolders:
         _first_failure(page)
-    return page
+    return _bound(page, query)
 
 
 def search_folders(
@@ -315,8 +324,9 @@ def search_folders(
     of an account that is not the user's are left out; a folder that cannot be read is a failure
     of the page. ``archives``: Gmail All Mail folders among them read as *All archive*, from the
     index only, without ``index_reads.NOT_ARCHIVED``'s rows; one off the index is left out, as
-    the view leaves it out (read live, All Mail would be INBOX's too)."""
+    the view leaves it out (read live, All Mail would be INBOX's too). Cursors as ``search``'s."""
     check_search("INBOX", query, subfolders=False)
+    cursor = _unbound(cursor, query)
     accounts = _accounts(ctx, user_id)
     if archives:
         with ctx.session_maker() as db:
@@ -327,15 +337,15 @@ def search_folders(
         if accounts.has(source.account):
             folders.setdefault(source.account, []).append(source.folder)
 
-    def find(connections: MailConnections, account: int) -> tuple[list[Source], Criteria]:
-        found: list[Source] = []
-        criteria: Criteria = []
-        for folder in folders[account]:
-            read, criteria = _sources(connections, account, folder, query, subfolders=False)
-            found.extend(read)
-        return list(dict.fromkeys(found)), criteria
+    def find(connections: MailConnections, account: int) -> tuple[list[Source], _Criteria]:
+        found = [
+            Source(account, path)
+            for folder in folders[account]
+            for path in core.search_paths(connections, account, folder, subfolders=False)
+        ]
+        return list(dict.fromkeys(found)), _criteria(connections, account, query)
 
-    return _search_several(
+    page = _search_several(
         ctx,
         user_id,
         accounts,
@@ -349,6 +359,52 @@ def search_folders(
         mixed=True,
         archives=archives,
     )
+    return _bound(page, query)
+
+
+def _query_tag(query: SearchQuery) -> str:
+    """A digest of ``query``'s canonical form (its fields, ``where`` as ``condition_json``)."""
+    fields = [
+        query.sender,
+        query.to,
+        query.subject,
+        query.text,
+        None if query.since is None else query.since.isoformat(),
+        None if query.before is None else query.before.isoformat(),
+        query.unread,
+        query.flagged,
+        query.handled,
+        query.has_attachment is True,
+        query.gmail_query,
+        None if query.where is None else condition_json(query.where),
+    ]
+    text = json.dumps(fields, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    digest = hashlib.sha256(text).digest()[:9]
+    return base64.urlsafe_b64encode(digest).decode("ascii")
+
+
+def bound_cursor(cursor: str, query: SearchQuery) -> str:
+    """``cursor`` bound to ``query``: the digest ``_query_tag``, a dot, then the cursor itself,
+    so that ``_unbound`` refuses it for another query."""
+    return f"{_query_tag(query)}.{cursor}"
+
+
+def _bound(page: Page, query: SearchQuery) -> Page:
+    """``page`` with its cursor bound to ``query`` (``bound_cursor``)."""
+    if page.next_cursor is None:
+        return page
+    return replace(page, next_cursor=bound_cursor(page.next_cursor, query))
+
+
+def _unbound(cursor: str | None, query: SearchQuery) -> str | None:
+    """The cursor a page of ``query`` gave (``_bound``), without its digest; ``invalid_argument``
+    for one another query, or a list, gave."""
+    if cursor is None:
+        return None
+    tag, dot, inner = cursor.partition(".")
+    if not dot or tag != _query_tag(query):
+        raise mail_refusal("invalid_argument", _ANOTHER_SEARCH)
+    return inner
 
 
 def _search_several(
@@ -427,9 +483,10 @@ def _search_several(
 
 def check_search(folder: str, query: SearchQuery, *, subfolders: bool) -> None:
     """Refuses, before anything connects, a term with a line break and ``subfolders`` with
-    ``ALL_FOLDERS``."""
+    ``ALL_FOLDERS``. The criteria are written as for Gmail: a negated attachment is refused only
+    where it is read live off Gmail."""
     try:
-        core.search_arguments(query.criteria())
+        core.search_arguments(query.criteria(gmail=True))
         core.check_subfolders(folder, subfolders=subfolders)
     except MailError as error:
         raise mail_refusal(error.code, error.message) from None
@@ -477,17 +534,29 @@ def _first_failure(page: Page) -> None:
 
 def _sources(
     connections: MailConnections, account: int, folder: str, query: SearchQuery, subfolders: bool
-) -> tuple[list[Source], Criteria]:
-    """What mailroom-core's ``search_messages`` reads in ``account``, and with which criteria
-    (its ``search_sources``)."""
-    paths, criteria = core.search_sources(
-        connections, account, folder, query, subfolders=subfolders
-    )
-    return [Source(account, path) for path in paths], criteria
+) -> tuple[list[Source], _Criteria]:
+    """What mailroom-core's ``search_messages`` reads in ``account`` (its ``search_paths``), and
+    with which criteria (``_criteria``)."""
+    paths = core.search_paths(connections, account, folder, subfolders=subfolders)
+    return [Source(account, path) for path in paths], _criteria(connections, account, query)
 
 
-type _Find = Callable[[MailConnections, int], tuple[list[Source], Criteria]]
-"""The folders a search reads in an account, and with which criteria."""
+type _Criteria = Criteria | MailError
+"""An account's criteria for a live search, or why its server cannot be searched with them."""
+
+
+def _criteria(connections: MailConnections, account: int, query: SearchQuery) -> _Criteria:
+    """``query``'s criteria for a live search of ``account`` (mailroom-core's
+    ``search_criteria``), or its refusal, raised only if the search is read live: the index
+    answers what the server cannot (a negated attachment off Gmail)."""
+    try:
+        return core.search_criteria(connections, account, query)
+    except MailError as error:
+        return error
+
+
+type _Find = Callable[[MailConnections, int], tuple[list[Source], _Criteria]]
+"""The folders a search reads in an account, and with which criteria (``_criteria``)."""
 
 
 class _Reading:
@@ -541,7 +610,7 @@ class _Reading:
 def _search_accounts(
     connections: MailConnections,
     accounts: Sequence[int],
-    find: Callable[[int], tuple[list[Source], Criteria]],
+    find: Callable[[int], tuple[list[Source], _Criteria]],
     *,
     limit: int,
     cursor: str | None,
@@ -559,7 +628,8 @@ def _search_accounts(
     (``HOST_CODES``): the cursor carries them likewise. ``index``: ``_from_index`` for these
     accounts and query, given the sources, the cursor, the failures and the live read: a page
     from the index when it can answer for every folder found; a cursor of the index's goes on
-    there, without finding the folders again."""
+    there, without finding the folders again. An account whose criteria were refused
+    (``_criteria``) fails only when the search is read live."""
     started = time.monotonic()
 
     def read_live(
@@ -587,6 +657,7 @@ def _search_accounts(
     failures = list(skipped)
     sources: list[Source] = []
     criteria: dict[int, Criteria] = {}
+    refused: dict[int, MailError] = {}
     failed_before = core.failed_accounts(cursor, HOST_CODES)
     asked = [account for account in accounts if account not in failed_before]
     finder = ThreadPoolExecutor(
@@ -601,8 +672,12 @@ def _search_accounts(
             failures.append(PageFailure(account, None, "timeout", MESSAGES["timeout"]))
             continue
         try:
-            read, criteria[account] = future.result()
+            read, own = future.result()
             sources.extend(read)
+            if isinstance(own, MailError):
+                refused[account] = own
+            else:
+                criteria[account] = own
         except MailError as error:
             failures.append(PageFailure.of(account, None, error))
         except Exception:
@@ -615,6 +690,8 @@ def _search_accounts(
         indexed = index(lambda: sources, cursor=None, failures=failures, read_live=read_live)
         if indexed is not None:
             return indexed
+    failures += [PageFailure.of(account, None, error) for account, error in refused.items()]
+    sources = [source for source in sources if source.account not in refused]
     return read_live(sources, criteria, limit=limit, cursor=cursor, account_failures=failures)
 
 
@@ -897,13 +974,9 @@ def _tail_page(
     if remaining <= 0:
         start = index_reads.IndexCursor.tail_from(tail, None, failures, HOST_CODES)
         return index_reads.page_of(messages, conversations, start.encode(), failures)
-    widened = index_reads.tail_query(query)
-    criteria: dict[Source, Criteria] = {}
-    for account, path, day in tail:
-        own = _live_criteria(connections, account, widened)
-        criteria[Source(account, path)] = own if day is None else [*own, "BEFORE", day]
+    criteria, refused = _tail_criteria(connections, tail, query)
     kept: list[MessageSummary] = []
-    after, carried = cursor, failures
+    after, carried = cursor, [*failures, *refused] if cursor is None else failures
     while True:
         page = live(
             list(criteria),
@@ -1008,17 +1081,13 @@ def _mixed_page(
     page_failures = list(failures)
     following_live: str | None = None
     if tail:
-        widened = index_reads.tail_query(query)
-        criteria: dict[Source, Criteria] = {}
-        for account, path, day in tail:
-            own = _live_criteria(connections, account, widened)
-            criteria[Source(account, path)] = own if day is None else [*own, "BEFORE", day]
+        criteria, refused = _tail_criteria(connections, tail, query)
         read = live(
             list(criteria),
             criteria,
             limit=limit,
             cursor=cursor,
-            account_failures=failures if cursor is None else (),
+            account_failures=[*failures, *refused] if cursor is None else (),
         )
         fetched, following_live = read.messages, read.next_cursor
         page_failures = list(read.failures)
@@ -1107,13 +1176,34 @@ def _live_cursor_after(
     return core.encode_cursor(positions, failed, HOST_CODES)
 
 
+def _tail_criteria(
+    connections: MailConnections,
+    tail: Sequence[index_reads.TailEntry],
+    query: SearchQuery | None,
+) -> tuple[dict[Source, Criteria], list[PageFailure]]:
+    """The criteria each folder of ``tail`` is read live with (``tail_query``'s, before its day),
+    and the failures of those whose account refuses them (a negated attachment off Gmail): each
+    such folder fails alone, as an account of a search read live does, the rest is read."""
+    widened = index_reads.tail_query(query)
+    criteria: dict[Source, Criteria] = {}
+    refused: list[PageFailure] = []
+    for account, path, day in tail:
+        try:
+            own = _live_criteria(connections, account, widened)
+        except MailError as error:
+            refused.append(PageFailure.of(account, path, error))
+            continue
+        criteria[Source(account, path)] = own if day is None else [*own, "BEFORE", day]
+    return criteria, refused
+
+
 def _live_criteria(
     connections: MailConnections, account: int, query: SearchQuery | None
 ) -> list[object]:
     """``query``'s criteria as a live search of ``account`` sends them; none for a list."""
     if query is None:
         return []
-    gmail = query.has_attachment is True and connections.capabilities(account).gmail
+    gmail = query.asks_attachment() and connections.capabilities(account).gmail
     criteria = query.criteria(gmail=gmail)
     return [] if criteria == ["ALL"] else criteria
 

@@ -278,7 +278,8 @@
         "since": "Dal",
         "before": "Prima del",
         "has_attachment": "Con allegati",
-        "gmail_query": "Ricerca Gmail"
+        "gmail_query": "Ricerca Gmail",
+        "query": "Gruppi (OR, -, parentesi)"
       },
       "ruleSet": "Aggiungilo a una regola della posta in arrivo",
       "newRuleSet": "Una nuova regola",

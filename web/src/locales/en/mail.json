@@ -299,6 +299,10 @@
     "terms": "Terms of this search",
     "chip": "{{name}}: {{value}}",
     "removeTerm": "Remove {{term}}",
+    "or": " or ",
+    "and": " and ",
+    "not": "not {{term}}",
+    "grouped": "This search has groups (OR, -, parentheses): change its terms in the box.",
     "errors": {
       "unterminated_quote": "A quote is not closed.",
       "empty_value": "{{key}}: needs a value.",
@@ -306,7 +310,12 @@
       "bad_date": "{{key}}: takes a date as YYYY-MM-DD.",
       "conflict": "Two terms ask for different values of the same criterion.",
       "unknown_account": "No account of yours has that name.",
-      "ambiguous_account": "More than one account has that name: choose it under More options."
+      "ambiguous_account": "More than one account has that name: choose it under More options.",
+      "unbalanced_parens": "A parenthesis is not closed.",
+      "dangling_or": "OR needs a term on each side.",
+      "empty_group": "A group or a minus sign holds no term.",
+      "scope_in_group": "in: and account: can't go in a group, beside OR or after a minus sign.",
+      "too_complex": "The search is too complex: at most 50 terms and operators in groups, 8 levels deep."
     }
   },
   "message": {

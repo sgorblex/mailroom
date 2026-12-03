@@ -1,6 +1,7 @@
 import type { AccountId } from '@/api/accounts.ts'
 import type { IndexFolder, IndexStatus, SearchQuery } from '@/api/mail.ts'
 
+import { asksText, groupsOf } from './search-syntax.ts'
 import { isSameFolder } from './triage-context.ts'
 
 /** What a list or a search reads: one folder (with its subfolders), or every folder (`*`). */
@@ -31,7 +32,7 @@ export function indexScope(
   if (query === null) {
     return { accounts: [accountId], folder, subfolders, delimiter }
   }
-  if (query.text !== undefined || query.gmail_query !== undefined) {
+  if (query.text !== undefined || query.gmail_query !== undefined || asksText(groupsOf(query.query) ?? undefined)) {
     return null
   }
   const account = query.account ?? '*'

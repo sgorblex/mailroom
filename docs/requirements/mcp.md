@@ -21,9 +21,11 @@ with one account it may be left out, and
 `messages_search` takes `"*"` for every account; both take `subfolders`, the folder's subfolders
 merged in as the REST list's `subfolders` reads them, refused with `folder="*"`, each line then
 naming its folder after the ref; `messages_search` also takes `query`, a line in the
-[search syntax](mail-client.md#search-syntax), its terms and the other arguments all applying,
-refused with `invalid_argument` when it does not parse or gives a criterion, the folder or the
-account another value than an argument does; its `account:` may name an account by name) and
+[search syntax](mail-client.md#search-syntax) (up to 2,000 characters), `OR`, `-` and
+parentheses included, read as Gmail reads them (`a b OR c` is `a AND (b OR c)`), its terms and the other arguments all applying, refused with
+`invalid_argument` when it does not parse (the syntax's refusals, their fixed texts, the syntax's code after them in parentheses) or gives a
+criterion at its top, the folder or the account another value than an argument does; its
+`account:` may name an account by name; its cursors go on with the same search only) and
 return mailroom-core's text, its hints naming the app's tools (`message_read`, `thread_read`,
 `attachment_read`): one line per message, dates in the user's time zone (UTC until they set
 one), each answer ending with the line that names it (`Dates are in Europe/Rome.`), a collapsed

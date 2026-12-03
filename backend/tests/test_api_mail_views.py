@@ -33,6 +33,7 @@ from mailroom_core.mail import (
     Page,
     PageFailure,
     Position,
+    SearchQuery,
     Source,
     cursor_failures,
     format_ref,
@@ -1068,7 +1069,8 @@ def test_a_forged_mixed_cursor_is_refused(
     _, view = _create(user_client, name="Both", sources=sources)
 
     def search(cursor: str) -> tuple[int, str]:
-        response = _search(user_client, view=view["id"], unread=True, cursor=cursor)
+        bound = read_service.bound_cursor(cursor, SearchQuery(unread=True))
+        response = _search(user_client, view=view["id"], unread=True, cursor=bound)
         return response.status_code, _code(response)
 
     for malformed in (

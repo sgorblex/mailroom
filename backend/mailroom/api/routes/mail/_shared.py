@@ -12,7 +12,9 @@ from fastapi import APIRouter, Path
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from starlette.datastructures import MutableHeaders
 
+from mailroom.errors import Refusal
 from mailroom.mail import service
+from mailroom.mail.search_syntax import ParsedSearch, SearchSyntaxError, combined, parse_search
 from mailroom_core.config import MAX_SAFE_INTEGER
 from mailroom_core.mail import SearchQuery
 
@@ -101,10 +103,16 @@ class MatchRequest(BaseModel):
     handled: bool | None = None
     has_attachment: bool | None = None
     gmail_query: Annotated[str | None, Field(max_length=service.MAX_TERM)] = None
+    line: Annotated[str | None, Field(alias="query", max_length=service.MAX_LINE)] = None
+    """A line of the search syntax, ANDed with the fields: how its groups (OR, ``-``,
+    parentheses) are asked for. Not ``in:`` or ``account:``, which ``account`` and ``folder``
+    say."""
     subfolders: bool = False
 
     def query(self) -> SearchQuery:
-        return SearchQuery(
+        """The criteria; ``invalid_argument`` for a ``query`` that does not parse, names a scope
+        or gives a field another value."""
+        given = SearchQuery(
             sender=_term(self.sender),
             to=_term(self.to),
             subject=_term(self.subject),
@@ -117,3 +125,31 @@ class MatchRequest(BaseModel):
             has_attachment=self.has_attachment,
             gmail_query=_term(self.gmail_query),
         )
+        if not self.line:
+            return given
+        try:
+            parsed = combined(_parsed(given), parse_search(self.line), _DISAGREE)
+        except SearchSyntaxError as error:
+            raise error.refusal() from None
+        if parsed.folder is not None or parsed.account is not None:
+            raise Refusal("invalid", "invalid_argument", _SCOPE_IN_LINE)
+        return parsed.query(given.gmail_query)
+
+
+_DISAGREE: Final = "query and the other fields give one criterion different values."
+_SCOPE_IN_LINE: Final = "query takes no in: or account:; account and folder say where."
+
+
+def _parsed(query: SearchQuery) -> ParsedSearch:
+    return ParsedSearch(
+        sender=query.sender,
+        to=query.to,
+        subject=query.subject,
+        text=query.text,
+        since=query.since,
+        before=query.before,
+        unread=query.unread,
+        flagged=query.flagged,
+        has_attachment=query.has_attachment or None,  # false is no criterion
+        handled=query.handled,
+    )

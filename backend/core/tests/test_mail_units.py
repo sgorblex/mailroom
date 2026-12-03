@@ -889,3 +889,70 @@ def test_a_conversation_subject_drops_reply_and_forward_prefixes(subject: str, b
     from mailroom_core.mail.search import _base_subject
 
     assert _base_subject(subject) == base
+
+
+def test_a_tree_of_criteria_becomes_imaps_prefix_or_and_not() -> None:
+    """`where` goes after the fields: an AND one key after another, an n-ary OR IMAP's binary
+    `OR` nested (balanced), a NOT `NOT`, each operand a group, so a literal never opens one."""
+    from mailroom_core.mail import AllOf, AnyOf, Negated, SearchTerm, search_arguments
+
+    either = AnyOf((SearchTerm("sender", "ada"), SearchTerm("sender", "bob")))
+    assert SearchQuery(unread=True, where=either).criteria() == [
+        "UNSEEN",
+        "OR",
+        ["FROM", "ada"],
+        ["FROM", "bob"],
+    ]
+    three = AnyOf((SearchTerm("to", "a"), SearchTerm("to", "b"), SearchTerm("to", "c")))
+    assert SearchQuery(where=three).criteria() == [
+        "OR",
+        ["TO", "a"],
+        ["OR", ["TO", "b"], ["TO", "c"]],
+    ]
+    neither = Negated(AllOf((SearchTerm("subject", "x"), SearchTerm("flagged", True))))
+    assert SearchQuery(where=neither).criteria() == ["NOT", ["SUBJECT", "x", "FLAGGED"]]
+    assert SearchQuery(where=Negated(SearchTerm("handled", True))).criteria() == [
+        "NOT",
+        [HandledKey.HANDLED],
+    ]
+    # Non-ASCII text in a group: a literal ends it (then `ALL`), never opens it.
+    accented = AnyOf((SearchTerm("text", "ciò"), SearchTerm("unread", False)))
+    arguments, utf8 = search_arguments(SearchQuery(where=accented).criteria())
+    assert utf8
+    assert arguments[0] == b"OR"
+    assert arguments[1] == b"(TEXT"
+    assert arguments[3] == b"ALL)"
+    assert arguments[4:] == [b"(SEEN)"]
+    # An AND or an OR of nothing has no IMAP form: refused, never sent as nothing (all mail).
+    for empty in (AnyOf(()), AllOf(()), Negated(AnyOf(()))):
+        with pytest.raises(ValueError, match="of no term"):
+            SearchQuery(where=empty).criteria()
+
+
+def test_an_attachment_term_is_x_gm_raw_on_gmail_and_refused_negated_elsewhere() -> None:
+    from mailroom_core.mail import AnyOf, Negated, SearchTerm
+
+    attachment = SearchTerm("has_attachment", True)
+    assert SearchQuery(where=AnyOf((attachment, SearchTerm("sender", "a")))).criteria(
+        gmail=True
+    ) == ["OR", ["X-GM-RAW", "has:attachment"], ["FROM", "a"]]
+    assert SearchQuery(where=Negated(attachment)).criteria(gmail=True) == [
+        "NOT",
+        ["X-GM-RAW", "has:attachment"],
+    ]
+    assert SearchQuery(where=AnyOf((attachment, SearchTerm("to", "a")))).criteria() == [
+        "OR",
+        ["HEADER", "Content-Type", "multipart/mixed"],
+        ["TO", "a"],
+    ]
+    with pytest.raises(MailError) as refused:
+        SearchQuery(where=Negated(AnyOf((attachment, SearchTerm("to", "a"))))).criteria()
+    assert refused.value.code == "unsupported"
+    # Negated twice is not negated.
+    assert SearchQuery(where=Negated(Negated(attachment))).criteria() == [
+        "NOT",
+        ["NOT", ["HEADER", "Content-Type", "multipart/mixed"]],
+    ]
+    assert SearchQuery(where=Negated(attachment)).asks_attachment()
+    assert SearchQuery(where=AnyOf((SearchTerm("text", "x"), attachment))).reads_text()
+    assert not SearchQuery(where=attachment).reads_text()

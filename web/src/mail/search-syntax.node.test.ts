@@ -3,7 +3,21 @@ import { describe, expect, it } from 'vitest'
 import type { Account } from '@/api/accounts.ts'
 import vectors from '@/test/search-syntax-vectors.json'
 
-import { accountTerm, lineOf, namedAccount, parseSearch, terms, withField, withoutTerm, type ParsedSearch } from './search-syntax.ts'
+import {
+  accountTerm,
+  asksText,
+  groupsOf,
+  lineOf,
+  lineOfNode,
+  namedAccount,
+  parseSearch,
+  parts,
+  terms,
+  withField,
+  withoutTerm,
+  type ParsedSearch,
+  type SearchNode,
+} from './search-syntax.ts'
 
 function account(id: number, name: string | null, login: string): Account {
   return { id, name, login } as Account
@@ -64,6 +78,58 @@ describe('the search syntax', () => {
     expect(from && withoutTerm(line, from)).toBe('"board meeting" is:unread')
     expect(words && withoutTerm(line, words)).toBe('from:ada  is:unread')
     expect(unread && withoutTerm(line, unread)).toBe('from:ada  "board meeting"')
+  })
+
+  it('writes groups as a line that reads back the same, quoting what would be an operator', () => {
+    const parsed: ParsedSearch = {
+      from: 'ada',
+      text: 'OR -x',
+      where: { and: [{ or: [{ subject: 'a b' }, { not: { text: 'c d' } }] }, { not: { unread: false } }] },
+      folder: 'INBOX',
+    }
+    const line = lineOf(parsed)
+    expect(line).toBe('"OR" "-x" from:ada (subject:"a b" OR -(c d)) -is:read in:INBOX')
+    expect(parseSearch(line)).toEqual({ ok: true, parsed })
+    expect(lineOfNode({ or: [{ to: 'a' }, { to: 'b' }] })).toBe('(to:a OR to:b)')
+    // OR binds tighter than terms side by side: an AND, or several words, as its operand is in parentheses.
+    const either: SearchNode = { or: [{ and: [{ from: 'a' }, { to: 'b' }] }, { text: 'c d' }, { not: { text: 'e' } }] }
+    expect(lineOfNode(either)).toBe('((from:a to:b) OR (c d) OR -e)')
+    expect(parseSearch(lineOfNode(either))).toEqual({ ok: true, parsed: { where: either } })
+    // A term of the groups stays one of them, beside the line's own terms.
+    for (const where of [{ from: 'a' }, { and: [{ from: 'a' }, { unread: true }] }] as const) {
+      const line = lineOf({ from: 'b', where })
+      expect(parseSearch(line)).toEqual({ ok: true, parsed: { from: 'b', where } })
+    }
+    expect(groupsOf('-from:a')).toEqual({ not: { from: 'a' } })
+    expect(groupsOf('(a')).toBeNull()
+    expect(groupsOf(undefined)).toBeUndefined()
+  })
+
+  it('reads the parts ANDed at the top, each group whole', () => {
+    const line = 'from:ada (a OR b) -is:read'
+    expect(parts(line).parts.map((part) => [part.kind, line.slice(part.start, part.end)])).toEqual([
+      ['term', 'from:ada'],
+      ['group', '(a OR b)'],
+      ['not', '-is:read'],
+    ])
+    expect(parts('a OR b').parts.map((part) => part.kind)).toEqual(['or'])
+    expect(parts('x a OR b').parts.map((part) => part.kind)).toEqual(['term', 'or'])
+    // A line whose structure does not read shows its terms.
+    expect(parts('(a b').parts.map((part) => part.kind)).toEqual(['term', 'term'])
+    expect(terms('from:a (from:b OR to:c) is:read').terms.map((term) => term.value)).toEqual(['a', 'read'])
+  })
+
+  it('sets a criterion only at the top, ANDed with a line that is one OR as it is', () => {
+    expect(withField('a OR b', 'folder', 'INBOX')).toBe('a OR b in:INBOX')
+    expect(parseSearch('a OR b in:INBOX')).toEqual({ ok: true, parsed: { folder: 'INBOX', where: { or: [{ text: 'a' }, { text: 'b' }] } } })
+    expect(withField('from:x (from:y OR to:z)', 'from', 'w')).toBe('from:w (from:y OR to:z)')
+    expect(withField('(a OR b) in:INBOX', 'folder', undefined)).toBe('(a OR b)')
+  })
+
+  it('tells a tree that asks for words', () => {
+    expect(asksText({ or: [{ from: 'a' }, { not: { text: 'b' } }] })).toBe(true)
+    expect(asksText({ and: [{ from: 'a' }, { not: { unread: true } }] })).toBe(false)
+    expect(asksText(undefined)).toBe(false)
   })
 
   it('finds the account account: names as the backend does', () => {

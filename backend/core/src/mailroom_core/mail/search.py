@@ -4,7 +4,7 @@
 import re
 from dataclasses import dataclass
 from functools import partial
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, Literal
 
 from mailroom_core.mail._mime import header_text, text_value
 from mailroom_core.mail.errors import MailError
@@ -16,7 +16,7 @@ from mailroom_core.mail.ref import MessageRef, check_fresh, parse_ref
 from mailroom_core.mail.selected import search_uids
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Iterator, Mapping, Sequence
     from datetime import date
 
     from mailroom_core.mail.imap import MailboxContext, MailConnections
@@ -53,6 +53,113 @@ class ThreadKey:
     """Gmail's thread id (`X-GM-THRID`), on a server with `X-GM-EXT-1`."""
 
 
+type TermField = Literal[
+    "sender",
+    "to",
+    "subject",
+    "text",
+    "since",
+    "before",
+    "unread",
+    "flagged",
+    "handled",
+    "has_attachment",
+]
+
+
+@dataclass(frozen=True, slots=True)
+class SearchTerm:
+    """One criterion of a `SearchCondition`, as `SearchQuery`'s field `field` holds it: a text
+    (contains), a day, or a boolean (`has_attachment` true only)."""
+
+    field: TermField
+    value: str | date | bool
+
+
+@dataclass(frozen=True, slots=True)
+class AllOf:
+    """Every one of `terms` matches."""
+
+    terms: tuple[SearchCondition, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class AnyOf:
+    """At least one of `terms` matches."""
+
+    terms: tuple[SearchCondition, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Negated:
+    """`term` does not match."""
+
+    term: SearchCondition
+
+
+type SearchCondition = SearchTerm | AllOf | AnyOf | Negated
+"""A tree of criteria: the groups of the search syntax (OR, a negation, parentheses)."""
+
+_ATTACHMENT_NEGATED: Final = (
+    "Mail without attachments can be searched on Gmail, or where the index reads the folder; "
+    "this mail server can only approximate attachments, so the search is refused."
+)
+
+
+def search_terms(condition: SearchCondition) -> Iterator[tuple[SearchTerm, bool]]:
+    """Each term of `condition`, and whether it is negated (under an odd number of `Negated`)."""
+
+    def walk(node: SearchCondition, negated: bool) -> Iterator[tuple[SearchTerm, bool]]:
+        if isinstance(node, SearchTerm):
+            yield node, negated
+        elif isinstance(node, Negated):
+            yield from walk(node.term, not negated)
+        else:
+            for term in node.terms:
+                yield from walk(term, negated)
+
+    return walk(condition, False)
+
+
+def _term_keys(term: SearchTerm, *, gmail: bool, negated: bool) -> list[object]:
+    """One term as SEARCH keys; on Gmail `has_attachment` is X-GM-RAW's `has:attachment`, else
+    the `multipart/mixed` approximation, refused (`unsupported`) when negated."""
+    field, value = term.field, term.value
+    if field == "has_attachment":
+        if gmail:
+            return ["X-GM-RAW", "has:attachment"]
+        if negated:
+            raise MailError("unsupported", _ATTACHMENT_NEGATED)
+        return ["HEADER", "Content-Type", "multipart/mixed"]
+    if field == "unread":
+        return ["UNSEEN" if value else "SEEN"]
+    if field == "flagged":
+        return ["FLAGGED" if value else "UNFLAGGED"]
+    if field == "handled":
+        return [HandledKey(bool(value))]
+    key = {"sender": "FROM", "to": "TO", "subject": "SUBJECT", "text": "TEXT"}.get(field)
+    return [key or ("SINCE" if field == "since" else "BEFORE"), value]
+
+
+def condition_keys(
+    condition: SearchCondition, *, gmail: bool = False, negated: bool = False
+) -> list[object]:
+    """`condition` as core's `Criteria`: an `AllOf` its terms' keys one after the other, an
+    `AnyOf` IMAP's binary OR nested (`OR a b`, a balanced tree), a `Negated` `NOT`, each operand
+    a parenthesised group, so that a literal never opens one. `ValueError` for an `AllOf` or
+    `AnyOf` of no term, which IMAP has no way to say."""
+    if isinstance(condition, SearchTerm):
+        return _term_keys(condition, gmail=gmail, negated=negated)
+    if isinstance(condition, Negated):
+        return ["NOT", condition_keys(condition.term, gmail=gmail, negated=not negated)]
+    if not condition.terms:
+        raise ValueError(f"{type(condition).__name__} of no term")
+    parts = [condition_keys(term, gmail=gmail, negated=negated) for term in condition.terms]
+    if isinstance(condition, AllOf):
+        return [key for part in parts for key in part]
+    return _any_of(parts)
+
+
 @dataclass(frozen=True, slots=True)
 class SearchQuery:
     """A search's criteria, all of which must match; none matches everything."""
@@ -77,11 +184,27 @@ class SearchQuery:
     approximation (sent as multipart/mixed). False is ignored."""
     gmail_query: str | None = None
     """Gmail search syntax (X-GM-RAW); Gmail accounts only, else `unsupported`."""
+    where: SearchCondition | None = None
+    """A tree of criteria that must match too: OR, negation and groups."""
+
+    def reads_text(self) -> bool:
+        """Whether the query asks for a body's text (`text`, or a text term of `where`)."""
+        return self.text is not None or any(term.field == "text" for term, _ in self._where_terms())
+
+    def asks_attachment(self) -> bool:
+        """Whether the query asks about attachments, which Gmail answers through X-GM-RAW."""
+        return self.has_attachment is True or any(
+            term.field == "has_attachment" for term, _ in self._where_terms()
+        )
+
+    def _where_terms(self) -> Iterator[tuple[SearchTerm, bool]]:
+        return iter(()) if self.where is None else search_terms(self.where)
 
     def criteria(self, *, gmail: bool = False) -> list[object]:
         """As core's own `Criteria` (written by `search_arguments`, not imapclient), imapflow's
-        compilation of the TypeScript query; for an account whose capabilities say `gmail`,
-        `has_attachment` goes into X-GM-RAW, since Gmail ignores SEARCH HEADER."""
+        compilation of the TypeScript query, then `where`'s (`condition_keys`); for an account
+        whose capabilities say `gmail`, `has_attachment` goes into X-GM-RAW, since Gmail ignores
+        SEARCH HEADER. `unsupported` for a negated attachment term elsewhere."""
         out: list[object] = []
         for key, value in (
             ("FROM", self.sender),
@@ -109,6 +232,8 @@ class SearchQuery:
                 out += ["HEADER", "Content-Type", "multipart/mixed"]
         if raw is not None:
             out += ["X-GM-RAW", raw]
+        if self.where is not None:
+            out += condition_keys(self.where, gmail=gmail)
         return out or ["ALL"]
 
 
@@ -139,6 +264,31 @@ def read_folders(
     return with_subfolders(connections.folders(account), folder, account)
 
 
+def search_paths(
+    connections: MailConnections, account: int, folder: str, *, subfolders: bool
+) -> list[str]:
+    """The folders a search of `folder` reads in `account`: `searchable_folders` for
+    `ALL_FOLDERS`, else `read_folders`."""
+    if folder == ALL_FOLDERS:
+        return searchable_folders(connections, account)
+    return read_folders(connections, account, folder, subfolders=subfolders)
+
+
+def search_criteria(connections: MailConnections, account: int, query: SearchQuery) -> Criteria:
+    """`query`'s criteria as the server of `account` is searched with them: on Gmail
+    `has_attachment` goes into X-GM-RAW, so the capabilities are asked only when the query needs
+    them. `unsupported` for a `gmail_query` elsewhere, and for a negated attachment term."""
+    gmail = (query.gmail_query is not None or query.asks_attachment()) and connections.capabilities(
+        account
+    ).gmail
+    if query.gmail_query is not None and not gmail:
+        raise MailError(
+            "unsupported",
+            f"gmail_query works only on Gmail accounts; account {account} is not one.",
+        )
+    return query.criteria(gmail=gmail)
+
+
 def search_sources(
     connections: MailConnections,
     account: int,
@@ -147,24 +297,10 @@ def search_sources(
     *,
     subfolders: bool,
 ) -> tuple[list[str], Criteria]:
-    """The folders a search of `folder` reads in `account` (`searchable_folders` for
-    `ALL_FOLDERS`, else `read_folders`), and `query`'s criteria there: on Gmail
-    `has_attachment` goes into X-GM-RAW, so the capabilities are asked only when the query needs
-    them. `unsupported` for a `gmail_query` elsewhere."""
-    gmail = (
-        query.gmail_query is not None or query.has_attachment is True
-    ) and connections.capabilities(account).gmail
-    if query.gmail_query is not None and not gmail:
-        raise MailError(
-            "unsupported",
-            f"gmail_query works only on Gmail accounts; account {account} is not one.",
-        )
-    folders = (
-        searchable_folders(connections, account)
-        if folder == ALL_FOLDERS
-        else read_folders(connections, account, folder, subfolders=subfolders)
-    )
-    return folders, query.criteria(gmail=gmail)
+    """The folders a search of `folder` reads in `account` (`search_paths`) and `query`'s
+    criteria there (`search_criteria`, whose refusals it raises)."""
+    criteria = search_criteria(connections, account, query)
+    return search_paths(connections, account, folder, subfolders=subfolders), criteria
 
 
 def list_messages(

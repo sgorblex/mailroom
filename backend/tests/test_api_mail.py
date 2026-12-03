@@ -53,8 +53,10 @@ from mailroom_core.mail import (
     MailConnections,
     MailError,
     MessageRef,
+    Negated,
     Page,
     SearchQuery,
+    SearchTerm,
     ThreadKey,
     format_ref,
     parse_handled,
@@ -318,7 +320,7 @@ def test_search_reads_the_fields_and_leaves_junk_out(mailbox: Mailbox) -> None:
 
     assert detail(post(account=2)) == (404, "not_found")
     assert post(since="2026-02-30").status_code == 422
-    assert post(query="shop").status_code == 422  # an unknown field is refused
+    assert post(words="shop").status_code == 422  # an unknown field is refused
     assert post(sender="shop").status_code == 422  # the field is "from"
     for field in ("account", "folder", "limit"):
         assert post(**{field: None}).status_code == 422
@@ -1895,6 +1897,37 @@ def test_an_all_accounts_search_asks_gmail_for_attachments_its_own_way(
     )
     assert connections.asked == []
     assert read["criteria"] == {"gmail": ["UNSEEN"], "plain": ["UNSEEN"]}
+
+
+def test_an_all_accounts_search_read_live_fails_only_the_account_refusing_its_criteria(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A negated attachment read live off Gmail fails that account alone (``unsupported``);
+    the refusal is raised only for the live read, the index answers it."""
+    from mailroom.mail.service import read as service_read
+
+    read: dict[str, Any] = {}
+
+    def read_page(_connections: Any, sources: Any, criteria: Any, **kwargs: Any) -> Page:
+        read.update(sources=list(sources), criteria=criteria)
+        return Page((), None, tuple(kwargs["account_failures"]))
+
+    monkeypatch.setattr(service_read.core, "read_page", read_page)
+    connections: Any = _GmailConnections()
+    page = service_read._search_accounts(  # noqa: SLF001 - the criteria per account, without IMAP
+        connections,
+        ["gmail", "plain"],
+        _finds(
+            connections, "INBOX", SearchQuery(where=Negated(SearchTerm("has_attachment", True)))
+        ),
+        limit=10,
+        cursor=None,
+    )
+    assert read["criteria"] == {"gmail": ["NOT", ["X-GM-RAW", "has:attachment"]]}
+    assert [source.account for source in read["sources"]] == ["gmail"]
+    assert [(f.account, f.folder, f.code) for f in page.failures] == [
+        ("plain", None, "unsupported")
+    ]
 
 
 class _Sessions:

@@ -102,7 +102,8 @@ def _flag(on: bool | None, yes: str, no: str) -> Spec | None:
 
 def search_draft(query: SearchQuery) -> SearchDraft:
     """The draft for a search: what it asks of From, To, Subject and the flags, all of them
-    (``and``); ``nothing_to_filter`` when none of its fields has a criterion."""
+    (``and``), its groups (``where``) left out; ``nothing_to_filter`` when none of its fields
+    has a criterion."""
     sender = query.sender
     if sender is not None and names_public_provider(sender, pattern=False):
         sender = None
@@ -129,6 +130,7 @@ def search_draft(query: SearchQuery) -> SearchDraft:
             ("before", query.before),
             ("has_attachment", query.has_attachment or None),
             ("gmail_query", query.gmail_query),
+            ("query", query.where),
         )
         if value is not None
     ]
