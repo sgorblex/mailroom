@@ -6,6 +6,9 @@ import { expectNoAxeViolations } from '@/test/axe.ts'
 import { FILTER_EDITED, type FakeState, HOME, sentBody, stubFiltersApi, WORK } from '@/test/fake-filters-api.ts'
 import { formatDay } from '@/lib/format.ts'
 import { renderFiltersApp } from '@/test/filters-app.tsx'
+import { createQueryClient } from '@/lib/query-client.ts'
+
+import { ruleSetsKey } from './queries.ts'
 
 const NEWS_SPEC = {
   criterion: { type: 'from_contains', args: { addr: 'news@' } },
@@ -55,6 +58,19 @@ async function filterList(): Promise<HTMLElement> {
 }
 
 describe('RuleSetScreen', () => {
+  it('marks the cached lists of rule sets stale once it changes one', async () => {
+    stubFiltersApi(state())
+    const queryClient = createQueryClient()
+    renderFiltersApp('/filters/1', { queryClient })
+    await filterList()
+    queryClient.setQueryData(ruleSetsKey(WORK), [])
+    expect(queryClient.getQueryState(ruleSetsKey(WORK))?.isInvalidated).toBe(false)
+    await userEvent.click(within(await filterList()).getByRole('switch', { name: 'Enable Newsletters' }))
+    await vi.waitFor(() => {
+      expect(queryClient.getQueryState(ruleSetsKey(WORK))?.isInvalidated).toBe(true)
+    })
+  })
+
   it('passes axe, a filter open in the editor', async () => {
     stubFiltersApi(state())
     renderFiltersApp('/filters/1')

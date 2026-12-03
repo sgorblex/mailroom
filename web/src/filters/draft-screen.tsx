@@ -32,6 +32,7 @@ import { useFolders } from './folders.ts'
 import { filterErrorMessage } from './messages.ts'
 import { readSpec } from './spec.ts'
 import { readVocabulary, VocabularyError, type Vocabulary } from './vocabulary.ts'
+import { useRuleSetsChanged } from './queries.ts'
 import { FILTERS_NS } from './i18n.ts'
 
 const DRAFT_ACTION = { type: 'no_op' }
@@ -277,6 +278,7 @@ function DraftTarget({
   source: Source
 }): ReactElement {
   const { t } = useTranslation(FILTERS_NS)
+  const ruleSetsChanged = useRuleSetsChanged()
   const navigate = useNavigate()
   const folders = useFolders(account.id)
   const keywordsOf = useAccountKeywords()
@@ -325,6 +327,7 @@ function DraftTarget({
       setChoice(made.id)
     }
     await addFilter(ruleSet.id, fields)
+    ruleSetsChanged()
     await navigate({ to: '/filters/$ruleSetId', params: { ruleSetId: String(ruleSet.id) } })
   }
 

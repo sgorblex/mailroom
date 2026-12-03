@@ -1,31 +1,31 @@
 import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactElement, type RefObject } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from '@tanstack/react-router'
 
 import { AccountName } from '@/accounts/account-name.tsx'
 import { useAccountKeywords } from '@/accounts/accounts-context.ts'
+import { useAccounts } from '@/accounts/accounts-query.ts'
 import { cannotKeepHandled } from '@/accounts/handled.ts'
-import { listAccounts, type Account } from '@/api/accounts.ts'
+import type { Account } from '@/api/accounts.ts'
 import {
   ALL_ACCOUNTS,
   addRuleSet,
   changeRuleSet,
-  listRuleSets,
   removeRuleSet,
   type RuleSetAccount,
   type RuleSetFields,
   type RuleSetListed,
 } from '@/api/filters.ts'
 import { apiErrorMessage } from '@/api/http.ts'
-import { listMutedThreads, type MutedThread } from '@/api/mail.ts'
+import type { MutedThread } from '@/api/mail.ts'
 import { AuthContext } from '@/auth/auth-context.ts'
 import { ConfirmRemoval } from '@/components/confirm-removal.tsx'
 import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
 import { Switch } from '@/components/ui/switch.tsx'
 import { isTyping } from '@/lib/typing.ts'
-import { useLoad } from '@/lib/use-load.ts'
 import { cn } from '@/lib/utils.ts'
 
 import { folderLabel, triggerSummary } from './describe.ts'
@@ -33,6 +33,7 @@ import { findIn, searchable, searchWords, type Searchable } from './find.ts'
 import { useFolders } from './folders.ts'
 import { filterErrorMessage } from './messages.ts'
 import { MutedThreads } from './muted-threads.tsx'
+import { mutedQuery, ruleSetsKey, ruleSetsQuery } from './queries.ts'
 import { RuleSetForm } from './rule-set-form.tsx'
 import { FILTERS_NS } from './i18n.ts'
 
@@ -54,23 +55,19 @@ const sectionHeading = (owner: RuleSetAccount): string =>
  */
 export function FiltersScreen(): ReactElement {
   const { t } = useTranslation(FILTERS_NS)
-  const { state: accounts, retry } = useLoad(listAccounts, (error) =>
-    apiErrorMessage(error, t('accounts.loadFailed')),
-  )
+  // Cached, so the preload can fetch them before the screen is first opened; read again on each
+  // opening all the same, the cached lists shown meanwhile.
+  const accounts = useAccounts('always')
+  const retry = (): void => void accounts.refetch()
   const mail = useContext(AuthContext)?.features.has('mail') === true
-  const loadMuted = useCallback(
-    (signal: AbortSignal) => (mail ? listMutedThreads(signal) : Promise.resolve(NOTHING_MUTED)),
-    [mail],
-  )
-  const { state: muted, retry: reloadMuted } = useLoad(loadMuted, (error) =>
-    apiErrorMessage(error, t('filters.muted.loadFailed')),
-  )
+  const muted = useQuery({ ...mutedQuery, enabled: mail, refetchOnMount: 'always' })
+  const reloadMuted = (): void => void muted.refetch()
   const [query, setQuery] = useState('')
   const [listed, setListed] = useState<ReadonlyMap<RuleSetAccount, RuleSetListed[]>>(new Map())
   const onListed = useCallback((owner: RuleSetAccount, ruleSets: RuleSetListed[]) => {
     setListed((before) => new Map(before).set(owner, ruleSets))
   }, [])
-  const accountList = accounts.kind === 'loaded' ? accounts.value : NO_ACCOUNTS
+  const accountList = accounts.data ?? NO_ACCOUNTS
   const words = searchWords(query)
   const searchables = useMemo(() => searchableRuleSets(listed, accountList, t), [listed, accountList, t])
   const found = words.length === 0 ? null : findRuleSets(searchables, words)
@@ -82,20 +79,21 @@ export function FiltersScreen(): ReactElement {
         <h1 className="text-2xl font-semibold tracking-tight">{t('filters.title')}</h1>
         <p className="max-w-[65ch] text-sm text-muted-foreground">{t('filters.intro')}</p>
       </header>
-      {accounts.kind === 'loading' && (
+      {accounts.isPending && (
         <p role="status" className="text-muted-foreground">
           {t('accounts.loading')}
         </p>
       )}
-      {accounts.kind === 'failed' && (
+      {/* Also when a list is cached: shown still, but no longer up to date. */}
+      {accounts.isError && (
         <div className="flex flex-col items-start gap-3">
-          <p role="alert">{accounts.message}</p>
+          <p role="alert">{apiErrorMessage(accounts.error, t('accounts.loadFailed'))}</p>
           <Button variant="outline" size="sm" onClick={retry}>
             {t('auth.retry')}
           </Button>
         </div>
       )}
-      {accounts.kind === 'loaded' && accounts.value.length === 0 && (
+      {accounts.data?.length === 0 && (
         <p className="text-muted-foreground">
           {t('filters.noAccounts')}{' '}
           <Link to="/settings/accounts" className="text-foreground underline underline-offset-4">
@@ -103,9 +101,9 @@ export function FiltersScreen(): ReactElement {
           </Link>
         </p>
       )}
-      {muted.kind === 'failed' && (
+      {muted.isError && (
         <div className="flex flex-col items-start gap-3">
-          <p role="alert">{muted.message}</p>
+          <p role="alert">{apiErrorMessage(muted.error, t('filters.muted.loadFailed'))}</p>
           <Button variant="outline" size="sm" onClick={reloadMuted}>
             {t('auth.retry')}
           </Button>
@@ -121,7 +119,7 @@ export function FiltersScreen(): ReactElement {
         <AccountRuleSets
           key={account.id}
           account={account}
-          muted={muted.kind === 'loaded' ? muted.value.filter((thread) => thread.account_id === account.id) : NOTHING_MUTED}
+          muted={muted.data?.filter((thread) => thread.account_id === account.id) ?? NOTHING_MUTED}
           onUnmuted={reloadMuted}
           found={found}
           hidden={noneFound(found, listed.get(account.id))}
@@ -416,42 +414,44 @@ function RuleSets({
 }): ReactElement {
   const { t } = useTranslation(FILTERS_NS)
   const navigate = useNavigate()
-  const load = useCallback((signal: AbortSignal) => listRuleSets(owner, signal), [owner])
-  const { state: ruleSets, retry: reload, update } = useLoad(load, (error) =>
-    filterErrorMessage(t, error, t('filters.loadFailed')),
-  )
+  const queryClient = useQueryClient()
+  const query = useQuery({ ...ruleSetsQuery(owner), refetchOnMount: 'always' })
+  const listedHere = query.data
+  const reload = (): void => void query.refetch()
   const [adding, setAdding] = useState(false)
   const own = useRef<HTMLButtonElement>(null)
   const addTrigger = given ?? own
   useEffect(() => {
-    if (ruleSets.kind === 'loaded') {
-      onListed(owner, ruleSets.value)
+    if (listedHere !== undefined) {
+      onListed(owner, listedHere)
     }
-  }, [ruleSets, owner, onListed])
-  const shown = ruleSets.kind === 'loaded' ? ruleSets.value.filter((ruleSet) => found?.has(ruleSet.id) ?? true) : []
-  // The switch shows the list, and the search reads it: a change is written into it.
+  }, [listedHere, owner, onListed])
+  const shown = listedHere?.filter((ruleSet) => found?.has(ruleSet.id) ?? true) ?? []
+  // The switch shows the cached list, so a change is written into it.
   const changed = (ruleSet: RuleSetListed): void => {
-    update((before) => before.map((kept) => (kept.id === ruleSet.id ? ruleSet : kept)))
+    queryClient.setQueryData<RuleSetListed[]>(ruleSetsKey(owner), (before) =>
+      before?.map((kept) => (kept.id === ruleSet.id ? ruleSet : kept)),
+    )
   }
 
   return (
     <>
-      {ruleSets.kind === 'loading' && (
+      {query.isPending && (
         <p role="status" className="text-sm text-muted-foreground">
           {t('filters.loading')}
         </p>
       )}
-      {ruleSets.kind === 'failed' && (
+      {query.isError && (
         <div className="flex flex-col items-start gap-3">
           <p role="alert" className="text-sm">
-            {ruleSets.message}
+            {filterErrorMessage(t, query.error, t('filters.loadFailed'))}
           </p>
           <Button variant="outline" size="sm" onClick={reload}>
             {t('auth.retry')}
           </Button>
         </div>
       )}
-      {ruleSets.kind === 'loaded' && ruleSets.value.length === 0 && !adding && (
+      {listedHere?.length === 0 && !adding && (
         <p className="text-sm text-muted-foreground">{t('filters.noRuleSets')}</p>
       )}
       {shown.length > 0 && (
@@ -463,6 +463,10 @@ function RuleSets({
               foundIn={found?.get(ruleSet.id) ?? []}
               onChanged={changed}
               onRemoved={() => {
+                // Gone at once, the cached list shown meanwhile left without it.
+                queryClient.setQueryData<RuleSetListed[]>(ruleSetsKey(owner), (before) =>
+                  before?.filter((kept) => kept.id !== ruleSet.id),
+                )
                 reload()
                 // The row goes: focus stays in these rule sets.
                 requestAnimationFrame(() => addTrigger.current?.focus())

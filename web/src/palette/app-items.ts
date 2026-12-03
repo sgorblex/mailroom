@@ -5,11 +5,12 @@ import { useNavigate } from '@tanstack/react-router'
 
 import { listAccounts } from '@/api/accounts.ts'
 import { DENSITIES, READING_PANES, TEXT_SIZES, THEMES } from '@/api/auth.ts'
-import { ALL_ACCOUNTS, listRuleSets, type RuleSetAccount } from '@/api/filters.ts'
+import { ALL_ACCOUNTS, type RuleSetAccount } from '@/api/filters.ts'
 import { apiErrorMessage } from '@/api/http.ts'
 import { AuthContext, useAppearance } from '@/auth/auth-context.ts'
 import { folderLabel } from '@/filters/describe.ts'
 import { navPages } from '@/auth/nav-pages.ts'
+import { ruleSetsQuery } from '@/filters/queries.ts'
 import { ACCOUNTS_KEY } from '@/mail/queries.ts'
 import { offeredCategories, offeredSections, sectionTitle, type SettingsSection } from '@/settings/registry.ts'
 import { placeWhere, sectionPlaces, useAvailableSections, useOpenPlace } from '@/settings/settings-search.ts'
@@ -90,10 +91,9 @@ export function useAppPaletteItems(signOut: SignOutEntry | undefined, onFailure:
   const owners: RuleSetAccount[] = filters ? [ALL_ACCOUNTS, ...(accounts.data ?? []).map((account) => account.id)] : []
   const ruleSets = useQueries({
     queries: owners.map((owner) => ({
-      queryKey: ['palette', 'ruleSets', owner],
-      queryFn: ({ signal }: { signal: AbortSignal }) => listRuleSets(owner, signal),
-      // The filters screens keep their rule sets outside this cache: read again each time the
-      // palette opens, the last list shown meanwhile, so a rename or a new one is never missed.
+      ...ruleSetsQuery(owner),
+      // A rule set's own page does not write into this cache: read again each time the palette
+      // opens, the last list shown meanwhile, so a rename or a new one is never missed.
       staleTime: 0,
     })),
   })

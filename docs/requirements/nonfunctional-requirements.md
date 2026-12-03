@@ -8,7 +8,7 @@ Engineering baseline for Mailroom. Product scope: [`../REQUIREMENTS.md`](../REQU
 | --- | --- |
 | Backend | Python 3.14+ (dev pin 3.15 via mise), FastAPI, SQLAlchemy 2 (sync) + psycopg 3, Alembic, uv; PyJWT and httpx for OIDC; dnspython and lxml for account autoconfiguration |
 | Worker | procrastinate (psycopg 3) on the app's database, `python -m mailroom.worker`; it also watches folders over IMAP IDLE and syncs the mail index |
-| Web | React 19 with React Compiler (Babel through `@rolldown/plugin-babel`; the message list opts out with `'use no memo'`, as TanStack Virtual's virtualizer changes in place, and so does `useBackCloses`, whose nested sheets' effects it mixed up), Vite, TanStack Router (code-based routes), TanStack Query (in-memory cache of the mail screen's reads), TanStack Virtual (the message list), Tailwind 4 + shadcn (`web/components.json`) with the app's own tokens (`web/src/index.css`), the Figtree font bundled from `@fontsource-variable/figtree`, Downshift (headless combobox: the command palette, the settings search), TipTap 3 (the composer's rich-text editor, loaded with it), i18next, Zod at the API boundary, ESLint `strictTypeChecked` (no Prettier) |
+| Web | React 19 with React Compiler (Babel through `@rolldown/plugin-babel`; the message list opts out with `'use no memo'`, as TanStack Virtual's virtualizer changes in place, and so does `useBackCloses`, whose nested sheets' effects it mixed up), Vite, TanStack Router (code-based routes), TanStack Query (in-memory cache of the API's reads: the mail screen's, the Home summary, the accounts and the Filters lists), TanStack Virtual (the message list), Tailwind 4 + shadcn (`web/components.json`) with the app's own tokens (`web/src/index.css`), the Figtree font bundled from `@fontsource-variable/figtree`, Downshift (headless combobox: the command palette, the settings search), TipTap 3 (the composer's rich-text editor, loaded with it), i18next, Zod at the API boundary, ESLint `strictTypeChecked` (no Prettier) |
 | Database | PostgreSQL 18 |
 | Tests | pytest (+ xdist, one database per worker cloned from the migrated `mailroom_test`), Vitest (`node` and `jsdom` projects) with axe-core for accessibility |
 | Containers | Podman, `mailroom-api` and `mailroom-web` images; Quadlet for deploy |
@@ -325,6 +325,20 @@ What they are: [`../REQUIREMENTS.md`](../REQUIREMENTS.md) — *Editions*. Code:
   that opens on it (`/mail`, or `/` for a user whose home is mail): it is fetched alongside
   `/me`, from what this browser kept of the last one (`mailroom.ui.opening`: the home and whether
   mail ran), and not where that said mail was off; `/me` still decides what is shown.
+- **Cold screens are preloaded** once signed in (`web/src/auth/preload-screens.ts`, once per user
+  and page load): two seconds after the screen opened, once its own reads are done, and one at a
+  time as the tab is shown and the page idle (`requestIdleCallback`, a timer where it is missing),
+  the chunks of the screens it offers that load when first opened (Mail, Filters, a rule set, a
+  drafted filter, Activity, each settings category offered, *Instance* to an admin only), never a
+  feature's that is off. Then their data, into the cache the screens read (shown at once on
+  opening, read again behind it): the Home summary, the accounts, and with filters each account's
+  rule sets, those for all accounts and the muted conversations, kept for the page's life rather
+  than the cache's five minutes, marked stale when changed elsewhere (a rule set's page, a filter
+  drafted, the spam offer, a mute), and shown with an error beside them when a read again fails.
+  A sign-out empties the cache, so the next sign-in preloads again. Each of these is read from the
+  app's tables alone; nothing the preload asks logs in to a mail server (no folder lists, quotas,
+  keywords, signatures or vacation replies). Nothing at all on data saver (`saveData`) or a
+  `2g`/`slow-2g` connection; a failure is dropped (`console.debug`), and the screen loads it again.
 - **Account and user removal** still delete the filter rows of what they remove whatever the
   features: cleaning up is the base's job.
 - **`/api/v1/auth/me` names the features to anyone,** signed in or not, so the web app knows them

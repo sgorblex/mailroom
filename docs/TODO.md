@@ -383,7 +383,7 @@ To discuss before this milestone starts; none of it is decided.
 - [x] **Unread rows stand out** — read and unread rows are not distinct enough in the message list:
       an unread row has a dot before its subject, bold text and the date in the accent; read rows
       are dimmed.
-- [ ] **Preload cold screens** — a screen never opened yet (Filters, say) has its code and data
+- [x] **Preload cold screens** — a screen never opened yet (Filters, say) has its code and data
       fetched in the background.
 - [x] **Find a filter** — rule sets searchable by name, folder, trigger or content, links jumping
       to each account's, and a rule set's page listing the others on its folder.

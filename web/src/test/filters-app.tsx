@@ -1,5 +1,5 @@
 import { render } from '@testing-library/react'
-import { QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
 import {
   createMemoryHistory,
   createRootRoute,
@@ -22,9 +22,13 @@ import { renderSignedIn } from './signed-in.tsx'
 
 /**
  * The filters screens at `path`, in a router of their own, with Accounts and Mail as placeholders;
- * its history. With `features`, signed in on an instance with them (else no `AuthProvider`).
+ * its history. With `features`, signed in on an instance with them (else no `AuthProvider`); with
+ * `queryClient`, on that cache.
  */
-export function renderFiltersApp(path: string, { features }: { features?: Feature[] } = {}): RouterHistory {
+export function renderFiltersApp(
+  path: string,
+  { features, queryClient = createQueryClient() }: { features?: Feature[]; queryClient?: QueryClient } = {},
+): RouterHistory {
   const rootRoute = createRootRoute({ component: Outlet })
   const accountsRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -61,9 +65,9 @@ export function renderFiltersApp(path: string, { features }: { features?: Featur
   vi.stubGlobal('scrollTo', vi.fn())
   const app = <RouterProvider router={router} />
   if (features === undefined) {
-    render(<QueryClientProvider client={createQueryClient()}>{app}</QueryClientProvider>)
+    render(<QueryClientProvider client={queryClient}>{app}</QueryClientProvider>)
   } else {
-    renderSignedIn(app, { username: 'alice', is_admin: false, time_zone: null, mark_read_subfolders: true, index_max_age_days: null, conversations: true, undo_send_seconds: 10 }, features)
+    renderSignedIn(app, { username: 'alice', is_admin: false, time_zone: null, mark_read_subfolders: true, index_max_age_days: null, conversations: true, undo_send_seconds: 10 }, features, queryClient)
   }
   return history
 }

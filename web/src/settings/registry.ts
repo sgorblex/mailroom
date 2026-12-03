@@ -101,6 +101,19 @@ const security = (): Promise<typeof import('@/settings/sections/security.tsx')> 
 const apps = (): Promise<typeof import('@/settings/sections/apps.tsx')> => import('@/settings/sections/apps.tsx')
 const instance = (): Promise<typeof import('@/settings/sections/instance.tsx')> => import('@/settings/sections/instance.tsx')
 
+/** Each category's code, the module its sections' nodes load: what the preload fetches ahead. */
+export const CATEGORY_CODE: Record<SettingsCategory, () => Promise<unknown>> = {
+  general,
+  appearance,
+  reading,
+  writing,
+  notifications,
+  accounts,
+  security,
+  apps,
+  instance,
+}
+
 /** The names of the components in module `M` that take props `P`. */
 type Taking<M, P> = { [K in keyof M]: M[K] extends ComponentType<P> ? K : never }[keyof M]
 
