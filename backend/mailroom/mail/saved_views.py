@@ -2,8 +2,8 @@
 some folders of any of their accounts, or a search in the search syntax, named and ordered in the
 sidebar, and the built-in *All inboxes* (INBOX of every account, with its subfolders or
 without), which is no row. Each is read from the mail index only (``service.view_messages``).
-Removing an account drops its folders from every view (``mailroom.accounts.app_data``); the views
-go with their user."""
+A folder renamed or deleted, or an account removed, is followed by the views
+(``mailroom.mail.view_scopes``); the views go with their user."""
 
 from __future__ import annotations
 
@@ -57,9 +57,10 @@ def views_of(db: Session, user_id: int) -> list[SavedView]:
     return list(db.scalars(query.order_by(SavedView.position, SavedView.id)))
 
 
-def owned_view(db: Session, user_id: int, view_id: int) -> SavedView:
-    """The user's view, or ``not_found``."""
-    view = db.scalar(select(SavedView).where(SavedView.id == view_id, SavedView.user_id == user_id))
+def owned_view(db: Session, user_id: int, view_id: int, *, lock: bool = False) -> SavedView:
+    """The user's view, or ``not_found``; its row ``lock``ed until the commit, for a change."""
+    query = select(SavedView).where(SavedView.id == view_id, SavedView.user_id == user_id)
+    view = db.scalar(query.with_for_update() if lock else query)
     if view is None:
         raise Refusal("not_found", "view_not_found", "No such view.")
     return view
@@ -89,11 +90,26 @@ def _parsed(query: str) -> ParsedSearch:
         raise Refusal("invalid", "invalid_argument", error.message) from None
 
 
-def _query(query: str) -> str:
-    """``query`` once it parses and the index can answer it (no text)."""
+def _own_number(parsed: ParsedSearch, accounts: Sequence[int]) -> None:
+    """Refuses (``not_found``) an ``account:`` naming by its number an account not among
+    ``accounts``, which would read nothing."""
+    written = parsed.account
+    if (
+        written is not None
+        and written.isascii()
+        and written.isdigit()
+        and int(written) not in accounts
+    ):
+        raise account_not_found(coded=True)
+
+
+def _query(query: str, accounts: Sequence[int]) -> str:
+    """``query`` once it parses, the index can answer it (no text) and an account number in it
+    is the user's."""
     parsed = _parsed(query)
     if parsed.text is not None:
         raise Refusal("invalid", "invalid_argument", service.TEXT_REFUSED)
+    _own_number(parsed, accounts)
     return query.strip()
 
 
@@ -139,7 +155,7 @@ def create_view(
         user_id=user_id,
         name=name,
         sources=None if sources is None else _sources(sources, accounts),
-        query=None if query is None else _query(query),
+        query=None if query is None else _query(query, accounts),
         position=count,
     )
     db.add(view)
@@ -158,8 +174,10 @@ def change_view(
     sources: Sequence[tuple[int, str]] | None = None,
     query: str | None = None,
 ) -> SavedView:
-    """Rename the view, or give it other folders or another search (which it then is)."""
-    view = owned_view(db, user_id, view_id)
+    """Rename the view, or give it other folders or another search (which it then is). Its row is
+    locked, as ``view_scopes`` locks the views it follows a folder change in, so neither's
+    update is lost to the other's."""
+    view = owned_view(db, user_id, view_id, lock=True)
     if name is not None:
         kept = _name(name)
         _check_name(db, user_id, kept, view.id)
@@ -167,7 +185,7 @@ def change_view(
     if sources is not None:
         view.sources, view.query = _sources(sources, accounts), None
     if query is not None:
-        view.sources, view.query = None, _query(query)
+        view.sources, view.query = None, _query(query, accounts)
     _commit(db)
     _log("view_changed", user_id, view_id=view.id)
     return view
@@ -251,7 +269,8 @@ def reading(
     """What ``service.view_messages`` reads for ``view`` (None: *All inboxes*, with
     ``subfolders`` INBOX's subfolders too). A search reads
     ``in:``'s folder (``*``: every folder), else INBOX, of ``account:``'s account, else of
-    every account, as ``POST /search`` does."""
+    every account, as ``POST /search`` does; ``not_found`` for an account that is not the
+    user's."""
     if view is None:
         return _inboxes(ctx, db, user_id, subfolders=subfolders), None
     if view.sources is not None:
@@ -259,10 +278,12 @@ def reading(
     # Checked when saved; refused, not a failure, should the syntax have changed since.
     parsed = _parsed(view.query or "")
     folder = _path(parsed.folder or "INBOX")
+    mine = service.account_ids(ctx, user_id)
+    _own_number(parsed, mine)
     named = (
         service.ALL_ACCOUNTS
         if parsed.account is None
         else service.account_by_name(ctx, user_id, parsed.account)
     )
-    accounts = [named] if isinstance(named, int) else service.account_ids(ctx, user_id)
+    accounts = [named] if isinstance(named, int) else mine
     return [Source(account, folder) for account in accounts], _search_query(parsed)

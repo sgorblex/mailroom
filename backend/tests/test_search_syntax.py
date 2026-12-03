@@ -9,7 +9,13 @@ from typing import Any
 
 import pytest
 
-from mailroom.mail.search_syntax import ParsedSearch, SearchSyntaxError, combined, parse_search
+from mailroom.mail.search_syntax import (
+    ParsedSearch,
+    SearchSyntaxError,
+    combined,
+    parse_search,
+    with_folder,
+)
 
 VECTORS = (
     Path(__file__).resolve().parents[2] / "web" / "src" / "test" / "search-syntax-vectors.json"
@@ -45,3 +51,23 @@ def test_combined_keeps_what_both_ask_and_refuses_a_disagreement() -> None:
     with pytest.raises(SearchSyntaxError) as refused:
         combined(fields, parse_search("from:bob"), "differ")
     assert (refused.value.code, refused.value.message) == ("conflict", "differ")
+
+
+def test_with_folder_rewrites_only_the_in_terms() -> None:
+    renames = {"Old": "New", "Old/Sub": "New/Sub", "Spaced": "Two words", "Plain": 'a"b'}
+
+    def renamed(folder: str) -> str | None:
+        return renames.get(folder, folder)
+
+    assert (
+        with_folder("from:in:Old IN:Old in:Old2 Old", renamed) == "from:in:Old in:New in:Old2 Old"
+    )
+    assert (
+        with_folder('is:unread in:"Old/Sub" account:3', renamed) == "is:unread in:New/Sub account:3"
+    )
+    assert with_folder("in:Spaced", renamed) == 'in:"Two words"'
+    # A folder the syntax cannot write keeps its term.
+    assert with_folder("in:Plain", renamed) == "in:Plain"
+    assert with_folder("account:3  in:Old  is:unread", lambda _: None) == "account:3  is:unread"
+    assert with_folder("is:unread in:Old", lambda _: None) == "is:unread"
+    assert parse_search(with_folder("in:Old subject:x", lambda _: "a:b")).folder == "a:b"

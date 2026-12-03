@@ -1,15 +1,37 @@
 """The search syntax: one line such as ``from:ada is:unread "board meeting"`` as a search's
-criteria, its folder and its account, the keys of ``docs/requirements/mail-client.md``
-(*Search syntax*). Pure: it names an account as written (an id, ``*`` or a name) and leaves
-resolving it to the caller. The web client parses the same grammar in TypeScript; both are held
-to ``web/src/test/search-syntax-vectors.json``."""
+criteria, its folder and its account, the keys of ``docs/requirements/mail-client.md`` (*Search
+syntax*). Pure: it names an account as written (an id, ``*`` or a name), and ``named_accounts``
+resolves that among the accounts the caller gives. The web client parses the same grammar in
+TypeScript; both are held to ``web/src/test/search-syntax-vectors.json``."""
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass, fields, replace
 from datetime import date
-from typing import Any, Final, Literal
+from typing import TYPE_CHECKING, Any, Final, Literal
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
+
+    from mailroom_core.config import AccountConfig
+
+type Every = Literal["*"]
+EVERY: Final[Every] = "*"
+
+
+def named_accounts(written: str, accounts: Sequence[AccountConfig]) -> list[int] | Every:
+    """The accounts a search query's ``account:`` names among ``accounts``: ``*``, every one; an
+    id, by its digits (whether it is among them is the caller's to check); else those whose
+    name, else login, it is, ignoring case. It names an account when this is exactly one."""
+    if written == EVERY:
+        return EVERY
+    if written.isascii() and written.isdigit():
+        return [int(written)]
+    wanted = written.casefold()
+    found = [a.id for a in accounts if (a.name or "").casefold() == wanted]
+    return found or [a.id for a in accounts if a.login.casefold() == wanted]
+
 
 SyntaxCode = Literal["unterminated_quote", "empty_value", "bad_value", "bad_date", "conflict"]
 
@@ -152,6 +174,40 @@ def parse_search(query: str) -> ParsedSearch:
                 raise SearchSyntaxError("bad_value", message)
             parsed = _set(parsed, *flag)
     return replace(parsed, text=" ".join(words)) if words else parsed
+
+
+def _written(value: str) -> str:
+    """``value`` as a term writes it: quoted when it holds a space or a colon, or is empty."""
+    return f'"{value}"' if not value or ":" in value or any(c in _SPACE for c in value) else value
+
+
+def with_folder(query: str, change: Callable[[str], str | None]) -> str:
+    """``query`` with each ``in:`` term's folder passed to ``change``: the term written again
+    with the folder it gives, or dropped, with the spaces after it, for None; the rest of the line
+    as it was. A folder the syntax cannot write (a double quote) keeps its term. ``query`` is one
+    ``parse_search`` takes."""
+    out: list[str] = []
+    at = i = 0
+    while i < len(query):
+        if query[i] in _SPACE:
+            i += 1
+            continue
+        start = i
+        match = _KEY.match(query, i)
+        value, i = _value(query, match.end() if match else i)
+        if match is None or match.group(1).lower() != "in" or not value:
+            continue
+        folder = change(value)
+        if folder == value or (folder is not None and '"' in folder):
+            continue
+        out.append(query[at:start])
+        if folder is None:
+            while i < len(query) and query[i] in _SPACE:
+                i += 1
+        else:
+            out.append(f"in:{_written(folder)}")
+        at = i
+    return ("".join(out) + query[at:]).strip()
 
 
 def combined(first: ParsedSearch, second: ParsedSearch, conflict: str) -> ParsedSearch:

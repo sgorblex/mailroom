@@ -22,6 +22,7 @@ from mailroom.mail import remote_senders
 from mailroom.mail.connections import PASSWORD_MISSING, PASSWORD_MISSING_TEXT, PasswordMissing
 from mailroom.mail.index import reads as index_reads
 from mailroom.mail.index.reads import Conversation
+from mailroom.mail.search_syntax import EVERY, named_accounts
 from mailroom.mail.service._shared import (
     _accounts,
     _call,
@@ -1179,14 +1180,9 @@ def account_by_name(ctx: AppContext, user_id: int, written: str) -> int | AllAcc
     """The account a search query's ``account:`` names: ``*``, an id (its digits; whether it is
     the user's is the search's to check), or the one account whose name, else login, it is,
     ignoring case. ``not_found`` when none is, ``invalid_argument`` when several are."""
-    if written == ALL_ACCOUNTS:
+    found = named_accounts(written, _accounts(ctx, user_id).loaded.settings.account)
+    if found == EVERY:
         return ALL_ACCOUNTS
-    if written.isascii() and written.isdigit():
-        return int(written)
-    wanted = written.casefold()
-    configs = _accounts(ctx, user_id).loaded.settings.account
-    found = [a.id for a in configs if (a.name or "").casefold() == wanted]
-    found = found or [a.id for a in configs if a.login.casefold() == wanted]
     if len(found) == 1:
         return found[0]
     if not found:

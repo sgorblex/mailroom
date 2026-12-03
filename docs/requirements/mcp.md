@@ -68,7 +68,9 @@ Their answers are the routes' JSON. `folder_rename` points every rule set and fi
 the folder at its new path (below, *Safety rules*) and lists their ids; when that fails the folder
 is renamed all the same, `rule_sets_updated` is `false` and a `note` says to fix them. Rule sets
 for all accounts naming it are left as they are and listed in `all_accounts_rule_sets`, with a
-`note` ([`filters.md`](filters.md#folders-renamed-or-deleted)).
+`note` ([`filters.md`](filters.md#folders-renamed-or-deleted)). The user's saved views and
+searches follow a renamed folder, and a deleted one leaves the views, the searches scoped to it
+alone deleted ([`mail-client.md`](mail-client.md) — *Views*); both descriptions say so.
 `folder_delete` deletes the folder's mail **for good**: its `messages` is the `total` from
 `folders_list(counts=true)` the user confirmed, and a changed count is refused, deleting nothing,
 with the new count and the instruction to confirm it with the user before calling again. A

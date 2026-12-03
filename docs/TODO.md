@@ -188,6 +188,9 @@ First, fixes carried over from 0.14.0 testing:
       message's date reads the same from the index as live.
 - [x] **Notification folders follow renames** — the desktop-notification folders follow a
       renamed folder (and its subfolders) and drop a deleted one.
+- [x] **Views follow folders** — saved views' folders and a search's `in:` follow a renamed or
+      deleted folder; removing an account deletes its saved searches; a search naming another
+      user's account number is refused.
 - [x] **Forward from the right address** — the web's forward starts from the identity the message
       arrived at, as a reply and MCP's forward do.
 
