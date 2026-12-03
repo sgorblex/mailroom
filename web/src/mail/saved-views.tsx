@@ -42,7 +42,7 @@ import { Menu, type MenuItem } from '@/components/ui/menu.tsx'
 import { cn } from '@/lib/utils.ts'
 
 import { DefaultFilterDialog } from './default-filter.tsx'
-import { filterOf } from './default-filters.ts'
+import { criteriaProblem, filterOf } from './default-filters.ts'
 import { Buttons } from './folder-dialogs.tsx'
 import { folderTree, type FolderNode } from './folder-tree.ts'
 import { MAIL_NS } from './i18n.ts'
@@ -61,7 +61,7 @@ import {
 } from './queries.ts'
 import { ALL_INBOXES_ICON, ROLE_ICONS } from './role-icons.ts'
 import { isSameFolder, useAccountFolders } from './triage-context.ts'
-import { builtInViewName, overlappingFolders, savableLine, savableSources, viewUnread, type CountedOnce, type ShownView } from './views.ts'
+import { builtInViewName, overlappingFolders, savableSearch, viewUnread, type CountedOnce, type ShownView } from './views.ts'
 
 /** As the server keeps them: a name of 1-100 characters, trimmed. */
 const MAX_VIEW_NAME = 100
@@ -101,9 +101,9 @@ type ViewDialog =
 /**
  * The sidebar's views: the built-in views the user shows (*All inboxes*, then those by role, chosen
  * in "Show in sidebar") and their saved views, each opening its list, with the unread count of its
- * folders where they are listed already (none for a view by role). "New view" makes a view of
- * folders; each saved view's menu edits a view of folders (its name and folders) or renames a
- * search, moves or deletes it.
+ * folders where they are listed already (none for a view by role, nor one keeping a search). "New
+ * view" makes a view of folders; each saved view's menu edits a view of folders (its name and
+ * folders, and the search it keeps in them) or renames a search, moves or deletes it.
  */
 export function ViewsSection({
   accounts,
@@ -302,8 +302,8 @@ export function SavedViewActions({
 
 /**
  * A saved view's actions, as its menu and the command palette run them: edit a view of folders
- * (its name and folders) or rename a search, its default filter, move it up or down, delete it; `newView` makes a view
- * of folders. `dialogs` renders the one open; what each did goes to `onNotice` (`null` as the next
+ * (its name and folders, and the search it keeps in them) or rename a search, its default filter,
+ * move it up or down, delete it; `newView` makes a view of folders. `dialogs` renders the one open; what each did goes to `onNotice` (`null` as the next
  * starts). Deleting the view shown (`current`) goes to `accountId`'s inbox.
  */
 function useViewActions({
@@ -475,7 +475,7 @@ function useViewActions({
   }
 }
 
-/** A view's icon: its role's, *All inboxes*' stack, folders for a view of folders, else a search. */
+/** A view's icon: its role's, *All inboxes*' stack, folders for a view of folders, else (a search, in its folders too) a search. */
 function viewIcon(view: ShownView): LucideIcon {
   return isRoleView(view) ? ROLE_ICONS[ROLE_VIEWS[view]] : view === ALL_INBOXES ? ALL_INBOXES_ICON : view.query === null ? Folders : Search
 }
@@ -579,6 +579,7 @@ function useNameForm(
   initial: string,
   action: ViewAction,
   save: (name: string, close: SheetClose) => Promise<void>,
+  other?: OtherField,
 ): {
   id: string
   name: string
@@ -600,8 +601,9 @@ function useNameForm(
     // Not the search form's, which a dialog opened from it is portalled out of.
     event.stopPropagation()
     setTouched(true)
-    if (missing) {
-      document.getElementById(id)?.focus()
+    const invalid = other?.invalid() ?? null
+    if (missing || invalid !== null) {
+      document.getElementById(missing ? id : (invalid ?? id))?.focus()
       return
     }
     if (busy) {
@@ -610,11 +612,21 @@ function useNameForm(
     setBusy(true)
     setFailure(null)
     save(name.trim(), close).catch((error: unknown) => {
-      setFailure(viewErrorMessage(t, error, action))
+      if (other?.refused(error) !== true) {
+        setFailure(viewErrorMessage(t, error, action))
+      }
       setBusy(false)
     })
   }
   return { id, name, setName, error: touched && missing ? t('views.errors.nameMissing') : null, failure, busy, submit }
+}
+
+/** A field of a view's form besides its name, checked as it is submitted and owning the refusals about it. */
+interface OtherField {
+  /** The id of the field to focus when it cannot be saved as it is (its problem then shown); else `null`. */
+  invalid: () => string | null
+  /** Whether a refusal of the save is about the field, which then shows it. */
+  refused: (failure: unknown) => boolean
 }
 
 function Failure({ text }: { text: string | null }): ReactElement | null {
@@ -701,6 +713,11 @@ function DeleteViewDialog({ view, onCancel, onDone }: { view: SavedView; onCance
   )
 }
 
+/** What is wrong with `line` as the search a view of folders keeps, in the reader's language; `null` for none (empty) or one it can keep. */
+function searchProblem(t: TFunction, line: string): string | null {
+  return line.trim() === '' ? null : criteriaProblem(t, line, { scope: t('views.errors.searchScope'), text: t('views.errors.searchText') })
+}
+
 /** Whether `sources` names the folder `folder` of `account`. */
 function names(sources: readonly ViewSource[], account: AccountId, folder: string): boolean {
   return sources.some((source) => source.account_id === account && isSameFolder(source.folder, folder))
@@ -712,8 +729,9 @@ function sameSources(a: readonly ViewSource[], b: readonly ViewSource[]): boolea
 
 /**
  * A view of folders made (`view` null) or edited: its name and its folders, picked from each
- * account's folder tree, one to `MAX_VIEW_FOLDERS` of them. A new view opens once saved; a changed
- * one's list is read again.
+ * account's folder tree, one to `MAX_VIEW_FOLDERS` of them, and the search it keeps in them, if any
+ * (empty, it lists the folders whole), checked as typed as the server would. A new view opens once
+ * saved; a changed one's list is read again.
  */
 export function ViewFoldersDialog({
   accounts,
@@ -730,9 +748,30 @@ export function ViewFoldersDialog({
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const [chosen, setChosen] = useState<ViewSource[]>(view?.sources ?? [])
+  const [line, setLine] = useState(view?.query ?? '')
+  const [lineTouched, setLineTouched] = useState(false)
+  const [lineRefused, setLineRefused] = useState<string | null>(null)
+  const lineId = useId()
+  const problem = searchProblem(t, line)
+  const lineError = lineRefused ?? (lineTouched ? problem : null)
+  const searchField: OtherField = {
+    invalid: () => {
+      setLineTouched(true)
+      return problem === null ? null : lineId
+    },
+    refused: (failure) => {
+      if (!(failure instanceof ApiRequestError && failure.code === 'invalid_argument' && failure.field('field') === 'query')) {
+        return false
+      }
+      setLineRefused(searchProblem(t, line) ?? t('views.errors.searchRefused'))
+      document.getElementById(lineId)?.focus()
+      return true
+    },
+  }
   const form = useNameForm(view?.name ?? '', 'folders', async (name, close) => {
+    const query = line.trim() === '' ? null : line.trim()
     if (view === null) {
-      const made = await createFolderView(name, chosen)
+      const made = query === null ? await createFolderView(name, chosen) : await createView(name, query, false, chosen)
       queryClient.setQueryData<SavedView[]>(VIEWS_KEY, (old) => (old === undefined ? undefined : [...old, made]))
       void queryClient.invalidateQueries({ queryKey: VIEWS_KEY })
       close(() => {
@@ -741,8 +780,10 @@ export function ViewFoldersDialog({
       })
       return
     }
-    const refolded = !sameSources(chosen, view.sources ?? [])
-    const change = { ...(name === view.name ? {} : { name }), ...(refolded ? { sources: chosen } : {}) }
+    const refolded = !sameSources(chosen, view.sources ?? []) || query !== view.query
+    // Folders and search are given together, the one left out being dropped; its subfolders kept.
+    const kept = query === null ? {} : { query, ...(view.subfolders ? { subfolders: true } : {}) }
+    const change = { ...(name === view.name ? {} : { name }), ...(refolded ? { sources: chosen, ...kept } : {}) }
     const changed = Object.keys(change).length === 0 ? view : await changeView(view.id, change)
     queryClient.setQueryData<SavedView[]>(VIEWS_KEY, (old) => old?.map((each) => (each.id === changed.id ? changed : each)))
     if (refolded) {
@@ -757,7 +798,7 @@ export function ViewFoldersDialog({
     close(() => {
       onDone(changed)
     })
-  })
+  }, searchField)
 
   const title = view === null ? t('views.new') : t('views.editTitle', { name: view.name })
   return (
@@ -774,6 +815,32 @@ export function ViewFoldersDialog({
           <NameField id={form.id} value={form.name} error={form.error} onChange={form.setName} />
           <FolderSourcesField accounts={accounts} legend={t('views.folders')} chosen={chosen} onChange={setChosen} />
           <p className="text-sm text-muted-foreground">{t('views.foldersNote')}</p>
+          <div className="flex flex-col gap-1">
+            <label htmlFor={lineId} className="text-sm font-medium">
+              {t('views.search')}
+            </label>
+            <Input
+              id={lineId}
+              value={line}
+              placeholder="is:unread"
+              autoComplete="off"
+              spellCheck={false}
+              aria-invalid={lineError !== null || undefined}
+              aria-describedby={lineError === null ? `${lineId}-note` : `${lineId}-error ${lineId}-note`}
+              onChange={(event) => {
+                setLine(event.target.value)
+                setLineRefused(null)
+              }}
+            />
+            {lineError !== null && (
+              <p id={`${lineId}-error`} className="text-sm text-destructive">
+                {lineError}
+              </p>
+            )}
+            <p id={`${lineId}-note`} className="text-sm text-muted-foreground">
+              {t('views.searchNote')}
+            </p>
+          </div>
           <Failure text={form.failure} />
           <Buttons
             cancel={t('views.cancel')}
@@ -1087,7 +1154,7 @@ function useCountedOnce(views: readonly ShownView[], accounts: readonly AccountI
  * folder's subfolders searched too, as they are now), then opened. A search for words or with
  * Gmail's syntax cannot be one, the index searching neither, nor can one in a view of folders,
  * which no line names: the button says so. A search in folders picked (`sources`) is kept as a
- * view of those folders, which holds no criteria: only one with none can be.
+ * view of those folders, with its other terms the search it keeps in them.
  */
 export function SaveViewButton({
   query,
@@ -1100,10 +1167,9 @@ export function SaveViewButton({
 }): ReactElement {
   const { t } = useTranslation(MAIL_NS)
   const [open, setOpen] = useState(false)
-  const line = savableLine(query)
-  const sources = savableSources(query)
-  const kept = line !== null || sources !== null
-  const why = query.sources !== undefined ? 'views.cannotSaveSources' : query.view === undefined ? 'views.cannotSave' : 'views.cannotSaveInView'
+  const savable = savableSearch(query)
+  const kept = savable !== null
+  const why = query.view === undefined ? 'views.cannotSave' : 'views.cannotSaveInView'
   return (
     <>
       <Button
@@ -1124,11 +1190,11 @@ export function SaveViewButton({
       </Button>
       {/* Out of the search form: a form holds no other form. */}
       {open &&
-        kept &&
+        savable !== null &&
         createPortal(
           <SaveViewDialog
-            line={line}
-            sources={sources}
+            line={savable.line}
+            sources={savable.sources}
             subfolders={subfolders}
             onCancel={() => {
               setOpen(false)
@@ -1140,7 +1206,7 @@ export function SaveViewButton({
   )
 }
 
-/** Names the search kept as a view: its `line`, or the folders it searched (`sources`), a view of folders. */
+/** Names the search kept as a view: its `line`, the folders it searched (`sources`), a view of folders, or both: that line in those folders. */
 function SaveViewDialog({
   line,
   sources,
@@ -1155,8 +1221,10 @@ function SaveViewDialog({
   const { t } = useTranslation(MAIL_NS)
   const queryClient = useQueryClient()
   const navigate = useNavigate()
-  const form = useNameForm('', sources === null ? 'save' : 'folders', async (name, close) => {
-    const view = sources === null ? await createView(name, line ?? '', subfolders) : await createFolderView(name, sources)
+  const form = useNameForm('', line === null ? 'folders' : 'save', async (name, close) => {
+    // The folders picked are searched without their subfolders.
+    const view =
+      line === null ? await createFolderView(name, sources ?? []) : await createView(name, line, sources === null && subfolders, sources ?? undefined)
     queryClient.setQueryData<SavedView[]>(VIEWS_KEY, (old) => (old === undefined ? undefined : [...old, view]))
     void queryClient.invalidateQueries({ queryKey: VIEWS_KEY })
     close(() => {

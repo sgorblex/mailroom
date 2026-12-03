@@ -68,13 +68,16 @@ notifications](#desktop-notifications).
   keeps the line as the list shows it, the quick filters on included (`from:ada` with *Unread*
   on saves `from:ada is:unread`) and a folder searched with its subfolders so, refused for one
   with words or Gmail search, which the index cannot
-  answer, and for one made in a view of folders, which no line names. *New view* (the + beside
+  answer, and for one made in a view of folders, which no line names (a search in folders picked
+  is kept with them: [below](#search-scope)). *New view* (the + beside
   *Views*) makes a view of folders: a name and folders checked in each account's folder tree
   (Gmail's labels among them), 1-100 of them, saving disabled with none and no more checkable at
   the cap; then opened. A folder the view has that its account's tree does not show (deleted or
   renamed elsewhere, or the tree not loaded) is listed checked under it, *not found*, to be
-  unchecked. Each saved view's menu (its ⋯ button) edits a view of folders, its name and
-  folders in the same dialog, or renames a search; moves it up or down, or deletes it (its mail
+  unchecked. *New view* and the edit dialog also take a search to keep in those folders
+  (optional: left empty, the view lists them whole), checked as typed (no `in:`, `account:` or
+  words; a refusal is said on that field). Each saved view's menu (its ⋯ button) edits a view of
+  folders, its name, folders and search in the same dialog, or renames a search; moves it up or down, or deletes it (its mail
   stays). A view whose folders are all gone (deleted, or their account removed) says so in place
   of its list and its quick filters, with *Edit view*.
 - **Conversations** in the list, when the user groups them (the Settings' *Conversations*, on by
@@ -391,7 +394,9 @@ that *Clear search* goes back to it:
   `all_inboxes` with `subfolders`, as a view of folders; `q.view` in the URL, which the user's
   choice then widens or not).
 - A saved view of folders: its folders (`view` of [`POST /search`](#post-search); `q.view` in the
-  URL). `account:` or `in:` leaves them: without the other, every account or INBOX.
+  URL), each with its subfolders when the view keeps them (one keeping a search too). The box
+  starts with the search the view keeps, if any, as terms that can be added to or removed.
+  `account:` or `in:` leaves them: without the other, every account or INBOX.
 - A saved view that is a search: its account and folder, with its subfolders for one kept with
   them, which the scope says ("… and its subfolders") and a search there reads too. The box starts
   with its criteria, as terms that can be added to or removed.
@@ -409,8 +414,9 @@ view folders' checkboxes), an account's every folder or every account's among th
 [`POST /search`](#post-search); `q.sources` in the URL). Picking them drops `in:` and `account:`
 from the line, which then may not name them again (it says so, and is not searched). A chip
 names them (*In: Inbox (work), Archive (home) and 2 more*), in place of the scope said beside
-the box, its ✕ going back to the line's scope; *Search all mail* and *Back to* leave them too. Such a search is saved as a view of those
-folders, and only without other terms: a view keeps folders or a line, not both.
+the box, its ✕ going back to the line's scope; *Search all mail* and *Back to* leave them too. Such
+a search is saved as a view of those folders keeping its other terms as its search (none: a view
+of folders alone), refused, as any, for words or Gmail search.
 
 ## Slice B: organize
 
@@ -1935,7 +1941,7 @@ same page shape.
 | `query` | A line of the [search syntax](#search-syntax), up to 2,000 characters, ANDed with the fields above: how its groups (`OR`, `-`, parentheses) are asked for. 400 `invalid_argument` when it does not parse (`detail.syntax`: the syntax's code), holds `in:` or `account:` (`account` and `folder`, or `sources`, say where) or gives a field another value. |
 | `sources` | Folders of any of the user's accounts searched together, `[{"account_id", "folder"}]` as a [view](#views) names them (`folder` `*`: the account's every folder), 1 to 100 (else 422), each once, in place of `account`, `folder` and `view`: given with any of them, 400 `scope_conflict`. With `subfolders`, each folder's subfolders too (not `*`'s). 404 `not_found` for an account that is not the user's; a folder that is not there is a failure of the page, as in a view. Read as a view's folders are: each from the [index](#index) when it can answer, the others live, merged by arrival; its cursors are bound to the folders too (in any order), so another set refuses one (400 `invalid_argument`). An account's `*` takes its other folders in: they are dropped, so nothing is read, counted or acted on twice. With `subfolders`, a folder that is not there fails alone too. The count and bulk routes read one source alone as its `account` and `folder`: its failure is refused, as one folder's. |
 | `subfolders` | `true`: the folder's subfolders too, as for the list (default `false`); with `folder` `*`, 400 `invalid_argument`. |
-| `view` | A saved [view](#views)'s id: its folders are searched, in place of `account`, `folder` and `subfolders` (given with any of them, 422); or `all_inboxes`: INBOX of every account, which `subfolders` `true` takes in with its subfolders. 404 `not_found` for one that is not the user's, 400 `invalid_argument` for one that is a search. Not taken by the [count and bulk routes](#every-message-a-search-matches), which take `sources`. |
+| `view` | A saved [view](#views)'s id: its folders are searched, in place of `account`, `folder` and `subfolders` (given with any of them, 422); or `all_inboxes`: INBOX of every account, which `subfolders` `true` takes in with its subfolders. 404 `not_found` for one that is not the user's, 400 `invalid_argument` for a view that is a search alone (one keeping folders and a search reads its folders, with its subfolders when it keeps them, the criteria being the caller's). Not taken by the [count and bulk routes](#every-message-a-search-matches), which take `sources`. |
 | `limit`, `cursor` | As for the list. |
 | `group` | `"thread"`: [by conversation](#conversations), as for the list; null or absent: not. |
 
@@ -2717,12 +2723,13 @@ handles pushes and notification clicks only: no fetch handler, no cache (offline
 ## Views
 
 A view is a list of the user's mail kept in the sidebar: some folders of any of their accounts,
-or a search in the [search syntax](#search-syntax), read from the [index](#index) only. *All
+a search in the [search syntax](#search-syntax), or both (that search in those folders only),
+read from the [index](#index) only. *All
 inboxes* is built in: INBOX of every account (on Gmail, All Mail's rows labelled INBOX); so are
 the views by role, [below](#views-by-role). The others are the user's saved views
-(`app.saved_view`: name, folders or search, a search's `subfolders`, position), theirs alone and
-gone with them; removing an account takes its folders out of every view (one left with none lists
-nothing, which the web says, offering its edit) and deletes the searches whose `account:` names
+(`app.saved_view`: name, folders, search or both, a search's `subfolders`, position), theirs
+alone and gone with them; removing an account takes its folders out of every view (one left with
+none lists nothing, its search kept if it has one, which the web says, offering its edit) and deletes the searches whose `account:` names
 it, as its rule sets go.
 A folder renamed in Mailroom ([Folder management](#folder-management)) stays in the views under
 its new path, its subfolders too, and so does it in the `in:` of a search whose `account:` names
@@ -2746,11 +2753,13 @@ labels are All Mail's.
 
 - `GET /api/v1/mail/views` gives `{"views": [{"id", "name", "sources", "query", "subfolders",
   "position"}]}` in the user's order, *All inboxes* not among them; `sources` is `[{"account_id",
-  "folder"}]` (`INBOX` in capitals) or null for a search, `query` the search's line or null,
-  `subfolders` whether a search reads its folder's subfolders too.
-- `POST /api/v1/mail/views` `{"name", "sources"}` or `{"name", "query"}` (exactly one) creates
-  one, last, `201`; `PATCH /api/v1/mail/views/{id}` renames it (`name`) or gives it other folders
-  or another search, which it then is; `subfolders` (true with a search only, not `in:*`: else 400
+  "folder"}]` (`INBOX` in capitals) or null for a search alone, `query` the search's line or null,
+  `subfolders` whether a search reads its folder's (beside `sources`, each one's) subfolders too.
+- `POST /api/v1/mail/views` `{"name", "sources"}`, `{"name", "query"}` or both (that search in
+  those folders: its line then names no `in:` or `account:`, else 400 `invalid_argument`; a blank
+  one beside folders is none, the view one of folders; at least one, else 422) creates one, last, `201`; `PATCH /api/v1/mail/views/{id}` renames it
+  (`name`) or gives it other folders, another search or both, which it then is (of the two, the
+  one not given is dropped); `subfolders` (true with a search only, not `in:*`: else 400
   `invalid_argument`) has a search take in its folder's subfolders, as a search saved from a
   folder listed with them does (a new search or folders leave it off; `PATCH` with it alone
   changes the view's search); `DELETE` removes it, `204`, the rest closing up; `PUT
@@ -2759,7 +2768,8 @@ labels are All Mail's.
   `view_name_taken`); 1-100 folders, of the user's own accounts (else 404 `not_found`, as for a
   search's `account:` naming by number an account not theirs); at most 100 views (else 400
   `too_many_views`). A search must parse and must not search the text (bare
-  words), which the index cannot answer (400 `invalid_argument`). Another user's view is 404.
+  words), which the index cannot answer (400 `invalid_argument`); a refusal of the search says so
+  by `"field": "query"` in its `detail` (beside `syntax` for one that does not parse). Another user's view is 404.
 - `GET /api/v1/mail/views/{id}/messages?limit=25&cursor=` (`id` `all_inboxes` for the built-in,
   with INBOX's subfolders by `subfolders=true`, 400 `invalid_argument` on a saved view), narrowed
   by the quick filters on (`unread`, `flagged`, `has_attachment`, each `true`) as a folder's list
@@ -2770,7 +2780,8 @@ labels are All Mail's.
   index's cursor; nothing is read live, not even what an age limit leaves out (but in a
   [view by role](#views-by-role)). A search reads
   `in:`'s folder (`*`: every folder, as a search's), else INBOX, of `account:`'s account, else of
-  every account, as `POST /search` does; an `account:` that no longer names one, or names by
+  every account, as `POST /search` does; beside folders, it is read in them only, as a search's
+  criteria. An `account:` that no longer names one, or names by
   number an account not the user's, is 404 `not_found` (never an empty list), a line that no
   longer parses (the syntax changed since) 400 `invalid_argument`.
   The server is asked only what the index cannot say (which folder is Gmail's All
@@ -2780,7 +2791,8 @@ labels are All Mail's.
   sends back (`source_folders`), so it leaves that folder's label only. `group=thread` groups it
   [by conversation](#conversations), every folder of the view together. MCP has no views.
 - A cursor names the view it was read in: another view refuses it (400 `invalid_argument`).
-- A [search in a view](#search-scope) of folders reads the folders the index holds from it and
+- A [search in a view](#search-scope) of folders (one keeping a search too: its folders, the web's
+  box starting from its search) reads the folders the index holds from it and
   only the others live, merged newest first by arrival (a cursor going on in both, a row before a
   message read live that arrived at the same time); with All Mail among them, Gmail's labels of it
   are read from it alone. A folder failing stays among the failures of every later page. The
@@ -2788,8 +2800,9 @@ labels are All Mail's.
   changed while the list is paged may repeat or skip messages around that day until it is read
   again (accepted, as rare).
 - The web shows the quick filters above a view's list too, and its unread count in the sidebar from
-  the accounts' folders, which the sidebar lists for every account (one not listed yet, loading or
-  failed, is left out, rather than the count). On
+  the accounts' folders, which the sidebar lists for every account (one not listed yet, loading
+  or failed, is left out, rather than the count); none for a view keeping a search, which the
+  folders' counts cannot narrow to what it matches. On
   Gmail a message in two of the view's folders counts once: All Mail alone when the view has it,
   else `GET /api/v1/accounts/{id}/folders/unread?folder=…&folder=…` (up to 100) counts All Mail's
   unread rows carrying any of their labels (`{"account_id", "unread"}`, null where the folders'

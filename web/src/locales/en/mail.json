@@ -196,7 +196,6 @@
     "saveConfirm": "Save",
     "cannotSave": "A search for words, or with Gmail search, cannot be a view: views read the mail index, which does not search text.",
     "cannotSaveInView": "A search in a view of folders cannot be a view of its own.",
-    "cannotSaveSources": "A search in folders you chose becomes a view of those folders only without other terms: a view keeps folders or a search, not both.",
     "name": "Name",
     "cancel": "Cancel",
     "renameTitle": "Rename “{{name}}”",
@@ -221,6 +220,8 @@
     "saved": "Saved the view “{{name}}”.",
     "folders": "Folders",
     "foldersNote": "The view lists these folders together and reads them from the mail index: folders not indexed are left out.",
+    "search": "Search in these folders",
+    "searchNote": "Optional: the view then lists only what this search finds in its folders; left empty, it lists them whole. No in: or account: here: the folders say where.",
     "noFolderChosen": "Choose at least one folder.",
     "foldersChosen_one": "{{count}} folder chosen.",
     "foldersChosen_other": "{{count}} folders chosen.",
@@ -258,6 +259,9 @@
       "changeFailed": "Could not change the view.",
       "nameInvalid": "The view cannot have that name.",
       "foldersInvalid": "The view cannot be saved as it is: check its name and folders.",
+      "searchScope": "No in: or account: here: the view's folders say where its search reads.",
+      "searchText": "Words to search for can't be kept in a view: views read the mail index. Use from:, subject:, is: or has: terms.",
+      "searchRefused": "The view can't keep this search.",
       "accountGone": "An account of this view was removed.",
       "shownFailed": "Could not save which views the sidebar shows."
     }

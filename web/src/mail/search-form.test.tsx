@@ -222,17 +222,38 @@ describe('Search in', () => {
     })
   })
 
-  it('saves a search of the folders picked as a view of them, and only one without terms', async () => {
+  it('saves a search of the folders picked as a view keeping both, that search in those folders', async () => {
     const fetchMock = stubMailApi(inFolders())
     renderMailApp(`/mail?q=${encodeURIComponent(JSON.stringify({ sources: picked, from: 'ada' }))}`)
 
+    await userEvent.click(await screen.findByRole('button', { name: 'Save as view' }))
+    const dialog = screen.getByRole('dialog', { name: 'Save this search as a view' })
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Ada here')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => {
+      expect(bodiesTo(fetchMock, '/api/v1/mail/views').filter(Boolean)).toEqual([{ name: 'Ada here', query: 'from:ada', sources: picked }])
+    })
+  })
+
+  it('saves a search of the folders picked for words as no view, the index searching no text', async () => {
+    stubMailApi(inFolders())
+    renderMailApp(`/mail?q=${encodeURIComponent(JSON.stringify({ sources: picked, text: 'invoice' }))}`)
+
     const save = await screen.findByRole('button', { name: 'Save as view' })
     expect(save).toHaveAttribute('aria-disabled', 'true')
-    expect(save).toHaveAttribute('title', expect.stringContaining('a view keeps folders or a search, not both'))
+    expect(save).toHaveAttribute('title', expect.stringContaining('cannot be a view'))
+  })
+
+  it('saves a search of the folders picked without terms as a view of them', async () => {
+    const fetchMock = stubMailApi(inFolders())
+    renderMailApp(`/mail?q=${encodeURIComponent(JSON.stringify({ sources: picked, from: 'ada' }))}`)
+
+    await screen.findByRole('button', { name: 'Save as view' })
     await userEvent.click(screen.getByRole('button', { name: 'Remove From: ada' }))
     await userEvent.click(screen.getByRole('button', { name: 'Search' }))
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Save as view' })).not.toHaveAttribute('aria-disabled', 'true')
+      expect(bodiesTo(fetchMock, '/api/v1/mail/search').at(-1)).toEqual({ sources: picked })
     })
     await userEvent.click(screen.getByRole('button', { name: 'Save as view' }))
     const dialog = screen.getByRole('dialog', { name: 'Save this search as a view' })

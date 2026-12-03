@@ -40,8 +40,9 @@ class ViewOut(BaseModel):
     name: str
     sources: list[ViewSource] | None
     query: str | None
+    """Beside ``sources``, the search read in those folders only."""
     subfolders: bool
-    """A search reads its folder's subfolders too."""
+    """A search reads its folder's (beside ``sources``, each one's) subfolders too."""
     position: int
 
     @classmethod
@@ -78,14 +79,17 @@ class ViewCreate(BaseModel):
     subfolders: bool = False
 
     @model_validator(mode="after")
-    def _one_kind(self) -> Self:
-        if (self.sources is None) == (self.query is None):
-            msg = "Give the view sources or a query, not both."
+    def _some_kind(self) -> Self:
+        if self.sources is None and self.query is None:
+            msg = "Give the view sources, a query, or both."
             raise ValueError(msg)
         return self
 
 
 class ViewChange(BaseModel):
+    """``sources`` and ``query`` together replace the view's, either alone the view's both (a
+    blank ``query`` beside ``sources``: none, the folders read whole)."""
+
     model_config = ConfigDict(extra="forbid")
 
     name: ViewName | None = None
@@ -97,9 +101,6 @@ class ViewChange(BaseModel):
 
     @model_validator(mode="after")
     def _something(self) -> Self:
-        if self.sources is not None and self.query is not None:
-            msg = "Give the view sources or a query, not both."
-            raise ValueError(msg)
         if (self.name, self.sources, self.query, self.subfolders) == (None, None, None, None):
             msg = "Change the name, the sources, the query or its subfolders."
             raise ValueError(msg)

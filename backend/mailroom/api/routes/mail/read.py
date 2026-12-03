@@ -464,7 +464,8 @@ def messages(
 
 class SearchRequest(MatchRequest):
     view: Annotated[int, Field(ge=1, le=MAX_SAFE_INTEGER)] | BuiltInView | None = None
-    """A saved view of folders to search in, or a built-in view (All inboxes, with
+    """A saved view of folders to search in (one keeping a search too: its folders, the criteria
+    being the caller's), or a built-in view (All inboxes, with
     ``subfolders`` INBOX's subfolders too; a view by role), in place of ``account`` and
     ``folder``."""
     limit: Annotated[int, Field(ge=1, le=MAX_PAGE_SIZE)] = PAGE_SIZE
@@ -501,15 +502,16 @@ def search(request: SearchRequest, ctx: Context, db: DbSession, user: CurrentUse
         )
         return MessagePage.of(page)
     if request.view is not None:
-        sources, archives = saved_views.searched_folders(
+        searched = saved_views.searched_folders(
             ctx, db, user.id, request.view, subfolders=request.subfolders, via=ctx.origin.via
         )
         page = service.search_folders(
             ctx,
             user.id,
-            sources,
+            searched.sources,
             request.filtered_query(db, user.id, request.view),
-            archives=archives,
+            archives=searched.archives,
+            subfolders=searched.subfolders,
             limit=request.limit,
             cursor=request.cursor,
             group=request.group == "thread",

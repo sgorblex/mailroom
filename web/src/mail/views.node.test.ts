@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { Account } from '@/api/accounts.ts'
 import type { MailFolder, SavedView } from '@/api/mail.ts'
 
-import { overlappingFolders, savableLine, viewFolder, viewInterest, viewOf, viewScopes, viewSource, viewUnread } from './views.ts'
+import { overlappingFolders, savableLine, savableSearch, viewFolder, viewInterest, viewOf, viewScopes, viewSource, viewUnread } from './views.ts'
 
 const folder = (path: string, unread: number): MailFolder => ({
   path,
@@ -40,10 +40,35 @@ describe('a search kept as a view', () => {
     expect(savableLine({ account: '1', gmail_query: 'label:x' })).toBeNull()
     expect(savableLine({ account: '1', subject: 'say "hi"' })).toBeNull()
   })
+
+  const picked = [
+    { account_id: 1, folder: 'INBOX' },
+    { account_id: 2, folder: 'Archive' },
+  ]
+
+  it('in folders picked keeps them and its other terms, which name no folder or account', () => {
+    expect(savableLine({ sources: picked, account: '1', folder: 'INBOX', from: 'ada' })).toBe('from:ada')
+    expect(savableSearch({ sources: picked, from: 'ada', unread: true })).toEqual({ line: 'from:ada is:unread', sources: picked })
+    expect(savableSearch({ sources: picked })).toEqual({ line: null, sources: picked })
+    expect(savableSearch({ account: '1', folder: 'INBOX', from: 'ada' })).toEqual({ line: 'from:ada in:INBOX account:1', sources: null })
+  })
+
+  it('in folders picked still cannot search words, nor be one searched in a view', () => {
+    expect(savableSearch({ sources: picked, text: 'invoice' })).toBeNull()
+    expect(savableSearch({ sources: picked, gmail_query: 'label:x' })).toBeNull()
+    expect(savableSearch({ account: '1', text: 'invoice' })).toBeNull()
+    expect(savableSearch({ view: 4, from: 'ada' })).toBeNull()
+  })
 })
 
 describe("a view's unread count", () => {
   const lists: Record<number, MailFolder[]> = { 1: [folder('INBOX', 3), folder('Lists', 4)], 2: [folder('INBOX', 2)] }
+
+  it('is none for a view keeping a search in its folders, which their counts cannot say', () => {
+    const sources = [{ account_id: 1, folder: 'Lists' }]
+    expect(viewUnread(view({ sources, query: 'is:flagged' }), [1, 2], (account) => lists[account])).toBeNull()
+    expect(overlappingFolders(view({ sources, query: 'is:flagged' }), [1, 2], (account) => lists[account])).toEqual([])
+  })
 
   it('adds up its folders as listed, INBOX in any case', () => {
     expect(viewUnread('all_inboxes', [1, 2], (account) => lists[account])).toBe(5)
@@ -133,6 +158,23 @@ describe('what a view reads, for live updates', () => {
       { accounts: [1, 2], folder: 'INBOX', subfolders: false, delimiter: null },
     ])
     expect(viewScopes(view({ query: 'account:nobody' }), accounts)).toEqual([])
+  })
+
+  it('is the folders of a view keeping a search in them, with their subfolders when it keeps those', () => {
+    const sources = [
+      { account_id: 1, folder: 'Lists' },
+      { account_id: 2, folder: '*' },
+    ]
+    expect(viewScopes(view({ sources, query: 'is:unread' }), accounts)).toEqual([
+      { accounts: [1], folder: 'Lists', subfolders: false, delimiter: null },
+      { accounts: [2], folder: '*', subfolders: false, delimiter: null },
+    ])
+    const lists = (): MailFolder[] => [folder('Lists', 0)]
+    expect(viewScopes(view({ sources, query: 'is:unread', subfolders: true }), accounts, null, lists)).toEqual([
+      { accounts: [1], folder: 'Lists', subfolders: true, delimiter: '/' },
+      { accounts: [2], folder: '*', subfolders: false, delimiter: null },
+    ])
+    expect(viewFolder(view({ sources: sources.slice(0, 1), query: 'is:unread' }))).toBe('Lists')
   })
 })
 

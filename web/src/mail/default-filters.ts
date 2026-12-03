@@ -114,16 +114,25 @@ export function filterProblem(t: TFunction, line: string): string | null {
   if (line.trim() === '') {
     return t('defaultFilter.errors.empty')
   }
+  return criteriaProblem(t, line, { scope: t('defaultFilter.errors.scope'), text: t('defaultFilter.errors.text') })
+}
+
+/**
+ * What is wrong with `line` as the criteria of a list whose folders are given (a default filter, the
+ * search a view of folders keeps), in the reader's language: its syntax, else `words.scope` for an
+ * `in:` or `account:`, `words.text` for words the index cannot search; `null` when it can be.
+ */
+export function criteriaProblem(t: TFunction, line: string, words: { scope: string; text: string }): string | null {
   const read = parseSearch(line)
   if (!read.ok) {
     return t(`search.errors.${read.code}`, { key: read.key, options: flagValues(read.key ?? '').join(', ') })
   }
   const { parsed } = read
   if (parsed.folder !== undefined || parsed.account !== undefined) {
-    return t('defaultFilter.errors.scope')
+    return words.scope
   }
   if (parsed.text !== undefined || asksText(parsed.where)) {
-    return t('defaultFilter.errors.text')
+    return words.text
   }
   return null
 }

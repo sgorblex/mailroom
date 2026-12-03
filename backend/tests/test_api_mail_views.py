@@ -40,7 +40,7 @@ from mailroom_core.mail import (
 )
 from mailroom_core.mail import decode_cursor as decode_live_cursor
 from mailroom_core.mail import encode_cursor as encode_live_cursor
-from mailroom_core.testing import mime, seed
+from mailroom_core.testing import create_folders, mime, seed
 from tests.test_api_accounts import added, new_account
 from tests.test_api_mail import MAIL, Mailbox, create_archive
 from tests.test_api_mail import mailbox as mailbox  # the fixture
@@ -155,9 +155,7 @@ def test_a_view_is_folders_or_a_search_the_index_answers(
     user_client: TestClient, db_session: Session, user: User
 ) -> None:
     work = added(user_client, new_account("work"))
-    source = [{"account_id": work, "folder": "INBOX"}]
     assert _create(user_client, name="x")[0] == 422
-    assert _create(user_client, name="x", sources=source, query="is:unread")[0] == 422
     assert _create(user_client, name="x", sources=[])[0] == 422
     assert _create(user_client, name=" ", query="is:unread")[0] == 400
     assert (
@@ -173,8 +171,7 @@ def test_a_view_is_folders_or_a_search_the_index_answers(
 
     _, unread = _create(user_client, name="Unread", query="is:unread")
     _, flagged = _create(user_client, name="Flagged", query="is:flagged")
-    for change in ({"sources": source, "query": "is:unread"}, {}):
-        assert user_client.patch(f"{VIEWS}/{unread['id']}", json=change).status_code == 422
+    assert user_client.patch(f"{VIEWS}/{unread['id']}", json={}).status_code == 422
     texted = user_client.patch(f"{VIEWS}/{unread['id']}", json={"query": "board meeting"})
     assert (texted.status_code, _code(texted)) == (400, "invalid_argument")
     twice = user_client.put(f"{VIEWS}/order", json={"view_ids": [unread["id"], unread["id"]]})
@@ -409,6 +406,169 @@ def test_a_search_in_a_view_is_refused_unless_it_is_the_users_view_of_folders(
     # A count or a bulk action acts on a folder or a search's own scope only.
     counted = api_client.post(f"{MAIL}/messages/count", json={"view": own["id"]})
     assert counted.status_code == 422
+
+
+def test_a_view_keeps_a_search_in_its_folders(
+    user_client: TestClient, db_session: Session, user: User
+) -> None:
+    work = added(user_client, new_account("work"))
+    home = added(user_client, new_account("home"))
+    inbox = ready(db_session, user, work, "INBOX")
+    archive = ready(db_session, user, home, "Archive")
+    other = ready(db_session, user, home, "INBOX")
+    db_session.add_all(
+        [
+            message(inbox, user.id, 1, received=DAY, subject="read", flags=["\\Seen"]),
+            message(archive, user.id, 2, received=DAY + timedelta(hours=1), subject="kept"),
+            message(inbox, user.id, 3, received=DAY + timedelta(hours=2), subject="new"),
+            message(other, user.id, 4, received=DAY + timedelta(hours=3), subject="elsewhere"),
+        ]
+    )
+    db_session.commit()
+    sources = [{"account_id": work, "folder": "INBOX"}, {"account_id": home, "folder": "Archive"}]
+    status, view = _create(user_client, name="Unread here", sources=sources, query="is:unread")
+    assert (status, view["sources"], view["query"]) == (201, sources, "is:unread")
+    assert [v["query"] for v in user_client.get(VIEWS).json()["views"]] == ["is:unread"]
+
+    # Its search, read in those folders only: not the read one, nor INBOX of the other account.
+    page = user_client.get(f"{VIEWS}/{view['id']}/messages").json()
+    assert (_subjects(page), page["failures"]) == (["new", "kept"], [])
+    starred = user_client.get(f"{VIEWS}/{view['id']}/messages", params={"flagged": True})
+    assert _subjects(starred.json()) == []
+    # A search in it reads its folders, with the criteria the caller gives.
+    searched = _search(user_client, view=view["id"], subject="read").json()
+    assert _subjects(searched) == ["read"]
+    refreshed = user_client.post(f"{MAIL}/refresh", json={"view": view["id"]})
+    assert refreshed.status_code == 202
+
+    # The folders say where: no in: or account: beside them; nor words, as any view.
+    for query in ("in:Archive is:unread", f"account:{work} is:unread", "board meeting"):
+        status, body = _create(user_client, name="x", sources=sources, query=query)
+        assert (status, body["detail"]["code"]) == (400, "invalid_argument"), query
+    _, deep = _create(user_client, name="Deep", sources=sources, query="is:unread", subfolders=True)
+    assert deep["subfolders"] is True
+
+    # Changed, what is given is the view: folders alone drop its search, both keep both.
+    url = f"{VIEWS}/{view['id']}"
+    changed = user_client.patch(url, json={"sources": sources[:1], "query": "is:flagged"}).json()
+    assert (changed["sources"], changed["query"]) == (sources[:1], "is:flagged")
+    refused = user_client.patch(url, json={"sources": sources, "query": "in:Archive"})
+    assert (refused.status_code, _code(refused)) == (400, "invalid_argument")
+    folders = user_client.patch(url, json={"sources": sources}).json()
+    assert (folders["sources"], folders["query"]) == (sources, None)
+    search = user_client.patch(url, json={"query": "in:Archive is:unread"}).json()
+    assert (search["sources"], search["query"]) == (None, "in:Archive is:unread")
+
+
+def test_a_blank_search_beside_folders_is_none(user_client: TestClient) -> None:
+    """As a blank search alone reads its scope whole, a blank one beside folders reads them
+    whole: the view is of folders, never one keeping ``""``."""
+    work = added(user_client, new_account("work"))
+    sources = [{"account_id": work, "folder": "INBOX"}]
+    status, view = _create(user_client, name="Blank", sources=sources, query="  ")
+    assert (status, view["sources"], view["query"]) == (201, sources, None)
+    url = f"{VIEWS}/{view['id']}"
+    kept = user_client.patch(url, json={"sources": sources, "query": "is:unread"}).json()
+    assert kept["query"] == "is:unread"
+    cleared = user_client.patch(url, json={"sources": sources, "query": " "}).json()
+    assert (cleared["sources"], cleared["query"], cleared["subfolders"]) == (sources, None, False)
+    # Subfolders are a search's: a blank one beside folders takes none in.
+    deep = user_client.patch(url, json={"sources": sources, "query": " ", "subfolders": True})
+    assert (deep.status_code, _code(deep)) == (400, "invalid_argument")
+
+
+def test_a_views_search_refused_names_the_search(user_client: TestClient) -> None:
+    work = added(user_client, new_account("work"))
+    sources = [{"account_id": work, "folder": "INBOX"}]
+    for query, syntax in (
+        ("in:Archive", None),
+        ("board meeting", None),
+        ("is:nothing", "bad_value"),
+    ):
+        status, body = _create(user_client, name="x", sources=sources, query=query)
+        assert (status, body["detail"]["field"]) == (400, "query"), query
+        assert body["detail"].get("syntax") == syntax, query
+    status, body = _create(user_client, name=" ", sources=sources, query="is:unread")
+    assert (status, "field" in body["detail"]) == (400, False)
+
+
+def test_a_view_keeping_a_search_reads_its_folders_subfolders(
+    mailbox: Mailbox, db_session: Session, user: User
+) -> None:
+    create_folders(mailbox.server, mailbox.login, "Projects", "Other", "Lone")
+    listed = mailbox.get("/accounts/1/folders")["folders"]
+    delimiter = next(f["delimiter"] for f in listed if f["path"] == "INBOX")
+    sub, deep = f"Projects{delimiter}A", f"Other{delimiter}B"
+    create_folders(mailbox.server, mailbox.login, sub, deep)
+    ids = {path: ready(db_session, user, 1, path) for path in ("Projects", sub, deep, "Lone")}
+    db_session.add_all(
+        [
+            message(ids["Projects"], user.id, 1, received=DAY, subject="top"),
+            message(ids[sub], user.id, 2, received=DAY + timedelta(hours=1), subject="below"),
+            message(
+                ids[sub],
+                user.id,
+                3,
+                received=DAY + timedelta(hours=2),
+                subject="below read",
+                flags=["\\Seen"],
+            ),
+            message(ids[deep], user.id, 4, received=DAY + timedelta(hours=3), subject="deeper"),
+            message(ids["Lone"], user.id, 5, received=DAY + timedelta(hours=4), subject="lone"),
+        ]
+    )
+    db_session.commit()
+    sources = [{"account_id": 1, "folder": "Projects"}, {"account_id": 1, "folder": "Other"}]
+    _, view = _create(
+        mailbox.client, name="Deep", sources=sources, query="is:unread", subfolders=True
+    )
+
+    # Each of its folders with its subfolders, its search the criteria: not the read one.
+    page = mailbox.get(f"/views/{view['id']}/messages")
+    assert (_subjects(page), page["failures"]) == (["deeper", "below", "top"], [])
+    # A search in it reads them so too, the caller giving the criteria.
+    searched = mailbox.search(view=view["id"], subject="below")
+    assert sorted(_subjects(searched)) == ["below", "below read"]
+
+    # An account's every folder takes its subfolders in already: none asked for it.
+    _, every = _create(
+        mailbox.client,
+        name="Every",
+        sources=[{"account_id": 1, "folder": "*"}],
+        query="is:unread",
+        subfolders=True,
+    )
+    whole = mailbox.get(f"/views/{every['id']}/messages")
+    assert (_subjects(whole), whole["failures"]) == (["lone", "deeper", "below", "top"], [])
+    assert _subjects(mailbox.search(view=every["id"], subject="lone")) == ["lone"]
+
+
+def test_a_view_keeping_a_search_follows_its_folders(db_session: Session, user: User) -> None:
+    accounts = [_account(1, "Work", "w@example.org"), _account(2, None, "h@example.org")]
+    for position, (name, sources) in enumerate(
+        [("Moved", [[1, "Old"], [2, "Old"]]), ("Gone", [[1, "Gone"]]), ("Away", [[2, "INBOX"]])]
+    ):
+        db_session.add(
+            SavedView(
+                user_id=user.id, name=name, sources=sources, query="is:unread", position=position
+            )
+        )
+    db_session.commit()
+
+    view_scopes.rename_folder(db_session, user.id, 1, accounts, "Old", "New", ".")
+    view_scopes.forget_folder(db_session, user.id, 1, accounts, "Gone", ".")
+    view_scopes.forget_account(db_session, user.id, 2, accounts)
+    db_session.commit()
+    db_session.expire_all()
+    rows = db_session.scalars(
+        select(SavedView).where(SavedView.user_id == user.id).order_by(SavedView.position)
+    )
+    # A view left with no folder stays, its search kept, listing nothing until given folders.
+    assert [(v.name, v.sources, v.query) for v in rows] == [
+        ("Moved", [[1, "New"]], "is:unread"),
+        ("Gone", [], "is:unread"),
+        ("Away", [], "is:unread"),
+    ]
 
 
 def test_a_removed_accounts_folders_leave_the_views(
@@ -822,6 +982,33 @@ def test_a_saved_search_reads_its_folders_subfolders_from_the_index(
     assert (sorted(s.folder_id for s in picked), failures) == (sorted([work, sub]), [])
     alone, _, _ = view_sources(db_session, connections, user.id, [Source(1, "Work")])
     assert [s.folder_id for s in alone] == [work]
+
+
+def test_a_views_folders_each_read_with_their_subfolders(db_session: Session, user: User) -> None:
+    """A view keeping folders and a search with ``subfolders``: each folder with its own, an
+    account's every folder as it is (its subfolders in already)."""
+    work = ready(db_session, user, 1, "Work")
+    sub = ready(db_session, user, 1, "Work/Sub")
+    home = ready(db_session, user, 1, "Home")
+    deep = ready(db_session, user, 1, "Home/Deep")
+    ready(db_session, user, 1, "Other")
+    every = ready(db_session, user, 2, "INBOX")
+    nested = ready(db_session, user, 2, "INBOX/Lists")
+    paths = ("Work", "Work/Sub", "Home", "Home/Deep", "Other")
+    listing = {
+        1: [folder("INBOX", role="inbox"), *(folder(path) for path in paths)],
+        2: [folder("INBOX", role="inbox"), folder("INBOX/Lists")],
+    }
+    connections: Any = SimpleNamespace(
+        folders=lambda account: listing[account],
+        capabilities=lambda _: SimpleNamespace(gmail=False),
+    )
+    wanted = [Source(1, "Work"), Source(1, "Home"), Source(2, "*")]
+    picked, failures, _ = view_sources(db_session, connections, user.id, wanted, subfolders=True)
+    assert (sorted(s.folder_id for s in picked), failures) == (
+        sorted([work, sub, home, deep, every, nested]),
+        [],
+    )
 
 
 def test_all_mail_with_a_label_reads_all_mail_alone_live(db_session: Session, user: User) -> None:
