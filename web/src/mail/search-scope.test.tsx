@@ -16,10 +16,11 @@ const LISTS: SavedView = {
     { account_id: HOME, folder: 'INBOX' },
   ],
   query: null,
+  subfolders: false,
   position: 0,
 }
-const UNREAD: SavedView = { id: 5, name: 'Unread at home', sources: null, query: 'is:unread in:Archive account:home', position: 1 }
-const BROKEN: SavedView = { id: 6, name: 'Broken', sources: null, query: 'account:nobody', position: 2 }
+const UNREAD: SavedView = { id: 5, name: 'Unread at home', sources: null, query: 'is:unread in:Archive account:home', subfolders: false, position: 1 }
+const BROKEN: SavedView = { id: 6, name: 'Broken', sources: null, query: 'account:nobody', subfolders: false, position: 2 }
 
 function state(fields: Partial<FakeMailState> = {}): FakeMailState {
   return {
@@ -164,6 +165,17 @@ describe('where a search is made', () => {
     await results()
     expect(bodiesTo(fetchMock, SEARCH)).toEqual([{ account: HOME, folder: 'Archive', text: 'invoice', unread: true }])
     expect(screen.getByText('Searching in: Archive · home')).toBeInTheDocument()
+  })
+
+  it('takes in the subfolders of a view that is a search kept with them, said so', async () => {
+    const fetchMock = stubMailApi(state({ savedViews: [{ ...UNREAD, subfolders: true }] }))
+    renderMailApp('/mail?account=1&view=5')
+
+    expect(await screen.findByText('Searching in: Archive and its subfolders · home')).toBeInTheDocument()
+    await userEvent.type(box(), ' invoice{Enter}')
+    await results()
+    expect(bodiesTo(fetchMock, SEARCH)).toEqual([{ account: HOME, folder: 'Archive', text: 'invoice', unread: true, subfolders: true }])
+    expect(screen.getByText('Searching in: Archive and its subfolders · home')).toBeInTheDocument()
   })
 
   it.each([6, 9])('is all mail, said so, for a view that no longer reads or is gone (%i)', async (view) => {

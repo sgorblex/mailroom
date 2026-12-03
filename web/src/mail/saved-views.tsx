@@ -2,7 +2,7 @@ import { useId, useRef, useState, type ReactElement, type SubmitEvent } from 're
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { Bookmark, Folders, MoreHorizontal, Search } from 'lucide-react'
 
@@ -12,8 +12,10 @@ import {
   ALL_INBOXES,
   createView,
   deleteView,
+  foldersUnread,
   renameView,
   reorderViews,
+  type MailFolder,
   type SavedView,
   type SearchQuery,
   type ViewKey,
@@ -30,9 +32,9 @@ import { cn } from '@/lib/utils.ts'
 import { Buttons } from './folder-dialogs.tsx'
 import { MAIL_NS } from './i18n.ts'
 import { mailErrorMessage } from './messages.ts'
-import { LIST_KEPT, messagesKey, useListedFolders, VIEWS_KEY, viewsQuery } from './queries.ts'
+import { foldersUnreadKey, LIST_KEPT, messagesKey, useListedFolders, VIEWS_KEY, viewsQuery } from './queries.ts'
 import { ALL_INBOXES_ICON } from './role-icons.ts'
-import { savableLine, viewUnread, type ShownView } from './views.ts'
+import { overlappingFolders, savableLine, viewUnread, type CountedOnce, type ShownView } from './views.ts'
 
 /** As the server keeps them: a name of 1-100 characters, trimmed. */
 const MAX_VIEW_NAME = 100
@@ -77,12 +79,14 @@ export function ViewsSection({
   const navigate = useNavigate()
   const views = useQuery(viewsQuery())
   const ids = accounts.map((account) => account.id)
-  const listed = useListedFolders(ids)
+  // Every account's folders, listed once, so that the counts are whole without opening each.
+  const listed = useListedFolders(ids, true)
   const { included } = useInboxSubfolders()
   const [menu, setMenu] = useState<{ view: SavedView; anchor: HTMLElement } | null>(null)
   const [dialog, setDialog] = useState<ViewDialog | null>(null)
   const [notice, setNotice] = useState<{ text: string; alert: boolean } | null>(null)
   const saved = views.data ?? []
+  const once = useCountedOnce(saved, ids, listed)
 
   async function move(view: SavedView, by: -1 | 1): Promise<void> {
     const order = saved.map((each) => each.id)
@@ -162,7 +166,7 @@ export function ViewsSection({
             name={view.name}
             accountId={accountId}
             current={current === view.id}
-            unread={viewUnread(view, ids, listed)}
+            unread={viewUnread(view, ids, listed, false, once)}
             onMenu={(anchor) => {
               setNotice(null)
               setMenu({ view, anchor })
@@ -417,11 +421,44 @@ function DeleteViewDialog({ view, onCancel, onDone }: { view: SavedView; onCance
 }
 
 /**
- * "Save as view" for the search shown: named in a dialog, kept as its line, then opened. A search
- * for words or with Gmail's syntax cannot be one, the index searching neither, nor can one in a
- * view of folders, which no line names: the button says so.
+ * The unread counts of the views' Gmail folders that hold a message in common, each message once
+ * (`foldersUnread`), read alongside the accounts' folders and again with them.
  */
-export function SaveViewButton({ query, className }: { query: SearchQuery; className?: string }): ReactElement {
+function useCountedOnce(views: readonly ShownView[], accounts: readonly AccountId[], listed: (account: AccountId) => MailFolder[] | undefined): CountedOnce {
+  const wanted = new Map<string, { account: AccountId; folders: string[] }>()
+  for (const view of views) {
+    for (const each of overlappingFolders(view, accounts, listed)) {
+      wanted.set(JSON.stringify(foldersUnreadKey(each.account, each.folders)), each)
+    }
+  }
+  const asked = [...wanted.values()]
+  const counts = useQueries({
+    queries: asked.map(({ account, folders }) => ({
+      queryKey: foldersUnreadKey(account, folders),
+      queryFn: ({ signal }: { signal: AbortSignal }) => foldersUnread(account, folders, signal),
+    })),
+  })
+  return (account, folders) => {
+    const at = asked.findIndex((each) => JSON.stringify(foldersUnreadKey(each.account, each.folders)) === JSON.stringify(foldersUnreadKey(account, folders)))
+    return at < 0 ? undefined : counts[at]?.data
+  }
+}
+
+/**
+ * "Save as view" for the search shown: named in a dialog, kept as its line (with `subfolders`, its
+ * folder's subfolders searched too, as they are now), then opened. A search for words or with
+ * Gmail's syntax cannot be one, the index searching neither, nor can one in a view of folders,
+ * which no line names: the button says so.
+ */
+export function SaveViewButton({
+  query,
+  subfolders = false,
+  className,
+}: {
+  query: SearchQuery
+  subfolders?: boolean
+  className?: string
+}): ReactElement {
   const { t } = useTranslation(MAIL_NS)
   const [open, setOpen] = useState(false)
   const line = savableLine(query)
@@ -449,6 +486,7 @@ export function SaveViewButton({ query, className }: { query: SearchQuery; class
         createPortal(
           <SaveViewDialog
             line={line}
+            subfolders={subfolders}
             onCancel={() => {
               setOpen(false)
             }}
@@ -459,12 +497,12 @@ export function SaveViewButton({ query, className }: { query: SearchQuery; class
   )
 }
 
-function SaveViewDialog({ line, onCancel }: { line: string; onCancel: () => void }): ReactElement {
+function SaveViewDialog({ line, subfolders, onCancel }: { line: string; subfolders: boolean; onCancel: () => void }): ReactElement {
   const { t } = useTranslation(MAIL_NS)
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const form = useNameForm('', 'save', async (name) => {
-    const view = await createView(name, line)
+    const view = await createView(name, line, subfolders)
     queryClient.setQueryData<SavedView[]>(VIEWS_KEY, (old) => (old === undefined ? undefined : [...old, view]))
     void queryClient.invalidateQueries({ queryKey: VIEWS_KEY })
     void navigate({ to: '/mail', search: (previous) => ({ account: previous.account, view: view.id }) })

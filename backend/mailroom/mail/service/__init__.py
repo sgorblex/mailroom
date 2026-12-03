@@ -77,6 +77,7 @@ from mailroom.mail.service.organize import (
 )
 from mailroom.mail.service.read import (
     ALL_ACCOUNTS,
+    ALL_FOLDERS,
     AllAccounts,
     HtmlViews,
     KeywordFailures,
@@ -89,6 +90,7 @@ from mailroom.mail.service.read import (
     checked_sender,
     folder_segments,
     folders,
+    folders_unread,
     gmail,
     indexable_folders,
     keywords,
@@ -138,6 +140,7 @@ from mailroom.mail.service.views import TEXT_REFUSED, ViewPage, view_messages
 
 __all__ = [
     "ALL_ACCOUNTS",
+    "ALL_FOLDERS",
     "BULK_BATCH",
     "BULK_MAX",
     "DESIGNED_KEPT",
@@ -193,6 +196,7 @@ __all__ = [
     "flag",
     "folder_segments",
     "folders",
+    "folders_unread",
     "gmail",
     "hold_send",
     "identity_signature",

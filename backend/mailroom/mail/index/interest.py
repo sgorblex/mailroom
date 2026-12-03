@@ -8,12 +8,13 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import TYPE_CHECKING, Final
 
-from sqlalchemy import delete, literal, select, text
+from sqlalchemy import delete, literal, select, text, tuple_
 from sqlalchemy.dialects.postgresql import insert
 
 from mailroom.models import MailIndexFolder, MailViewInterest
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from datetime import datetime
 
     from sqlalchemy.orm import Session
@@ -37,12 +38,28 @@ def hold_interest(
     one of the user's folders on the index (any other has nothing to keep fresh); with
     ``announce`` (a stream's first hold, not its heartbeats'), announce it on
     ``INTEREST_CHANNEL``. The caller commits."""
+    hold_interests(db, user_id, [(account_id, folder)], now, announce=announce)
+
+
+def hold_interests(
+    db: Session,
+    user_id: int,
+    folders: Sequence[tuple[int, str]],
+    now: datetime,
+    *,
+    announce: bool,
+) -> None:
+    """``hold_interest`` for each of ``folders`` (account, path), in one statement, all until
+    the same time: the worker's IDLE watches one viewed folder per account, the one held last,
+    so of these the first by path."""
+    if not folders:
+        return
+    until = literal(now + INTEREST_LASTS)
     indexed = select(
-        literal(user_id), literal(account_id), MailIndexFolder.path, literal(now + INTEREST_LASTS)
+        literal(user_id), MailIndexFolder.account_id, MailIndexFolder.path, until
     ).where(
         MailIndexFolder.user_id == user_id,
-        MailIndexFolder.account_id == account_id,
-        MailIndexFolder.path == folder,
+        tuple_(MailIndexFolder.account_id, MailIndexFolder.path).in_(sorted(set(folders))),
         MailIndexFolder.enabled,
     )
     statement = insert(MailViewInterest).from_select(

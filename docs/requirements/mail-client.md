@@ -47,20 +47,22 @@ notifications](#desktop-notifications).
   already being read, and is shown as read when the screen comes up; a guess the accounts prove
   wrong is never shown.
 - **Views** below the account switcher: *All inboxes* and the user's saved [views](#views), in
-  their order, each with the unread count of its folders when every one is listed already (none
-  for a search). Opening one (`view` in the URL) lists it as a folder is listed, each row naming
-  its account and folder (a Gmail row the folder it was listed under, `listed_folder`, never All
-  Mail; by the sidebar's name, *Inbox* for INBOX), with selection, the row and toolbar actions and
-  live updates (a change
+  their order, each with the unread count of its folders (none for a search; on Gmail a message
+  in two of them once, [below](#views)). Opening one (`view` in the URL) lists it as a folder is
+  listed, each row naming its account and folder (a Gmail row the folder it was listed under,
+  `listed_folder`, never All Mail; by the sidebar's name, *Inbox* for INBOX), with selection, the
+  row and toolbar actions and live updates (a change
   to one of its folders, or one getting ready, reads it again). Its actions send each row's
   `listed_folder` as its own source folder (`source_folders`), so a Gmail row (an All Mail ref)
   is acted on in the label folder it was listed under and leaves that one only, in a view of
   different folders too; `source_folder` is INBOX for *All inboxes*, a search's folder, or the
-  folder a view's folders all share (none for *All inboxes* with subfolders). No quick filters, and selecting every matching
+  folder a view's folders all share (none for *All inboxes* with subfolders). The quick filters
+  narrow it as they do a folder (the server reads them, [below](#views)); selecting every matching
   message stays a folder's or a search's (not one made in a view of folders). The folders it leaves out, off the index, are named
   above the list. A search shown offers *Save as view* (named in a dialog, then opened), which
   keeps the line as the list shows it, the quick filters on included (`from:ada` with *Unread*
-  on saves `from:ada is:unread`), refused for one with words or Gmail search, which the index cannot
+  on saves `from:ada is:unread`) and a folder searched with its subfolders so, refused for one
+  with words or Gmail search, which the index cannot
   answer, and for one made in a view of folders, which no line names; each saved view's
   menu (its ⋯ button) renames it, moves it up or down, or deletes it (its mail stays).
 - **Conversations** in the list, when the user groups them (the Profile's *Conversations*, on by
@@ -280,8 +282,9 @@ that *Clear search* goes back to it:
   choice then widens or not).
 - A saved view of folders: its folders (`view` of [`POST /search`](#post-search); `q.view` in the
   URL). `account:` or `in:` leaves them: without the other, every account or INBOX.
-- A saved view that is a search: its account and folder. The box starts with its criteria, as terms
-  that can be added to or removed.
+- A saved view that is a search: its account and folder, with its subfolders for one kept with
+  them, which the scope says ("… and its subfolders") and a search there reads too. The box starts
+  with its criteria, as terms that can be added to or removed.
 - A view that is gone, or no longer reads: all mail. While the saved views load, nothing is searched.
 
 The scope is said beside the box (*Searching in: Inbox · work*), as the line typed has it. *Search
@@ -2296,8 +2299,12 @@ Mailroom tab is open: no push service.
   one of the user's own on the index is not held, and the stream works as without one. `name`
   (16 to 64 of `A-Z a-z 0-9 _ -`, the browser's own for the stream) lets the browser point the
   open stream at another folder: `POST /api/v1/mail/events/interest` `{"stream", "account",
-  "folder"}` (both null: none) answers 204 once the stream holds the new folder's interest and has
-  let the old one go (unless another of the user's streams views it); 404 `stream_not_found` when
+  "folder"}` (both null: none), with `folders` (`[{"account", "folder"}]`, at most 10: a
+  [view](#views)'s, which the web sends but INBOX and `in:*`) besides, answers 204 once the stream
+  holds the new folders' interest, all until the same time, and has let the old ones go (unless
+  another of the user's streams views them). The worker's IDLE still watches one viewed folder per
+  account, the latest held (the first by path among a view's): the rest stay fresh by the index's
+  turns, and ten bounds the rows each heartbeat renews; 404 `stream_not_found` when
   no stream of the user's on that API process has that name (it closed), and the browser opens a
   new one; 400 `invalid_interest` for half a folder.
 - Each event carries an id (`id: <epoch>:<seq>`, the API process's and a count). The process keeps
@@ -2542,9 +2549,9 @@ handles pushes and notification clicks only: no fetch handler, no cache (offline
 A view is a list of the user's mail kept in the sidebar: some folders of any of their accounts,
 or a search in the [search syntax](#search-syntax), read from the [index](#index) only. *All
 inboxes* is built in: INBOX of every account (on Gmail, All Mail's rows labelled INBOX). The
-others are the user's saved views (`app.saved_view`: name, folders or search, position), theirs
-alone and gone with them; removing an account takes its folders out of every view (one left
-with none lists nothing) and deletes the searches whose `account:` names it, as its rule sets go.
+others are the user's saved views (`app.saved_view`: name, folders or search, a search's
+`subfolders`, position), theirs alone and gone with them; removing an account takes its folders
+out of every view (one left with none lists nothing) and deletes the searches whose `account:` names it, as its rule sets go.
 A folder renamed in Mailroom ([Folder management](#folder-management)) stays in the views under
 its new path, its subfolders too, and so does it in the `in:` of a search whose `account:` names
 its account (by id, name or login; a search of every account names a path, and is left); one
@@ -2565,12 +2572,16 @@ account's folder listing (`mail_index_folder.inbox_subfolder`), so reading them 
 a new subfolder joins at the next turn; one off the index is named as left out. Gmail has none: its
 labels are All Mail's.
 
-- `GET /api/v1/mail/views` gives `{"views": [{"id", "name", "sources", "query", "position"}]}`
-  in the user's order, *All inboxes* not among them; `sources` is `[{"account_id", "folder"}]`
-  (`INBOX` in capitals) or null for a search, `query` the search's line or null.
+- `GET /api/v1/mail/views` gives `{"views": [{"id", "name", "sources", "query", "subfolders",
+  "position"}]}` in the user's order, *All inboxes* not among them; `sources` is `[{"account_id",
+  "folder"}]` (`INBOX` in capitals) or null for a search, `query` the search's line or null,
+  `subfolders` whether a search reads its folder's subfolders too.
 - `POST /api/v1/mail/views` `{"name", "sources"}` or `{"name", "query"}` (exactly one) creates
   one, last, `201`; `PATCH /api/v1/mail/views/{id}` renames it (`name`) or gives it other folders
-  or another search, which it then is; `DELETE` removes it, `204`, the rest closing up; `PUT
+  or another search, which it then is; `subfolders` (true with a search only, not `in:*`: else 400
+  `invalid_argument`) has a search take in its folder's subfolders, as a search saved from a
+  folder listed with them does (a new search or folders leave it off; `PATCH` with it alone
+  changes the view's search); `DELETE` removes it, `204`, the rest closing up; `PUT
   /api/v1/mail/views/order` `{"view_ids": [...]}`, every view once, orders them (else 400
   `invalid_order`). A name is 1-100 characters, trimmed, one per user (else 409
   `view_name_taken`); 1-100 folders, of the user's own accounts (else 404 `not_found`, as for a
@@ -2578,7 +2589,9 @@ labels are All Mail's.
   `too_many_views`). A search must parse and must not search the text (bare
   words), which the index cannot answer (400 `invalid_argument`). Another user's view is 404.
 - `GET /api/v1/mail/views/{id}/messages?limit=25&cursor=` (`id` `all_inboxes` for the built-in,
-  with INBOX's subfolders by `subfolders=true`, 400 `invalid_argument` on a saved view)
+  with INBOX's subfolders by `subfolders=true`, 400 `invalid_argument` on a saved view), narrowed
+  by the quick filters on (`unread`, `flagged`, `has_attachment`, each `true`) as a folder's list
+  is, on top of a search's own criteria (`is:read` with `unread` is nothing),
   answers as [a list](#get-accountsaccount_idmessagesfolderinboxlimit25cursorsubfoldersfalse),
   plus `not_indexed`: the view's folders off the index or not ready, left out, on the first page
   (`folder` `*`: an account's every folder). Its folders' rows are merged newest first on the
@@ -2593,6 +2606,21 @@ labels are All Mail's.
   Each Gmail row names the folder it was listed under (`listed_folder`), which an action on it
   sends back (`source_folders`), so it leaves that folder's label only. `group=thread` groups it
   [by conversation](#conversations), every folder of the view together. MCP has no views.
+- A [search in a view](#search-scope) of folders reads the folders the index holds from it and
+  only the others live, merged newest first by arrival (a cursor going on in both, a row before a
+  message read live that arrived at the same time); with All Mail among them, Gmail's labels of it
+  are read from it alone. A folder failing stays among the failures of every later page. The
+  age-limit day below which an indexed folder is read live is the first page's: an age limit
+  changed while the list is paged may repeat or skip messages around that day until it is read
+  again (accepted, as rare).
+- The web shows the quick filters above a view's list too, and its unread count in the sidebar from
+  the accounts' folders, which the sidebar lists for every account (one not listed yet, loading or
+  failed, is left out, rather than the count). On
+  Gmail a message in two of the view's folders counts once: All Mail alone when the view has it,
+  else `GET /api/v1/accounts/{id}/folders/unread?folder=…&folder=…` (up to 100) counts All Mail's
+  unread rows carrying any of their labels (`{"account_id", "unread"}`, null where the folders'
+  own counts add up: elsewhere, Spam or Trash among them, All Mail not held whole), the sum
+  meanwhile. While a view is shown the live updates stream holds its folders' interest (below).
 
 ## Conversations
 

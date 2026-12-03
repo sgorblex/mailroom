@@ -15,6 +15,8 @@ export type LiveStatus = 'off' | 'connecting' | 'open' | 'reconnecting'
 export interface LiveUpdates {
   status: LiveStatus
   setViewing: (viewing: Viewing | null) => void
+  /** The folders of the view shown (`VIEWED_FOLDERS` at most), whose interest the stream holds too. */
+  setViewedFolders: (folders: readonly Viewing[]) => void
   /** Calls `listener` with each event; the returned function stops it. */
   subscribe: (listener: (event: LiveEvent) => void) => () => void
 }
@@ -22,6 +24,7 @@ export interface LiveUpdates {
 const OFF: LiveUpdates = {
   status: 'off',
   setViewing: () => undefined,
+  setViewedFolders: () => undefined,
   subscribe: () => () => undefined,
 }
 
@@ -44,6 +47,25 @@ export function useLiveViewing(viewing: Viewing | null): void {
       setViewing(null)
     },
     [setViewing],
+  )
+}
+
+/** A view's folders one stream holds at most (the API's bound): the worker watches one per account. */
+export const VIEWED_FOLDERS = 10
+
+/** The stream holds the interest of a view's `folders` while the caller is mounted. */
+export function useLiveViewedFolders(folders: readonly Viewing[]): void {
+  const { setViewedFolders } = useContext(LiveUpdatesContext)
+  const key = JSON.stringify(folders.map(({ account, folder }) => [account, folder]))
+  useEffect(() => {
+    const pairs = JSON.parse(key) as [AccountId, string][]
+    setViewedFolders(pairs.map(([account, folder]) => ({ account, folder })))
+  }, [setViewedFolders, key])
+  useEffect(
+    () => () => {
+      setViewedFolders([])
+    },
+    [setViewedFolders],
   )
 }
 

@@ -155,6 +155,8 @@ export interface FakeMailState {
   notifications?: Record<string, string[]>
   /** The user's saved views, which the view routes keep; none unless it says otherwise. */
   savedViews?: SavedView[]
+  /** Each account's count of its folders' unread messages, each once (`GET .../folders/unread`); `null` unless it says otherwise. */
+  foldersUnread?: Record<string, number>
   /**
    * A view's first page by key (`all_inboxes` or the id), else its folders' messages merged
    * (*All inboxes*: every account's INBOX; a search: `searchResult`), nothing left out.
@@ -956,6 +958,11 @@ function composeRoutes(state: FakeMailState, url: URL, init?: RequestInit): Resp
 
 /** The folder writes over `state.folders` (`/` the delimiter), or `null` for another route. */
 function folderRoutes(state: FakeMailState, url: URL, init?: RequestInit): Response | null {
+  const counted = /^\/api\/v1\/mail\/accounts\/([^/]+)\/folders\/unread$/.exec(url.pathname)
+  if (counted !== null && (init?.method ?? 'GET') === 'GET') {
+    const account = Number(counted[1])
+    return json(200, { account_id: account, unread: state.foldersUnread?.[account] ?? null })
+  }
   const match = /^\/api\/v1\/mail\/accounts\/([^/]+)\/folders(?:\/(rename|delete|mark-read))?$/.exec(url.pathname)
   if (match === null || init?.method !== 'POST') {
     return null
@@ -1198,6 +1205,7 @@ function viewRoutes(state: FakeMailState, url: URL, init?: RequestInit): Respons
         name: String(body['name']),
         sources: (body['sources'] as SavedView['sources'] | undefined) ?? null,
         query: (body['query'] as string | undefined) ?? null,
+        subfolders: body['subfolders'] === true,
         position: views.length,
       }
       views.push(view)
@@ -1231,8 +1239,15 @@ function viewRoutes(state: FakeMailState, url: URL, init?: RequestInit): Respons
           (folder) => ({ account_id: account, folder }),
         ),
       )
+    const only = (name: string): boolean => url.searchParams.get(name) === 'true'
     const rows = sources
       .flatMap((source) => state.messages[`${String(source.account_id)}/${source.folder}`] ?? [])
+      .filter(
+        (row) =>
+          (!only('unread') || !row.flags.seen) &&
+          (!only('flagged') || row.flags.flagged) &&
+          (!only('has_attachment') || row.has_attachments),
+      )
       .sort((a, b) => uidOf(b) - uidOf(a))
     return json(200, { messages: rows, ...(grouped ? byConversation(state, rows) : {}), next_cursor: null, failures: [], not_indexed: [] })
   }

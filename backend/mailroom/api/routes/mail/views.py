@@ -3,7 +3,7 @@ and ordering them, and a view's messages, read from the mail index only."""
 
 from __future__ import annotations
 
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
 from fastapi import Path, Query
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -36,6 +36,8 @@ class ViewOut(BaseModel):
     name: str
     sources: list[ViewSource] | None
     query: str | None
+    subfolders: bool
+    """A search reads its folder's subfolders too."""
     position: int
 
     @classmethod
@@ -46,7 +48,12 @@ class ViewOut(BaseModel):
             else [ViewSource(account_id=account, folder=path) for account, path in view.sources]
         )
         return cls(
-            id=view.id, name=view.name, sources=sources, query=view.query, position=view.position
+            id=view.id,
+            name=view.name,
+            sources=sources,
+            query=view.query,
+            subfolders=view.subfolders,
+            position=view.position,
         )
 
 
@@ -64,6 +71,7 @@ class ViewCreate(BaseModel):
     name: ViewName
     sources: ViewSources | None = None
     query: ViewQuery | None = None
+    subfolders: bool = False
 
     @model_validator(mode="after")
     def _one_kind(self) -> Self:
@@ -79,14 +87,17 @@ class ViewChange(BaseModel):
     name: ViewName | None = None
     sources: ViewSources | None = None
     query: ViewQuery | None = None
+    subfolders: bool | None = None
+    """With ``query``, whether the search takes in its folder's subfolders (else not); alone,
+    that of the view's search."""
 
     @model_validator(mode="after")
     def _something(self) -> Self:
         if self.sources is not None and self.query is not None:
             msg = "Give the view sources or a query, not both."
             raise ValueError(msg)
-        if self.name is None and self.sources is None and self.query is None:
-            msg = "Change the name, the sources or the query."
+        if (self.name, self.sources, self.query, self.subfolders) == (None, None, None, None):
+            msg = "Change the name, the sources, the query or its subfolders."
             raise ValueError(msg)
         return self
 
@@ -124,6 +135,7 @@ def create_view(request: ViewCreate, ctx: Context, db: DbSession, user: CurrentU
         request.name,
         sources=_pairs(request.sources),
         query=request.query,
+        subfolders=request.subfolders,
     )
     return ViewOut.of(view)
 
@@ -146,6 +158,7 @@ def change_view(
         name=request.name,
         sources=_pairs(request.sources),
         query=request.query,
+        subfolders=request.subfolders,
     )
     return ViewOut.of(view)
 
@@ -170,12 +183,31 @@ def view_messages(
     subfolders: Annotated[
         bool, Query(description="All inboxes only: INBOX's subfolders too.")
     ] = False,
+    unread: Annotated[bool, Query(description="Unread messages only (a quick filter).")] = False,
+    flagged: Annotated[bool, Query(description="Starred messages only.")] = False,
+    has_attachment: Annotated[bool, Query(description="Messages with attachments only.")] = False,
 ) -> ViewPage:
-    """The view's messages, newest first, from the mail index only."""
+    """The view's messages, newest first, from the mail index only; narrowed by the quick
+    filters on, as a folder's list is."""
     view = saved_views.shown_view(db, user.id, view_id, subfolders=subfolders)
     sources, query = saved_views.reading(ctx, db, user.id, view, subfolders=subfolders)
+    narrowed = saved_views.narrowed(
+        query, unread=unread, flagged=flagged, has_attachment=has_attachment
+    )
+    if narrowed is None and query is not None:
+        conversations: list[Any] | None = [] if group == "thread" else None
+        return ViewPage(
+            messages=[], next_cursor=None, failures=[], conversations=conversations, not_indexed=[]
+        )
     read = service.view_messages(
-        ctx, user.id, sources, query, limit=limit, cursor=cursor, group=group == "thread"
+        ctx,
+        user.id,
+        sources,
+        narrowed,
+        limit=limit,
+        cursor=cursor,
+        group=group == "thread",
+        subfolders=view is not None and view.subfolders,
     )
     page = MessagePage.of(read.page)
     return ViewPage(

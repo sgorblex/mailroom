@@ -316,7 +316,12 @@ export function SearchForm({
         )}
         {query !== undefined && (
           // What the list shows: the search as narrowed by the quick filters on.
-          <SaveViewButton query={listQuery(accountId, folder, query, only) ?? query} className={filters ? undefined : 'ml-auto'} />
+          <SaveViewButton
+            query={listQuery(accountId, folder, query, only) ?? query}
+            // Searched with the folder's subfolders, as the list shows them: kept so.
+            subfolders={scope.subfolders && scope.view === null && query.account === scope.account && query.folder === scope.folder}
+            className={filters ? undefined : 'ml-auto'}
+          />
         )}
         {query !== undefined && (
           <Button

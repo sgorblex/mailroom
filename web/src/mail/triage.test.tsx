@@ -172,8 +172,9 @@ describe('triage', () => {
     const folders = screen.getByRole('tree', { name: 'Folders of work' })
     expect(within(folders).getByRole('treeitem', { name: 'Inbox, 2 unread' })).toBeInTheDocument()
     expect(within(folders).getByRole('treeitem', { name: 'Archive, 1 unread' })).toBeInTheDocument()
-    // Only the first load of the list and of the folders: nothing was read again.
-    expect(fetchMock.mock.calls.filter(([path]) => String(path).includes('/folders'))).toHaveLength(1)
+    // Only the first load of the list and of the folders (each account's once, the sidebar's
+    // counts listing them all): nothing was read again.
+    expect(fetchMock.mock.calls.filter(([path]) => String(path).includes(`/accounts/${String(WORK)}/folders`))).toHaveLength(1)
   })
 
   it.each([

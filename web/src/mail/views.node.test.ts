@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { Account } from '@/api/accounts.ts'
 import type { MailFolder, SavedView } from '@/api/mail.ts'
 
-import { savableLine, viewFolder, viewScopes, viewUnread } from './views.ts'
+import { overlappingFolders, savableLine, viewFolder, viewInterest, viewScopes, viewSource, viewUnread } from './views.ts'
 
 const folder = (path: string, unread: number): MailFolder => ({
   path,
@@ -16,12 +16,18 @@ const folder = (path: string, unread: number): MailFolder => ({
   uid_next: 1,
 })
 
-const view = (fields: Partial<SavedView>): SavedView => ({ id: 1, name: 'V', sources: null, query: null, position: 0, ...fields })
+const view = (fields: Partial<SavedView>): SavedView => ({ id: 1, name: 'V', sources: null, query: null, subfolders: false, position: 0, ...fields })
 
 const accounts = [
   { id: 1, name: 'work', login: 'me@work.example' },
   { id: 2, name: 'home', login: 'me@home.example' },
 ] as Account[]
+
+describe("a view's list key", () => {
+  it('is the same whichever order the quick filters were turned on in', () => {
+    expect(viewSource(1, false, ['unread', 'flagged'])).toBe(viewSource(1, false, ['flagged', 'unread']))
+  })
+})
 
 describe('a search kept as a view', () => {
   it('is its line, the account by id', () => {
@@ -71,12 +77,40 @@ describe("a view's unread count", () => {
       'INBOX/Lists/Deep',
       'INBOX',
     ])
-    expect(viewUnread('all_inboxes', [1, 2, 3], (account) => deep[account], true)).toBeNull()
+    expect(viewUnread('all_inboxes', [1, 2, 3], (account) => deep[account], true)).toBe(14)
   })
 
-  it('is not known for a search, or while an account is not listed', () => {
+  it('is not known for a search, or while no account is listed; the accounts listed count meanwhile', () => {
     expect(viewUnread(view({ query: 'is:unread' }), [1, 2], (account) => lists[account])).toBeNull()
-    expect(viewUnread('all_inboxes', [1, 2, 3], (account) => lists[account])).toBeNull()
+    expect(viewUnread('all_inboxes', [1, 2, 3], (account) => lists[account])).toBe(5)
+    expect(viewUnread('all_inboxes', [3], (account) => lists[account])).toBeNull()
+    const sources = [
+      { account_id: 1, folder: 'Lists' },
+      { account_id: 3, folder: 'INBOX' },
+    ]
+    expect(viewUnread(view({ sources }), [1, 3], (account) => lists[account])).toBe(4)
+  })
+
+  it('counts a Gmail message in two of its folders once', () => {
+    const role = (path: string, unread: number, as: MailFolder['role']): MailFolder => ({ ...folder(path, unread), role: as })
+    const gmail: MailFolder[] = [
+      role('INBOX', 3, 'inbox'),
+      role('[Gmail]/All Mail', 10, 'all'),
+      role('[Gmail]/Spam', 7, 'junk'),
+      folder('Work', 4),
+    ]
+    const listed = (account: number): MailFolder[] | undefined => (account === 1 ? gmail : lists[account])
+    const of = (...folders: string[]): SavedView => view({ sources: folders.map((each) => ({ account_id: 1, folder: each })) })
+    // All Mail holds the labels: it alone counts them, Spam beside it.
+    expect(viewUnread(of('INBOX', '[Gmail]/All Mail', '[Gmail]/Spam'), [1], listed)).toBe(17)
+    // Two labels: as counted once, their sum until that is known.
+    const labels = of('INBOX', 'Work', '[Gmail]/Spam')
+    expect(overlappingFolders(labels, [1, 2], listed)).toEqual([{ account: 1, folders: ['INBOX', 'Work'] }])
+    expect(viewUnread(labels, [1], listed)).toBe(14)
+    expect(viewUnread(labels, [1], listed, false, (account, folders) => (account === 1 && folders.length === 2 ? 5 : undefined))).toBe(12)
+    expect(viewUnread(labels, [1], listed, false, () => null)).toBe(14)
+    // Elsewhere each message is in one folder: nothing to ask.
+    expect(overlappingFolders(of('INBOX', 'Lists'), [1, 2], (account) => lists[account])).toEqual([])
   })
 })
 
@@ -116,5 +150,35 @@ describe('the folder a view acts from', () => {
     expect(viewFolder(view({ sources: inboxes }))).toBe('INBOX')
     expect(viewFolder(view({ sources: [...inboxes, { account_id: 2, folder: 'Lists' }] }))).toBeUndefined()
     expect(viewFolder(undefined)).toBeUndefined()
+  })
+})
+
+describe("a view's live interest", () => {
+  it('holds its folders but INBOX and every folder, each once, so many at most', () => {
+    const sources = [
+      { account_id: 1, folder: 'INBOX' },
+      { account_id: 1, folder: 'Lists' },
+      { account_id: 2, folder: 'Archive' },
+      { account_id: 1, folder: 'Lists' },
+      { account_id: 2, folder: 'Old' },
+    ]
+    const scopes = viewScopes(view({ sources }), accounts)
+    expect(viewInterest(scopes, 10)).toEqual([
+      { account: 1, folder: 'Lists' },
+      { account: 2, folder: 'Archive' },
+      { account: 2, folder: 'Old' },
+    ])
+    expect(viewInterest(scopes, 2)).toHaveLength(2)
+    expect(viewInterest(viewScopes(view({ query: 'in:*' }), accounts), 10)).toEqual([])
+    expect(viewInterest(viewScopes(view({ query: 'in:Lists account:home' }), accounts), 10)).toEqual([{ account: 2, folder: 'Lists' }])
+  })
+
+  it("reads a saved search's subfolders on each account's delimiter", () => {
+    const lists = (account: number): MailFolder[] => [{ ...folder('Lists', 0), delimiter: account === 1 ? '/' : '.' }]
+    const scopes = viewScopes(view({ query: 'in:Lists', subfolders: true }), accounts, null, lists)
+    expect(scopes.map(({ accounts: of, subfolders, delimiter }) => [of, subfolders, delimiter])).toEqual([
+      [[1], true, '/'],
+      [[2], true, '.'],
+    ])
   })
 })

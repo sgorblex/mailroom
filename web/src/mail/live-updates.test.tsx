@@ -101,6 +101,27 @@ describe('live updates', () => {
     expect(source.readyState).toBe(FakeEventSource.OPEN)
   })
 
+  it("holds the folders of the view shown, INBOX left to the worker, and lets them go with it", async () => {
+    stubEventSource()
+    const lists = { id: 4, name: 'Lists', sources: [{ account_id: WORK, folder: 'INBOX' }, { account_id: WORK, folder: 'Archive' }], query: null, subfolders: false, position: 0 }
+    const fetchMock = stubMailApi(state({ savedViews: [lists] }))
+    const history = renderMailApp('/mail?view=4')
+
+    await messagesList()
+    const source = await opened()
+    const name = new URL(source.url, 'http://mailroom.test').searchParams.get('name')
+    await waitFor(() => {
+      expect(interestsSent(fetchMock).at(-1)).toEqual({ stream: name, account: null, folder: null, folders: [{ account: WORK, folder: 'Archive' }] })
+    })
+
+    act(() => {
+      history.push('/mail?account=1&folder=INBOX')
+    })
+    await waitFor(() => {
+      expect(interestsSent(fetchMock).at(-1)).toEqual({ stream: name, account: 1, folder: 'INBOX' })
+    })
+  })
+
   it('opens the stream again, from the last event it received, when the server no longer knows it', async () => {
     const sources = stubEventSource()
     const fake = state()

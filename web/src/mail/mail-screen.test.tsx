@@ -1048,7 +1048,10 @@ describe('MailScreen', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Search' }))
 
     const results = await screen.findByRole('list', { name: 'Search results' })
-    expect(within(results).getByRole('link', { name: /Invoice/ })).toHaveTextContent(/Home·INBOX$/)
+    // Named as the sidebar names it: every account's folders are listed, for the views' counts.
+    await waitFor(() => {
+      expect(within(results).getByRole('link', { name: /Invoice/ })).toHaveTextContent(/Home·Inbox$/)
+    })
     const alert = within(await listRegion()).getByRole('alert')
     expect(alert).toHaveTextContent('Work mail: The mail server rejected the login for this account.')
     // The app's own code, worded as Accounts words it.

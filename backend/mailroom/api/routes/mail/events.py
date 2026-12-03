@@ -20,11 +20,11 @@ from mailroom.api.routes.mail._shared import mail_router
 from mailroom.auth.sessions import session_user
 from mailroom.errors import Refusal
 from mailroom.mail import service
-from mailroom.mail.index import drop_interest, hold_interest
+from mailroom.mail.index import drop_interest, hold_interests
 from mailroom_core.config import MAX_SAFE_INTEGER
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncIterator, Sequence
 
     from sqlalchemy.orm import Session
 
@@ -42,6 +42,10 @@ _HALF_INTEREST: Final = "Name both the account and the folder viewed, or neither
 _NO_STREAM: Final = "That live update stream is not open here."
 _STREAM_NAME: Final = r"^[A-Za-z0-9_-]{16,64}$"
 _EVENT_ID: Final = r"^[0-9a-f]{1,16}:[0-9]{1,19}$"
+VIEWED_FOLDERS: Final = 10
+"""A view's folders one stream holds at most. Each is a row renewed at every heartbeat; the
+worker's IDLE still watches one viewed folder per account (``worker.idle``), the rest kept
+fresh by the index's turns: more would cost renewals and no watch."""
 
 
 @mail_router.get("/events", response_class=StreamingResponse)
@@ -80,49 +84,69 @@ def _interest(account: int | None, folder: str | None) -> Interest | None:
     return (account, "INBOX" if folder.upper() == "INBOX" else folder)
 
 
+class ViewedFolder(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    account: int = Field(ge=1, le=MAX_SAFE_INTEGER)
+    folder: str = Field(min_length=1, max_length=service.MAX_FOLDER)
+
+
 class ViewingChange(BaseModel):
-    """The stream ``stream`` (its ``name``) now views ``folder`` of ``account``; both null: none."""
+    """The stream ``stream`` (its ``name``) now views ``folder`` of ``account`` (both null:
+    none), and ``folders``, a view's."""
 
     model_config = ConfigDict(extra="forbid")
 
     stream: str = Field(pattern=_STREAM_NAME)
     account: int | None = Field(ge=1, le=MAX_SAFE_INTEGER)
     folder: str | None = Field(min_length=1, max_length=service.MAX_FOLDER)
+    folders: list[ViewedFolder] = Field(default_factory=list, max_length=VIEWED_FOLDERS)
 
 
 @mail_router.post("/events/interest", status_code=204, response_class=Response)
 async def change_viewing(
     request: Request, db: DbSession, user: CurrentUser, change: ViewingChange
 ) -> Response:
-    """Point the user's open stream ``stream`` at another folder in place: it holds the new
-    folder's interest and lets the old one go, as a stream opened and closed would, and loses no
-    event as a new stream would. 404 ``stream_not_found`` when no stream of the user's in this
-    API process has that name (it closed, or it was opened elsewhere): the browser opens a new
-    one."""
+    """Point the user's open stream ``stream`` at other folders in place: it holds the new
+    folders' interest and lets the old ones go, as a stream opened and closed would, and loses
+    no event as a new stream would. 404 ``stream_not_found`` when no stream of the user's in
+    this API process has that name (it closed, or it was opened elsewhere): the browser opens a
+    new one."""
     hub: EventHub | None = request.app.state.mail_events
     if hub is None:
         raise Refusal("unavailable", "events_unavailable", _UNAVAILABLE)
-    interest = _interest(change.account, change.folder)
+    shown = _interest(change.account, change.folder)
+    viewed = [_interest(each.account, each.folder) for each in change.folders]
+    interests = tuple(dict.fromkeys(i for i in (shown, *viewed) if i is not None))
     stream = hub.find(user.id, change.stream)
     if stream is None:
         raise Refusal("not_found", "stream_not_found", _NO_STREAM, coded=True)
-    before, stream.interest = stream.interest, interest
-    if interest is not None and interest != before:
-        await run_in_threadpool(_hold_one, db, user.id, interest)
-        # The stream closed meanwhile, dropping the interest before it was held: drop it now.
-        if hub.find(user.id, change.stream) is not stream and not hub.viewing(user.id, interest):
-            await run_in_threadpool(_drop, db, user.id, interest)
-    if before is not None and not hub.viewing(user.id, before):
-        await run_in_threadpool(_drop, db, user.id, before)
+    before, stream.interests = stream.interests, interests
+    added = [interest for interest in interests if interest not in before]
+    if added:
+        await run_in_threadpool(_hold_some, db, user.id, added)
+        # The stream closed meanwhile, dropping the interests before they were held: drop them.
+        if hub.find(user.id, change.stream) is not stream:
+            await _drop_unviewed(hub, db, user.id, added)
+    await _drop_unviewed(hub, db, user.id, [i for i in before if i not in interests])
     return Response(status_code=204)
 
 
-def _hold_one(db: Session, user_id: int, interest: Interest) -> None:
+def _hold_some(db: Session, user_id: int, interests: Sequence[Interest]) -> None:
     try:
-        hold_interest(db, user_id, *interest, datetime.now(UTC), announce=True)
+        hold_interests(db, user_id, interests, datetime.now(UTC), announce=True)
         db.commit()
     except Exception as error:
         _interest_failed(db, user_id, error)
+
+
+async def _drop_unviewed(
+    hub: EventHub, db: Session, user_id: int, interests: Sequence[Interest]
+) -> None:
+    """Drop those of ``interests`` that none of the user's open streams views."""
+    for interest in interests:
+        if not hub.viewing(user_id, interest):
+            await run_in_threadpool(_drop, db, user_id, interest)
 
 
 async def _stream(
@@ -161,10 +185,8 @@ async def _stream(
             yield event.encode()
     finally:
         hub.close_stream(stream)
-        held = stream.interest
-        if held is not None and not hub.viewing(stream.user_id, held):
-            with anyio.CancelScope(shield=True):
-                await run_in_threadpool(_drop, db, stream.user_id, held)
+        with anyio.CancelScope(shield=True):
+            await _drop_unviewed(hub, db, stream.user_id, stream.interests)
 
 
 def _hold(db: Session, stream: Stream, token: str | None, *, announce: bool) -> bool:
@@ -176,9 +198,8 @@ def _hold(db: Session, stream: Stream, token: str | None, *, announce: bool) -> 
         if user is None or user.id != stream.user_id:
             db.rollback()
             return False
-        if stream.interest is not None:
-            account, folder = stream.interest
-            hold_interest(db, stream.user_id, account, folder, datetime.now(UTC), announce=announce)
+        now = datetime.now(UTC)
+        hold_interests(db, stream.user_id, stream.interests, now, announce=announce)
         db.commit()
     except Exception as error:
         _interest_failed(db, stream.user_id, error)

@@ -3,7 +3,7 @@ folders, and marking one read."""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING, Annotated, Final
 
 from fastapi import Query
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
@@ -61,6 +61,33 @@ def folders(
     """The selectable folders; ``all``: the ``\\Noselect`` ones too."""
     listed = service.folders(ctx, user.id, account_id, every=all_, via=ctx.origin.via)
     return FolderList(account_id=account_id, folders=[MailFolder.of(f) for f in listed])
+
+
+class FoldersUnread(BaseModel):
+    account_id: int
+    unread: int | None
+    """Each message once; None where the folders' own counts add up (each message is in one of
+    them), or cannot be told apart."""
+
+
+COUNTED_FOLDERS: Final = 100
+"""Folders one count takes: a view's at most."""
+
+
+@mail_router.get("/accounts/{account_id}/folders/unread")
+def folders_unread(
+    account_id: AccountId,
+    ctx: Context,
+    user: CurrentUser,
+    folder: Annotated[
+        list[Annotated[str, Field(min_length=1, max_length=service.MAX_FOLDER)]],
+        Query(min_length=1, max_length=COUNTED_FOLDERS),
+    ],
+) -> FoldersUnread:
+    """The unread messages in any of the account's ``folder``s, a message in several counted
+    once: on Gmail, a view's labels read from All Mail (``service.folders_unread``)."""
+    unread = service.folders_unread(ctx, user.id, account_id, folder, via=ctx.origin.via)
+    return FoldersUnread(account_id=account_id, unread=unread)
 
 
 FolderPath = Annotated[str, Field(min_length=1, max_length=service.MAX_FOLDER)]

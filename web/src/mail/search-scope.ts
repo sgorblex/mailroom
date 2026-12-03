@@ -42,7 +42,11 @@ export function viewScope(view: ShownView | undefined, accounts: Account[], inbo
   }
   const { account, folder, ...criteria } = parsed.parsed
   const named = namedAccount(accounts, account ?? '*')
-  return named.ok ? { ...EVERY_INBOX, account: named.account, folder: folder ?? 'INBOX', line: lineOf(criteria) } : ALL_MAIL
+  const searched = folder ?? 'INBOX'
+  // A search saved with its folder's subfolders reads them: its scope says so.
+  return named.ok
+    ? { ...EVERY_INBOX, account: named.account, folder: searched, subfolders: view.subfolders && searched !== '*', line: lineOf(criteria) }
+    : ALL_MAIL
 }
 
 /** The scope of the folder or the view open; `null` while the saved views load. */

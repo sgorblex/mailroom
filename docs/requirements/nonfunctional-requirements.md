@@ -227,7 +227,8 @@ and may try to run script, track the reader, phish, or — through the MCP — i
   indexes the rows by Message-ID, References root and In-Reply-To, and sets the keys stored
   before by that rule.
 - **Saved views** (`app.saved_view`, [`mail-client.md`](mail-client.md#views)): per user, a name
-  and folder paths or a search line the user wrote, kept plain and never logged; read only scoped
+  and folder paths or a search line the user wrote (with whether it reads its folder's
+  subfolders, `subfolders`, revision `202611261600`), kept plain and never logged; read only scoped
   to their user, they go with it, and an account's removal drops its folders from them.
 - **Signatures** (`app.identity_signature`, [`mail-client.md`](mail-client.md#signatures)): per
   user, account and identity address, the HTML (sanitised) and text the user wrote, kept plain and
@@ -1295,8 +1296,9 @@ What they do and the route list: [`filters.md`](filters.md). How:
     (with `mail`; on Gmail, where All Mail is the account's only row, All Mail) or a runnable
     `automatic` rule set runs on it (with `filters`, an all-accounts one's included), and with
     `mail` the indexed folder a browser viewed last (`app.mail_view_interest`: user, account,
-    folder, `expires_at`, written by the API; a Gmail label is All Mail's, and a folder off the
-    index has nothing to keep fresh). INBOX wanted by both has one watch doing both; on Gmail with
+    folder, `expires_at`, written by the API; a view's folders all held until the same time, the
+    first by path watched; a Gmail label is All Mail's, and a folder off the index has nothing to
+    keep fresh). INBOX wanted by both has one watch doing both; on Gmail with
     All Mail indexed, All Mail's watch stands for INBOX. Rule sets on other folders have no watch:
     the status check above, or the index's turn, finds their changes within 5 minutes. Watches run on mailroom-core's connections
     (implicit TLS or STARTTLS as the account says) from the worker's own mail pool (`Mailboxes`:

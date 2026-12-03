@@ -11,6 +11,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import suppress
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from functools import partial
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Final, Literal, cast
@@ -37,7 +38,8 @@ from mailroom_core.mail import MESSAGES, MailError, Page, PageFailure, SearchQue
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
-    from datetime import date
+
+    from sqlalchemy.orm import Session
 
     from mailroom.accounts.service import Via
     from mailroom.context import AppContext
@@ -336,6 +338,7 @@ def search_folders(
         cursor=cursor,
         group=group,
         via=via,
+        mixed=True,
     )
 
 
@@ -352,9 +355,10 @@ def _search_several(
     every_folder: bool = False,
     group: bool,
     via: Via,
+    mixed: bool = False,
 ) -> Page:
     """``query`` over the folders ``find`` gives for each ``wanted`` account, whose failures are
-    the page's (``search``)."""
+    the page's (``search``); ``mixed`` as ``_from_index``'s."""
     try:
         resumed = index_reads.decode_cursor(cursor)
         if resumed is not None:
@@ -402,6 +406,7 @@ def _search_several(
                 limit=limit,
                 every_folder=every_folder,
                 group=group,
+                mixed=mixed,
             ),
         ),
         on=usable,
@@ -653,6 +658,7 @@ def _from_index(
     read_live: _LiveRead | None = None,
     every_folder: bool = False,
     group: bool = False,
+    mixed: bool = False,
 ) -> Page | None:
     """A list (``query`` None) or a search of the ``sources`` of ``accounts`` read from the mail
     index (``mailroom.mail.index.reads``); None to read it live: the query needs a body's text or
@@ -662,7 +668,9 @@ def _from_index(
     ``stale_reference``. ``failures``: accounts failed before a folder was chosen, carried on as
     a live search carries them. ``every_folder``: the sources are a read of all folders
     (``index_reads.index_sources``). ``group``: a page of conversations
-    (``index_reads.ConversationPage``), what is read live each message alone."""
+    (``index_reads.ConversationPage``), what is read live each message alone. ``mixed``: with
+    some sources off the index, the others are still read from it, and only those live, merged
+    by date (``_mixed_page``)."""
     if not index_reads.readable(query):
         return None
     resumed = index_reads.decode_cursor(cursor)
@@ -686,19 +694,66 @@ def _from_index(
             failures=[*before, *failures],
             conversations=() if group else None,
         )
+    if resumed is not None and resumed.mode == index_reads.MIXED:
+        with ctx.session_maker() as db:
+            held = index_reads.resumed_sources(db, user_id, resumed, accounts)
+            held_zone = time_zone_of(db, user_id)
+        live_tail = [entry for entry in resumed.tail if entry[0] in accounts]
+        return _mixed_page(
+            ctx,
+            connections,
+            live,
+            user_id,
+            held,
+            live_tail,
+            query,
+            held_zone,
+            limit,
+            key=resumed.key,
+            cursor=resumed.live,
+            failures=[*resumed.failures(HOST_CODES), *failures],
+            group=group,
+        )
     if resumed is None:
         if not _indexed(ctx, user_id, accounts):
             return None
         wanted = sources()
+        gmail = lambda account: connections.capabilities(account).gmail  # noqa: E731
         with ctx.session_maker() as db:
             picked = index_reads.index_sources(
                 db,
                 user_id,
                 wanted,
-                gmail=lambda account: connections.capabilities(account).gmail,
+                gmail=gmail,
                 listing=connections.folders,
                 every_folder=every_folder,
             )
+            split = None
+            if picked is None and mixed:
+                split = _split_indexed(db, user_id, wanted, gmail, connections.folders)
+                off_zone = time_zone_of(db, user_id)
+        if split is not None:
+            indexed, off = split
+            off_tail: list[index_reads.TailEntry] = [
+                *((s.account, s.folder, None) for s in off),
+                *index_reads.tail_of(indexed, query, off_zone),
+            ]
+            return _mixed_page(
+                ctx,
+                connections,
+                live,
+                user_id,
+                indexed,
+                off_tail,
+                query,
+                off_zone,
+                limit,
+                key=None,
+                cursor=None,
+                failures=failures,
+                group=group,
+            )
+        with ctx.session_maker() as db:
             if picked is None:
                 return None
             zone = time_zone_of(db, user_id)
@@ -802,7 +857,7 @@ def _label_counts(
 def _tail_page(
     connections: MailConnections,
     live: _LiveRead,
-    tail: Sequence[tuple[int, str, date]],
+    tail: Sequence[index_reads.TailEntry],
     query: SearchQuery | None,
     zone: TimeZoneName,
     messages: Sequence[MessageSummary],
@@ -827,7 +882,7 @@ def _tail_page(
     criteria: dict[Source, Criteria] = {}
     for account, path, day in tail:
         own = _live_criteria(connections, account, widened)
-        criteria[Source(account, path)] = [*own, "BEFORE", day]
+        criteria[Source(account, path)] = own if day is None else [*own, "BEFORE", day]
     kept: list[MessageSummary] = []
     after, carried = cursor, failures
     while True:
@@ -855,6 +910,169 @@ def _tail_page(
         None if after is None else following.encode(),
         page.failures,
     )
+
+
+def _split_indexed(
+    db: Session,
+    user_id: int,
+    wanted: Sequence[Source],
+    gmail: Callable[[int], bool],
+    listing: Callable[[int], Sequence[Folder]],
+) -> tuple[list[index_reads.IndexSource], list[Source]] | None:
+    """``wanted`` as the index reads those it holds, and those it does not; None when it holds
+    none of them (or a source cannot be told: the read goes live). The rows are read once."""
+    rows = index_reads.ready_rows(db, user_id, [source.account for source in wanted])
+    held: list[Source] = []
+    off: list[Source] = []
+    for source in dict.fromkeys(wanted):
+        try:
+            one = index_reads.held_row(source, rows, gmail=gmail, listing=listing)
+        except MailError, PasswordMissing:
+            one = None  # the live read says why
+        (off if one is None else held).append(source)
+    if not held:
+        return None
+    indexed = index_reads.index_sources(db, user_id, held, gmail=gmail, listing=listing, rows=rows)
+    return None if indexed is None else (indexed, off)
+
+
+def _mixed_page(
+    ctx: AppContext,
+    connections: MailConnections,
+    live: _LiveRead,
+    user_id: int,
+    picked: Sequence[index_reads.IndexSource],
+    tail: Sequence[index_reads.TailEntry],
+    query: SearchQuery | None,
+    zone: TimeZoneName,
+    limit: int,
+    *,
+    key: index_reads.Key | None,
+    cursor: str | None,
+    failures: Sequence[PageFailure],
+    group: bool,
+) -> Page:
+    """The index's rows of ``picked`` after ``key`` and the ``tail``'s folders read live from
+    ``cursor`` (mailroom-core's; the folders off the index whole, those under an age limit before
+    their day), merged newest first by arrival, as mailroom-core merges folders: a page of a
+    search whose folders are not all on the index reads only those live. The cursor goes on in
+    both, the live read from below the last message shown of each folder. With ``group``,
+    conversations from the index, each message read live alone."""
+    rows: list[index_reads.Row] = []
+    if picked:
+        with ctx.session_maker() as db:
+            rows = index_reads.read_page_rows(
+                db,
+                user_id,
+                picked,
+                query,
+                zone=zone,
+                limit=limit + 1,
+                after=key,
+                group=group,
+                listing=connections.folders,
+            )
+    fetched: tuple[MessageSummary, ...] = ()
+    page_failures = list(failures)
+    following_live: str | None = None
+    if tail:
+        widened = index_reads.tail_query(query)
+        criteria: dict[Source, Criteria] = {}
+        for account, path, day in tail:
+            own = _live_criteria(connections, account, widened)
+            criteria[Source(account, path)] = own if day is None else [*own, "BEFORE", day]
+        read = live(
+            list(criteria),
+            criteria,
+            limit=limit,
+            cursor=cursor,
+            account_failures=failures if cursor is None else (),
+        )
+        fetched, following_live = read.messages, read.next_cursor
+        page_failures = list(read.failures)
+
+    shown: list[tuple[MessageSummary, Conversation | None]] = []
+    taken_rows = 0
+    consumed = 0
+    while len(shown) < limit:
+        row = rows[taken_rows] if taken_rows < len(rows) else None
+        if consumed < len(fetched) and not index_reads.in_days(fetched[consumed], query, zone):
+            consumed += 1
+            continue
+        message = fetched[consumed] if consumed < len(fetched) else None
+        if message is None and following_live is not None:
+            break  # the live read may hold newer mail than the rows left: the next page reads it
+        if row is not None and (message is None or row[1][0] >= _arrival(message)):
+            shown.append((row[0], row[2]))
+            taken_rows += 1
+        elif message is not None:
+            shown.append((message, Conversation.single(message) if group else None))
+            consumed += 1
+        else:
+            break
+
+    more_rows = len(rows) > taken_rows
+    sources = tuple(picked) if more_rows else ()
+    last_key = rows[taken_rows - 1][1] if taken_rows else key
+    if consumed == len(fetched):
+        live_cursor = following_live
+    else:
+        live_cursor = _live_cursor_after(
+            cursor, tail, fetched[:consumed], fetched, following_live, page_failures
+        )
+    left = tuple(tail) if live_cursor is not None else ()
+    following = None
+    if sources or left:
+        following = index_reads.IndexCursor.mixed(
+            sources, last_key, left, live_cursor, page_failures, HOST_CODES
+        ).encode()
+    messages = [summary for summary, _ in shown]
+    conversations = [c for _, c in shown if c is not None] if group else None
+    return index_reads.page_of(messages, conversations, following, page_failures)
+
+
+def _arrival(summary: MessageSummary) -> datetime:
+    """When a message read live arrived, as the index's key compares it."""
+    at = summary.received or summary.date
+    return at if at is not None else datetime.min.replace(tzinfo=UTC)
+
+
+def _live_cursor_after(
+    cursor: str | None,
+    tail: Sequence[index_reads.TailEntry],
+    consumed: Sequence[MessageSummary],
+    fetched: Sequence[MessageSummary],
+    following: str | None,
+    failures: Sequence[PageFailure],
+) -> str:
+    """mailroom-core's cursor for the live read going on below the messages ``consumed`` (the
+    first of those ``fetched``, its page whose own cursor is ``following`` and whose failures
+    are ``failures``), rather than below the whole page: per folder, under the lowest UID
+    consumed, else where it stood. The failures go on with it, the read's own when it had no
+    cursor of its own to carry them."""
+    before = None if cursor is None else core.decode_cursor(cursor, HOST_CODES)
+    ahead = [] if following is None else core.decode_cursor(following, HOST_CODES)
+    failed = list(failures) if following is None else core.cursor_failures(following, HOST_CODES)
+    positions: list[core.Position] = []
+    for account, path, _ in tail:
+        if any(f.account == account and f.folder == path for f in failed):
+            continue
+        previous = None
+        if before is not None:
+            previous = next((p for p in before if (p.account, p.folder) == (account, path)), None)
+            if previous is None:
+                continue  # read to its end on an earlier page
+        mine = [m for m in fetched if (m.account, m.folder) == (account, path)]
+        used = [m for m in consumed if (m.account, m.folder) == (account, path)]
+        beyond = any((p.account, p.folder) == (account, path) for p in ahead)
+        if len(mine) == len(used) and not beyond:
+            continue
+        if used:
+            low = min(used, key=lambda m: m.uid)
+            positions.append(core.Position(account, path, str(low.uid_validity), low.uid))
+        else:
+            positions.append(previous or core.Position(account, path, "", 0))
+    return core.encode_cursor(positions, failed, HOST_CODES)
 
 
 def _live_criteria(
@@ -1064,6 +1282,46 @@ def keywords(ctx: AppContext, user_id: int, account_id: int, *, via: Via = "web"
         account_id,
         lambda connections: connections.keywords(account_id),
     )
+
+
+def folders_unread(
+    ctx: AppContext, user_id: int, account_id: int, paths: Sequence[str], *, via: Via = "web"
+) -> int | None:
+    """The unread messages in any of the account's folders ``paths``, each counted once, where
+    the folders' own counts would count one twice: on Gmail, those of All Mail (held whole on the
+    index) carrying any of their labels, or All Mail's every one among them. None elsewhere,
+    whose folders hold each message once, and when a folder is none of All Mail's (Spam, Trash)
+    or the index cannot tell."""
+    accounts = _accounts(ctx, user_id)
+    _usable(ctx, user_id, accounts, account_id)
+
+    def labels(connections: MailConnections) -> tuple[str, list[str] | None] | None:
+        if not connections.capabilities(account_id).gmail:
+            return None
+        listed = connections.folders(account_id)
+        every = next((f for f in listed if f.role == "all"), None)
+        if every is None:
+            return None
+        wanted: list[str] = []
+        for path in dict.fromkeys(paths):
+            if path == every.path:
+                return every.path, None
+            here = next((f for f in listed if f.path == path), None)
+            label = None if here is None else index_reads.gmail_label(here)
+            if label is None:
+                return None
+            wanted.append(label)
+        return every.path, wanted
+
+    found = _call(ctx, user_id, accounts, "mail_folders_unread", via, account_id, labels)
+    if found is None:
+        return None
+    try:
+        with ctx.session_maker() as db:
+            return index_reads.labels_unread(db, user_id, account_id, *found)
+    except Exception as exc:
+        _index_read_failed(user_id, exc)
+        return None
 
 
 def gmail(ctx: AppContext, user_id: int, account_id: int, *, via: Via = "web") -> bool:

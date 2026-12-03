@@ -8,6 +8,7 @@ A folder renamed or deleted, or an account removed, is followed by the views
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any, Final, Literal
 
 from sqlalchemy import func, select
@@ -113,6 +114,19 @@ def _query(query: str, accounts: Sequence[int]) -> str:
     return query.strip()
 
 
+def _subfolders(query: str | None, subfolders: bool) -> bool:
+    """Whether a search reads its folder's subfolders too; ``invalid_argument`` for folders or
+    for a search of every folder (``in:*``), whose subfolders are in already."""
+    if not subfolders:
+        return False
+    if query is None:
+        msg = "Only a search takes in its folder's subfolders: a view's folders are its own."
+        raise Refusal("invalid", "invalid_argument", msg)
+    if _parsed(query).folder == service.ALL_FOLDERS:
+        raise Refusal("invalid", "invalid_argument", "A search of every folder has no subfolders.")
+    return True
+
+
 def _name_taken() -> Refusal:
     return Refusal("conflict", "view_name_taken", "Another of your views has that name.")
 
@@ -143,8 +157,10 @@ def create_view(
     *,
     sources: Sequence[tuple[int, str]] | None = None,
     query: str | None = None,
+    subfolders: bool = False,
 ) -> SavedView:
-    """A new view, last in the order: ``sources`` or ``query``, exactly one of them."""
+    """A new view, last in the order: ``sources`` or ``query``, exactly one of them; a search
+    with ``subfolders`` reads its folder's subfolders too."""
     name = _name(name)
     count = db.scalar(select(func.count()).where(SavedView.user_id == user_id)) or 0
     if count >= MAX_VIEWS:
@@ -156,6 +172,7 @@ def create_view(
         name=name,
         sources=None if sources is None else _sources(sources, accounts),
         query=None if query is None else _query(query, accounts),
+        subfolders=_subfolders(query, subfolders),
         position=count,
     )
     db.add(view)
@@ -173,10 +190,12 @@ def change_view(
     name: str | None = None,
     sources: Sequence[tuple[int, str]] | None = None,
     query: str | None = None,
+    subfolders: bool | None = None,
 ) -> SavedView:
-    """Rename the view, or give it other folders or another search (which it then is). Its row is
-    locked, as ``view_scopes`` locks the views it follows a folder change in, so neither's
-    update is lost to the other's."""
+    """Rename the view, or give it other folders or another search (which it then is), with its
+    folder's subfolders or without (``subfolders``, else without); or have its search take them
+    in or not. Its row is locked, as ``view_scopes`` locks the views it follows a folder change
+    in, so neither's update is lost to the other's."""
     view = owned_view(db, user_id, view_id, lock=True)
     if name is not None:
         kept = _name(name)
@@ -186,6 +205,8 @@ def change_view(
         view.sources, view.query = _sources(sources, accounts), None
     if query is not None:
         view.sources, view.query = None, _query(query, accounts)
+    if sources is not None or query is not None or subfolders is not None:
+        view.subfolders = _subfolders(view.query, bool(subfolders))
     _commit(db)
     _log("view_changed", user_id, view_id=view.id)
     return view
@@ -224,6 +245,25 @@ def _search_query(parsed: ParsedSearch) -> SearchQuery:
         flagged=parsed.flagged,
         handled=parsed.handled,
         has_attachment=parsed.has_attachment,
+    )
+
+
+def narrowed(
+    query: SearchQuery | None, *, unread: bool, flagged: bool, has_attachment: bool
+) -> SearchQuery | None:
+    """``query`` narrowed by the quick filters on (each one's criterion set to true), as a
+    folder's list is; None when it asks for read mail only and ``unread`` is on: nothing
+    matches."""
+    if not (unread or flagged or has_attachment):
+        return query
+    base = query or SearchQuery()
+    if unread and base.unread is False:
+        return None
+    return replace(
+        base,
+        unread=True if unread else base.unread,
+        flagged=True if flagged else base.flagged,
+        has_attachment=True if has_attachment else base.has_attachment,
     )
 
 

@@ -83,6 +83,8 @@ UNPACKED_MAX: Final = 256 * 1024
 """The bytes a packed cursor may unpack to: over a thousand folders'."""
 INDEX: Final = "index"
 TAIL: Final = "tail"
+MIXED: Final = "mixed"
+"""The index's rows merged by date with folders read live (``TailEntry`` without a day)."""
 _EPOCH: Final = datetime(1970, 1, 1, tzinfo=UTC)
 _MICROSECOND: Final = timedelta(microseconds=1)
 _SEEN: Final = "\\Seen"
@@ -220,32 +222,26 @@ def index_sources(
         return None
     if rows is None:
         rows = ready_rows(db, user_id, [source.account for source in sources])
-    indexed = {account for account, _ in rows}
     if every_folder:
+        indexed = {account for account, _ in rows}
         sources = every_folder_sources(db, user_id, sources, indexed, gmail=gmail, listing=listing)
     picked: dict[int, tuple[MailIndexFolder, set[str] | None, list[str]]] = {}
     listed: dict[int, dict[str, str]] = {}
     for source in sources:
-        path = "INBOX" if source.folder.upper() == "INBOX" else source.folder
-        row = rows.get((source.account, path))
-        label: str | None = None
-        if row is None:
-            if source.account not in indexed or not gmail(source.account):
-                return None
-            folders = listing(source.account)
-            every = next((f for f in folders if f.role == "all"), None)
-            here = next((f for f in folders if f.path == source.folder), None)
-            label = None if here is None else gmail_label(here)
-            row = None if every is None else rows.get((source.account, every.path))
-            if row is None or label is None:
-                return None
+        found = held_row(source, rows, gmail=gmail, listing=listing)
+        if found is None:
+            return None
+        row, label = found
         _, labels, live = picked.setdefault(row.id, (row, set(), []))
-        if label is None or labels is None:
+        if label is None:
+            # The folder itself (on Gmail, All Mail whole): the only one its tail reads, a
+            # label's mail being in it already.
             picked[row.id] = (row, None, live)
-        else:
+            live[:] = [source.folder]
+        elif labels is not None:
             labels.add(label)
             listed.setdefault(row.id, {}).setdefault(label, source.folder)
-        live.append(source.folder)
+            live.append(source.folder)
     marks = handled_marks(db, user_id)
     return [
         IndexSource(
@@ -261,6 +257,30 @@ def index_sources(
         )
         for row, labels, live in picked.values()
     ]
+
+
+def held_row(
+    source: Source,
+    rows: Mapping[tuple[int, str], MailIndexFolder],
+    *,
+    gmail: Callable[[int], bool],
+    listing: Callable[[int], Sequence[Folder]],
+) -> tuple[MailIndexFolder, str | None] | None:
+    """The row of ``rows`` (``ready_rows``) the index reads ``source`` from, with the Gmail label
+    it is of All Mail's row (None: the folder's own row); None when the index does not hold it.
+    ``gmail`` and ``listing`` as ``index_sources``'s."""
+    path = "INBOX" if source.folder.upper() == "INBOX" else source.folder
+    row = rows.get((source.account, path))
+    if row is not None:
+        return row, None
+    if not any(account == source.account for account, _ in rows) or not gmail(source.account):
+        return None
+    folders = listing(source.account)
+    every = next((f for f in folders if f.role == "all"), None)
+    here = next((f for f in folders if f.path == source.folder), None)
+    label = None if here is None else gmail_label(here)
+    row = None if every is None else rows.get((source.account, every.path))
+    return None if row is None or label is None else (row, label)
 
 
 def every_folder_sources(
@@ -305,9 +325,9 @@ def resumed_sources(
     db: Session, user_id: int, cursor: IndexCursor, accounts: Sequence[int]
 ) -> list[IndexSource]:
     """The cursor's sources of ``accounts`` as the index holds them now: ``stale_reference``
-    when one is no longer readable, or its folder changed, or none of them is of ``accounts``
-    (another account's cursor). Each folder row once, as a cursor the index gave names it: a
-    forged one repeating a source costs no more."""
+    when one is no longer readable, or its folder changed, or none of them, nor of the folders
+    its live tail reads, is of ``accounts`` (another account's cursor). Each folder row once, as a
+    cursor the index gave names it: a forged one repeating a source costs no more."""
     rows = ready_rows(db, user_id, accounts)
     marks = handled_marks(db, user_id)
     out: dict[int, IndexSource] = {}
@@ -320,6 +340,8 @@ def resumed_sources(
         mark = marks.get(source.account, STAR)
         out.setdefault(row.id, replace(source, oldest=row.oldest_indexed, handled=mark))
     if cursor.sources and not out:
+        raise MailError("stale_reference", _STALE)
+    if cursor.tail and not cursor.sources and all(a not in accounts for a, _, _ in cursor.tail):
         raise MailError("stale_reference", _STALE)
     return list(out.values())
 
@@ -767,9 +789,14 @@ def _addresses(people: Sequence[Mapping[str, object]]) -> tuple[Address, ...]:
     )
 
 
+type TailEntry = tuple[int, str, date | None]
+"""A folder read live: its account, its path and the age-limit day before which it is (None: a
+folder off the index, read whole)."""
+
+
 def tail_of(
     sources: Sequence[IndexSource], query: SearchQuery | None, zone: TimeZoneName
-) -> list[tuple[int, str, date]]:
+) -> list[TailEntry]:
     """What is read live once the rows run out: each folder indexed under an age limit, with its
     day, unless the query's own ``since`` (the user's, in ``zone``) starts no earlier than that
     day, the server's (taken as UTC's, as the write-through does): then the index holds all it
@@ -820,13 +847,14 @@ def in_days(summary: MessageSummary, query: SearchQuery | None, zone: TimeZoneNa
 class IndexCursor:
     """A page's place in an index read (``index``: the sources and the last row's key) or in its
     live tail (``tail``: the folders read live, each with its day, and mailroom-core's cursor of
-    that read, None before it began). ``carried``: the failures carried on, as mailroom-core
-    encodes them, None for none."""
+    that read, None before it began), or in both read side by side (``mixed``: sources none once
+    their rows ran out, key None before the first row; tail none once the live read ended).
+    ``carried``: the failures carried on, as mailroom-core encodes them, None for none."""
 
     mode: str
     sources: tuple[IndexSource, ...] = ()
     key: Key | None = None
-    tail: tuple[tuple[int, str, date], ...] = ()
+    tail: tuple[TailEntry, ...] = ()
     live: str | None = None
     carried: str | None = None
 
@@ -841,9 +869,23 @@ class IndexCursor:
         return cls(INDEX, tuple(sources), key, carried=_carried(failures, host_codes))
 
     @classmethod
+    def mixed(
+        cls,
+        sources: Sequence[IndexSource],
+        key: Key | None,
+        tail: Sequence[TailEntry],
+        live: str | None,
+        failures: Sequence[PageFailure],
+        host_codes: Mapping[str, str],
+    ) -> IndexCursor:
+        """``failures`` are carried by the live cursor while there is one."""
+        carried = None if live is not None else _carried(failures, host_codes)
+        return cls(MIXED, tuple(sources), key, tuple(tail), live, carried)
+
+    @classmethod
     def tail_from(
         cls,
-        tail: Sequence[tuple[int, str, date]],
+        tail: Sequence[TailEntry],
         live: str | None,
         failures: Sequence[PageFailure],
         host_codes: Mapping[str, str],
@@ -857,27 +899,42 @@ class IndexCursor:
         return [] if carried is None else core.cursor_failures(carried, host_codes)
 
     def accounts(self) -> set[int]:
-        if self.mode == INDEX:
-            return {source.account for source in self.sources}
-        return {account for account, _, _ in self.tail}
+        indexed = {source.account for source in self.sources}
+        return indexed | {account for account, _, _ in self.tail}
 
     def encode(self) -> str:
+        tail = [
+            [account, path, None if day is None else day.isoformat()]
+            for account, path, day in self.tail
+        ]
         if self.mode == INDEX:
             assert self.key is not None
-            received, folder_id, uid = self.key
-            at = (received - _EPOCH) // _MICROSECOND
             body: list[object] = [
                 [source.json() for source in self.sources],
-                [at, folder_id, uid],
+                _key_json(self.key),
                 self.carried,
             ]
+        elif self.mode == MIXED:
+            key = None if self.key is None else _key_json(self.key)
+            body = [[s.json() for s in self.sources], key, tail, self.live, self.carried]
         else:
-            tail = [[account, path, day.isoformat()] for account, path, day in self.tail]
             body = [tail, self.live, self.carried]
         text = json.dumps([CURSOR_VERSION, self.mode, *body], separators=(",", ":")).encode()
         if len(text) > _PACK_FROM:
             text = zlib.compress(text)
         return base64.urlsafe_b64encode(text).rstrip(b"=").decode("ascii")
+
+
+def _key_json(key: Key) -> list[int]:
+    received, folder_id, uid = key
+    return [(received - _EPOCH) // _MICROSECOND, folder_id, uid]
+
+
+def _key(value: object) -> Key:
+    if not isinstance(value, list) or len(value) != 3:
+        raise TypeError
+    at, folder_id, uid = (_integer(part) for part in value)
+    return (_EPOCH + at * _MICROSECOND, folder_id, uid)
 
 
 def _carried(failures: Sequence[PageFailure], host_codes: Mapping[str, str]) -> str | None:
@@ -936,13 +993,24 @@ def _cursor(value: list[object]) -> IndexCursor:
     mode, *body = value
     if mode == INDEX and len(body) == 3:
         sources, key, carried = body
-        if not isinstance(sources, list) or not isinstance(key, list) or len(key) != 3:
+        if not isinstance(sources, list):
             raise TypeError
-        at, folder_id, uid = (_integer(part) for part in key)
         return IndexCursor(
             INDEX,
             tuple(_source(source) for source in sources),
-            (_EPOCH + at * _MICROSECOND, folder_id, uid),
+            _key(key),
+            carried=_optional_text(carried),
+        )
+    if mode == MIXED and len(body) == 5:
+        sources, key, tail, live, carried = body
+        if not isinstance(sources, list) or not isinstance(tail, list):
+            raise TypeError
+        return IndexCursor(
+            MIXED,
+            tuple(_source(source) for source in sources),
+            None if key is None else _key(key),
+            tuple(_tail_entry(entry) for entry in tail),
+            live=_optional_text(live),
             carried=_optional_text(carried),
         )
     if mode == TAIL and len(body) == 3:
@@ -982,11 +1050,11 @@ def _source(value: object) -> IndexSource:
     )
 
 
-def _tail_entry(value: object) -> tuple[int, str, date]:
+def _tail_entry(value: object) -> TailEntry:
     if not isinstance(value, list) or len(value) != 3:
         raise TypeError
     account, path, day = value
-    return _integer(account), _text(path), date.fromisoformat(_text(day))
+    return _integer(account), _text(path), None if day is None else date.fromisoformat(_text(day))
 
 
 def gmail_ids(db: Session, user_id: int, refs: Sequence[MessageRef]) -> dict[MessageRef, int]:
@@ -1098,6 +1166,28 @@ def _rows_with_folders() -> Join:
             MailIndexMessage.user_id == MailIndexFolder.user_id,
         ),
     )
+
+
+def labels_unread(
+    db: Session, user_id: int, account_id: int, path: str, labels: Sequence[str] | None
+) -> int | None:
+    """The unread rows of the account's folder ``path`` (Gmail's All Mail) carrying any of
+    ``labels`` (None: all of them), each once, when the index holds the folder whole (as
+    ``counted_folders``); None when it does not."""
+    held = select(MailIndexFolder.id).where(
+        *_whole(user_id, [account_id]), MailIndexFolder.path == path
+    )
+    folder_id = db.scalar(held)
+    if folder_id is None:
+        return None
+    query = select(func.count()).where(
+        MailIndexMessage.user_id == user_id,
+        MailIndexMessage.folder_id == folder_id,
+        not_(_has(MailIndexMessage.flags, _SEEN)),
+    )
+    if labels is not None:
+        query = query.where(MailIndexMessage.labels.overlap(sorted(set(labels))))
+    return int(db.scalar(query) or 0)
 
 
 def inbox_unread(db: Session, user_id: int, accounts: Sequence[int]) -> dict[int, int]:

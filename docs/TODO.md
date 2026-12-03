@@ -191,6 +191,10 @@ First, fixes carried over from 0.14.0 testing:
 - [x] **Views follow folders** — saved views' folders and a search's `in:` follow a renamed or
       deleted folder; removing an account deletes its saved searches; a search naming another
       user's account number is refused.
+- [x] **Views behave as folders** — quick filters in a view; a search saved with its folder's
+      subfolders keeps them; a view's folders held live while shown (10 at most); a search in a
+      view reads only its unindexed folders live; the badge counts the accounts listed, a Gmail
+      message once.
 - [x] **Forward from the right address** — the web's forward starts from the identity the message
       arrived at, as a reply and MCP's forward do.
 

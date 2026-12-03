@@ -5,6 +5,7 @@ from typing import Any
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -12,6 +13,7 @@ from sqlalchemy import (
     Integer,
     Text,
     UniqueConstraint,
+    false,
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -30,6 +32,7 @@ class SavedView(Base):
     __table_args__ = (
         UniqueConstraint("user_id", "name"),
         CheckConstraint("(sources IS NULL) <> (query IS NULL)", name="sources_or_query"),
+        CheckConstraint("NOT subfolders OR query IS NOT NULL", name="subfolders_of_a_search"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -40,6 +43,8 @@ class SavedView(Base):
     None for a search."""
     query: Mapped[str | None] = mapped_column(Text)
     """The search syntax's line; None for folders."""
+    subfolders: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    """A search's folder is read with its subfolders, as the search it was saved from was."""
     position: Mapped[int] = mapped_column(Integer)
     """0, 1, 2… among the user's views: the sidebar's order."""
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
