@@ -12,7 +12,7 @@ import {
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { ChevronRight, Folder, FolderClosed, ListTree, MoreHorizontal } from 'lucide-react'
+import { ChevronRight, Folder, FolderClosed, FolderPen, FolderPlus, FolderX, ListTree, MailOpen, MoreHorizontal } from 'lucide-react'
 
 import type { AccountId } from '@/api/accounts.ts'
 import type { MailFolder } from '@/api/mail.ts'
@@ -358,12 +358,14 @@ function actionItems(
   const reason = (refusal: FolderRefusal): string | null => (refusal === null ? null : t(REFUSALS[refusal]))
   const subfolder: MenuItem = {
     label: t('folderActions.newSubfolder'),
+    icon: <FolderPlus aria-hidden="true" />,
     onSelect: () => {
       onAction({ kind: 'create', parent: node.folder.path })
     },
   }
   const include: MenuItem = {
     label: t('folders.showSubfolders'),
+    icon: <ListTree aria-hidden="true" />,
     checked: merged,
     onSelect: () => {
       setSubfolders(node.path, !merged)
@@ -374,6 +376,7 @@ function actionItems(
     const scope = markReadScope(node, subfolders)
     return {
       label,
+      icon: <MailOpen aria-hidden="true" />,
       disabledReason: scope.unread === 0 ? t('folderActions.noUnread') : null,
       onSelect: () => {
         onAction({ kind: 'markRead', scope })
@@ -398,6 +401,7 @@ function actionItems(
     ...(hierarchy ? [subfolder] : []),
     {
       label: t('folderActions.rename'),
+      icon: <FolderPen aria-hidden="true" />,
       disabledReason: reason(refused.rename),
       onSelect: () => {
         onAction({ kind: 'rename', folder: node.folder })
@@ -405,6 +409,7 @@ function actionItems(
     },
     {
       label: t('folderActions.delete'),
+      icon: <FolderX aria-hidden="true" />,
       disabledReason: reason(refused.delete),
       destructive: true,
       onSelect: () => {

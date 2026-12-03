@@ -1,10 +1,10 @@
-import { useId, useRef, useState, type ReactElement, type SubmitEvent } from 'react'
+import { createElement, useId, useRef, useState, type ReactElement, type SubmitEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { Bookmark, Eye, Folders, MoreHorizontal, Plus, Search } from 'lucide-react'
+import { ArrowDown, ArrowUp, Bookmark, Eye, Folders, MoreHorizontal, Pencil, Plus, Search, Trash2, type LucideIcon } from 'lucide-react'
 
 import type { Account, AccountId } from '@/api/accounts.ts'
 import { ApiRequestError } from '@/api/http.ts'
@@ -140,25 +140,28 @@ export function ViewsSection({
       view.sources === null
         ? {
             label: t('views.rename'),
+            icon: <Pencil aria-hidden="true" />,
             onSelect: () => {
               setDialog({ kind: 'rename', view })
             },
           }
         : {
             label: t('views.edit'),
+            icon: <Pencil aria-hidden="true" />,
             onSelect: () => {
               setDialog({ kind: 'edit', view })
             },
           },
     ]
     if (at > 0) {
-      items.push({ label: t('views.moveUp'), onSelect: () => void move(view, -1) })
+      items.push({ label: t('views.moveUp'), icon: <ArrowUp aria-hidden="true" />, onSelect: () => void move(view, -1) })
     }
     if (at < saved.length - 1) {
-      items.push({ label: t('views.moveDown'), onSelect: () => void move(view, 1) })
+      items.push({ label: t('views.moveDown'), icon: <ArrowDown aria-hidden="true" />, onSelect: () => void move(view, 1) })
     }
     items.push({
       label: t('views.delete'),
+      icon: <Trash2 aria-hidden="true" />,
       destructive: true,
       onSelect: () => {
         setDialog({ kind: 'delete', view })
@@ -294,6 +297,7 @@ export function ViewsSection({
           items={BUILT_IN_VIEWS.map((view) => ({
             id: view,
             label: builtInViewName(t, view),
+            icon: createElement(viewIcon(view), { 'aria-hidden': true }),
             checked: shown.includes(view),
             onSelect: () => {
               toggleShown(view)
@@ -355,6 +359,11 @@ export function ViewsSection({
   )
 }
 
+/** A view's icon: its role's, *All inboxes*' stack, folders for a view of folders, else a search. */
+function viewIcon(view: ShownView): LucideIcon {
+  return isRoleView(view) ? ROLE_ICONS[ROLE_VIEWS[view]] : view === ALL_INBOXES ? ALL_INBOXES_ICON : view.query === null ? Folders : Search
+}
+
 function ViewRow({
   view,
   name,
@@ -373,13 +382,6 @@ function ViewRow({
 }): ReactElement {
   const { t } = useTranslation(MAIL_NS)
   const key: ViewKey = isBuiltInView(view) ? view : view.id
-  const Icon = isRoleView(view)
-    ? ROLE_ICONS[ROLE_VIEWS[view]]
-    : view === ALL_INBOXES
-      ? ALL_INBOXES_ICON
-      : view.query === null
-        ? Folders
-        : Search
   const counted = unread !== null && unread > 0
   return (
     <li
@@ -395,7 +397,7 @@ function ViewRow({
         aria-label={counted ? `${name}, ${t('folders.unread', { count: unread })}` : name}
         className="flex min-w-0 flex-1 items-center gap-2 rounded-md py-1 pr-2 pl-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <Icon aria-hidden="true" className="size-4 shrink-0" />
+        {createElement(viewIcon(view), { 'aria-hidden': true, className: 'size-4 shrink-0' })}
         <span className="min-w-0 flex-1 truncate">{name}</span>
         {counted && (
           <span aria-hidden="true" className="text-xs font-medium tabular-nums text-foreground">

@@ -8,7 +8,7 @@ Engineering baseline for Mailroom. Product scope: [`../REQUIREMENTS.md`](../REQU
 | --- | --- |
 | Backend | Python 3.14+ (dev pin 3.15 via mise), FastAPI, SQLAlchemy 2 (sync) + psycopg 3, Alembic, uv; PyJWT and httpx for OIDC; dnspython and lxml for account autoconfiguration |
 | Worker | procrastinate (psycopg 3) on the app's database, `python -m mailroom.worker`; it also watches folders over IMAP IDLE and syncs the mail index |
-| Web | React 19 with React Compiler (Babel through `@rolldown/plugin-babel`; the message list opts out with `'use no memo'`, as TanStack Virtual's virtualizer changes in place), Vite, TanStack Router (code-based routes), TanStack Query (in-memory cache of the mail screen's reads), TanStack Virtual (the message list), Tailwind 4 + shadcn (`web/components.json`) with the app's own tokens (`web/src/index.css`), the Figtree font bundled from `@fontsource-variable/figtree`, Downshift (headless combobox: the command palette), TipTap 3 (the composer's rich-text editor, loaded with it), i18next, Zod at the API boundary, ESLint `strictTypeChecked` (no Prettier) |
+| Web | React 19 with React Compiler (Babel through `@rolldown/plugin-babel`; the message list opts out with `'use no memo'`, as TanStack Virtual's virtualizer changes in place, and so does `useBackCloses`, whose nested sheets' effects it mixed up), Vite, TanStack Router (code-based routes), TanStack Query (in-memory cache of the mail screen's reads), TanStack Virtual (the message list), Tailwind 4 + shadcn (`web/components.json`) with the app's own tokens (`web/src/index.css`), the Figtree font bundled from `@fontsource-variable/figtree`, Downshift (headless combobox: the command palette), TipTap 3 (the composer's rich-text editor, loaded with it), i18next, Zod at the API boundary, ESLint `strictTypeChecked` (no Prettier) |
 | Database | PostgreSQL 18 |
 | Tests | pytest (+ xdist, one database per worker cloned from the migrated `mailroom_test`), Vitest (`node` and `jsdom` projects) with axe-core for accessibility |
 | Containers | Podman, `mailroom-api` and `mailroom-web` images; Quadlet for deploy |
@@ -1469,8 +1469,19 @@ WCAG 2.2 AA is the aim; what is enforced:
   Accounts with the add form, Filters, a rule set, the filter editor, Activity and Users. Any
   finding fails the test. Contrast is left to the test above, since jsdom
   loads no stylesheet.
-- **Reduced motion:** with `prefers-reduced-motion`, transitions and animations stop (the drawer
-  and swipe, smooth scrolling on the Profile).
+- **Reduced motion:** with `prefers-reduced-motion`, transitions and animations stop (the drawer,
+  a phone's sheets and swipe, smooth scrolling on the Profile).
+- **Touch targets:** a phone's menu entries are 44 px high at least (a sheet's, `min-h-11` in `web/src/components/ui/menu.tsx`).
+- **Sheets and history:** a phone's sheet adds a history entry so that Back closes it
+  (`web/src/components/ui/back-closes.ts`): pushed through the router's history at the same address,
+  with the sheet depth beside the router's state, and gone back over through it, both with
+  `ignoreBlocker` (neither leaves the page); the router loads the same matches again on each. A raw
+  `pushState`, which TanStack wraps, would reach the router as a push it did not make and the Back
+  over it as a `GO 0`, which a navigation blocker undoes with `go(0)`, a reload. Each close goes back
+  once however often it is asked, and its choice runs once, when the Back lands. A page pushed over
+  an open sheet (a notification's click) or replacing its entry closes it without going back, and
+  going back onto the entry it left, which no sheet holds, goes back over it too, so no Back is
+  spent on it.
 
 ## Internationalisation
 

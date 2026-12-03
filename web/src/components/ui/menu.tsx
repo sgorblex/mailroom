@@ -1,7 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactElement, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { Check } from 'lucide-react'
 
+import type { SheetClose } from '@/components/ui/back-closes.ts'
+import { Sheet } from '@/components/ui/sheet.tsx'
+import { usePhoneAtOpen } from '@/lib/media-query.ts'
 import { cn } from '@/lib/utils.ts'
 
 const ITEMS = '[role="menuitem"], [role="menuitemcheckbox"]'
@@ -16,8 +19,8 @@ export interface MenuItem {
   checked?: boolean
   /** The key that does the same outside the menu, shown beside it. */
   shortcut?: string
-  /** Shown before the label, for sight only (an account's colour dot). */
-  icon?: ReactNode
+  /** Shown before the label, for sight only: a lucide icon (`aria-hidden`), or an account's colour dot. */
+  icon: ReactNode
   /** Tells apart items whose labels may be the same (two accounts of one name); else the label does. */
   id?: string
 }
@@ -37,27 +40,66 @@ function underAnchor(anchor: HTMLElement): { top?: number; bottom?: number; righ
     : { top: rect.bottom + 4, right }
 }
 
-/**
- * A menu of actions under `anchor` (the ARIA menu pattern), or at `point` for a context menu: the
- * first item it can take gets focus, ↑ and ↓ move, Enter or a click chooses, Escape, Tab, focus
- * leaving it or a click outside closes it, and focus goes back to `anchor`. Mounted while open;
- * scrolling or resizing closes it. A `heading` shows over the items, for sight only: `label` says it.
- */
-export function Menu({
-  label,
-  heading,
-  anchor,
-  point,
-  items,
-  onClose,
-}: {
+interface MenuProps {
   label: string
   heading?: string
   anchor: HTMLElement
   point?: MenuPoint
   items: MenuItem[]
   onClose: () => void
-}): ReactElement {
+}
+
+/**
+ * A menu of actions under `anchor` (the ARIA menu pattern), or at `point` for a context menu: the
+ * first item it can take gets focus, ↑ and ↓ move, Enter or a click chooses, Escape, Tab, focus
+ * leaving it or a click outside closes it, and focus goes back to `anchor`. Mounted while open;
+ * scrolling or resizing closes it. A `heading` shows over the items, for sight only: `label` says it.
+ * On a phone (below `md`, as the window was when it opened) it is a `Sheet` instead, titled with
+ * the heading or else the label, its items larger; the keys work the same, and Back closes it.
+ */
+export function Menu(props: MenuProps): ReactElement {
+  return usePhoneAtOpen() ? <MenuSheet {...props} /> : <MenuPopover {...props} />
+}
+
+/** ↑ ↓ Home End move among the items; Escape and Tab are the caller's. */
+function onMenuKeyDown(event: KeyboardEvent<HTMLDivElement>, menu: RefObject<HTMLDivElement | null>, onEscape: () => void, onTab: () => void): void {
+  const entries = [...(menu.current?.querySelectorAll<HTMLElement>(ITEMS) ?? [])]
+  const at = entries.findIndex((entry) => entry === document.activeElement)
+  const move = (index: number): void => {
+    entries[(index + entries.length) % entries.length]?.focus()
+  }
+  switch (event.key) {
+    case 'ArrowDown':
+      move(at + 1)
+      break
+    case 'ArrowUp':
+      move(at - 1)
+      break
+    case 'Home':
+      move(0)
+      break
+    case 'End':
+      move(entries.length - 1)
+      break
+    case 'Escape':
+      onEscape()
+      break
+    case 'Tab':
+      onTab()
+      return
+    default:
+      return
+  }
+  event.preventDefault()
+  event.stopPropagation()
+}
+
+function focusFirst(menu: HTMLElement | null, items: MenuItem[]): void {
+  const first = items.findIndex((item) => item.disabledReason == null)
+  menu?.querySelectorAll<HTMLElement>(ITEMS)[Math.max(first, 0)]?.focus()
+}
+
+function MenuPopover({ label, heading, anchor, point, items, onClose }: MenuProps): ReactElement {
   const menu = useRef<HTMLDivElement>(null)
   // Placed once, as the anchor or the point was when the menu opened.
   const [place] = useState(() => (point === undefined ? underAnchor(anchor) : { left: point.x, top: point.y }))
@@ -74,8 +116,7 @@ export function Menu({
         element.style.top = `${String(Math.max(8, point.y - height))}px`
       }
     }
-    const first = items.findIndex((item) => item.disabledReason == null)
-    element?.querySelectorAll<HTMLElement>(ITEMS)[Math.max(first, 0)]?.focus()
+    focusFirst(element, items)
     // Placed and focused once, when it opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -112,45 +153,15 @@ export function Menu({
     }
   }
 
-  function onKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
-    const entries = [...(menu.current?.querySelectorAll<HTMLElement>(ITEMS) ?? [])]
-    const at = entries.findIndex((entry) => entry === document.activeElement)
-    const move = (index: number): void => {
-      entries[(index + entries.length) % entries.length]?.focus()
-    }
-    switch (event.key) {
-      case 'ArrowDown':
-        move(at + 1)
-        break
-      case 'ArrowUp':
-        move(at - 1)
-        break
-      case 'Home':
-        move(0)
-        break
-      case 'End':
-        move(entries.length - 1)
-        break
-      case 'Escape':
-        closeAndReturn()
-        break
-      case 'Tab':
-        onClose()
-        return
-      default:
-        return
-    }
-    event.preventDefault()
-    event.stopPropagation()
-  }
-
   return createPortal(
     <div
       ref={menu}
       role="menu"
       aria-label={label}
       tabIndex={-1}
-      onKeyDown={onKeyDown}
+      onKeyDown={(event) => {
+        onMenuKeyDown(event, menu, closeAndReturn, onClose)
+      }}
       onBlur={onBlur}
       // A context-menu key released over an open menu: never the browser's menu on top of it.
       onContextMenu={(event) => {
@@ -164,6 +175,93 @@ export function Menu({
           {heading}
         </p>
       )}
+      <MenuEntries
+        items={items}
+        sheet={false}
+        onChoose={(item) => {
+          // Back on the anchor first: a dialog the item opens returns focus there.
+          closeAndReturn()
+          item.onSelect()
+        }}
+      />
+    </div>,
+    // Inside a modal dialog it opened from, as the page behind one is out of reach.
+    anchor.closest('dialog') ?? document.body,
+  )
+}
+
+function MenuSheet({ label, heading, anchor, items, onClose }: MenuProps): ReactElement {
+  const menu = useRef<HTMLDivElement>(null)
+
+  // After the sheet's own dialog has opened, which focuses what it finds first.
+  useEffect(() => {
+    focusFirst(menu.current, items)
+    // Focused once, when it opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // However it closes (Back, a tap on the scrim, Tab, a choice), focus goes back to the anchor,
+  // unless something it opened took it.
+  useEffect(
+    () => () => {
+      if (document.activeElement === null || document.activeElement === document.body) {
+        anchor.focus()
+      }
+    },
+    [anchor],
+  )
+
+  const returnFocus = (): void => {
+    anchor.focus()
+  }
+
+  return createPortal(
+    <Sheet label={label} title={heading ?? label} onClose={onClose}>
+      {(close: SheetClose) => (
+        // Named by the sheet's dialog around it, not twice.
+        <div
+          ref={menu}
+          role="menu"
+          tabIndex={-1}
+          onKeyDown={(event) => {
+            onMenuKeyDown(
+              event,
+              menu,
+              () => {
+                close(returnFocus)
+              },
+              () => {
+                close()
+              },
+            )
+          }}
+          onContextMenu={(event) => {
+            event.preventDefault()
+          }}
+          className="flex flex-col outline-none"
+        >
+          <MenuEntries
+            items={items}
+            sheet
+            onChoose={(item) => {
+              // Once the sheet is gone: a dialog the item opens returns focus to the anchor, and a page
+              // it opens comes after the sheet's history entry.
+              close(() => {
+                returnFocus()
+                item.onSelect()
+              })
+            }}
+          />
+        </div>
+      )}
+    </Sheet>,
+    anchor.closest('dialog') ?? document.body,
+  )
+}
+
+function MenuEntries({ items, sheet, onChoose }: { items: MenuItem[]; sheet: boolean; onChoose: (item: MenuItem) => void }): ReactElement {
+  return (
+    <>
       {items.map((item) => {
         const disabled = item.disabledReason != null
         return (
@@ -177,33 +275,36 @@ export function Menu({
             aria-disabled={disabled || undefined}
             onClick={() => {
               if (!disabled) {
-                // Back on the anchor first: a dialog the item opens returns focus there.
-                closeAndReturn()
-                item.onSelect()
+                onChoose(item)
               }
             }}
             className={cn(
-              'flex flex-col items-start rounded-sm px-2 py-1.5 text-left text-sm outline-none focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+              'flex flex-col items-start text-left outline-none focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+              sheet ? 'min-h-11 justify-center rounded-md px-3 py-2 text-[0.9375rem]' : 'rounded-sm px-2 py-1.5 text-sm',
               disabled ? 'cursor-default text-muted-foreground' : 'hover:bg-accent',
               item.destructive === true && !disabled && 'text-destructive',
             )}
           >
-            <span className="flex w-full items-center gap-2">
+            <span
+              className={cn(
+                'flex w-full items-center',
+                '[&>svg:first-child]:shrink-0',
+                sheet ? 'gap-3.5 [&>svg:first-child]:size-5' : 'gap-2 [&>svg:first-child]:size-4',
+              )}
+            >
               {item.icon}
               {item.label}
-              {item.checked === true && <Check aria-hidden="true" className="size-3.5" />}
-              {item.shortcut !== undefined && (
+              {item.checked === true && <Check aria-hidden="true" className={sheet ? 'ml-auto size-5' : 'size-3.5'} />}
+              {!sheet && item.shortcut !== undefined && (
                 <kbd aria-hidden="true" className="ml-auto pl-4 font-sans text-xs text-muted-foreground">
                   {item.shortcut}
                 </kbd>
               )}
             </span>
-            {disabled && <span className="text-xs">{item.disabledReason}</span>}
+            {disabled && <span className={cn('text-xs', sheet && 'pl-[2.125rem]')}>{item.disabledReason}</span>}
           </button>
         )
       })}
-    </div>,
-    // Inside a modal dialog it opened from, as the page behind one is out of reach.
-    anchor.closest('dialog') ?? document.body,
+    </>
   )
 }

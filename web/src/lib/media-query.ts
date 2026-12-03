@@ -1,6 +1,7 @@
-import { useCallback, useSyncExternalStore } from 'react'
+import { useCallback, useState, useSyncExternalStore } from 'react'
 
-/** Tailwind's `lg` and `xl` breakpoints, as media queries. */
+/** Tailwind's `md`, `lg` and `xl` breakpoints, as media queries; below `md` is a phone (the tab bar's). */
+export const MD_QUERY = '(min-width: 48rem)'
 export const LG_QUERY = '(min-width: 64rem)'
 export const XL_QUERY = '(min-width: 80rem)'
 /** The OS asks for dark mode. */
@@ -27,4 +28,13 @@ export function useMediaQuery(query: string, fallback: boolean): boolean {
     [query],
   )
   return useSyncExternalStore(subscribe, () => matchesMedia(query, fallback))
+}
+
+/**
+ * Whether the window was a phone's (below `md`) when the caller mounted: what a menu, a picker or
+ * a dialog opens as, kept while it is open. Desktop where it cannot tell.
+ */
+export function usePhoneAtOpen(): boolean {
+  const [phone] = useState(() => !matchesMedia(MD_QUERY, true))
+  return phone
 }
