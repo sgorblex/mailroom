@@ -407,8 +407,10 @@ To discuss before this milestone starts; none of it is decided.
 - [ ] **Search help** — a guide to the search syntax beside the box, and completion of its terms.
 - [x] **NOT and OR in search** — Gmail's operators: `OR`, `-` and parentheses, one grammar for
       the web, the API and MCP; the index, IMAP and Gmail search the same tree.
-- [ ] **Several folders and accounts in one search** — a *Search in* picker under *More options*,
-      beyond today's one `in:` and one `account:` (or `*`).
+- [x] **Several folders and accounts in one search** — a *Search in* picker under *More options*,
+      beyond today's one `in:` and one `account:` (or `*`): `sources` on the search, count, bulk
+      and refresh routes. Saved as a view only without other terms (`saved_view` keeps folders or
+      a line, not both).
 - [ ] **Default filter on lists** (proposal, after *NOT and OR in search* and *Handled mark*) — a
       filter such as "hide handled" on lists and searches: per folder or view, off by default, a
       removable chip with the count it hides, kept by a search started there but never by *Search

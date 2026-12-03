@@ -13,10 +13,10 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from starlette.datastructures import MutableHeaders
 
 from mailroom.errors import Refusal
-from mailroom.mail import service
+from mailroom.mail import saved_views, service
 from mailroom.mail.search_syntax import ParsedSearch, SearchSyntaxError, combined, parse_search
 from mailroom_core.config import MAX_SAFE_INTEGER
-from mailroom_core.mail import SearchQuery
+from mailroom_core.mail import SearchQuery, Source
 
 if TYPE_CHECKING:
     from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -77,6 +77,20 @@ class MessagePart(BaseModel):
 BatchRef = Annotated[str, StringConstraints(min_length=1, max_length=service.MAX_REF_LENGTH)]
 
 
+class FolderSource(BaseModel):
+    """A folder of one of the user's accounts (``*``: its every folder), as a view names it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    account_id: Annotated[int, Field(ge=1, le=MAX_SAFE_INTEGER)]
+    folder: Annotated[str, Field(min_length=1, max_length=service.MAX_FOLDER)]
+
+
+FolderSources = Annotated[
+    list[FolderSource], Field(min_length=1, max_length=saved_views.MAX_SOURCES)
+]
+
+
 def _term(value: str | None) -> str | None:
     """An empty search field is no criterion."""
     return value if value else None
@@ -108,6 +122,18 @@ class MatchRequest(BaseModel):
     parentheses) are asked for. Not ``in:`` or ``account:``, which ``account`` and ``folder``
     say."""
     subfolders: bool = False
+    sources: FolderSources | None = None
+    """Folders of any of the user's accounts searched together, in place of ``account`` and
+    ``folder``; with ``subfolders``, each one's subfolders too (but ``*``'s)."""
+
+    def searched_sources(self) -> list[Source] | None:
+        """``sources``, None when not given; ``scope_conflict`` beside ``account``, ``folder`` or
+        a ``view``."""
+        if self.sources is None:
+            return None
+        if self.model_fields_set & {"account", "folder", "view"}:
+            raise Refusal("invalid", "scope_conflict", _SOURCES_AND_SCOPE)
+        return [Source(source.account_id, source.folder) for source in self.sources]
 
     def query(self) -> SearchQuery:
         """The criteria; ``invalid_argument`` for a ``query`` that does not parse, names a scope
@@ -138,6 +164,7 @@ class MatchRequest(BaseModel):
 
 _DISAGREE: Final = "query and the other fields give one criterion different values."
 _SCOPE_IN_LINE: Final = "query takes no in: or account:; account and folder say where."
+_SOURCES_AND_SCOPE: Final = "Give sources, or an account and a folder, or a view: one of them."
 
 
 def _parsed(query: SearchQuery) -> ParsedSearch:

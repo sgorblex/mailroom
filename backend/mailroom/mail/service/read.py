@@ -35,6 +35,7 @@ from mailroom.mail.service._shared import (
     _missing_password,
     _run,
     _usable,
+    unknown_account,
 )
 from mailroom_core import mail as core
 from mailroom_core.mail import MESSAGES, MailError, Page, PageFailure, SearchQuery, Source
@@ -317,16 +318,21 @@ def search_folders(
     cursor: str | None = None,
     group: bool = False,
     archives: Collection[Source] = (),
+    subfolders: bool = False,
+    bound: bool = False,
     via: Via = "web",
 ) -> Page:
     """``query`` over ``sources``, some folders of any of the user's accounts (a folder
-    ``ALL_FOLDERS``: every folder of its account), as ``search`` reads several accounts. Sources
+    ``ALL_FOLDERS``: every folder of its account; with ``subfolders``, each other one's
+    subfolders too), as ``search`` reads several accounts. Sources
     of an account that is not the user's are left out; a folder that cannot be read is a failure
     of the page. ``archives``: Gmail All Mail folders among them read as *All archive*, from the
     index only, without ``index_reads.NOT_ARCHIVED``'s rows; one off the index is left out, as
-    the view leaves it out (read live, All Mail would be INBOX's too). Cursors as ``search``'s."""
+    the view leaves it out (read live, All Mail would be INBOX's too). Cursors as ``search``'s,
+    with ``bound`` bound to ``sources`` and ``subfolders`` as well (``scope_tag``)."""
     check_search("INBOX", query, subfolders=False)
-    cursor = _unbound(cursor, query)
+    scope = scope_tag(sources, subfolders=subfolders) if bound else None
+    cursor = _unbound(cursor, query, scope)
     accounts = _accounts(ctx, user_id)
     if archives:
         with ctx.session_maker() as db:
@@ -338,11 +344,17 @@ def search_folders(
             folders.setdefault(source.account, []).append(source.folder)
 
     def find(connections: MailConnections, account: int) -> tuple[list[Source], _Criteria]:
-        found = [
-            Source(account, path)
-            for folder in folders[account]
-            for path in core.search_paths(connections, account, folder, subfolders=False)
-        ]
+        found: list[Source] = []
+        for folder in folders[account]:
+            deep = subfolders and folder != ALL_FOLDERS
+            try:
+                paths = core.search_paths(connections, account, folder, subfolders=deep)
+            except MailError as error:
+                if not deep or error.code != "mailbox_missing":
+                    raise
+                # The read says it is missing, for it alone: the account's others are read.
+                paths = [folder]
+            found.extend(Source(account, path) for path in paths)
         return list(dict.fromkeys(found)), _criteria(connections, account, query)
 
     page = _search_several(
@@ -359,11 +371,37 @@ def search_folders(
         mixed=True,
         archives=archives,
     )
-    return _bound(page, query)
+    return _bound(page, query, scope)
 
 
-def _query_tag(query: SearchQuery) -> str:
-    """A digest of ``query``'s canonical form (its fields, ``where`` as ``condition_json``)."""
+def own_sources(ctx: AppContext, user_id: int, sources: Sequence[Source]) -> list[Source]:
+    """``sources`` each once, INBOX in capitals, as a saved view keeps them, an account's own
+    folders dropped beside its ``ALL_FOLDERS``, which reads them already (nothing counted or acted
+    on twice); ``not_found`` for an account that is not the user's. A folder is not looked up:
+    one that is missing is a failure of the page, as in a view."""
+    accounts = _accounts(ctx, user_id)
+    for source in sources:
+        if not accounts.has(source.account):
+            raise unknown_account()
+    every = {s.account for s in sources if s.folder == ALL_FOLDERS}
+    return list(
+        dict.fromkeys(
+            Source(s.account, "INBOX" if s.folder.upper() == "INBOX" else s.folder)
+            for s in sources
+            if s.folder == ALL_FOLDERS or s.account not in every
+        )
+    )
+
+
+def scope_tag(sources: Sequence[Source], *, subfolders: bool) -> str:
+    """The canonical form of a search's ``sources``, which its cursors are bound to as well."""
+    named = sorted({(s.account, s.folder) for s in sources})
+    return json.dumps([named, subfolders], separators=(",", ":"), ensure_ascii=False)
+
+
+def _query_tag(query: SearchQuery, scope: str | None = None) -> str:
+    """A digest of ``query``'s canonical form (its fields, ``where`` as ``condition_json``), and
+    of ``scope``'s (``scope_tag``) when given."""
     fields = [
         query.sender,
         query.to,
@@ -378,31 +416,33 @@ def _query_tag(query: SearchQuery) -> str:
         query.gmail_query,
         None if query.where is None else condition_json(query.where),
     ]
+    if scope is not None:
+        fields.append(scope)
     text = json.dumps(fields, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     digest = hashlib.sha256(text).digest()[:9]
     return base64.urlsafe_b64encode(digest).decode("ascii")
 
 
-def bound_cursor(cursor: str, query: SearchQuery) -> str:
-    """``cursor`` bound to ``query``: the digest ``_query_tag``, a dot, then the cursor itself,
-    so that ``_unbound`` refuses it for another query."""
-    return f"{_query_tag(query)}.{cursor}"
+def bound_cursor(cursor: str, query: SearchQuery, scope: str | None = None) -> str:
+    """``cursor`` bound to ``query`` (and ``scope``): the digest ``_query_tag``, a dot, then the
+    cursor itself, so that ``_unbound`` refuses it for another query."""
+    return f"{_query_tag(query, scope)}.{cursor}"
 
 
-def _bound(page: Page, query: SearchQuery) -> Page:
+def _bound(page: Page, query: SearchQuery, scope: str | None = None) -> Page:
     """``page`` with its cursor bound to ``query`` (``bound_cursor``)."""
     if page.next_cursor is None:
         return page
-    return replace(page, next_cursor=bound_cursor(page.next_cursor, query))
+    return replace(page, next_cursor=bound_cursor(page.next_cursor, query, scope))
 
 
-def _unbound(cursor: str | None, query: SearchQuery) -> str | None:
-    """The cursor a page of ``query`` gave (``_bound``), without its digest; ``invalid_argument``
-    for one another query, or a list, gave."""
+def _unbound(cursor: str | None, query: SearchQuery, scope: str | None = None) -> str | None:
+    """The cursor a page of ``query`` (and ``scope``) gave (``_bound``), without its digest;
+    ``invalid_argument`` for one another query or scope, or a list, gave."""
     if cursor is None:
         return None
     tag, dot, inner = cursor.partition(".")
-    if not dot or tag != _query_tag(query):
+    if not dot or tag != _query_tag(query, scope):
         raise mail_refusal("invalid_argument", _ANOTHER_SEARCH)
     return inner
 

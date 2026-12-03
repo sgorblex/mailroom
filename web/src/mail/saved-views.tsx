@@ -48,7 +48,7 @@ import { mailErrorMessage } from './messages.ts'
 import { ALL_MESSAGES_KEY, foldersUnreadKey, indexStatusKey, LIST_KEPT, messagesKey, useListedFolders, VIEWS_KEY, viewsQuery } from './queries.ts'
 import { ALL_INBOXES_ICON, ROLE_ICONS } from './role-icons.ts'
 import { isSameFolder, useAccountFolders } from './triage-context.ts'
-import { builtInViewName, overlappingFolders, savableLine, viewUnread, type CountedOnce, type ShownView } from './views.ts'
+import { builtInViewName, overlappingFolders, savableLine, savableSources, viewUnread, type CountedOnce, type ShownView } from './views.ts'
 
 /** As the server keeps them: a name of 1-100 characters, trimmed. */
 const MAX_VIEW_NAME = 100
@@ -685,9 +685,7 @@ export function ViewFoldersDialog({
   const { t } = useTranslation(MAIL_NS)
   const queryClient = useQueryClient()
   const navigate = useNavigate()
-  const foldersId = useId()
   const [chosen, setChosen] = useState<ViewSource[]>(view?.sources ?? [])
-  const full = chosen.length >= MAX_VIEW_FOLDERS
   const form = useNameForm(view?.name ?? '', 'folders', async (name, close) => {
     if (view === null) {
       const made = await createFolderView(name, chosen)
@@ -717,16 +715,6 @@ export function ViewFoldersDialog({
     })
   })
 
-  function toggle(account: AccountId, folder: string, on: boolean): void {
-    setChosen((old) =>
-      on
-        ? names(old, account, folder) || old.length >= MAX_VIEW_FOLDERS
-          ? old
-          : [...old, { account_id: account, folder }]
-        : old.filter((source) => !(source.account_id === account && isSameFolder(source.folder, folder))),
-    )
-  }
-
   const title = view === null ? t('views.new') : t('views.editTitle', { name: view.name })
   return (
     <ResponsiveDialog label={title} size="lg" busy={form.busy} onCancel={onCancel}>
@@ -740,29 +728,7 @@ export function ViewFoldersDialog({
         >
           <h2 className="text-base font-medium">{title}</h2>
           <NameField id={form.id} value={form.name} error={form.error} onChange={form.setName} />
-          <fieldset aria-describedby={`${foldersId}-count`} className="flex min-h-0 min-w-0 flex-col gap-1">
-            <legend className="mb-1 text-sm font-medium">{t('views.folders')}</legend>
-            <div className="flex max-h-[50dvh] flex-col gap-3 overflow-y-auto rounded-md border p-2 in-data-sheet:max-h-none">
-              {accounts.map((account) => (
-                <AccountFolderChecks
-                  key={account.id}
-                  account={account}
-                  chosen={chosen}
-                  full={full}
-                  onToggle={(folder, on) => {
-                    toggle(account.id, folder, on)
-                  }}
-                />
-              ))}
-            </div>
-            <p id={`${foldersId}-count`} aria-live="polite" className="text-xs text-muted-foreground">
-              {chosen.length === 0
-                ? t('views.noFolderChosen')
-                : full
-                  ? t('views.foldersFull', { count: MAX_VIEW_FOLDERS })
-                  : t('views.foldersChosen', { count: chosen.length })}
-            </p>
-          </fieldset>
+          <FolderSourcesField accounts={accounts} legend={t('views.folders')} chosen={chosen} onChange={setChosen} />
           <p className="text-sm text-muted-foreground">{t('views.foldersNote')}</p>
           <Failure text={form.failure} />
           <Buttons
@@ -780,21 +746,120 @@ export function ViewFoldersDialog({
   )
 }
 
-/** An account's folders as a tree of checkboxes, those that hold mail checkable; `full`, no more can be checked. */
+/**
+ * Folders of any of the accounts, picked from each one's folder tree of checkboxes: one to
+ * `MAX_VIEW_FOLDERS`, the count said under them. `everyFolder` offers an account's every folder
+ * (`*`) as one choice, and every account's at once.
+ */
+export function FolderSourcesField({
+  accounts,
+  legend,
+  chosen,
+  onChange,
+  everyFolder = false,
+  fullNote,
+}: {
+  accounts: Account[]
+  legend: string
+  chosen: readonly ViewSource[]
+  onChange: (sources: ViewSource[]) => void
+  everyFolder?: boolean
+  /** What the count says once no more can be checked: a view's own words by default. */
+  fullNote?: string
+}): ReactElement {
+  const { t } = useTranslation(MAIL_NS)
+  const id = useId()
+  const full = chosen.length >= MAX_VIEW_FOLDERS
+  const everyAccount = accounts.length > 0 && accounts.every((account) => names(chosen, account.id, ALL_FOLDERS))
+
+  function toggle(account: AccountId, folder: string, on: boolean): void {
+    if (on && folder === ALL_FOLDERS) {
+      // Every folder reads the account's named ones already: they go, and free their places.
+      onChange([...chosen.filter((source) => source.account_id !== account), { account_id: account, folder }])
+      return
+    }
+    onChange(
+      on
+        ? names(chosen, account, folder) || full
+          ? [...chosen]
+          : [...chosen, { account_id: account, folder }]
+        : chosen.filter((source) => !(source.account_id === account && isSameFolder(source.folder, folder))),
+    )
+  }
+
+  return (
+    <fieldset aria-describedby={`${id}-count`} className="flex min-h-0 min-w-0 flex-col gap-1">
+      <legend className="mb-1 text-sm font-medium">{legend}</legend>
+      <div className="flex max-h-[50dvh] flex-col gap-3 overflow-y-auto rounded-md border p-2 in-data-sheet:max-h-none">
+        {everyFolder && accounts.length > 1 && (
+          <label className="flex min-w-0 items-center gap-2 py-1 text-sm font-medium pointer-coarse:py-2">
+            <input
+              type="checkbox"
+              className="size-4 accent-primary"
+              checked={everyAccount}
+              onChange={(event) => {
+                onChange(
+                  event.target.checked
+                    ? [
+                        ...accounts.map((account) => ({ account_id: account.id, folder: ALL_FOLDERS })),
+                        ...chosen.filter((source) => !accounts.some((account) => account.id === source.account_id)),
+                      ].slice(0, MAX_VIEW_FOLDERS)
+                    : chosen.filter((source) => source.folder !== ALL_FOLDERS),
+                )
+              }}
+            />
+            <span className="truncate">{t('search.in.everyAccount')}</span>
+          </label>
+        )}
+        {accounts.map((account) => (
+          <AccountFolderChecks
+            key={account.id}
+            account={account}
+            chosen={chosen}
+            full={full}
+            everyFolder={everyFolder}
+            onToggle={(folder, on) => {
+              toggle(account.id, folder, on)
+            }}
+          />
+        ))}
+      </div>
+      <p id={`${id}-count`} aria-live="polite" className="text-xs text-muted-foreground">
+        {chosen.length === 0
+          ? t('views.noFolderChosen')
+          : full
+            ? (fullNote ?? t('views.foldersFull', { count: MAX_VIEW_FOLDERS }))
+            : t('views.foldersChosen', { count: chosen.length })}
+      </p>
+    </fieldset>
+  )
+}
+
+/** An account's every folder, as a search's `in:*`. */
+const ALL_FOLDERS = '*'
+
+/**
+ * An account's folders as a tree of checkboxes, those that hold mail checkable; `full`, no more can
+ * be checked; `everyFolder`, its every folder offered first: checking it clears the others, which
+ * stay disabled while it is on (it reads them already).
+ */
 function AccountFolderChecks({
   account,
   chosen,
   full,
+  everyFolder,
   onToggle,
 }: {
   account: Account
   chosen: readonly ViewSource[]
   full: boolean
+  everyFolder: boolean
   onToggle: (folder: string, on: boolean) => void
 }): ReactElement {
   const { t } = useTranslation(MAIL_NS)
   const { state, retry } = useAccountFolders(account.id)
-  const mine = chosen.filter((source) => source.account_id === account.id)
+  const mine = chosen.filter((source) => source.account_id === account.id && source.folder !== ALL_FOLDERS)
+  const all = names(chosen, account.id, ALL_FOLDERS)
   // Chosen folders the account's tree does not show (deleted or renamed elsewhere, or the tree
   // failed to load): listed checked, so that they can be unchecked.
   const unmatched =
@@ -804,6 +869,20 @@ function AccountFolderChecks({
   return (
     <fieldset className="flex min-w-0 flex-col gap-1">
       <legend className="text-xs font-medium text-muted-foreground">{account.display_name}</legend>
+      {(everyFolder || all) && (
+        <label className="flex min-w-0 items-center gap-2 py-1 text-sm pointer-coarse:py-2">
+          <input
+            type="checkbox"
+            className="size-4 accent-primary"
+            checked={all}
+            disabled={full && !all}
+            onChange={(event) => {
+              onToggle(ALL_FOLDERS, event.target.checked)
+            }}
+          />
+          <span className="truncate">{t('search.in.everyFolder')}</span>
+        </label>
+      )}
       {state.kind === 'loading' && (
         <p role="status" className="text-sm text-muted-foreground">
           {t('triage.loadingFolders')}
@@ -824,6 +903,7 @@ function AccountFolderChecks({
           nodes={folderTree(state.value)}
           isChosen={(folder) => names(chosen, account.id, folder)}
           full={full}
+          locked={all}
           onToggle={onToggle}
         />
       )}
@@ -854,11 +934,14 @@ function FolderChecks({
   nodes,
   isChosen,
   full,
+  locked = false,
   onToggle,
 }: {
   nodes: readonly FolderNode[]
   isChosen: (folder: string) => boolean
   full: boolean
+  /** Every one disabled: the account's every folder is chosen. */
+  locked?: boolean
   onToggle: (folder: string, on: boolean) => void
 }): ReactElement {
   const { t } = useTranslation(MAIL_NS)
@@ -879,7 +962,7 @@ function FolderChecks({
                   type="checkbox"
                   className="size-4 accent-primary"
                   checked={checked}
-                  disabled={full && !checked}
+                  disabled={locked || (full && !checked)}
                   onChange={(event) => {
                     onToggle(folder.path, event.target.checked)
                   }}
@@ -889,7 +972,7 @@ function FolderChecks({
             )}
             {node.children.length > 0 && (
               <div className="pl-5">
-                <FolderChecks nodes={node.children} isChosen={isChosen} full={full} onToggle={onToggle} />
+                <FolderChecks nodes={node.children} isChosen={isChosen} full={full} locked={locked} onToggle={onToggle} />
               </div>
             )}
           </li>
@@ -959,7 +1042,8 @@ function useCountedOnce(views: readonly ShownView[], accounts: readonly AccountI
  * "Save as view" for the search shown: named in a dialog, kept as its line (with `subfolders`, its
  * folder's subfolders searched too, as they are now), then opened. A search for words or with
  * Gmail's syntax cannot be one, the index searching neither, nor can one in a view of folders,
- * which no line names: the button says so.
+ * which no line names: the button says so. A search in folders picked (`sources`) is kept as a
+ * view of those folders, which holds no criteria: only one with none can be.
  */
 export function SaveViewButton({
   query,
@@ -973,6 +1057,9 @@ export function SaveViewButton({
   const { t } = useTranslation(MAIL_NS)
   const [open, setOpen] = useState(false)
   const line = savableLine(query)
+  const sources = savableSources(query)
+  const kept = line !== null || sources !== null
+  const why = query.sources !== undefined ? 'views.cannotSaveSources' : query.view === undefined ? 'views.cannotSave' : 'views.cannotSaveInView'
   return (
     <>
       <Button
@@ -980,10 +1067,10 @@ export function SaveViewButton({
         variant="ghost"
         size="xs"
         className={cn('aria-disabled:opacity-50', className)}
-        aria-disabled={line === null}
-        title={line === null ? t(query.view === undefined ? 'views.cannotSave' : 'views.cannotSaveInView') : undefined}
+        aria-disabled={!kept}
+        title={kept ? undefined : t(why)}
         onClick={() => {
-          if (line !== null) {
+          if (kept) {
             setOpen(true)
           }
         }}
@@ -993,10 +1080,11 @@ export function SaveViewButton({
       </Button>
       {/* Out of the search form: a form holds no other form. */}
       {open &&
-        line !== null &&
+        kept &&
         createPortal(
           <SaveViewDialog
             line={line}
+            sources={sources}
             subfolders={subfolders}
             onCancel={() => {
               setOpen(false)
@@ -1008,12 +1096,23 @@ export function SaveViewButton({
   )
 }
 
-function SaveViewDialog({ line, subfolders, onCancel }: { line: string; subfolders: boolean; onCancel: () => void }): ReactElement {
+/** Names the search kept as a view: its `line`, or the folders it searched (`sources`), a view of folders. */
+function SaveViewDialog({
+  line,
+  sources,
+  subfolders,
+  onCancel,
+}: {
+  line: string | null
+  sources: ViewSource[] | null
+  subfolders: boolean
+  onCancel: () => void
+}): ReactElement {
   const { t } = useTranslation(MAIL_NS)
   const queryClient = useQueryClient()
   const navigate = useNavigate()
-  const form = useNameForm('', 'save', async (name, close) => {
-    const view = await createView(name, line, subfolders)
+  const form = useNameForm('', sources === null ? 'save' : 'folders', async (name, close) => {
+    const view = sources === null ? await createView(name, line ?? '', subfolders) : await createFolderView(name, sources)
     queryClient.setQueryData<SavedView[]>(VIEWS_KEY, (old) => (old === undefined ? undefined : [...old, view]))
     void queryClient.invalidateQueries({ queryKey: VIEWS_KEY })
     close(() => {

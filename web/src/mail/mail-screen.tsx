@@ -66,6 +66,7 @@ import { OutcomeAnnouncer, Toolbar } from './toolbar.tsx'
 import { QuickFilters } from './quick-filters.tsx'
 import { listQuery, shownView, type MailSearch, type QuickFilter } from './route-search.ts'
 import { IndexOffer, NoFoldersNotice, NotIndexedNotice } from './saved-views.tsx'
+import { asksText, groupsOf } from './search-syntax.ts'
 import { isSameFolder, loadedFolders, roleFolder, useTriage } from './triage-context.ts'
 import { TriageProvider } from './triage-provider.tsx'
 import { viewFolder, viewInterest, viewOf, viewScopes, viewSource, type ShownView } from './views.ts'
@@ -243,7 +244,9 @@ function ListRefresh({
       ? { account: String(accountId), folder, subfolders }
       : listed.view !== undefined
         ? viewRefresh(listed.view, included)
-        : {
+        : listed.sources !== undefined
+          ? { sources: listed.sources }
+          : {
             account: listed.account,
             folder: listed.folder,
             subfolders: searchesSubfolders(accountId, folder, subfolders, listed, included, viewed),
@@ -532,6 +535,9 @@ function searchesSubfolders(
   if (q.view !== undefined) {
     return q.view === ALL_INBOXES && included
   }
+  if (q.sources !== undefined) {
+    return false
+  }
   if (viewed !== null && q.account === viewed.account && isSameFolder(q.folder ?? DEFAULT_FOLDER, viewed.folder)) {
     return true
   }
@@ -561,6 +567,9 @@ function useViewSubfolders(view: ViewKey | undefined): SearchedFolder | null {
 
 /** The folder the list shows: the one open, or the search's (INBOX by default); `undefined` over every folder. */
 function shownFolder(folder: string, q: SearchQuery | undefined): string | undefined {
+  if (q?.sources !== undefined) {
+    return undefined
+  }
   const shown = q === undefined ? folder : (q.folder ?? DEFAULT_FOLDER)
   return shown === '*' ? undefined : shown
 }
@@ -713,6 +722,12 @@ const Listing = memo(function Listing({
   const scopes = useMemo(() => {
     const inView = searchedView === undefined ? undefined : viewOf(searchedView, saved)
     if (inView === undefined) {
+      // Folders picked one by one: each its own scope, unless the index never answers the search.
+      if (query?.sources !== undefined) {
+        return query.text === undefined && query.gmail_query === undefined && !asksText(groupsOf(query.query) ?? undefined)
+          ? query.sources.map((each) => ({ accounts: [each.account_id], folder: each.folder, subfolders: false, delimiter: null }))
+          : []
+      }
       return scope === null ? [] : [scope]
     }
     const lists = (id: AccountId): MailFolder[] | undefined => loadedFolders(folders[id])

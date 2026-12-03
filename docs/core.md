@@ -371,9 +371,11 @@ finds: mail that arrived since the listing stays unread. It returns the count an
 `AuditItem` for the folder, `messages` that count, refused ones included.
 
 `mailroom_core.mail.bulk` acts on every message a search matches rather than on refs.
-`count_matching(connections, accounts, folder, query, subfolders=, action=)` counts what
+`count_matching(connections, accounts, folder, query, subfolders=, action=, folders=)` counts what
 `search_messages` would list (`search_sources` gives each account's folders, `search_paths`,
-and criteria, `search_criteria`, which a host reading an index asks only for a live read), and
+and criteria, `search_criteria`, which a host reading an index asks only for a live read;
+`folders`, each account's own folders in place of `folder`, any failure then one of the count, a
+missing one whose subfolders are asked for that folder's alone), and
 with a `BulkAction` (`BulkFlag`, `BulkMove`, `BulkTrash`) only what it would change: a flag
 change adds the negation of the flags it sets (`UNSEEN` for `seen`…, ORed) to the search, a
 move or a trash `UNDELETED`.
@@ -382,8 +384,8 @@ read-only), raises `MatchCountError` (`count_changed`, or `too_many` past `BULK_
 with `matching`) unless the total is `expected`, then acts on at most `BULK_BATCH` (500) UIDs,
 newest first, each folder a group done as `move_messages` and `set_flags` do theirs
 (`move_uids`, `store_flags`, with their checks and Junk training), and returns a `BulkResult`
-(`done`, `remaining`, `groups`, `failures`). A move over several folders (`ALL_FOLDERS`, or with
-`subfolders`) leaves its destination and All Mail out of the folders it searches, counting
+(`done`, `remaining`, `groups`, `failures`). A move over several folders (`ALL_FOLDERS`, with
+`subfolders`, or several `folders` of an account) leaves its destination and All Mail out of the folders it searches, counting
 included; over every folder of an account with All Mail, where a search reads All Mail alone, it
 reads instead the folders a message can leave (the inbox and the account's own folders, Gmail's
 labels: not Starred, Important, Sent, Drafts, Junk or Trash), a message under several labels

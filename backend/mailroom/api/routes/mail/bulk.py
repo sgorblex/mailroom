@@ -85,6 +85,7 @@ def count(request: CountRequest, ctx: Context, user: CurrentUser) -> MatchCount:
         request.query(),
         subfolders=request.subfolders,
         action=None if request.action is None else _action(request.action),
+        sources=request.searched_sources(),
         via=ctx.origin.via,
     )
     return MatchCount(
@@ -105,6 +106,7 @@ def bulk(request: BulkRequest, ctx: Context, user: CurrentUser) -> BulkAnswer:
         _action(request.action),
         expected=request.expected,
         subfolders=request.subfolders,
+        sources=request.searched_sources(),
         origin=ctx.origin,
     )
     return BulkAnswer(

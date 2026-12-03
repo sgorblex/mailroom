@@ -10,12 +10,13 @@ from fastapi import Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from mailroom.api.deps import Context, CurrentUser, DbSession
-from mailroom.api.routes.mail._shared import mail_router
+from mailroom.api.routes.mail._shared import FolderSources, mail_router
 from mailroom.api.routes.mail.folders import FolderPath
 from mailroom.auth.users import BuiltInView
 from mailroom.mail import saved_views, service
 from mailroom.models import SavedView
 from mailroom_core.config import MAX_SAFE_INTEGER
+from mailroom_core.mail import Source
 
 if TYPE_CHECKING:
     from mailroom.auth.throttle import RateLimit
@@ -43,6 +44,16 @@ class RefreshView(BaseModel):
     subfolders: bool = False
 
 
+class RefreshSources(BaseModel):
+    """A search's folders (``sources``, as ``POST /search`` takes them), with ``subfolders``
+    each one's subfolders too."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sources: FolderSources
+    subfolders: bool = False
+
+
 class RefreshAsked(BaseModel):
     refresh_id: UUID | None
     """None when nothing the list reads is on the index: reading it again is its refresh."""
@@ -54,7 +65,7 @@ class RefreshState(BaseModel):
 
 @mail_router.post("/refresh", status_code=202)
 def refresh(
-    body: RefreshList | RefreshView,
+    body: RefreshList | RefreshView | RefreshSources,
     request: Request,
     ctx: Context,
     db: DbSession,
@@ -76,6 +87,19 @@ def refresh(
                     ctx, user.id, source.account, source.folder, subfolders=True
                 )
             ]
+    elif isinstance(body, RefreshSources):
+        chosen = [Source(source.account_id, source.folder) for source in body.sources]
+        sources = [
+            listed
+            for source in service.own_sources(ctx, user.id, chosen)
+            for listed in service.listed_sources(
+                ctx,
+                user.id,
+                source.account,
+                source.folder,
+                subfolders=body.subfolders and source.folder != service.ALL_FOLDERS,
+            )
+        ]
     else:
         sources = service.listed_sources(
             ctx, user.id, body.account, body.folder, subfolders=body.subfolders

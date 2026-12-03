@@ -380,6 +380,16 @@ all mail*, while something is asked for, searches the line in every account and 
 account:*`: not Junk or Trash); *Back to* and the scope's name, while the line searches elsewhere,
 drops both terms.
 
+*Search in*, under *More options*, picks folders of any of the accounts from their trees (the
+view folders' checkboxes), an account's every folder or every account's among them, at most 100
+(an account's every folder clears its folders ticked, which stay off while it is on), and
+*Done* searches them at once, together, in place of the line's account and folder (`sources` of
+[`POST /search`](#post-search); `q.sources` in the URL). Picking them drops `in:` and `account:`
+from the line, which then may not name them again (it says so, and is not searched). A chip
+names them (*In: Inbox (work), Archive (home) and 2 more*), in place of the scope said beside
+the box, its ✕ going back to the line's scope; *Search all mail* and *Back to* leave them too. Such a search is saved as a view of those
+folders, and only without other terms: a view keeps folders or a line, not both.
+
 ## Slice B: organize
 
 Slice B lets the user change a message's flags and folder from the web client and the MCP tools.
@@ -779,7 +789,7 @@ stale afterwards. Errors: 400, 404, 409, 422, 429, 502, 504, and the answers can
 client has loaded, with mailroom-core's `count_matching` and `act_on_matching`
 ([`../core.md`](../core.md) — *Organize*). The scope and criteria are those of
 [`POST /search`](#post-search) without `limit` and `cursor` (`account` a number or `*`, `folder`
-a path or `*`, `subfolders`, the criteria, `query`'s groups included: always read live, so a
+a path or `*`, or `sources` in their place, `subfolders`, the criteria, `query`'s groups included: always read live, so a
 negated attachment term off Gmail is `unsupported` there); a list is a search with no criteria. The action is
 `{"kind": "flag", "seen", "flagged", "handled"}` (at least one), `{"kind": "move", "folder"}`
 (of each message's account, never Drafts or Sent) or `{"kind": "trash"}`.
@@ -803,7 +813,7 @@ negated attachment term off Gmail is `unsupported` there); a list is a search wi
   the client repeats the call until it is 0, or stops at a group's failure. `results` holds one
   group per folder acted on, as the organize routes answer them (`flags` always `[]`); when
   every group failed, the call answers the first group's error instead.
-- **A move over several folders** (`folder` `*`, or `subfolders`) leaves its destination out of
+- **A move over several folders** (`folder` `*`, `subfolders`, or several `sources` of an account) leaves its destination out of
   the folders searched, so a move from a search of every folder works, and All Mail too, out of
   which nothing moves (Gmail keeps the message there). Over every folder of an account with All
   Mail, where a search reads All Mail alone, the move reads instead the folders a message can
@@ -1900,9 +1910,10 @@ same page shape.
 | `handled` | Boolean: marked [Handled](filters.md#handled), as each account keeps it, or not; where the server cannot keep the mark, no message is marked, so `true` matches nothing. |
 | `has_attachment` | `true` only (approximate: `multipart/mixed`; on Gmail, which ignores that header search, `has:attachment` through X-GM-RAW, over one account or all); `false` is ignored, not a criterion. |
 | `gmail_query` | Gmail search syntax (X-GM-RAW); Gmail accounts only, else `unsupported`. |
-| `query` | A line of the [search syntax](#search-syntax), up to 2,000 characters, ANDed with the fields above: how its groups (`OR`, `-`, parentheses) are asked for. 400 `invalid_argument` when it does not parse (`detail.syntax`: the syntax's code), holds `in:` or `account:` (`account` and `folder` say where) or gives a field another value. |
+| `query` | A line of the [search syntax](#search-syntax), up to 2,000 characters, ANDed with the fields above: how its groups (`OR`, `-`, parentheses) are asked for. 400 `invalid_argument` when it does not parse (`detail.syntax`: the syntax's code), holds `in:` or `account:` (`account` and `folder`, or `sources`, say where) or gives a field another value. |
+| `sources` | Folders of any of the user's accounts searched together, `[{"account_id", "folder"}]` as a [view](#views) names them (`folder` `*`: the account's every folder), 1 to 100 (else 422), each once, in place of `account`, `folder` and `view`: given with any of them, 400 `scope_conflict`. With `subfolders`, each folder's subfolders too (not `*`'s). 404 `not_found` for an account that is not the user's; a folder that is not there is a failure of the page, as in a view. Read as a view's folders are: each from the [index](#index) when it can answer, the others live, merged by arrival; its cursors are bound to the folders too (in any order), so another set refuses one (400 `invalid_argument`). An account's `*` takes its other folders in: they are dropped, so nothing is read, counted or acted on twice. With `subfolders`, a folder that is not there fails alone too. The count and bulk routes read one source alone as its `account` and `folder`: its failure is refused, as one folder's. |
 | `subfolders` | `true`: the folder's subfolders too, as for the list (default `false`); with `folder` `*`, 400 `invalid_argument`. |
-| `view` | A saved [view](#views)'s id: its folders are searched, in place of `account`, `folder` and `subfolders` (given with any of them, 422); or `all_inboxes`: INBOX of every account, which `subfolders` `true` takes in with its subfolders. 404 `not_found` for one that is not the user's, 400 `invalid_argument` for one that is a search. Not taken by the [count and bulk routes](#every-message-a-search-matches). |
+| `view` | A saved [view](#views)'s id: its folders are searched, in place of `account`, `folder` and `subfolders` (given with any of them, 422); or `all_inboxes`: INBOX of every account, which `subfolders` `true` takes in with its subfolders. 404 `not_found` for one that is not the user's, 400 `invalid_argument` for one that is a search. Not taken by the [count and bulk routes](#every-message-a-search-matches), which take `sources`. |
 | `limit`, `cursor` | As for the list. |
 | `group` | `"thread"`: [by conversation](#conversations), as for the list; null or absent: not. |
 
@@ -2295,7 +2306,8 @@ folder off the index is read live, as before the index.
   most: past them a toast says so, and new mail still comes as live updates. A folder off the
   index is only read again, live. Showing another list lets go of it, the sync going on.
   `POST /api/v1/mail/refresh` takes a list's or a search's scope (`{"account", "folder",
-  "subfolders"}`: an id or `*`, a path or `*`, `INBOX` by default) or a view's (`{"view"}`: an id or
+  "subfolders"}`: an id or `*`, a path or `*`, `INBOX` by default; or a search's `{"sources",
+  "subfolders"}`) or a view's (`{"view"}`: an id or
   `all_inboxes`, which `"subfolders": true` goes with), never its criteria: 202 `{"refresh_id"}`, null when none of its folders is on the
   index (on Gmail, a label's folder is All Mail's). `GET /api/v1/mail/refresh/{refresh_id}` gives
   `{"running"}`, false for one that is done, unknown or another user's. A folder that cannot be
