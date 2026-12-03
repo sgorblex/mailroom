@@ -912,5 +912,39 @@
   },
   "deployBanner": {
     "text": "{{env}}: a test instance, not your real Mailroom."
+  },
+  "palette": {
+    "loadFailed": "The command palette could not load; try again.",
+    "dismissFailure": "Dismiss",
+    "title": "Command palette",
+    "open": "Open the command palette",
+    "openTitle": "Command palette (Ctrl/⌘ K)",
+    "close": "Close the command palette",
+    "input": "Go to or run",
+    "placeholder": "A page, a folder, a setting or an action…",
+    "results": "Results",
+    "none": "Nothing matches.",
+    "groups": {
+      "recent": "Recent",
+      "actions": "Mail",
+      "selection": "Selection",
+      "folder": "This folder",
+      "view": "This view",
+      "list": "Quick filters",
+      "views": "Views",
+      "folders": "Folders",
+      "accounts": "Accounts",
+      "pages": "Navigation",
+      "ruleSets": "Rule sets",
+      "appearance": "Appearance",
+      "settings": "Settings",
+      "account": "Account"
+    },
+    "profileSection": "Profile: {{section}}",
+    "settingsKeywords": "settings preferences",
+    "allAccounts": "All accounts",
+    "ruleSetKeywords": "rule set filters",
+    "lookChoice": "{{choice}}: {{value}}",
+    "appearanceKeywords": "appearance look"
   }
 }

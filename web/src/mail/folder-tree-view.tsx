@@ -10,35 +10,31 @@ import {
   type ReactNode,
 } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { TFunction } from 'i18next'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { ChevronRight, Folder, FolderClosed, FolderPen, FolderPlus, FolderX, ListTree, MailOpen, MoreHorizontal } from 'lucide-react'
+import { ChevronRight, Folder, FolderClosed, ListTree, MoreHorizontal } from 'lucide-react'
 
 import type { AccountId } from '@/api/accounts.ts'
 import type { MailFolder } from '@/api/mail.ts'
 import { useMarkReadSubfolders } from '@/auth/auth-context.ts'
-import { Menu, type MenuItem, type MenuPoint } from '@/components/ui/menu.tsx'
+import { Menu, type MenuPoint } from '@/components/ui/menu.tsx'
 import { cn } from '@/lib/utils.ts'
 
 import { dropAction, type ActionContext } from './action-registry.ts'
 import { useCompose } from './compose-context.ts'
+import { folderMenuItems } from './folder-actions.tsx'
 import type { FolderDialog } from './folder-dialogs.tsx'
 import {
   accountDelimiter,
   ancestorPaths,
-  folderRefusals,
   folderTree,
   hasListedSubfolders,
   initiallyExpanded,
-  listedSubfolders,
   listedUnread,
   subtreeUnread,
   visibleNodes,
   type FolderNode,
-  type FolderRefusal,
 } from './folder-tree.ts'
 import { MAIL_NS } from './i18n.ts'
-import { markReadScope } from './mark-folder-read.ts'
 import { carriesMessages, endMessageDrag, useDraggedMessages } from './message-drag.ts'
 import { ROLE_ICONS } from './role-icons.ts'
 import { storedPaths, storePaths } from './stored-paths.ts'
@@ -270,7 +266,7 @@ export function FolderTree({
           point={menuFor.point}
           label={t('folderActions.menu', { name: menuFor.node.folder.role === null ? menuFor.node.name : t(`roles.${menuFor.node.folder.role}`) })}
           anchor={menuFor.anchor}
-          items={actionItems(t, menuFor.node, {
+          items={folderMenuItems(t, menuFor.node, {
             hierarchy: accountDelimiter(folders) !== null,
             merged: subfoldersOf(menuFor.node.path),
             markReadSubfolders,
@@ -326,97 +322,6 @@ function useDrop(accountId: AccountId): Pick<TreeState, 'canDrop' | 'dropOn'> {
       action?.run(context(folder))
     },
   }
-}
-
-const REFUSALS = {
-  protected: 'folderActions.protected',
-  holdsRole: 'folderActions.holdsRole',
-  hasSubfolders: 'folderActions.hasSubfolders',
-} as const
-
-function actionItems(
-  t: TFunction,
-  node: FolderNode & { folder: MailFolder },
-  {
-    hierarchy,
-    merged,
-    markReadSubfolders,
-    setSubfolders,
-    onAction,
-  }: {
-    /** The server has subfolders at all. */
-    hierarchy: boolean
-    /** The folder is listed with its subfolders. */
-    merged: boolean
-    /** The user's first "Mark all as read" on a folder with subfolders takes them too. */
-    markReadSubfolders: boolean
-    setSubfolders: (path: string, on: boolean) => void
-    onAction: (dialog: FolderDialog) => void
-  },
-): MenuItem[] {
-  const refused = folderRefusals(node)
-  const reason = (refusal: FolderRefusal): string | null => (refusal === null ? null : t(REFUSALS[refusal]))
-  const subfolder: MenuItem = {
-    label: t('folderActions.newSubfolder'),
-    icon: <FolderPlus aria-hidden="true" />,
-    onSelect: () => {
-      onAction({ kind: 'create', parent: node.folder.path })
-    },
-  }
-  const include: MenuItem = {
-    label: t('folders.showSubfolders'),
-    icon: <ListTree aria-hidden="true" />,
-    checked: merged,
-    onSelect: () => {
-      setSubfolders(node.path, !merged)
-    },
-  }
-  const { folder } = node
-  const markRead = (subfolders: boolean, label: string): MenuItem => {
-    const scope = markReadScope(node, subfolders)
-    return {
-      label,
-      icon: <MailOpen aria-hidden="true" />,
-      disabledReason: scope.unread === 0 ? t('folderActions.noUnread') : null,
-      onSelect: () => {
-        onAction({ kind: 'markRead', scope })
-      },
-    }
-  }
-  // A folder with subfolders offers both, the user's choice first; a level holding only folders, them.
-  const withSubfolders = listedSubfolders(node).length > 0
-  const markReadItems = !withSubfolders
-    ? folder.selectable
-      ? [markRead(false, t('folderActions.markRead'))]
-      : []
-    : !folder.selectable
-      ? [markRead(true, t('folderActions.markReadSubtree'))]
-      : markReadSubfolders
-        ? [markRead(true, t('folderActions.markReadSubtree')), markRead(false, t('folderActions.markReadFolderOnly'))]
-        : [markRead(false, t('folderActions.markReadFolderOnly')), markRead(true, t('folderActions.markReadSubtree'))]
-  return [
-    ...markReadItems,
-    ...(hasListedSubfolders(node) ? [include] : []),
-    // A server without a hierarchy has no subfolders.
-    ...(hierarchy ? [subfolder] : []),
-    {
-      label: t('folderActions.rename'),
-      icon: <FolderPen aria-hidden="true" />,
-      disabledReason: reason(refused.rename),
-      onSelect: () => {
-        onAction({ kind: 'rename', folder: node.folder })
-      },
-    },
-    {
-      label: t('folderActions.delete'),
-      icon: <FolderX aria-hidden="true" />,
-      disabledReason: reason(refused.delete),
-      destructive: true,
-      onSelect: () => {
-        onAction({ kind: 'delete', folder: node.folder })
-      },
-    },
-  ]
 }
 
 function TreeItem({ node, level, tree }: { node: FolderNode; level: number; tree: TreeState }): ReactElement {

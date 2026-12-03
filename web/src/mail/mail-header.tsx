@@ -7,6 +7,7 @@ import type { Account, AccountId } from '@/api/accounts.ts'
 import { isBuiltInView, type ViewKey } from '@/api/mail.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Dialog } from '@/components/ui/dialog.tsx'
+import { PaletteButton } from '@/palette/palette-host.tsx'
 
 import { useComposeAction } from './compose-action.ts'
 import { MAIL_NS } from './i18n.ts'
@@ -19,7 +20,7 @@ import { builtInViewName } from './views.ts'
 /**
  * The Mail header on a narrow screen (below `lg`, where the folder pane is no column): ☰ opening
  * the folders drawer, the name of what the list shows, a button showing the search form
- * (`searchId`) and one starting a message. `hidden` while a message or the composer takes the screen,
+ * (`searchId`), on a phone one opening the command palette, and one starting a message. `hidden` while a message or the composer takes the screen,
  * which closes the drawer too (Edit in its Scheduled list opens the composer, for one). It sticks
  * under the app header, which a phone hides on the mail screen: this one stands in for it there.
  */
@@ -94,6 +95,8 @@ export function MailHeader({
       >
         <Search aria-hidden="true" />
       </Button>
+      {/* From `md` up the app header, shown above, has its own. */}
+      <PaletteButton className="md:hidden" />
       <ComposeButton accountId={accountId} />
       </header>
       {/* Not within the header, which `hidden` takes off the screen. */}

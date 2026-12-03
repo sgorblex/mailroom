@@ -347,15 +347,19 @@ export function unavailableReason(action: MailAction, context: ActionContext): s
   return action.unavailable?.(context) ?? null
 }
 
-/** Whether `action` can run now: available, not greyed out, not waiting on `busy` (triage) or an open composer (reply and compose). */
+/** Whether `action` waits now: a triage action on `busy`, a reply or compose on an open composer. */
+export function waiting(action: MailAction, { busy, composing }: { busy: boolean; composing: boolean }): boolean {
+  return action.group === 'triage' ? busy : action.group !== 'message' && composing
+}
+
+/** Whether `action` can run now: available, not greyed out, not `waiting`. */
 export function runnable(
   action: MailAction,
   context: ActionContext,
-  { busy, composing }: { busy: boolean; composing: boolean },
+  state: { busy: boolean; composing: boolean },
 ): boolean {
-  const waiting = action.group === 'triage' ? busy : action.group !== 'message' && composing
   return (
-    !waiting &&
+    !waiting(action, state) &&
     action.available(context) &&
     unavailableReason(action, context) === null
   )

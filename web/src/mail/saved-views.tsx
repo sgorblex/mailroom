@@ -1,4 +1,4 @@
-import { createElement, useId, useRef, useState, type ReactElement, type SubmitEvent } from 'react'
+import { createElement, useId, useRef, useState, type ReactElement, type ReactNode, type SubmitEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
@@ -99,8 +99,6 @@ export function ViewsSection({
 }): ReactElement {
   const { t } = useTranslation(MAIL_NS)
   const headingId = useId()
-  const queryClient = useQueryClient()
-  const navigate = useNavigate()
   const views = useQuery(viewsQuery())
   const ids = accounts.map((account) => account.id)
   // Every account's folders, listed once, so that the counts are whole without opening each.
@@ -113,64 +111,10 @@ export function ViewsSection({
   const savingShown = useRef<Promise<void>>(Promise.resolve())
   const [shownMenu, setShownMenu] = useState<HTMLElement | null>(null)
   const [menu, setMenu] = useState<{ view: SavedView; anchor: HTMLElement } | null>(null)
-  const [dialog, setDialog] = useState<ViewDialog | null>(null)
   const [notice, setNotice] = useState<{ text: string; alert: boolean } | null>(null)
   const saved = views.data ?? []
+  const { menuItems, newView, dialogs } = useViewActions({ accounts, accountId, current, onNotice: setNotice })
   const once = useCountedOnce(saved, ids, listed)
-
-  async function move(view: SavedView, by: -1 | 1): Promise<void> {
-    const order = saved.map((each) => each.id)
-    const at = order.indexOf(view.id)
-    const other = order[at + by]
-    if (other === undefined) {
-      return
-    }
-    order[at + by] = view.id
-    order[at] = other
-    setNotice(null)
-    try {
-      queryClient.setQueryData(VIEWS_KEY, await reorderViews(order))
-    } catch (error) {
-      setNotice({ text: viewErrorMessage(t, error, 'change'), alert: true })
-      void views.refetch()
-    }
-  }
-
-  function menuItems(view: SavedView): MenuItem[] {
-    const at = saved.findIndex((each) => each.id === view.id)
-    const items: MenuItem[] = [
-      view.sources === null
-        ? {
-            label: t('views.rename'),
-            icon: <Pencil aria-hidden="true" />,
-            onSelect: () => {
-              setDialog({ kind: 'rename', view })
-            },
-          }
-        : {
-            label: t('views.edit'),
-            icon: <Pencil aria-hidden="true" />,
-            onSelect: () => {
-              setDialog({ kind: 'edit', view })
-            },
-          },
-    ]
-    if (at > 0) {
-      items.push({ label: t('views.moveUp'), icon: <ArrowUp aria-hidden="true" />, onSelect: () => void move(view, -1) })
-    }
-    if (at < saved.length - 1) {
-      items.push({ label: t('views.moveDown'), icon: <ArrowDown aria-hidden="true" />, onSelect: () => void move(view, 1) })
-    }
-    items.push({
-      label: t('views.delete'),
-      icon: <Trash2 aria-hidden="true" />,
-      destructive: true,
-      onSelect: () => {
-        setDialog({ kind: 'delete', view })
-      },
-    })
-    return items
-  }
 
   function toggleShown(view: BuiltInView): void {
     setNotice(null)
@@ -191,20 +135,6 @@ export function ViewsSection({
           pendingShown.current = null
         }
       })
-  }
-
-  function done(kind: 'rename' | 'delete', view: SavedView): void {
-    setDialog(null)
-    if (kind === 'rename') {
-      queryClient.setQueryData<SavedView[]>(VIEWS_KEY, (old) => old?.map((each) => (each.id === view.id ? view : each)))
-      setNotice({ text: t('views.renamed', { name: view.name }), alert: false })
-      return
-    }
-    queryClient.setQueryData<SavedView[]>(VIEWS_KEY, (old) => old?.filter((each) => each.id !== view.id))
-    setNotice({ text: t('views.deleted', { name: view.name }), alert: false })
-    if (current === view.id) {
-      void navigate({ to: '/mail', search: { account: accountId } })
-    }
   }
 
   return (
@@ -239,10 +169,7 @@ export function ViewsSection({
             aria-label={t('views.new')}
             title={t('views.new')}
             className="text-muted-foreground hover:text-foreground pointer-coarse:size-8"
-            onClick={() => {
-              setNotice(null)
-              setDialog({ kind: 'new' })
-            }}
+            onClick={newView}
           >
             <Plus aria-hidden="true" />
           </Button>
@@ -320,6 +247,142 @@ export function ViewsSection({
           }}
         />
       )}
+      {dialogs}
+    </section>
+  )
+}
+
+/** What `useViewActions` offers. */
+export interface ViewActions {
+  menuItems: (view: SavedView) => MenuItem[]
+  newView: () => void
+  dialogs: ReactNode
+}
+
+/**
+ * A saved view's actions for what is not the sidebar (the command palette): `children` lists them,
+ * their dialogs open beside it.
+ */
+export function SavedViewActions({
+  children,
+  ...options
+}: {
+  accounts: Account[]
+  accountId: AccountId
+  current: ViewKey | null
+  onNotice: (notice: { text: string; alert: boolean } | null) => void
+  children: (actions: ViewActions) => ReactNode
+}): ReactElement {
+  const actions = useViewActions(options)
+  return (
+    <>
+      {children(actions)}
+      {actions.dialogs}
+    </>
+  )
+}
+
+/**
+ * A saved view's actions, as its menu and the command palette run them: edit a view of folders
+ * (its name and folders) or rename a search, move it up or down, delete it; `newView` makes a view
+ * of folders. `dialogs` renders the one open; what each did goes to `onNotice` (`null` as the next
+ * starts). Deleting the view shown (`current`) goes to `accountId`'s inbox.
+ */
+function useViewActions({
+  accounts,
+  accountId,
+  current,
+  onNotice,
+}: {
+  accounts: Account[]
+  accountId: AccountId
+  current: ViewKey | null
+  onNotice: (notice: { text: string; alert: boolean } | null) => void
+}): ViewActions {
+  const { t } = useTranslation(MAIL_NS)
+  const queryClient = useQueryClient()
+  const navigate = useNavigate()
+  const views = useQuery(viewsQuery())
+  const [dialog, setDialog] = useState<ViewDialog | null>(null)
+  const saved = views.data ?? []
+  const open = (next: ViewDialog): void => {
+    onNotice(null)
+    setDialog(next)
+  }
+
+  async function move(view: SavedView, by: -1 | 1): Promise<void> {
+    const order = saved.map((each) => each.id)
+    const at = order.indexOf(view.id)
+    const other = order[at + by]
+    if (other === undefined) {
+      return
+    }
+    order[at + by] = view.id
+    order[at] = other
+    onNotice(null)
+    try {
+      queryClient.setQueryData(VIEWS_KEY, await reorderViews(order))
+    } catch (error) {
+      onNotice({ text: viewErrorMessage(t, error, 'change'), alert: true })
+      void views.refetch()
+    }
+  }
+
+  function menuItems(view: SavedView): MenuItem[] {
+    const at = saved.findIndex((each) => each.id === view.id)
+    const items: MenuItem[] = [
+      view.sources === null
+        ? {
+            id: 'rename',
+            label: t('views.rename'),
+            icon: <Pencil aria-hidden="true" />,
+            onSelect: () => {
+              open({ kind: 'rename', view })
+            },
+          }
+        : {
+            id: 'edit',
+            label: t('views.edit'),
+            icon: <Pencil aria-hidden="true" />,
+            onSelect: () => {
+              open({ kind: 'edit', view })
+            },
+          },
+    ]
+    if (at > 0) {
+      items.push({ id: 'moveUp', label: t('views.moveUp'), icon: <ArrowUp aria-hidden="true" />, onSelect: () => void move(view, -1) })
+    }
+    if (at < saved.length - 1) {
+      items.push({ id: 'moveDown', label: t('views.moveDown'), icon: <ArrowDown aria-hidden="true" />, onSelect: () => void move(view, 1) })
+    }
+    items.push({
+      id: 'delete',
+      label: t('views.delete'),
+      icon: <Trash2 aria-hidden="true" />,
+      destructive: true,
+      onSelect: () => {
+        open({ kind: 'delete', view })
+      },
+    })
+    return items
+  }
+
+  function done(kind: 'rename' | 'delete', view: SavedView): void {
+    setDialog(null)
+    if (kind === 'rename') {
+      queryClient.setQueryData<SavedView[]>(VIEWS_KEY, (old) => old?.map((each) => (each.id === view.id ? view : each)))
+      onNotice({ text: t('views.renamed', { name: view.name }), alert: false })
+      return
+    }
+    queryClient.setQueryData<SavedView[]>(VIEWS_KEY, (old) => old?.filter((each) => each.id !== view.id))
+    onNotice({ text: t('views.deleted', { name: view.name }), alert: false })
+    if (current === view.id) {
+      void navigate({ to: '/mail', search: { account: accountId } })
+    }
+  }
+
+  const dialogs = (
+    <>
       {(dialog?.kind === 'new' || dialog?.kind === 'edit') && (
         <ViewFoldersDialog
           accounts={accounts}
@@ -330,7 +393,7 @@ export function ViewsSection({
           onDone={(view) => {
             setDialog(null)
             if (dialog.kind === 'edit') {
-              setNotice({ text: t('views.saved', { name: view.name }), alert: false })
+              onNotice({ text: t('views.saved', { name: view.name }), alert: false })
             }
           }}
         />
@@ -357,8 +420,15 @@ export function ViewsSection({
           }}
         />
       )}
-    </section>
+    </>
   )
+  return {
+    menuItems,
+    newView: () => {
+      open({ kind: 'new' })
+    },
+    dialogs,
+  }
 }
 
 /** A view's icon: its role's, *All inboxes*' stack, folders for a view of folders, else a search. */

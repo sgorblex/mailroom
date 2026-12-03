@@ -1,7 +1,5 @@
-import { useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { useState, type ReactElement, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from '@tanstack/react-router'
 import { FolderPlus } from 'lucide-react'
 
 import type { AccountId, Account } from '@/api/accounts.ts'
@@ -10,18 +8,14 @@ import { Button } from '@/components/ui/button.tsx'
 import { cn } from '@/lib/utils.ts'
 
 import { AccountSwitcher } from './account-switcher.tsx'
-import { FolderDialogs, type FolderDialog, type FolderDone } from './folder-dialogs.tsx'
-import { accountDelimiter, isWithin, renamedPath } from './folder-tree.ts'
+import { useFolderActions, type Notice } from './folder-actions.tsx'
 import { FolderTree } from './folder-tree-view.tsx'
 import { MAIL_NS } from './i18n.ts'
-import { MARK_READ_CONFIRM_ABOVE, markReadError, markScopeRead, type MarkReadOutcome, type MarkReadScope } from './mark-folder-read.ts'
 import { ACCOUNT_NOT_FOUND, mailErrorMessage } from './messages.ts'
-import { NOTIFICATIONS_KEY, VIEWS_KEY } from './queries.ts'
 import { ViewsSection } from './saved-views.tsx'
 import { ScheduledEntry } from './scheduled-sends.tsx'
 import { SnoozedEntry } from './snoozed-list.tsx'
-import { forgetStoredSubfolders, renameStoredSubfolders } from './subfolder-view.ts'
-import { isSameFolder, useAccountFolders, useTriage } from './triage-context.ts'
+import { useAccountFolders } from './triage-context.ts'
 
 /**
  * The account switcher, the user's views, then the folders of the account shown (`accountId`)
@@ -73,12 +67,6 @@ export function MailSidebar({
   )
 }
 
-/** What the last folder action did: said politely, or as an alert while it needs the user. */
-interface Notice {
-  text: string
-  alert: boolean
-}
-
 function FolderList({
   account,
   folder,
@@ -89,118 +77,20 @@ function FolderList({
   subfolders: boolean
 }): ReactElement {
   const { t } = useTranslation(MAIL_NS)
-  const navigate = useNavigate()
-  const queryClient = useQueryClient()
   const accountId = account.id
   // Shared with the toolbar, whose actions change the counts in place; read again on mount.
   const { state, retry } = useAccountFolders(accountId, true)
-  const { folderMarkedRead } = useTriage()
-  const [dialog, setDialog] = useState<FolderDialog | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [reveal, setReveal] = useState<string | null>(null)
-  // The folders with a mark-read under way, which a second click leaves alone.
-  const marking = useRef(new Set<string>())
-  const folders = state.kind === 'loaded' ? state.value : []
-  const delimiter = accountDelimiter(folders)
-
-  function done(result: FolderDone): void {
-    setDialog(null)
-    retry()
-    const show = (path: string | null): void => {
-      void navigate({
-        to: '/mail',
-        search: path === null ? { account: accountId } : { account: accountId, folder: path, sub: subfolders },
-      })
-    }
-    switch (result.kind) {
-      case 'created':
-        setReveal(result.path)
-        setNotice({ text: t('folderActions.created', { path: result.path }), alert: false })
-        break
-      case 'renamed': {
-        const { answer } = result
-        setReveal(answer.path)
-        renameStoredSubfolders(accountId, answer.folder, answer.path, delimiter)
-        // The server moved the desktop-notification choice and the views along with the folder.
-        void queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_KEY })
-        void queryClient.invalidateQueries({ queryKey: VIEWS_KEY })
-        if (folder !== null && isWithin(folder, answer.folder, delimiter)) {
-          show(renamedPath(folder, answer.folder, answer.path, delimiter))
-        }
-        const everyAccount = answer.all_accounts_rule_sets.length
-        // Rule sets for all accounts keep the old path, which other accounts may still have.
-        const stale = everyAccount > 0 ? ` ${t('folderActions.allAccountsRuleSets', { count: everyAccount })}` : ''
-        setNotice(
-          !answer.rule_sets_updated
-            ? { text: t('folderActions.ruleSetsNotUpdated', { path: answer.path }) + stale, alert: true }
-            : {
-                text:
-                  (answer.rule_sets.length > 0
-                    ? t('folderActions.renamedRuleSets', { path: answer.path, count: answer.rule_sets.length })
-                    : t('folderActions.renamed', { path: answer.path })) + stale,
-                alert: everyAccount > 0,
-              },
-        )
-        break
-      }
-      case 'deleted':
-        forgetStoredSubfolders(accountId, result.path, delimiter)
-        void queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_KEY })
-        void queryClient.invalidateQueries({ queryKey: VIEWS_KEY })
-        if (folder !== null && isSameFolder(folder, result.path)) {
-          show(null)
-        }
-        setNotice({ text: t('folderActions.deleted', { path: result.path }), alert: false })
-        break
-      case 'markedRead':
-        folderMarkedRead(accountId, result.outcome.done)
-        setNotice(markedReadNotice(result.scope, result.outcome))
-        break
-    }
-  }
-
-  function markedReadNotice(scope: MarkReadScope, outcome: MarkReadOutcome): Notice {
-    const path = scope.folder.path
-    const [first] = outcome.failed
-    if (first === undefined) {
-      const key = scope.subfolders ? 'folderActions.markedReadSubtree' : 'folderActions.markedRead'
-      return { text: t(key, { path, count: outcome.marked }), alert: false }
-    }
-    if (outcome.done.length === 0) {
-      return { text: markReadError(t, first.error), alert: true }
-    }
-    const folders = outcome.failed.map(({ folder: failed }) => failed.path).join(', ')
-    return {
-      text: t('folderActions.markedReadPartly', { count: outcome.marked, folders, reason: markReadError(t, first.error) }),
-      alert: true,
-    }
-  }
-
-  function act(next: FolderDialog): void {
-    setNotice(null)
-    if (next.kind !== 'markRead' || next.scope.unread > MARK_READ_CONFIRM_ABOVE) {
-      setDialog(next)
-      return
-    }
-    const { scope } = next
-    const paths = scope.folders.map((each) => each.path)
-    if (paths.some((path) => marking.current.has(path))) {
-      return
-    }
-    for (const path of paths) {
-      marking.current.add(path)
-    }
-    void markScopeRead(accountId, scope)
-      .then((outcome) => {
-        // Lists the folders again, after a refusal too: one may have changed since.
-        done({ kind: 'markedRead', scope, outcome })
-      })
-      .finally(() => {
-        for (const path of paths) {
-          marking.current.delete(path)
-        }
-      })
-  }
+  const { act, dialog } = useFolderActions({
+    accountId,
+    folders: state.kind === 'loaded' ? state.value : undefined,
+    folder,
+    subfolders,
+    retry,
+    onNotice: setNotice,
+    onReveal: setReveal,
+  })
 
   const header = (
     <div className="flex items-center gap-1">
@@ -215,8 +105,7 @@ function FolderList({
           aria-label={t('folderActions.newTop', { account: account.display_name })}
           title={t('folderActions.newTop', { account: account.display_name })}
           onClick={() => {
-            setNotice(null)
-            setDialog({ kind: 'create', parent: null })
+            act({ kind: 'create', parent: null })
           }}
         >
           <FolderPlus aria-hidden="true" />
@@ -281,18 +170,7 @@ function FolderList({
           </Button>
         </div>
       )}
-      {dialog !== null && (
-        <FolderDialogs
-          accountId={accountId}
-          folders={state.value}
-          dialog={dialog}
-          onCancel={() => {
-            setDialog(null)
-          }}
-          onDone={done}
-          onStale={retry}
-        />
-      )}
+      {dialog}
     </>
   )
 }

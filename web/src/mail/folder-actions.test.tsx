@@ -241,6 +241,78 @@ describe('folder actions', () => {
     expect(notice.closest('[role="alert"]')).not.toBeNull()
   })
 
+  it.each([
+    [false, [], /they still name the old folder/, true],
+    [true, [7, 8], /2 rule sets for all accounts still name the old path/, false],
+  ])(
+    'keeps what a rename from the palette needs said until dismissed (rule sets updated: %s), failures alone in red',
+    async (updated, allAccounts, said, failure) => {
+      stubMailApi(
+        state({
+          refuse: {
+            'POST /api/v1/mail/accounts/1/folders/rename': {
+              status: 200,
+              body: {
+                account_id: WORK,
+                folder: 'Projects',
+                path: 'Work',
+                rule_sets: [],
+                filters: [],
+                rule_sets_updated: updated,
+                all_accounts_rule_sets: allAccounts,
+              },
+            },
+          },
+        }),
+      )
+      renderMailApp('/mail?account=1&folder=Projects')
+      await screen.findByRole('list', { name: 'Messages' })
+
+      await userEvent.keyboard('{Control>}k{/Control}')
+      const palette = screen.getByRole('dialog', { name: 'Command palette' })
+      await userEvent.click(await within(palette).findByRole('option', { name: /^Rename or move…/ }))
+      const dialog = await screen.findByRole('dialog', { name: /Rename or move/ })
+      await userEvent.clear(within(dialog).getByRole('textbox', { name: 'Name' }))
+      await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Work')
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Rename' }))
+
+      // Shown on the card, and spoken apart.
+      const card = (await screen.findAllByText(said)).find((each) => each.getAttribute('aria-hidden') === 'true')?.parentElement
+      if (card == null) {
+        throw new Error('no toast')
+      }
+      expect(card.className.includes('border-destructive')).toBe(failure)
+      // No timer takes it away: it waits for Dismiss.
+      await userEvent.click(within(card).getByRole('button', { name: 'Dismiss' }))
+      expect(card).not.toBeInTheDocument()
+    },
+  )
+
+  it('marks a folder read once, asked from the sidebar and then the palette while it runs', async () => {
+    let answer = (): void => undefined
+    const held = new Promise<void>((done) => {
+      answer = done
+    })
+    const fake = state({ hold: (request) => (request === 'POST /api/v1/mail/accounts/1/folders/mark-read' ? held : undefined) })
+    fake.folders[WORK]?.push({ path: 'News', role: null, unread: 3, total: 3, uid_validity: 7, uid_next: 3 })
+    fake.messages['1/News'] = []
+    const fetchMock = stubMailApi(fake)
+    renderMailApp('/mail?account=1&folder=News')
+    await screen.findByText('No messages in this folder.')
+
+    await userEvent.click(within(await menuOf('News, 3 unread')).getByRole('menuitem', { name: 'Mark all as read' }))
+    await userEvent.keyboard('{Control>}k{/Control}')
+    const palette = screen.getByRole('dialog', { name: 'Command palette' })
+    await userEvent.click(await within(palette).findByRole('option', { name: /^Mark all as read/ }))
+    await act(async () => {
+      answer()
+      await held
+    })
+    await waitFor(() => {
+      expect(bodiesTo(fetchMock, '/api/v1/mail/accounts/1/folders/mark-read')).toHaveLength(1)
+    })
+  })
+
   it('deletes after confirming the count, and asks again when it changed', async () => {
     const fake = state()
     const fetchMock = stubMailApi(fake)

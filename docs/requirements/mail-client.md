@@ -625,17 +625,39 @@ MCP `message_read` still never set `\Seen`.
 - **The shortcut sheet** (`?`, or the keyboard button beside *Compose*) is a dialog listing every
   key of this table in three groups (moving around, writing, acting on messages), read from the
   action registry and the screen's own keys, so it cannot drift from what the keys do.
-- **The command palette** (Ctrl+K, ⌘+K on a Mac; again to close) is a dialog (full screen on a phone) with a combobox over
+- **The command palette** (Ctrl+K, ⌘+K on a Mac; again to close) opens on **every page**, also
+  from a button in the app header, or in the Mail header on a phone, where the app header gives way
+  to it. It is a dialog (full screen on a phone, closed by Back) with a combobox over
   a list (the ARIA combobox and listbox pattern: ↑ and ↓ move, wrapping, Page Up and Page Down go
-  to the first and the last, Enter or a click chooses, Escape closes). It offers, in groups: the
-  registry's actions that can run now on the selection or the open message (as the toolbar lists
-  them, with their keys) and *Refresh*, every folder that can hold mail of every account (its
-  account beside it), the accounts, the app's pages as the nav lists them, and settings: each row action to show on or hide
-  from message rows (none to show once there are three), a toast saying how it went. Each word typed must start a word
-  of an entry (a folder path's levels are words) or occur in it, or have its letters in order in
-  one of its words, case and accents aside; the best matches come first. With nothing typed, the
+  to the first and the last, Enter or a click chooses, Escape closes). Its entries come in groups,
+  each under a heading. On every page: *Navigation* (the app's pages as the nav lists them, and each
+  group of the Profile), each rule set by name where the instance runs filters (*Rule sets*, its
+  account beside it), *Appearance* (each theme, density, text size and reading pane other than the
+  current one, saved as the Profile saves them; a refusal is said under the header until
+  dismissed or the palette opens again) and *Account*
+  (Sign out). The mail screen adds: *Mail* (the registry's actions on the open message, as the
+  toolbar lists them, with their keys, and *Refresh*), *Selection* (start or stop select mode,
+  select every loaded message, and the triage actions while messages are selected), *This folder*
+  and *This view* (the menu of the folder or saved view shown, its dialogs opening from there;
+  what it did is a toast, which stays until dismissed where the sidebar would say it as an alert:
+  a rename whose rule sets were not updated, a mark-read cut short, and in the error's colour only
+  for a failure),
+  *Quick filters* (each to turn on or off), *Views* (every built-in view, shown in the sidebar or
+  not, every saved view, *Snoozed* and *Scheduled*), every folder that can hold mail of every account
+  (its account beside it), the accounts, and settings: each row action to show on or hide from
+  message rows (none to show once there are three), a toast saying how it went. An entry that cannot
+  run now is listed greyed out with the reason under it (its description to a screen reader:
+  *Delete…* on the inbox, *Mark all as read* with nothing unread), and choosing it does nothing. On a
+  phone a choice runs once the palette's history entry is gone, so a dialog it opens has its own.
+  Each word typed must start a word of an entry's label, detail or keywords (other words for it in
+  the reader's language: "folder" for the folder's menu) or occur in one, or have its letters in
+  order in one of its words, case and accents aside (a folder path's levels are words); the best
+  matches come first. With nothing typed, the
   last five choices come first (kept in this browser only; none when storage is refused), those
-  that can still be chosen. It has its own key, as the shortcuts take none with Ctrl or Meta: it
+  still offered, one that cannot run now greyed out with its reason as anywhere else. The rule sets
+  are read again each time it opens. Its code loads apart, ahead of use; if that fails, asking for
+  it loads it again and, failing again, says so under the header, while Ctrl/⌘+K is left to the
+  browser. It has its own key, as the shortcuts take none with Ctrl or Meta: it
   works in the search fields, but not while typing in the composer nor over another dialog. Its
   input is marked as a search field that password managers should not offer to fill.
 - **Cache:** what the screen reads (accounts, folders, list pages, messages) goes through an

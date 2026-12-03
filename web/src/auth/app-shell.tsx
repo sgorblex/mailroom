@@ -6,10 +6,12 @@ import { Ellipsis, LogOut } from 'lucide-react'
 import type { Feature } from '@/api/auth.ts'
 import { useAuth } from '@/auth/auth-context.ts'
 import { navPages, type NavPage, type NavPath } from '@/auth/nav-pages.ts'
+import { Button } from '@/components/ui/button.tsx'
 import { Menu, type MenuItem } from '@/components/ui/menu.tsx'
 import { heightVariable } from '@/lib/height-variable.ts'
 import { cn } from '@/lib/utils.ts'
 import { LiveUpdatesProvider } from '@/mail/live-provider.tsx'
+import { PaletteButton, PaletteHost } from '@/palette/palette-host.tsx'
 
 // Measured, as the deploy banner is: the nav wraps on a narrow window, and the header hides on a
 // phone's mail.
@@ -20,7 +22,8 @@ const measureHeader = heightVariable('--app-header')
  * view under the deploy banner as the page scrolls, its height `--app-header`; on phones a tab bar
  * fixed at the bottom instead of the nav, its height left free by `--tab-bar`. On a phone's mail the
  * header gives way to the mail screen's own, the tab bar reaching the rest (Home, and Profile and
- * Sign out under More), so one header tops the screen. The page
+ * Sign out under More), so one header tops the screen. The command palette (`PaletteHost`) opens
+ * on every page, from the header's button (the mail screen's own on a phone) or Ctrl/⌘+K. The page
  * draws under the notch (`viewport-fit=cover`), so the shell and the tab bar keep clear of the
  * left and right safe areas themselves. Mounted only while signed in, so a sign-out failure shown
  * here goes away with it.
@@ -39,6 +42,7 @@ export function AppShell({
   const [signOutFailed, setSignOutFailed] = useState(false)
   // Sign out is disabled while its request is out, so a second one cannot follow it.
   const [signingOut, setSigningOut] = useState(false)
+  const [paletteFailure, setPaletteFailure] = useState<string | null>(null)
   const pages = navPages(features, isAdmin)
   const onMail = useMatchRoute()({ to: '/mail', fuzzy: true }) !== false
 
@@ -61,52 +65,73 @@ export function AppShell({
   }
 
   return (
-    <div className="flex flex-1 flex-col pr-[env(safe-area-inset-right)] pb-(--tab-bar) pl-[env(safe-area-inset-left)]">
-      {/* Over the page (the mail screen's header z-20), under the deploy banner (z-40). */}
-      <header
-        ref={measureHeader}
-        className={cn(
-          'sticky top-(--deploy-banner) z-30 flex items-center gap-3 border-b bg-card px-3 py-2 md:gap-6 md:px-4',
-          onMail && 'max-md:hidden',
+    <PaletteHost
+      signOut={{ run: onSignOut, disabledReason: signOutItem.disabledReason ?? null }}
+      onFailure={setPaletteFailure}
+    >
+      <div className="flex flex-1 flex-col pr-[env(safe-area-inset-right)] pb-(--tab-bar) pl-[env(safe-area-inset-left)]">
+        {/* Over the page (the mail screen's header z-20), under the deploy banner (z-40). */}
+        <header
+          ref={measureHeader}
+          className={cn(
+            'sticky top-(--deploy-banner) z-30 flex items-center gap-3 border-b bg-card px-3 py-2 md:gap-6 md:px-4',
+            onMail && 'max-md:hidden',
+          )}
+        >
+          <Link to="/" className="flex items-center gap-2 rounded-md font-semibold tracking-tight">
+            <span aria-hidden="true" className="grid size-7 place-items-center rounded-lg bg-primary text-sm font-bold text-primary-foreground">
+              M
+            </span>
+            Mailroom
+          </Link>
+          <nav aria-label={t('nav.label')} className="hidden md:block">
+            <ul className="flex items-center gap-1 text-sm">
+              {pages
+                .filter((page) => page.place !== 'user')
+                .map((page) => (
+                  <li key={page.to}>
+                    <HeaderLink page={page} />
+                  </li>
+                ))}
+            </ul>
+          </nav>
+          <div className="ml-auto flex items-center gap-1">
+            <PaletteButton />
+            <UserMenu username={username} pages={pages.filter((page) => page.place === 'user')} signOut={signOutItem} />
+          </div>
+        </header>
+        {/* Under the header, not in it: a full nav leaves the row no width for it. */}
+        {signOutFailed && (
+          <p role="alert" className="border-b bg-card px-3 py-1.5 text-sm text-destructive md:px-4">
+            {t('auth.signOutFailed')}
+          </p>
         )}
-      >
-        <Link to="/" className="flex items-center gap-2 rounded-md font-semibold tracking-tight">
-          <span aria-hidden="true" className="grid size-7 place-items-center rounded-lg bg-primary text-sm font-bold text-primary-foreground">
-            M
-          </span>
-          Mailroom
-        </Link>
-        <nav aria-label={t('nav.label')} className="hidden md:block">
-          <ul className="flex items-center gap-1 text-sm">
-            {pages
-              .filter((page) => page.place !== 'user')
-              .map((page) => (
-                <li key={page.to}>
-                  <HeaderLink page={page} />
-                </li>
-              ))}
-          </ul>
-        </nav>
-        <div className="ml-auto flex items-center">
-          <UserMenu username={username} pages={pages.filter((page) => page.place === 'user')} signOut={signOutItem} />
-        </div>
-      </header>
-      {/* Under the header, not in it: a full nav leaves the row no width for it. */}
-      {signOutFailed && (
-        <p role="alert" className="border-b bg-card px-3 py-1.5 text-sm text-destructive md:px-4">
-          {t('auth.signOutFailed')}
-        </p>
-      )}
-      {/* Its stream closes with the signed-in layout. */}
-      {features.has('mail') ? (
-        <LiveUpdatesProvider>
+        {/* What the palette could not do (load, save a setting), until dismissed or it opens again. */}
+        {paletteFailure !== null && (
+          <div role="alert" className="flex items-center gap-2 border-b bg-card px-3 py-1.5 text-sm text-destructive md:px-4">
+            <p className="min-w-0 flex-1">{paletteFailure}</p>
+            <Button
+              variant="ghost"
+              size="xs"
+              onClick={() => {
+                setPaletteFailure(null)
+              }}
+            >
+              {t('palette.dismissFailure')}
+            </Button>
+          </div>
+        )}
+        {/* Its stream closes with the signed-in layout. */}
+        {features.has('mail') ? (
+          <LiveUpdatesProvider>
+            <Outlet />
+          </LiveUpdatesProvider>
+        ) : (
           <Outlet />
-        </LiveUpdatesProvider>
-      ) : (
-        <Outlet />
-      )}
-      <TabBar pages={pages} signOut={signOutItem} />
-    </div>
+        )}
+        <TabBar pages={pages} signOut={signOutItem} />
+      </div>
+    </PaletteHost>
   )
 }
 

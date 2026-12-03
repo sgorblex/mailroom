@@ -26,7 +26,6 @@ import { Button } from '@/components/ui/button.tsx'
 import { readDevicePref, writeDevicePref } from '@/lib/device-prefs.ts'
 import { cn } from '@/lib/utils.ts'
 
-import { CommandPalette } from './command-palette.tsx'
 import { ComposeBar } from './compose-bar.tsx'
 import { useCompose } from './compose-context.ts'
 import { ComposeProvider } from './compose-provider.tsx'
@@ -51,7 +50,8 @@ import { ShortcutSheet, ShortcutSheetButton } from './shortcut-sheet.tsx'
 import { SnoozedList } from './snoozed-list.tsx'
 import { ComposeAnnouncer } from './send-status.tsx'
 import { HeldToasts } from './held-toasts.tsx'
-import { useMailShortcuts, usePaletteShortcut } from './shortcuts.ts'
+import { useMailShortcuts } from './shortcuts.ts'
+import { MailPaletteHost } from './palette-items.tsx'
 import { InboxSubfoldersButton } from './inbox-subfolders.tsx'
 import { storedSubfolders } from './subfolder-view.ts'
 import { MuteProvider } from './mute-provider.tsx'
@@ -92,7 +92,6 @@ export function MailScreen(): ReactElement {
   // offered as not known until the answer comes.
   useQuery({ ...keywordsQuery(), refetchOnMount: 'always' })
   const [sheet, setSheet] = useState(false)
-  const [palette, setPalette] = useState(false)
   const savedViews = useQuery(viewsQuery()).data
   const grouped = useConversations()
   // Read once: another tab switching account must not change the one this tab shows.
@@ -112,9 +111,6 @@ export function MailScreen(): ReactElement {
   const accountIds = useMemo(() => accounts.data?.map((account) => account.id) ?? [], [accounts.data])
   const openSheet = useCallback(() => {
     setSheet(true)
-  }, [])
-  const togglePalette = useCallback(() => {
-    setPalette((open) => !open)
   }, [])
 
   if (accounts.status === 'pending') {
@@ -188,7 +184,7 @@ export function MailScreen(): ReactElement {
               <ComposeProvider accounts={accounts.data} accountId={accountId}>
                 <ListRefresh accountId={accountId} folder={folder} requested={requested}>
                   <HeldToasts />
-                  <MailShortcuts accountId={accountId} onHelp={openSheet} onPalette={togglePalette} />
+                  <MailShortcuts accountId={accountId} onHelp={openSheet} />
                   <MailPanes
                     accounts={accounts.data}
                     accountId={accountId}
@@ -205,15 +201,6 @@ export function MailScreen(): ReactElement {
                   )}
                   {search.list === 'snoozed' && <SnoozedList onClose={closeList} />}
                   {search.list === 'scheduled' && <ScheduledList onClose={closeList} />}
-                  {palette && (
-                    <CommandPalette
-                      accounts={accounts.data}
-                      accountId={accountId}
-                      onClose={() => {
-                        setPalette(false)
-                      }}
-                    />
-                  )}
                 </ListRefresh>
               </ComposeProvider>
             </SnoozeProvider>
@@ -464,6 +451,7 @@ function MailPanes({
       <ComposeAnnouncer />
       <BulkHost />
       <NewSenderHost />
+      <MailPaletteHost accounts={accounts} accountId={accountId} folder={shownFolder} subfolders={subfolders} view={view ?? null} />
     </main>
   )
 }
@@ -507,18 +495,9 @@ function listingSearch({ view, q, only }: MailSearch): Pick<MailSearch, 'view' |
   return { view, q, only }
 }
 
-function MailShortcuts({
-  accountId,
-  onHelp,
-  onPalette,
-}: {
-  accountId: AccountId
-  onHelp: () => void
-  onPalette: () => void
-}): null {
+function MailShortcuts({ accountId, onHelp }: { accountId: AccountId; onHelp: () => void }): null {
   const { refresh } = useRefresh()
   useMailShortcuts(accountId, onHelp, refresh)
-  usePaletteShortcut(onPalette)
   return null
 }
 
