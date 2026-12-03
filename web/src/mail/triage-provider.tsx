@@ -397,6 +397,11 @@ export function TriageProvider({
       }
       setBusyState(true)
       setSpamOffer(null)
+      if (plan.kind === 'move') {
+        // The rows come back at once, read again from the server once the messages are back.
+        const left = new Set(plan.left)
+        setRemoved((value) => new Set([...value].filter((ref) => !left.has(ref))))
+      }
       const signal = unmountSignal()
       let failed = false
       // The flags set back, per ref.
@@ -456,7 +461,7 @@ export function TriageProvider({
       }
       toast.show(failed ? { message: t('undo.failed'), tone: 'error' } : { message: t('undo.done') })
     },
-    [setBusyState, unmountSignal, loadFolders, reloadLists, updateScope, handledOf, toast, t, queryClient],
+    [setBusyState, setRemoved, unmountSignal, loadFolders, reloadLists, updateScope, handledOf, toast, t, queryClient],
   )
 
   const folderMarkedRead = useCallback(
@@ -543,6 +548,61 @@ export function TriageProvider({
         updateScope(key, () => ({ picker: false, accountPicker: false, outcome: null, matching: null, beforePicker: null }))
         toast.clear()
       }
+      // The screen shows the action done at once: rows a move takes leave the list, a flag is set
+      // on its rows. Whatever the server then refuses comes back as it was, with the outcome
+      // saying why; what went through is applied again as the server read it.
+      const leaving = new Set(silent || action.kind === 'flag' ? [] : pending.flatMap((target) => [target.ref, ...refsOf(target)]))
+      // The rows a group answered for, or that came back: any other is not known to be done.
+      const answered = new Set<Target>()
+      // The rows a move took out of the selection: those that come back go back in it, for another try.
+      const wasSelected = scopedRef.current.key === key ? scopedRef.current.selection : NO_SELECTION
+      if (leaving.size > 0) {
+        setRemoved((value) => new Set([...value, ...leaving]))
+        updateScope(key, (current) => deselected(current, leaving))
+        closeOpen(leaving)
+      }
+      // The flags an action on single messages set at once, as each row showed them before; only
+      // those, so that a mark-read meanwhile stands.
+      const flaggedBefore = new Map<string, Partial<Flags>>()
+      /** The rows `rows` back as they were: the action did not reach them, or it is not known. */
+      const restore = (rows: Target[]): void => {
+        const returning = new Set<string>()
+        const reselected: [string, Target][] = []
+        const reflagged: [Target, Partial<Flags>][] = []
+        for (const row of rows) {
+          answered.add(row)
+          if (leaving.has(row.ref)) {
+            returning.add(row.ref)
+            for (const ref of refsOf(row)) {
+              returning.add(ref)
+            }
+            const selected = wasSelected.get(row.ref)
+            if (selected !== undefined) {
+              reselected.push([row.ref, selected])
+            }
+          }
+          const was = flaggedBefore.get(row.ref)
+          if (was !== undefined) {
+            reflagged.push([row, was])
+            flaggedBefore.delete(row.ref)
+          }
+        }
+        if (returning.size > 0) {
+          setRemoved((value) => new Set([...value].filter((ref) => !returning.has(ref))))
+        }
+        if (reselected.length > 0 || reflagged.length > 0) {
+          updateScope(key, (current) => {
+            const overrides = new Map(current.overrides)
+            for (const [row, was] of reflagged) {
+              overrides.set(row.ref, { ...(current.overrides.get(row.ref) ?? row.flags), ...was })
+            }
+            return {
+              ...(reselected.length > 0 ? { selection: new Map([...current.selection, ...reselected]), selectMode: true } : {}),
+              ...(reflagged.length > 0 ? { overrides } : {}),
+            }
+          })
+        }
+      }
       const signal = unmountSignal()
       let count = 0
       const failures: Failure[] = []
@@ -559,13 +619,37 @@ export function TriageProvider({
       let undo: Undo | null =
         action.kind === 'flag'
           ? { kind: 'flag', accounts: [], restores: [], before: [] }
-          : { kind: 'move', groups: [] }
+          : { kind: 'move', groups: [], left: [...leaving] }
       try {
         if (!silent) {
           const marking = pending.flatMap((target) => pendingSilent.current.get(target.ref) ?? [])
           await Promise.all(marking)
           if (signal.aborted) {
             return
+          }
+          // Once a mark-read of theirs has answered, so that what the flags were includes it.
+          if (action.kind === 'flag') {
+            const changed = overridesOf(key)
+            const next = new Map(changed)
+            for (const target of pending.filter((each) => !isConversation(each))) {
+              const before = changed.get(target.ref) ?? target.flags
+              const change = linkedChange(action.change, handledOf(target.account_id))
+              const was: Partial<Flags> = {}
+              for (const name of ['seen', 'flagged', 'handled'] as const) {
+                if (change[name] !== undefined) {
+                  was[name] = before[name]
+                }
+              }
+              flaggedBefore.set(target.ref, was)
+              next.set(target.ref, {
+                seen: change.seen ?? before.seen,
+                flagged: change.flagged ?? before.flagged,
+                handled: change.handled ?? before.handled,
+              })
+            }
+            if (flaggedBefore.size > 0) {
+              updateScope(key, () => ({ overrides: next }))
+            }
           }
         }
         for (const batch of batches(items)) {
@@ -586,6 +670,7 @@ export function TriageProvider({
             refusedBatches += 1
             refusal ??= error
             failures.push(...refusedGroups(rows, error))
+            restore(rows)
             for (const row of rows.filter(isConversation)) {
               unsure.add(row)
             }
@@ -602,6 +687,10 @@ export function TriageProvider({
               for (const row of conversations) {
                 unsure.add(row)
               }
+              restore([
+                ...conversations,
+                ...rows.filter((row) => !isConversation(row) && row.account_id === group.account && row.folder === group.folder),
+              ])
               const inBoth = action.kind === 'moveToAccount' ? (group.new_refs?.length ?? 0) - group.count : 0
               failures.push({
                 account: group.account,
@@ -618,6 +707,9 @@ export function TriageProvider({
             const members = rows.filter(
               (target) => !isConversation(target) && target.account_id === group.account && target.folder === group.folder,
             )
+            for (const member of members) {
+              answered.add(member)
+            }
             if (action.kind === 'flag') {
               applyFlags(group, members, action.change, asked)
             } else {
@@ -626,6 +718,9 @@ export function TriageProvider({
             }
           }
         }
+        // Rows no group named: what became of them is not known, so they show as before until the
+        // list is read again.
+        restore(pending.filter((target) => !isConversation(target) && !answered.has(target)))
         const whole = pending.filter((target) => isConversation(target) && !unsure.has(target))
         if (whole.length > 0) {
           applyConversations(whole, action)
@@ -708,7 +803,7 @@ export function TriageProvider({
         const changed = overridesOf(key)
         const next = new Map(changed)
         for (const target of members) {
-          const before = changed.get(target.ref) ?? target.flags
+          const before = { ...(changed.get(target.ref) ?? target.flags), ...flaggedBefore.get(target.ref) }
           const read = group.flags.find((state) => state.ref === target.ref)
           // A flag that could not be read back: the change stands.
           const after = {
@@ -841,6 +936,7 @@ export function TriageProvider({
       openRef,
       unmountSignal,
       updateScope,
+      scopedRef,
       setRemoved,
       setOpenState,
       adjustFolder,

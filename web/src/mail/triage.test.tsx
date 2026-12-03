@@ -310,7 +310,8 @@ describe('triage', () => {
     expect(alert).not.toHaveTextContent('Server text')
     expect(report('polite')).toBeEmptyDOMElement()
     expect(within(list).queryByRole('link', { name: /From home/ })).not.toBeInTheDocument()
-    expect(rowLink(list, 'Message 9')).toBeInTheDocument()
+    // Every row left the list at once, the failed one back on it: a list drawn anew.
+    expect(rowLink(await screen.findByRole('list', { name: 'Search results' }), 'Message 9')).toBeInTheDocument()
     // The failed row stays selected, for another try.
     expect(await selection()).toHaveTextContent('1 selected')
   })
@@ -547,6 +548,78 @@ describe('triage', () => {
     expect(starToggle(list, 'Message 9')).toHaveAttribute('aria-disabled', 'false')
     expect(starToggle(list, 'Message 9')).toHaveAttribute('aria-pressed', 'false')
     expect(bodiesTo(fetchMock, FLAG)).toEqual([])
+  })
+
+  it('takes the rows off the list at once, before the server answers', async () => {
+    const archive = deferred()
+    stubMailApi(state({ hold: (request) => (request === 'POST /api/v1/mail/messages/archive' ? archive.promise : undefined) }))
+    renderMailApp('/mail')
+
+    const list = await messagesList()
+    await userEvent.click(within(list).getByRole('checkbox', { name: 'Select Message 9' }))
+    await userEvent.click(within(await selection()).getByRole('button', { name: 'Archive' }))
+    await waitFor(() => {
+      expect(within(list).queryByRole('link', { name: /Message 9Preview/ })).not.toBeInTheDocument()
+    })
+    expect(report('polite')).toBeEmptyDOMElement()
+
+    archive.resolve()
+    await reported('polite', 'Archived 1 message.')
+    expect(within(list).queryByRole('link', { name: /Message 9Preview/ })).not.toBeInTheDocument()
+  })
+
+  it('brings the rows back, still selected, when the server refuses the move', async () => {
+    stubMailApi(state({ refuse: { 'POST /api/v1/mail/messages/trash': { status: 503, body: { code: 'server_error', message: 'x' } } } }))
+    renderMailApp('/mail')
+
+    const list = await messagesList()
+    await userEvent.click(within(list).getByRole('checkbox', { name: 'Select Message 9' }))
+    await userEvent.click(within(await selection()).getByRole('button', { name: 'Move to Trash' }))
+
+    await waitFor(() => {
+      expect(report('assertive')).not.toBeEmptyDOMElement()
+    })
+    expect(rowLink(await messagesList(), 'Message 9')).toBeInTheDocument()
+    expect(await selection()).toHaveTextContent('1 selected')
+  })
+
+  it('shows a row again when the answer leaves it out: what became of it is not known', async () => {
+    stubMailApi(state({ refuse: { 'POST /api/v1/mail/messages/trash': { status: 200, body: { results: [] } } } }))
+    renderMailApp('/mail')
+
+    const list = await messagesList()
+    await userEvent.click(within(list).getByRole('checkbox', { name: 'Select Message 9' }))
+    await userEvent.click(within(await selection()).getByRole('button', { name: 'Move to Trash' }))
+
+    await waitFor(async () => {
+      expect(rowLink(await messagesList(), 'Message 9')).toBeInTheDocument()
+    })
+  })
+
+  it('shows a star at once, before the server answers', async () => {
+    const flag = deferred()
+    stubMailApi(state({ hold: (request) => (request === 'POST /api/v1/mail/messages/flag' ? flag.promise : undefined) }))
+    renderMailApp('/mail')
+
+    const list = await messagesList()
+    await userEvent.click(starToggle(list, 'Message 9'))
+    await waitFor(() => {
+      expect(starToggle(list, 'Message 9')).toHaveAttribute('aria-pressed', 'true')
+    })
+    flag.resolve()
+    await reported('polite', 'Starred 1 message.')
+  })
+
+  it('takes back a star the server refuses', async () => {
+    stubMailApi(state({ refuse: { 'POST /api/v1/mail/messages/flag': { status: 503, body: { code: 'server_error', message: 'x' } } } }))
+    renderMailApp('/mail')
+
+    const list = await messagesList()
+    await userEvent.click(starToggle(list, 'Message 9'))
+    await waitFor(() => {
+      expect(report('assertive')).not.toBeEmptyDOMElement()
+    })
+    expect(starToggle(list, 'Message 9')).toHaveAttribute('aria-pressed', 'false')
   })
 
   it('announces the same outcome again: the region empties while the next action runs', async () => {
