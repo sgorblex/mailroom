@@ -156,6 +156,19 @@ class RuleSetOut(BaseModel):
         return ALL_ACCOUNTS if value is None else value
 
 
+class FilterBrief(BaseModel):
+    """A filter as a rule set's list gives it: what the web's search of rule sets reads."""
+
+    name: str
+    enabled: bool
+    spec: Spec
+
+
+class RuleSetListed(RuleSetOut):
+    filters: list[FilterBrief]
+    """In order, disabled ones too."""
+
+
 class RuleSetDetail(RuleSetOut):
     filters: list[FilterOut]
     """In order, disabled ones too."""
@@ -598,6 +611,25 @@ def rule_sets(ctx: AppContext, db: Session, user_id: int, account: Accounts) -> 
     listed = list(rows)
     beyond = moving_beyond(db, ctx.reach, [row.id for row in listed])
     return [_rule_set_out(row) for row in listed if row.id not in beyond]
+
+
+def rule_sets_with_filters(
+    ctx: AppContext, db: Session, user_id: int, account: Accounts
+) -> list[RuleSetListed]:
+    """``rule_sets``, each with its filters' names, switches and specs (``FilterBrief``)."""
+    listed = rule_sets(ctx, db, user_id, account)
+    filters: dict[int, list[FilterBrief]] = {rule_set.id: [] for rule_set in listed}
+    if filters:
+        rows = db.scalars(
+            select(Filter)
+            .where(Filter.rule_set_id.in_(filters))
+            .order_by(Filter.rule_set_id, Filter.position)
+        )
+        for row in rows:
+            filters[row.rule_set_id].append(FilterBrief.model_validate(row, from_attributes=True))
+    return [
+        RuleSetListed(**rule_set.model_dump(), filters=filters[rule_set.id]) for rule_set in listed
+    ]
 
 
 def add_rule_set(

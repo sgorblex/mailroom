@@ -475,6 +475,21 @@ picks what it does.
   enabled, an enabled one acting on new mail at once) or a new one, made `automatic` and disabled
   as any new rule set; a search over all accounts asks which. Adding the filter opens its rule
   set; a rule set made when adding the filter then failed is the one the next try adds to.
+- **Finding a rule set** <a id="finding-a-rule-set"></a>: a search above the Filters page's
+  sections keeps, live, the rule sets in which every word typed occurs, case and accents aside:
+  in the name, the account (or *All accounts*), the folder, the trigger in the user's language
+  (*every 15 minutes*, *manual*), the mark and the switch, or in a filter: its name, each
+  criterion's and action's name and values (an address, words of a subject, a move's folder, the
+  other account's name). It reads the list each section already loads, which gives every rule set
+  its filters in brief (`{"name", "enabled", "spec"}`). How many it finds is said politely, none
+  shown as such; a rule set found by its filters names them (*Found in …*); sections with nothing
+  found, the muted conversations and the add buttons are left out meanwhile. `/` focuses it,
+  Escape clears it. With two accounts or more, links above the sections jump to each one's
+  heading, with how many rule sets it holds (or the search found there). A rule set's page lists
+  the rule sets on its folder, itself marked, oldest first (an account's INBOX taking the rule
+  sets for all accounts too): the order the automatic ones run in when woken together, so they
+  are not numbered. Each links to its page, shown when there is another; on a phone, a button (*2 of 3 on INBOX*) opens them as a menu in a sheet. The
+  command palette finds a rule set by its account, folder and trigger too.
 - **After a report of spam** the mail screen offers a `from_is` → `junk` filter on the sender
   ([mail client](mail-client.md#web-client)), added only on the user's word, and turns its rule set
   or Run filters on only by a button of their own.
@@ -521,7 +536,7 @@ Under `/api/v1`, signed-in user's own data only (another user's id is a 404).
 | `GET`, `PUT /accounts/{id}/filter-settings` | Read, set *Run filters* (`{"run_filters": bool}`) |
 | `GET /filters/schema` | The filter spec's JSON Schema (`json_schema()`), without `in_thread` |
 | `POST /filters/draft-from-search` | A [draft](#filter-drafts) from a search's body: `{"spec", "dropped"}` |
-| `GET`, `POST /accounts/{id}/rule-sets` | List, create an account's rule sets; `{id}` `all`: the rule sets for all accounts (`account_id` `"all"` in the answer) |
+| `GET`, `POST /accounts/{id}/rule-sets` | List (oldest first, each with its `filters` as `{"name", "enabled", "spec"}`, in order), create an account's rule sets; `{id}` `all`: the rule sets for all accounts (`account_id` `"all"` in the answer) |
 | `GET`, `PATCH`, `DELETE /rule-sets/{id}` | Read (with its filters), edit, remove a rule set |
 | `POST /rule-sets/{id}/filters` | Add a filter (at the end) |
 | `PATCH`, `DELETE /filters/{id}` | Edit, remove a filter |

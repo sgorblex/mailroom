@@ -1166,7 +1166,17 @@ function filterRoutes(state: FakeMailState, path: string, init?: RequestInit): R
       ruleSets.push(made)
       return json(201, made)
     }
-    return json(200, ruleSets.filter((ruleSet) => ruleSet.account_id === account))
+    return json(
+      200,
+      ruleSets
+        .filter((ruleSet) => ruleSet.account_id === account)
+        .map((ruleSet) => ({
+          ...ruleSet,
+          filters: (state.filters ?? [])
+            .filter((filter) => filter.rule_set_id === ruleSet.id)
+            .map(({ name, enabled, spec }) => ({ name, enabled, spec })),
+        })),
+    )
   }
   match = /^\/api\/v1\/rule-sets\/(\d+)(\/filters)?$/.exec(path)
   const ruleSet = ruleSets.find((each) => each.id === Number(match?.[1]))

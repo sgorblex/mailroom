@@ -8,6 +8,7 @@ import { DENSITIES, READING_PANES, TEXT_SIZES, THEMES } from '@/api/auth.ts'
 import { ALL_ACCOUNTS, listRuleSets, type RuleSetAccount } from '@/api/filters.ts'
 import { apiErrorMessage } from '@/api/http.ts'
 import { AuthContext, useAppearance } from '@/auth/auth-context.ts'
+import { folderLabel } from '@/filters/describe.ts'
 import { navPages } from '@/auth/nav-pages.ts'
 import { ACCOUNTS_KEY } from '@/mail/queries.ts'
 import { offeredCategories, offeredSections, sectionTitle, type SettingsSection } from '@/settings/registry.ts'
@@ -26,9 +27,9 @@ const LOOK_CHOICES = [
 
 /**
  * The entries of every page: the app's pages, the settings' categories and their sections (an
- * account section once per account), each rule set by name where the instance runs filters, the
- * look's choices other than the current ones, and Sign out. A choice the server refuses goes to
- * `onFailure`.
+ * account section once per account), each rule set by name, account, folder and trigger where the
+ * instance runs filters, the look's choices other than the current ones, and Sign out. A choice
+ * the server refuses goes to `onFailure`.
  */
 export function useAppPaletteItems(signOut: SignOutEntry | undefined, onFailure: (message: string) => void): PaletteItem[] {
   const { t } = useTranslation()
@@ -105,8 +106,8 @@ export function useAppPaletteItems(signOut: SignOutEntry | undefined, onFailure:
         id: `ruleSet:${String(ruleSet.id)}`,
         group: 'ruleSets',
         label: ruleSet.name,
-        detail,
-        keywords: t('palette.ruleSetKeywords'),
+        detail: [detail, folderLabel(ruleSet.folder)].filter(Boolean).join(' · '),
+        keywords: `${t(`palette.ruleSetTriggers.${ruleSet.trigger}`)} ${t('palette.ruleSetKeywords')}`,
         run: () => {
           void navigate({ to: '/filters/$ruleSetId', params: { ruleSetId: String(ruleSet.id) } })
         },

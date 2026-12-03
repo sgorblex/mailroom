@@ -15,6 +15,7 @@ import {
   removeRuleSet,
   type Filter,
   type RuleSet,
+  type RuleSetListed,
   type RuleSetWithFilters,
 } from '@/api/filters.ts'
 import { ApiRequestError } from '@/api/http.ts'
@@ -27,7 +28,9 @@ import { FilterList } from './filter-list.tsx'
 import { useFolders, type FoldersState } from './folders.ts'
 import { filterErrorMessage } from './messages.ts'
 import { RuleSetForm } from './rule-set-form.tsx'
+import { RuleSetSiblings } from './rule-set-siblings.tsx'
 import { RunHistory } from './run-history.tsx'
+import { loadSiblings } from './siblings.ts'
 import { RunPanel } from './run-panel.tsx'
 import { readsAge } from './spec.ts'
 import { readVocabulary, VocabularyError, type Vocabulary } from './vocabulary.ts'
@@ -40,6 +43,8 @@ interface Loaded {
   /** The user's accounts. */
   accounts: Account[]
   vocabulary: Vocabulary
+  /** What its siblings are among (`loadSiblings`); `null` when they could not be read. */
+  siblings: RuleSetListed[] | null
 }
 
 /** The rule set screen of `/filters/$ruleSetId`; an id that is no id is a rule set not found. */
@@ -71,7 +76,8 @@ export function RuleSetScreen({ ruleSetId }: { ruleSetId: number | null }): Reac
         return null
       }
       const account = accounts.find((candidate) => candidate.id === ruleSet.account_id)
-      return { ruleSet, account, accounts, vocabulary: readVocabulary(schema) }
+      const siblings = await loadSiblings(ruleSet, signal)
+      return { ruleSet, account, accounts, vocabulary: readVocabulary(schema), siblings }
     },
     [ruleSetId],
   )
@@ -111,7 +117,7 @@ export function RuleSetScreen({ ruleSetId }: { ruleSetId: number | null }): Reac
   )
 }
 
-function RuleSetEditor({ ruleSet: initial, account, accounts, vocabulary }: Loaded): ReactElement {
+function RuleSetEditor({ ruleSet: initial, account, accounts, vocabulary, siblings }: Loaded): ReactElement {
   const { filters: initialFilters, ...initialSettings } = initial
   const [ruleSet, setRuleSet] = useState<RuleSet>(initialSettings)
   const [filters, setFilters] = useState<Filter[]>(initialFilters)
@@ -140,6 +146,7 @@ function RuleSetEditor({ ruleSet: initial, account, accounts, vocabulary }: Load
         missesMarks={missesMarks}
         onChanged={settingsChanged}
       />
+      <RuleSetSiblings ruleSet={ruleSet} listed={siblings} />
       {ruleSet.trigger === 'scheduled' &&
         !ruleSet.schedule_kept &&
         filters.length > 0 &&
@@ -272,8 +279,14 @@ function RuleSetHeader({
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const editTrigger = useRef<HTMLButtonElement>(null)
+  const title = useRef<HTMLHeadingElement>(null)
   const allAccounts = ruleSet.account_id === ALL_ACCOUNTS
   const keywordsOf = useAccountKeywords()
+
+  // The page just opened (from the list, a sibling): focus on its title, not left on the link now gone.
+  useEffect(() => {
+    title.current?.focus()
+  }, [])
 
   function backToIdle(): void {
     setMode('idle')
@@ -311,7 +324,9 @@ function RuleSetHeader({
     <header className="flex flex-col gap-3">
       <div className="flex flex-wrap items-start gap-3">
         <div className="flex min-w-0 flex-col gap-1">
-          <h1 className="text-2xl font-semibold tracking-tight">{ruleSet.name}</h1>
+          <h1 ref={title} tabIndex={-1} className="text-2xl font-semibold tracking-tight outline-none">
+            {ruleSet.name}
+          </h1>
           <p className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
             {!allAccounts && <AccountDot colour={account?.colour ?? null} />}
             {[

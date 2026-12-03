@@ -1,4 +1,5 @@
-import { useCallback, useContext, useRef, useState, type ReactElement, type RefObject } from 'react'
+import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactElement, type RefObject } from 'react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from '@tanstack/react-router'
 
@@ -12,19 +13,23 @@ import {
   changeRuleSet,
   listRuleSets,
   removeRuleSet,
-  type RuleSet,
   type RuleSetAccount,
   type RuleSetFields,
+  type RuleSetListed,
 } from '@/api/filters.ts'
 import { apiErrorMessage } from '@/api/http.ts'
 import { listMutedThreads, type MutedThread } from '@/api/mail.ts'
 import { AuthContext } from '@/auth/auth-context.ts'
 import { ConfirmRemoval } from '@/components/confirm-removal.tsx'
 import { Button } from '@/components/ui/button.tsx'
+import { Input } from '@/components/ui/input.tsx'
 import { Switch } from '@/components/ui/switch.tsx'
+import { isTyping } from '@/lib/typing.ts'
 import { useLoad } from '@/lib/use-load.ts'
+import { cn } from '@/lib/utils.ts'
 
 import { folderLabel, triggerSummary } from './describe.ts'
+import { findIn, searchable, searchWords, type Searchable } from './find.ts'
 import { useFolders } from './folders.ts'
 import { filterErrorMessage } from './messages.ts'
 import { MutedThreads } from './muted-threads.tsx'
@@ -32,11 +37,20 @@ import { RuleSetForm } from './rule-set-form.tsx'
 import { FILTERS_NS } from './i18n.ts'
 
 const NOTHING_MUTED: MutedThread[] = []
+const NO_ACCOUNTS: Account[] = []
+
+/** The rule sets found, by id, each with the filters that hold words of the search; `null` while nothing is searched. */
+type Found = ReadonlyMap<number, string[]> | null
+
+/** The id of the heading of `owner`'s section, which the jump links go to. */
+const sectionHeading = (owner: RuleSetAccount): string =>
+  owner === ALL_ACCOUNTS ? 'all-accounts-rule-sets' : `account-${String(owner)}-rule-sets`
 
 /**
  * The signed-in user's rule sets, account by account, then those for all accounts; each opens in
  * its own editor. Where the instance runs the mail client too, each account's muted conversations
- * follow its rule sets.
+ * follow its rule sets. A search over them all keeps the rule sets it finds (`find.ts`); with
+ * several accounts, links jump to each one's section.
  */
 export function FiltersScreen(): ReactElement {
   const { t } = useTranslation(FILTERS_NS)
@@ -51,6 +65,16 @@ export function FiltersScreen(): ReactElement {
   const { state: muted, retry: reloadMuted } = useLoad(loadMuted, (error) =>
     apiErrorMessage(error, t('filters.muted.loadFailed')),
   )
+  const [query, setQuery] = useState('')
+  const [listed, setListed] = useState<ReadonlyMap<RuleSetAccount, RuleSetListed[]>>(new Map())
+  const onListed = useCallback((owner: RuleSetAccount, ruleSets: RuleSetListed[]) => {
+    setListed((before) => new Map(before).set(owner, ruleSets))
+  }, [])
+  const accountList = accounts.kind === 'loaded' ? accounts.value : NO_ACCOUNTS
+  const words = searchWords(query)
+  const searchables = useMemo(() => searchableRuleSets(listed, accountList, t), [listed, accountList, t])
+  const found = words.length === 0 ? null : findRuleSets(searchables, words)
+  const owners: RuleSetAccount[] = accountList.length === 0 ? [] : [...accountList.map((account) => account.id), ALL_ACCOUNTS]
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-8 p-6">
@@ -87,17 +111,188 @@ export function FiltersScreen(): ReactElement {
           </Button>
         </div>
       )}
-      {accounts.kind === 'loaded' &&
-        accounts.value.map((account) => (
-          <AccountRuleSets
-            key={account.id}
-            account={account}
-            muted={muted.kind === 'loaded' ? muted.value.filter((thread) => thread.account_id === account.id) : NOTHING_MUTED}
-            onUnmuted={reloadMuted}
-          />
-        ))}
-      {accounts.kind === 'loaded' && accounts.value.length > 0 && <AllAccountsRuleSets accounts={accounts.value} />}
+      {owners.length > 0 && (
+        <FindRuleSets query={query} found={found} onChange={setQuery} />
+      )}
+      {accountList.length > 1 && (
+        <JumpLinks owners={owners} accounts={accountList} listed={listed} found={found} />
+      )}
+      {accountList.map((account) => (
+        <AccountRuleSets
+          key={account.id}
+          account={account}
+          muted={muted.kind === 'loaded' ? muted.value.filter((thread) => thread.account_id === account.id) : NOTHING_MUTED}
+          onUnmuted={reloadMuted}
+          found={found}
+          hidden={noneFound(found, listed.get(account.id))}
+          onListed={onListed}
+        />
+      ))}
+      {accountList.length > 0 && (
+        <AllAccountsRuleSets
+          accounts={accountList}
+          found={found}
+          hidden={noneFound(found, listed.get(ALL_ACCOUNTS))}
+          onListed={onListed}
+        />
+      )}
     </main>
+  )
+}
+
+/** What a search reads of each rule set of `listed`, by id. */
+function searchableRuleSets(
+  listed: ReadonlyMap<RuleSetAccount, RuleSetListed[]>,
+  accounts: readonly Account[],
+  t: TFunction,
+): Map<number, Searchable> {
+  const accountName = (id: number): string | undefined => accounts.find((account) => account.id === id)?.display_name
+  const searchables = new Map<number, Searchable>()
+  for (const [owner, ruleSets] of listed) {
+    const where = owner === ALL_ACCOUNTS ? t('filters.allAccounts.title') : (accountName(owner) ?? '')
+    for (const ruleSet of ruleSets) {
+      searchables.set(ruleSet.id, searchable(t, ruleSet, where, accountName))
+    }
+  }
+  return searchables
+}
+
+/** The rule sets that every one of `words` finds, by id, with the filters holding them. */
+function findRuleSets(searchables: ReadonlyMap<number, Searchable>, words: readonly string[]): Map<number, string[]> {
+  const found = new Map<number, string[]>()
+  for (const [id, text] of searchables) {
+    const match = findIn(words, text)
+    if (match !== null) {
+      found.set(id, match.filters)
+    }
+  }
+  return found
+}
+
+/** Whether `owner`'s section has nothing a search found, once its rule sets are known. */
+function noneFound(found: Found, ruleSets: RuleSetListed[] | undefined): boolean {
+  return found !== null && ruleSets !== undefined && !ruleSets.some((ruleSet) => found.has(ruleSet.id))
+}
+
+/**
+ * The search of the rule sets: every word typed must occur in a rule set's name, account, folder,
+ * trigger or filters, case and accents aside; how many it finds is said politely, none shown.
+ * `/` elsewhere on the page goes to it, Escape clears it.
+ */
+function FindRuleSets({
+  query,
+  found,
+  onChange,
+}: {
+  query: string
+  found: Found
+  onChange: (query: string) => void
+}): ReactElement {
+  const { t } = useTranslation(FILTERS_NS)
+  const input = useRef<HTMLInputElement>(null)
+  const statusId = useId()
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented || isTyping(event.target)) {
+        return
+      }
+      event.preventDefault()
+      input.current?.focus()
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [])
+
+  return (
+    <div role="search" className="flex flex-col gap-2">
+      <Input
+        ref={input}
+        type="search"
+        aria-label={t('filters.find.label')}
+        aria-keyshortcuts="/"
+        aria-describedby={statusId}
+        placeholder={t('filters.find.placeholder')}
+        autoComplete="off"
+        spellCheck={false}
+        value={query}
+        className="max-md:h-11"
+        onChange={(event) => {
+          onChange(event.target.value)
+        }}
+        onKeyDown={(event) => {
+          // An input method's Escape is its own.
+          // eslint-disable-next-line @typescript-eslint/no-deprecated
+          if (event.nativeEvent.isComposing || event.keyCode === 229) {
+            return
+          }
+          if (event.key === 'Escape' && query !== '') {
+            event.preventDefault()
+            event.stopPropagation()
+            onChange('')
+          }
+        }}
+      />
+      <p
+        id={statusId}
+        // Not a status role: the page's own statuses stay the only ones.
+        aria-live="polite"
+        className={cn('text-sm text-muted-foreground', (found === null || found.size > 0) && 'sr-only')}
+      >
+        {found === null ? '' : found.size === 0 ? t('filters.find.none', { query: query.trim() }) : t('filters.find.count', { count: found.size })}
+      </p>
+    </div>
+  )
+}
+
+/** Links to each section's heading, with how many rule sets it holds (or the search found there). */
+function JumpLinks({
+  owners,
+  accounts,
+  listed,
+  found,
+}: {
+  owners: readonly RuleSetAccount[]
+  accounts: readonly Account[]
+  listed: ReadonlyMap<RuleSetAccount, RuleSetListed[]>
+  found: Found
+}): ReactElement {
+  const { t } = useTranslation(FILTERS_NS)
+  return (
+    <nav aria-label={t('filters.find.jump')}>
+      <ul className="flex flex-wrap gap-2">
+        {owners.map((owner) => {
+          const ruleSets = listed.get(owner)
+          if (noneFound(found, ruleSets)) {
+            return null
+          }
+          const name =
+            owner === ALL_ACCOUNTS
+              ? t('filters.allAccounts.title')
+              : (accounts.find((account) => account.id === owner)?.display_name ?? '')
+          const count = ruleSets === undefined ? undefined : found === null ? ruleSets.length : ruleSets.filter((ruleSet) => found.has(ruleSet.id)).length
+          return (
+            <li key={owner}>
+              <a
+                href={`#${sectionHeading(owner)}`}
+                aria-label={count === undefined ? undefined : t('filters.find.jumpTo', { name, count })}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-sm hover:bg-accent md:min-h-8"
+                onClick={(event) => {
+                  event.preventDefault()
+                  // Focus scrolls it into view, and the keys go on from there.
+                  document.getElementById(sectionHeading(owner))?.focus()
+                }}
+              >
+                {name}
+                {count !== undefined && <span className="text-muted-foreground tabular-nums">{count}</span>}
+              </a>
+            </li>
+          )
+        })}
+      </ul>
+    </nav>
   )
 }
 
@@ -105,19 +300,26 @@ function AccountRuleSets({
   account,
   muted,
   onUnmuted,
+  found,
+  hidden,
+  onListed,
 }: {
   account: Account
   muted: MutedThread[]
   onUnmuted: () => void
+  found: Found
+  /** Nothing in it was found. */
+  hidden: boolean
+  onListed: (owner: RuleSetAccount, ruleSets: RuleSetListed[]) => void
 }): ReactElement {
   const { t } = useTranslation(FILTERS_NS)
-  const headingId = `account-${String(account.id)}-rule-sets`
+  const headingId = sectionHeading(account.id)
   const keywordsOf = useAccountKeywords()
   const addTrigger = useRef<HTMLButtonElement>(null)
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-3">
+    <section aria-labelledby={headingId} hidden={hidden} className="flex flex-col gap-3">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id={headingId} className="flex min-w-0 text-lg font-medium">
+        <h2 id={headingId} tabIndex={-1} className="flex min-w-0 scroll-mt-20 text-lg font-medium outline-none">
           <AccountName account={account} />
         </h2>
         <p className="text-sm text-muted-foreground">
@@ -135,8 +337,10 @@ function AccountRuleSets({
         addLabel={t('filters.ruleSet.addTo', { account: account.display_name })}
         handledUnsupported={cannotKeepHandled(account, keywordsOf(account.id))}
         addTrigger={addTrigger}
+        found={found}
+        onListed={onListed}
       />
-      {muted.length > 0 && (
+      {muted.length > 0 && found === null && (
         <MutedThreads
           account={account}
           threads={muted}
@@ -152,13 +356,24 @@ function AccountRuleSets({
 }
 
 /** The rule sets for all accounts, which run on INBOX of each account whose Run filters is on. */
-function AllAccountsRuleSets({ accounts }: { accounts: Account[] }): ReactElement {
+function AllAccountsRuleSets({
+  accounts,
+  found,
+  hidden,
+  onListed,
+}: {
+  accounts: Account[]
+  found: Found
+  /** Nothing in it was found. */
+  hidden: boolean
+  onListed: (owner: RuleSetAccount, ruleSets: RuleSetListed[]) => void
+}): ReactElement {
   const { t } = useTranslation(FILTERS_NS)
   const running = accounts.some((account) => account.run_filters === true)
   return (
-    <section aria-labelledby="all-accounts-rule-sets" className="flex flex-col gap-3">
+    <section aria-labelledby={sectionHeading(ALL_ACCOUNTS)} hidden={hidden} className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
-        <h2 id="all-accounts-rule-sets" className="text-lg font-medium">
+        <h2 id={sectionHeading(ALL_ACCOUNTS)} tabIndex={-1} className="scroll-mt-20 text-lg font-medium outline-none">
           {t('filters.allAccounts.title')}
         </h2>
         <p className="max-w-[65ch] text-sm text-muted-foreground">
@@ -174,6 +389,8 @@ function AllAccountsRuleSets({ accounts }: { accounts: Account[] }): ReactElemen
         owner={ALL_ACCOUNTS}
         listLabel={t('filters.allAccounts.list')}
         addLabel={t('filters.allAccounts.add')}
+        found={found}
+        onListed={onListed}
       />
     </section>
   )
@@ -186,22 +403,36 @@ function RuleSets({
   addLabel,
   handledUnsupported,
   addTrigger: given,
+  found,
+  onListed,
 }: {
   owner: RuleSetAccount
   listLabel: string
   addLabel: string
   handledUnsupported?: boolean
   addTrigger?: RefObject<HTMLButtonElement | null>
+  found: Found
+  onListed: (owner: RuleSetAccount, ruleSets: RuleSetListed[]) => void
 }): ReactElement {
   const { t } = useTranslation(FILTERS_NS)
   const navigate = useNavigate()
   const load = useCallback((signal: AbortSignal) => listRuleSets(owner, signal), [owner])
-  const { state: ruleSets, retry: reload } = useLoad(load, (error) =>
+  const { state: ruleSets, retry: reload, update } = useLoad(load, (error) =>
     filterErrorMessage(t, error, t('filters.loadFailed')),
   )
   const [adding, setAdding] = useState(false)
   const own = useRef<HTMLButtonElement>(null)
   const addTrigger = given ?? own
+  useEffect(() => {
+    if (ruleSets.kind === 'loaded') {
+      onListed(owner, ruleSets.value)
+    }
+  }, [ruleSets, owner, onListed])
+  const shown = ruleSets.kind === 'loaded' ? ruleSets.value.filter((ruleSet) => found?.has(ruleSet.id) ?? true) : []
+  // The switch shows the list, and the search reads it: a change is written into it.
+  const changed = (ruleSet: RuleSetListed): void => {
+    update((before) => before.map((kept) => (kept.id === ruleSet.id ? ruleSet : kept)))
+  }
 
   return (
     <>
@@ -223,12 +454,14 @@ function RuleSets({
       {ruleSets.kind === 'loaded' && ruleSets.value.length === 0 && !adding && (
         <p className="text-sm text-muted-foreground">{t('filters.noRuleSets')}</p>
       )}
-      {ruleSets.kind === 'loaded' && ruleSets.value.length > 0 && (
+      {shown.length > 0 && (
         <ul aria-label={listLabel} className="flex flex-col divide-y rounded-lg border">
-          {ruleSets.value.map((ruleSet) => (
+          {shown.map((ruleSet) => (
             <RuleSetRow
               key={ruleSet.id}
               ruleSet={ruleSet}
+              foundIn={found?.get(ruleSet.id) ?? []}
+              onChanged={changed}
               onRemoved={() => {
                 reload()
                 // The row goes: focus stays in these rule sets.
@@ -251,7 +484,7 @@ function RuleSets({
             requestAnimationFrame(() => addTrigger.current?.focus())
           }}
         />
-      ) : (
+      ) : found === null && (
         <Button
           ref={addTrigger}
           variant="outline"
@@ -283,9 +516,20 @@ function NewRuleSetForm({
   return <RuleSetForm folders={useFolders(owner)} handledUnsupported={handledUnsupported} save={save} onCancel={onCancel} />
 }
 
-function RuleSetRow({ ruleSet, onRemoved }: { ruleSet: RuleSet; onRemoved: () => void }): ReactElement {
+function RuleSetRow({
+  ruleSet,
+  foundIn,
+  onChanged,
+  onRemoved,
+}: {
+  ruleSet: RuleSetListed
+  /** The filters holding words of the search, where its name and settings do not hold them all. */
+  foundIn: string[]
+  onChanged: (ruleSet: RuleSetListed) => void
+  onRemoved: () => void
+}): ReactElement {
   const { t } = useTranslation(FILTERS_NS)
-  const [enabled, setEnabled] = useState(ruleSet.enabled)
+  const { enabled } = ruleSet
   const [confirming, setConfirming] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -298,7 +542,8 @@ function RuleSetRow({ ruleSet, onRemoved }: { ruleSet: RuleSet; onRemoved: () =>
     setPending(true)
     setError(null)
     try {
-      setEnabled((await changeRuleSet(ruleSet.id, { enabled: next })).enabled)
+      const answer = await changeRuleSet(ruleSet.id, { enabled: next })
+      onChanged({ ...ruleSet, enabled: answer.enabled })
     } catch (failure) {
       setError(filterErrorMessage(t, failure, t('filters.actionFailed')))
     } finally {
@@ -336,6 +581,9 @@ function RuleSetRow({ ruleSet, onRemoved }: { ruleSet: RuleSet; onRemoved: () =>
               ...(ruleSet.marker === 'none' ? [] : [t(`filters.ruleSet.markerShort.${ruleSet.marker}`)]),
             ].join(' · ')}
           </span>
+          {foundIn.length > 0 && (
+            <span className="text-sm text-muted-foreground">{t('filters.find.inFilters', { names: foundIn.join(', ') })}</span>
+          )}
         </div>
         <span className="ml-auto flex items-center gap-3">
           <Switch

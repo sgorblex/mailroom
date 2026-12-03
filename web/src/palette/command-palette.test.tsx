@@ -42,7 +42,7 @@ function stubApi({ features = ['filters'], accounts = [] }: { features?: string[
         return Promise.resolve(json(200, accounts))
       case '/api/v1/accounts/all/rule-sets':
         return Promise.resolve(
-          json(200, [{ id: 7, account_id: 'all', folder: ['INBOX'], name: 'Newsletters', trigger: 'automatic', marker: 'none', enabled: true }]),
+          json(200, [{ id: 7, account_id: 'all', folder: ['INBOX'], name: 'Newsletters', trigger: 'automatic', marker: 'none', enabled: true, filters: [] }]),
         )
       case '/api/v1/auth/logout':
         return new Promise<Response>(() => undefined)
@@ -125,7 +125,7 @@ describe('the command palette on any page', () => {
     expect(optionsIn(dialog, 'Appearance')).not.toContain('Theme: As the device')
     expect(optionsIn(dialog, 'Account')).toEqual(['Sign out'])
     await waitFor(() => {
-      expect(optionsIn(dialog, 'Rule sets')).toEqual(['NewslettersAll accounts'])
+      expect(optionsIn(dialog, 'Rule sets')).toEqual(['NewslettersAll accounts · INBOX'])
     })
   })
 
@@ -136,8 +136,14 @@ describe('the command palette on any page', () => {
     let dialog = await openPalette(user)
     await user.type(within(dialog).getByRole('combobox'), 'filters news')
     await waitFor(() => {
-      expect(within(dialog).getAllByRole('option').map((option) => option.textContent)).toEqual(['NewslettersAll accounts'])
+      expect(within(dialog).getAllByRole('option').map((option) => option.textContent)).toEqual(['NewslettersAll accounts · INBOX'])
     })
+    // By its folder and its trigger too.
+    await user.clear(within(dialog).getByRole('combobox'))
+    await user.type(within(dialog).getByRole('combobox'), 'inbox automatic')
+    expect(optionsIn(dialog, 'Rule sets')).toEqual(['NewslettersAll accounts · INBOX'])
+    await user.clear(within(dialog).getByRole('combobox'))
+    await user.type(within(dialog).getByRole('combobox'), 'news')
     await user.keyboard('{Enter}')
     expect(await screen.findByText('Rule set page')).toBeInTheDocument()
     expect(history.location.pathname).toBe('/filters/7')

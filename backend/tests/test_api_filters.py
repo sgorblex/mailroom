@@ -213,7 +213,7 @@ def test_a_user_adds_edits_and_removes_a_rule_set(
     }
     listed = user_client.get(rule_sets).json()
     assert [entry["id"] for entry in listed] == [added["id"]]
-    assert "filters" not in listed[0]
+    assert listed[0]["filters"] == []
 
     path = f"/api/v1/rule-sets/{added['id']}"
     response = user_client.patch(path, json={"name": "News", "enabled": True, "marker": "starred"})
@@ -232,6 +232,35 @@ def test_a_user_adds_edits_and_removes_a_rule_set(
     assert user_client.get(rule_sets).json() == []
     events = [record.msg for record in caplog.records if str(record.msg).startswith("rule_set_")]
     assert events == ["rule_set_added", "rule_set_changed", "rule_set_changed", "rule_set_removed"]
+
+
+def test_the_list_gives_each_rule_set_its_filters_in_brief(
+    user_client: TestClient, account: int, rule_set_id: int
+) -> None:
+    rule_sets = f"/api/v1/accounts/{account}/rule-sets"
+    other = user_client.post(rule_sets, json=rule_set(name="Other")).json()["id"]
+    trash = {
+        "criterion": {"type": "subject_contains", "args": {"substring": "sale"}},
+        "action": {"type": "trash"},
+    }
+    add_filter(user_client, rule_set_id, "Shop", SHOP_SPEC)
+    add_filter(user_client, rule_set_id, "Sales", trash)
+    user_client.patch(
+        f"/api/v1/filters/{add_filter(user_client, other, 'Off', trash)}", json={"enabled": False}
+    )
+
+    def stored(identifier: int) -> list[dict[str, Any]]:
+        filters = user_client.get(f"/api/v1/rule-sets/{identifier}").json()["filters"]
+        return [{key: entry[key] for key in ("name", "enabled", "spec")} for entry in filters]
+
+    listed = {entry["id"]: entry["filters"] for entry in user_client.get(rule_sets).json()}
+    assert listed == {rule_set_id: stored(rule_set_id), other: stored(other)}
+    assert [(entry["name"], entry["enabled"]) for entry in listed[rule_set_id]] == [
+        ("Shop", True),
+        ("Sales", True),
+    ]
+    assert listed[other][0]["enabled"] is False
+    assert listed[rule_set_id][0]["spec"]["action"] == TO_ARCHIVE
 
 
 def keep_handled_as(db: Session, user_id: int, account: int, mark: str) -> None:

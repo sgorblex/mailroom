@@ -49,6 +49,16 @@ export const ruleSetSchema = z.object({
 })
 export type RuleSet = z.infer<typeof ruleSetSchema>
 
+/** A filter as a rule set's list gives it: what the search of rule sets reads. */
+const filterBriefSchema = filterSchema.pick({ name: true, enabled: true, spec: true })
+export type FilterBrief = z.infer<typeof filterBriefSchema>
+
+const ruleSetListedSchema = ruleSetSchema.extend({
+  /** In order, disabled ones too. */
+  filters: z.array(filterBriefSchema),
+})
+export type RuleSetListed = z.infer<typeof ruleSetListedSchema>
+
 const ruleSetWithFiltersSchema = ruleSetSchema.extend({
   filters: z.array(filterSchema),
   /** Automatic would miss marks other apps set that it reads: its folder's are not seen. */
@@ -185,8 +195,9 @@ export function draftFromSearch(query: SearchQuery, signal?: AbortSignal): Promi
   })
 }
 
-export function listRuleSets(accountId: RuleSetAccount, signal?: AbortSignal): Promise<RuleSet[]> {
-  return apiGetJson(accountRuleSets(accountId), { init: { signal }, schema: z.array(ruleSetSchema) })
+/** The rule sets of `accountId`, oldest first (the order they run in on a folder), each with its filters in brief. */
+export function listRuleSets(accountId: RuleSetAccount, signal?: AbortSignal): Promise<RuleSetListed[]> {
+  return apiGetJson(accountRuleSets(accountId), { init: { signal }, schema: z.array(ruleSetListedSchema) })
 }
 
 export function addRuleSet(accountId: RuleSetAccount, fields: RuleSetFields): Promise<RuleSet> {
