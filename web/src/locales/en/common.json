@@ -381,6 +381,26 @@
     "cancel": "Cancel",
     "saveFailed": "Could not save the account.",
     "actionFailed": "That did not work. Try again.",
+    "signIn": {
+      "offered": "{{provider}} can sign you in instead of an app password: Mailroom never sees your password.",
+      "required": "{{provider}} needs you to sign in on its own page.",
+      "switch": "{{provider}} can sign this account in instead of its app password.",
+      "signedIn": "Signs in through {{provider}}. Enter an app password below to use it instead.",
+      "expired": "{{provider}} no longer accepts this account's sign-in: sign in again.",
+      "button": "Sign in with {{provider}}",
+      "again": "Sign in again",
+      "passwordInstead": "Leave empty to keep the sign-in.",
+      "startFailed": "The sign-in could not start.",
+      "done": "Signed in through {{provider}}.",
+      "errors": {
+        "otherAddress": "You signed in with another address than this account's: sign in with its own.",
+        "denied": "The sign-in was cancelled: nothing changed.",
+        "stateInvalid": "The sign-in expired or was already used: start it again.",
+        "unavailable": "The provider could not be reached: try again later.",
+        "busy": "Too many sign-ins at once: try again in a moment.",
+        "failed": "The sign-in did not succeed: try again."
+      }
+    },
     "noPassword": "No stored password: edit the account to enter it.",
     "test": "Test",
     "testAccount": "Test the login of {{account}}",
@@ -860,7 +880,7 @@
     "handledRuleSets": "The rule sets changed meanwhile: check them again, then save.",
     "accountsBusy": "Your accounts are being saved elsewhere. Try again.",
     "secretsKeyMissing": "The server has no secrets key (MAILROOM_SECRETS_KEY), so accounts cannot be saved or used.",
-    "passwordMissing": "No stored password works for this account: edit it and enter the password again."
+    "passwordMissing": "No stored password or sign-in works for this account: edit it to enter the password or sign in again."
   },
   "mailErrors": {
     "tokenRevoked": "The API token that scheduled it was revoked or has expired.",

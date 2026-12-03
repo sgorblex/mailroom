@@ -5,6 +5,9 @@ export const TLS_MODES = ['implicit', 'starttls'] as const
 export const SEND_MODES = ['off', 'drafts', 'approval', 'direct'] as const
 export const ACCOUNT_COLOURS = ['slate', 'red', 'orange', 'amber', 'green', 'teal', 'sky', 'blue', 'violet', 'pink'] as const
 export type AccountColour = (typeof ACCOUNT_COLOURS)[number]
+/** The providers an account can sign in through instead of a password (OAuth2). */
+export const SIGN_IN_PROVIDERS = ['google', 'microsoft'] as const
+export type SignInProvider = (typeof SIGN_IN_PROVIDERS)[number]
 
 const endpointSchema = z.object({
   host: z.string(),
@@ -40,7 +43,10 @@ export const accountSchema = z.object({
   smtp: endpointSchema,
   identities: z.array(identitySchema),
   auto_approve: z.array(z.string()),
+  /** Signed in through its provider: whether the sign-in is stored (false: sign in again). */
   has_password: z.boolean(),
+  /** The provider the account signs in through; absent for a password. */
+  sign_in: z.enum(SIGN_IN_PROVIDERS).optional(),
   /** What the Handled mark is kept as (`readHandled`); absent is the star. */
   handled: z.string().optional(),
   /** Absent where the instance does not run filters. */
@@ -91,6 +97,8 @@ const suggestionSchema = z.object({
   smtp: suggestedEndpointSchema,
   /** The provider's authentication server, where it publishes one fixed name. */
   authserv_id: z.string().nullable(),
+  /** The provider the account can sign in through on this instance; absent from an older API. */
+  sign_in: z.enum(SIGN_IN_PROVIDERS).nullable().optional(),
 })
 export type Suggestion = z.infer<typeof suggestionSchema>
 
@@ -129,6 +137,34 @@ export function testAccount(id: AccountId): Promise<LoginTest> {
 export function findSettings(address: string, signal?: AbortSignal): Promise<AutoconfigAnswer> {
   const query = new URLSearchParams({ address })
   return apiGetJson(`${base}/autoconfig?${query.toString()}`, { init: { signal }, schema: autoconfigAnswerSchema })
+}
+
+/** A new account's fields before its provider's sign-in, which gives its login and servers. */
+export interface SignInDraft {
+  name: string | null
+  colour: AccountColour | null
+  /** The address to sign in as. */
+  login: string
+  send_mode: (typeof SEND_MODES)[number]
+  identities: Identity[]
+}
+
+/**
+ * Starts signing an account in through `provider`: a new one (`account`) or an existing one
+ * (`account_id`); the provider's page to send the browser to, which comes back to the account's
+ * settings with `signed_in` or `sign_in_error`.
+ */
+export function startSignIn(
+  body: { provider: SignInProvider } & ({ account: SignInDraft } | { account_id: AccountId }),
+): Promise<string> {
+  return apiPostJson(`${base}/oauth/start`, body, { schema: z.object({ url: z.string() }) }).then(
+    (started) => started.url,
+  )
+}
+
+/** The providers this instance can sign accounts in through. */
+export function signInProviders(signal?: AbortSignal): Promise<SignInProvider[]> {
+  return apiGetJson(`${base}/oauth/providers`, { init: { signal }, schema: z.array(z.enum(SIGN_IN_PROVIDERS)) })
 }
 
 const accountKeywordsSchema = z.object({

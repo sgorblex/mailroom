@@ -1,7 +1,14 @@
 import type { TFunction } from 'i18next'
 
-import type { LoginTest } from '@/api/accounts.ts'
+import type { Account, LoginTest } from '@/api/accounts.ts'
 import { ApiRequestError, apiErrorMessage } from '@/api/http.ts'
+
+/** Why an account has no stored secret: no password, or a sign-in its provider no longer takes. */
+export function noPasswordMessage(t: TFunction, account: Pick<Account, 'sign_in'>): string {
+  return account.sign_in === undefined
+    ? t('accounts.noPassword')
+    : t('accounts.signIn.expired', { provider: account.sign_in === 'google' ? 'Google' : 'Microsoft' })
+}
 
 /** The API's coded refusals about accounts, in the reader's language; anything else as it came. */
 export function accountErrorMessage(t: TFunction, failure: unknown, fallback: string): string {

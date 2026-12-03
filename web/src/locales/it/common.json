@@ -381,6 +381,26 @@
     "cancel": "Annulla",
     "saveFailed": "Impossibile salvare l'account.",
     "actionFailed": "Operazione non riuscita. Riprova.",
+    "signIn": {
+      "offered": "Puoi accedere con {{provider}} invece di una password per app: Mailroom non vede mai la tua password.",
+      "required": "{{provider}} richiede di accedere dalla sua pagina.",
+      "switch": "Questo account può accedere con {{provider}} invece della password per app.",
+      "signedIn": "Accede con {{provider}}. Inserisci qui sotto una password per app per usarla al suo posto.",
+      "expired": "{{provider}} non accetta più l'accesso di questo account: accedi di nuovo.",
+      "button": "Accedi con {{provider}}",
+      "again": "Accedi di nuovo",
+      "passwordInstead": "Lascia vuoto per mantenere l'accesso.",
+      "startFailed": "Impossibile avviare l'accesso.",
+      "done": "Accesso effettuato con {{provider}}.",
+      "errors": {
+        "otherAddress": "Hai effettuato l'accesso con un indirizzo diverso da quello dell'account: accedi con il suo.",
+        "denied": "Accesso annullato: nulla è cambiato.",
+        "stateInvalid": "L'accesso è scaduto o era già stato usato: ricomincia.",
+        "unavailable": "Impossibile raggiungere il provider: riprova più tardi.",
+        "busy": "Troppi accessi in corso: riprova tra poco.",
+        "failed": "L'accesso non è riuscito: riprova."
+      }
+    },
     "noPassword": "Nessuna password salvata: modifica l'account per inserirla.",
     "test": "Prova",
     "testAccount": "Prova l'accesso di {{account}}",
@@ -860,7 +880,7 @@
     "handledRuleSets": "Le regole sono cambiate nel frattempo: ricontrollale, poi salva.",
     "accountsBusy": "I tuoi account sono in salvataggio altrove. Riprova.",
     "secretsKeyMissing": "Il server non ha una chiave dei segreti (MAILROOM_SECRETS_KEY), quindi gli account non si possono salvare né usare.",
-    "passwordMissing": "Nessuna password salvata funziona per questo account: modificalo e reinserisci la password."
+    "passwordMissing": "Nessuna password o accesso salvato funziona per questo account: modificalo per reinserire la password o accedere di nuovo."
   },
   "mailErrors": {
     "tokenRevoked": "Il token API che l'aveva programmato è stato revocato o è scaduto.",
