@@ -293,14 +293,20 @@ describe('swiping a row', () => {
 
     swipe(row, [15, 30], { lift: false })
     expect(row).toHaveStyle({ transform: 'translateX(30px)' })
-    expect(layer(row, 'Archive')).toHaveClass('bg-muted')
+    // The action's colour from the first move, its icon growing only past the threshold.
+    expect(layer(row, 'Archive')).toHaveClass('bg-primary')
+    expect(layer(row, 'Archive').querySelector('svg')).not.toHaveClass('scale-125')
     fireEvent.pointerUp(row, { pointerId: 1, pointerType: 'touch', clientX: 230, clientY: 20 })
     expect(row.style.transform).toBe('')
 
     // Past a fling's length, but the finger goes back before it lifts.
     swipe(row, [20, 100, 90])
     expect(row.style.transform).toBe('')
-    expect(row.previousElementSibling).toBeNull()
+    // Its colour stays behind it while it glides back, then goes.
+    expect(layer(row, 'Archive')).toHaveClass('bg-primary')
+    await waitFor(() => {
+      expect(row.previousElementSibling).toBeNull()
+    })
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(calls(fetchMock, ARCHIVE)).toHaveLength(0)
   })

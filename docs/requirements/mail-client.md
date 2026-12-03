@@ -209,8 +209,10 @@ for that side in the *Settings* (the same on every device): left moves to Trash 
 unless changed; each side may instead mark read or unread, star or unstar, mark Handled or clear it,
 show the row's actions (below), or do nothing; in select mode rows do not swipe (a tap selects). It acts on that row alone, whatever is selected, through the same path as the
 toolbar, with its toast and Undo. While the finger moves, the action's icon and name show behind
-the row, in its colour once letting go would run it: past 35% of the row's width, or a quick
-flick of at least 40 px; short of that the row goes back. A swipe, acting or not, never opens
+the row in its colour, one colour all the way, the icon growing once letting go would run it: past 35% of the row's width, or a
+quick flick of at least 40 px; short of that the row goes back, its colour behind it until it is in place. A row the action takes away (Trash,
+Archive) slides off and closes up over that colour before the action runs (at once with less
+motion asked for), so the colour shows however soon the server answers. A swipe, acting or not, never opens
 the message; a keyboard or screen reader activation of the row right after one still does. Only
 a sideways move swipes: a move first more up or down than sideways is the list's scroll, which
 the browser keeps (`touch-action: pan-y`). A mouse never swipes (it drags the row to a folder),
