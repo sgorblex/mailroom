@@ -20,7 +20,8 @@ import { builtInViewName } from './views.ts'
  * The Mail header on a narrow screen (below `lg`, where the folder pane is no column): ☰ opening
  * the folders drawer, the name of what the list shows, a button showing the search form
  * (`searchId`) and one starting a message. `hidden` while a message or the composer takes the screen,
- * which closes the drawer too (Edit in its Scheduled list opens the composer, for one).
+ * which closes the drawer too (Edit in its Scheduled list opens the composer, for one). It sticks
+ * under the app header, which a phone hides on the mail screen: this one stands in for it there.
  */
 export function MailHeader({
   accounts,
@@ -66,7 +67,7 @@ export function MailHeader({
   }
   return (
     <>
-      <header hidden={hidden} className="sticky top-(--deploy-banner) z-20 flex items-center gap-1 border-b bg-background px-2 py-1.5">
+      <header hidden={hidden} className="sticky top-(--sticky-top) z-20 flex items-center gap-1 border-b bg-background px-2 py-1.5">
       <Button
         ref={menuButton}
         type="button"

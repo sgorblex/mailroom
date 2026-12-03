@@ -7,12 +7,20 @@ import type { Feature } from '@/api/auth.ts'
 import { useAuth } from '@/auth/auth-context.ts'
 import { navPages, type NavPage, type NavPath } from '@/auth/nav-pages.ts'
 import { Menu, type MenuItem } from '@/components/ui/menu.tsx'
+import { heightVariable } from '@/lib/height-variable.ts'
 import { cn } from '@/lib/utils.ts'
 import { LiveUpdatesProvider } from '@/mail/live-provider.tsx'
 
+// Measured, as the deploy banner is: the nav wraps on a narrow window, and the header hides on a
+// phone's mail.
+const measureHeader = heightVariable('--app-header')
+
 /**
- * The signed-in frame: a header with the mark, the nav (from `md` up) and the user menu; on phones
- * a tab bar fixed at the bottom instead of the nav, its height left free by `--tab-bar`. The page
+ * The signed-in frame: a header with the mark, the nav (from `md` up) and the user menu, staying in
+ * view under the deploy banner as the page scrolls, its height `--app-header`; on phones a tab bar
+ * fixed at the bottom instead of the nav, its height left free by `--tab-bar`. On a phone's mail the
+ * header gives way to the mail screen's own, the tab bar reaching the rest (Home, and Profile and
+ * Sign out under More), so one header tops the screen. The page
  * draws under the notch (`viewport-fit=cover`), so the shell and the tab bar keep clear of the
  * left and right safe areas themselves. Mounted only while signed in, so a sign-out failure shown
  * here goes away with it.
@@ -32,6 +40,7 @@ export function AppShell({
   // Sign out is disabled while its request is out, so a second one cannot follow it.
   const [signingOut, setSigningOut] = useState(false)
   const pages = navPages(features, isAdmin)
+  const onMail = useMatchRoute()({ to: '/mail', fuzzy: true }) !== false
 
   function onSignOut(): void {
     if (signingOut) {
@@ -53,7 +62,14 @@ export function AppShell({
 
   return (
     <div className="flex flex-1 flex-col pr-[env(safe-area-inset-right)] pb-(--tab-bar) pl-[env(safe-area-inset-left)]">
-      <header className="flex items-center gap-3 border-b bg-card px-3 py-2 md:gap-6 md:px-4">
+      {/* Over the page (the mail screen's header z-20), under the deploy banner (z-40). */}
+      <header
+        ref={measureHeader}
+        className={cn(
+          'sticky top-(--deploy-banner) z-30 flex items-center gap-3 border-b bg-card px-3 py-2 md:gap-6 md:px-4',
+          onMail && 'max-md:hidden',
+        )}
+      >
         <Link to="/" className="flex items-center gap-2 rounded-md font-semibold tracking-tight">
           <span aria-hidden="true" className="grid size-7 place-items-center rounded-lg bg-primary text-sm font-bold text-primary-foreground">
             M

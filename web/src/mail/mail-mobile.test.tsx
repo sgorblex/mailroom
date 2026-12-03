@@ -82,6 +82,13 @@ describe('Mail on a phone', () => {
     expect(await screen.findByRole('list', { name: 'Messages' })).toBeInTheDocument()
   })
 
+  it('sticks its header under the deploy banner and the app header, which a phone hides here', async () => {
+    stubMailApi(state())
+    renderMailApp('/mail')
+    // jsdom lays nothing out: the classes are what keep it there. `--sticky-top` is the two's heights.
+    expect(await header()).toHaveClass('sticky', 'top-(--sticky-top)', 'z-20')
+  })
+
   it('opens the folders drawer as a modal, closed by Escape or the scrim, focus going back', async () => {
     stubMailApi(state())
     renderMailApp('/mail')
