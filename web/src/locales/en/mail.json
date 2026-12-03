@@ -508,6 +508,7 @@
     "trash": "Move to Trash",
     "move": "Move to…",
     "moveTo": "Move to",
+    "closePicker": "Close",
     "noFolders": "There is no other folder to move to.",
     "moveToAccount": "Move to another account…",
     "moveToAccountTitle": "Move to another account",

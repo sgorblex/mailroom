@@ -161,8 +161,8 @@ describe('dragging messages onto a folder', () => {
     fireEvent.drop(projects, { dataTransfer: transfer })
 
     const picker = await screen.findByRole('dialog', { name: 'Move to another account' })
-    const target = await within(picker).findByRole('button', { name: 'Projects' })
-    expect(target).toHaveFocus()
+    const target = await within(picker).findByRole('option', { name: 'Projects' })
+    expect(target).toHaveAttribute('aria-selected', 'true')
     expect(within(picker).getByRole('radio', { name: 'go to Trash here' })).toBeChecked()
     expect(bodiesTo(fetchMock, MOVE_TO_ACCOUNT)).toEqual([])
     // The row dragged alone is what the picker acts on.

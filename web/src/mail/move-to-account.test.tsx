@@ -55,7 +55,7 @@ async function pickHome(): Promise<HTMLElement> {
   // One other account: straight to its folders.
   const picker = screen.getByRole('dialog', { name: 'Move to another account' })
   expect(within(picker).getByText('Move to a folder of Home')).toBeInTheDocument()
-  await within(picker).findByRole('button', { name: 'Inbox' })
+  await within(picker).findByRole('option', { name: 'Inbox' })
   expect(within(picker).getByRole('radio', { name: 'go to Trash here' })).toBeChecked()
   return picker
 }
@@ -70,8 +70,8 @@ describe('moving to another account', () => {
     renderMailApp('/mail')
 
     const picker = await pickHome()
-    expect(within(picker).getAllByRole('button').map((button) => button.textContent)).toEqual(['Inbox', 'Trash'])
-    await userEvent.click(within(picker).getByRole('button', { name: 'Inbox' }))
+    expect(within(picker).getAllByRole('option').map((option) => option.textContent)).toEqual(['Inbox', 'Trash'])
+    await userEvent.click(within(picker).getByRole('option', { name: 'Inbox' }))
 
     await reported('polite', 'Moved 1 message to Inbox in Home.')
     expect(bodiesTo(fetchMock, MOVE_TO_ACCOUNT)).toEqual([
@@ -94,7 +94,7 @@ describe('moving to another account', () => {
 
     await userEvent.click(button)
     picker = screen.getByRole('dialog', { name: 'Move to another account' })
-    await userEvent.click(await within(picker).findByRole('button', { name: 'Inbox' }))
+    await userEvent.click(await within(picker).findByRole('option', { name: 'Inbox' }))
     await reported('polite', 'Moved 1 message to Inbox in Home.')
     const folders = screen.getByRole('tree', { name: 'Folders of Work' })
     expect(within(folders).getByRole('treeitem', { name: 'Inbox, 2 unread' })).toBeInTheDocument()
@@ -107,7 +107,7 @@ describe('moving to another account', () => {
 
     let picker = await pickHome()
     await userEvent.click(within(picker).getByRole('radio', { name: 'are deleted for good' }))
-    await userEvent.click(within(picker).getByRole('button', { name: 'Inbox' }))
+    await userEvent.click(within(picker).getByRole('option', { name: 'Inbox' }))
     let question = screen.getByRole('dialog', { name: 'Delete the originals for good?' })
     expect(question).toHaveTextContent(
       '1 message will be copied to Inbox in Home, then deleted for good from Work. This cannot be undone.',
@@ -119,7 +119,7 @@ describe('moving to another account', () => {
     await userEvent.click(within(await selection()).getByRole('button', { name: 'Move to another account…' }))
     picker = screen.getByRole('dialog', { name: 'Move to another account' })
     await userEvent.click(within(picker).getByRole('radio', { name: 'are deleted for good' }))
-    await userEvent.click(await within(picker).findByRole('button', { name: 'Inbox' }))
+    await userEvent.click(await within(picker).findByRole('option', { name: 'Inbox' }))
     question = screen.getByRole('dialog', { name: 'Delete the originals for good?' })
     await userEvent.click(within(question).getByRole('button', { name: 'Move and delete the original' }))
 
@@ -134,7 +134,7 @@ describe('moving to another account', () => {
     renderMailApp('/mail')
 
     const picker = await pickHome()
-    await userEvent.click(within(picker).getByRole('button', { name: 'Inbox' }))
+    await userEvent.click(within(picker).getByRole('option', { name: 'Inbox' }))
 
     await reported(
       'assertive',
@@ -163,7 +163,7 @@ describe('moving to another account', () => {
     expect(within(await selection()).queryByRole('button', { name: 'Move to another account…' })).not.toBeInTheDocument()
   })
 
-  it('opens as a bottom sheet on a phone, which Back closes, the question after it staying centred', async () => {
+  it('opens over the whole screen on a phone, which Back closes, the question after it staying centred', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: !query.includes('min-width'),
       addEventListener: () => undefined,
@@ -174,7 +174,8 @@ describe('moving to another account', () => {
 
     let picker = await pickHome()
     expect(picker.querySelector('[data-sheet]')).not.toBeNull()
-    expect(picker).toHaveClass('mt-auto')
+    // The whole screen, as the move picker.
+    expect(picker).toHaveClass('max-w-none')
     act(() => {
       history.back()
     })
@@ -186,7 +187,7 @@ describe('moving to another account', () => {
     await userEvent.click(within(await selection()).getByRole('button', { name: 'Move to another account…' }))
     picker = screen.getByRole('dialog', { name: 'Move to another account' })
     await userEvent.click(within(picker).getByRole('radio', { name: 'are deleted for good' }))
-    await userEvent.click(await within(picker).findByRole('button', { name: 'Inbox' }))
+    await userEvent.click(await within(picker).findByRole('option', { name: 'Inbox' }))
     const question = await screen.findByRole('dialog', { name: 'Delete the originals for good?' })
     expect(question.querySelector('[data-sheet]')).toBeNull()
     expect(question).toHaveClass('m-auto')

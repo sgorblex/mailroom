@@ -431,25 +431,27 @@ describe('The index settings', () => {
     expect(screen.queryByRole('combobox', { name: /^Account for/ })).not.toBeInTheDocument()
   })
 
-  it('folds the folders behind their count, and unfolds them with the keyboard', async () => {
+  it('opens the folders over the page from their count, with the keyboard', async () => {
     stubMailApi(state())
     renderAccount()
     const row = await screen.findByRole('region', { name: 'Indexed folders' }, { timeout: 10_000 })
     const fold = await within(row).findByRole('button', { name: '4 folders' })
     expect(within(row).getByText('Indexed: 3 of 4 folders')).toBeInTheDocument()
     expect(fold).toHaveAttribute('aria-expanded', 'false')
+    expect(fold).toHaveAttribute('aria-haspopup', 'dialog')
     expect(screen.queryByRole('list', { name: 'Folders of work' })).not.toBeInTheDocument()
 
     fold.focus()
     await userEvent.keyboard('{Enter}')
-    const list = screen.getByRole('list', { name: 'Folders of work' })
+    // A modal over the page, which would otherwise grow as tall as the list.
+    const dialog = screen.getByRole('dialog', { name: 'Indexed folders of work' })
+    expect(within(dialog).getByRole('list', { name: 'Folders of work' })).toBeInTheDocument()
     expect(fold).toHaveAttribute('aria-expanded', 'true')
-    expect(document.getElementById(fold.getAttribute('aria-controls') ?? '')).toContainElement(list)
 
-    // Folded again, out of sight.
-    await userEvent.keyboard(' ')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
     expect(fold).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByRole('list', { name: 'Folders of work' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(fold).toHaveFocus()
   })
 
   it('shows the defaults: no age limit, every folder but Junk', async () => {

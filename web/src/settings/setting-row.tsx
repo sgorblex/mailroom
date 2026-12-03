@@ -1,6 +1,7 @@
 import { useId, useState, type ReactElement, type ReactNode, type Ref } from 'react'
 
 import { Button } from '@/components/ui/button.tsx'
+import { ResponsiveDialog } from '@/components/ui/responsive-dialog.tsx'
 import { cn } from '@/lib/utils.ts'
 
 /** A settings `<select>`'s look. */
@@ -92,15 +93,20 @@ export function SaveOutcome({
  * holds: "18 folders"), with `aria-expanded`. The editor gets `close`, for its Save and Cancel:
  * it goes, and focus goes back to the button. Folded again by the button, an editor stays on the
  * page, hidden: what was typed in it survives, and leaving the page with it unsaved still asks.
+ * With `dialog` it opens over the page instead (the whole screen on a phone), for a long list
+ * (folders) that would make the page tall; `close` closes it.
  */
 export function EditorRow({
   open: openLabel,
   openName,
   before,
   initiallyOpen = false,
+  dialog,
   children,
   ...row
 }: Omit<SettingRowProps, 'control' | 'children'> & {
+  /** Opens over the page: its name, and its close button's. */
+  dialog?: { label: string; closeLabel: string }
   /** The button's text. */
   open: ReactNode
   /** The button's accessible name, where its text alone says too little ("Edit"). */
@@ -136,7 +142,8 @@ export function EditorRow({
             className={ROW_BUTTON}
             aria-label={openName}
             aria-expanded={open}
-            aria-controls={editorId}
+            aria-controls={dialog === undefined ? editorId : undefined}
+            aria-haspopup={dialog === undefined ? undefined : 'dialog'}
             onClick={() => {
               setOpen(!open)
               setKept(true)
@@ -147,10 +154,43 @@ export function EditorRow({
         </>
       }
     >
-      {/* Always there, so `aria-controls` names an element; empty until first opened. */}
-      <div id={editorId} hidden={!open} className="min-w-0">
-        {kept && children(close)}
-      </div>
+      {dialog === undefined ? (
+        // Always there, so `aria-controls` names an element; empty until first opened.
+        <div id={editorId} hidden={!open} className="min-w-0">
+          {kept && children(close)}
+        </div>
+      ) : (
+        open && (
+          <ResponsiveDialog
+            label={dialog.label}
+            full={{ closeLabel: dialog.closeLabel }}
+            onCancel={() => {
+              setOpen(false)
+              setKept(false)
+            }}
+          >
+            {(done) => (
+              <div className="flex min-w-0 flex-col gap-3">
+                <h2 className="text-base font-medium max-md:sr-only">{dialog.label}</h2>
+                {children(() => {
+                  done()
+                })}
+                {/* A phone's sheet has its close button at its top. */}
+                <div className="flex justify-end max-md:hidden">
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      done()
+                    }}
+                  >
+                    {dialog.closeLabel}
+                  </Button>
+                </div>
+              </div>
+            )}
+          </ResponsiveDialog>
+        )
+      )}
     </SettingRow>
   )
 }

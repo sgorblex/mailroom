@@ -639,7 +639,8 @@
     "foldedSummary": "Indexed: {{count}} of {{total}} folders",
     "showFolders": "Show folders",
     "foldersButton_one": "{{count}} folder",
-    "foldersButton_other": "{{count}} folders"
+    "foldersButton_other": "{{count}} folders",
+    "foldersOf": "Indexed folders of {{account}}"
   },
   "notificationSettings": {
     "title": "Notifications",
@@ -1131,6 +1132,14 @@
     },
     "edit": "Edit",
     "change": "Change",
-    "show": "Show"
+    "show": "Show",
+    "done": "Done"
+  },
+  "folderSearch": {
+    "search": "Search {{label}}",
+    "placeholder": "Search folders",
+    "none": "No folder matches.",
+    "count_one": "{{count}} folder",
+    "count_other": "{{count}} folders"
   }
 }

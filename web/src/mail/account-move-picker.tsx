@@ -8,9 +8,11 @@ import { isHandledLabel } from '@/accounts/handled.ts'
 import type { MailFolder, MoveRemoval } from '@/api/mail.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Dialog } from '@/components/ui/dialog.tsx'
-import { cn } from '@/lib/utils.ts'
 
 import { Buttons } from './folder-dialogs.tsx'
+import { folderOption } from './folder-options.ts'
+import { FolderSearch } from './folder-search.tsx'
+import { systemContainers } from './folder-tree.ts'
 import { MAIL_NS } from './i18n.ts'
 import { folderName, mailErrorMessage } from './messages.ts'
 import { movableInto } from './triage-actions.ts'
@@ -93,7 +95,7 @@ function FolderStep({
   onChoose,
 }: {
   account: AccountId
-  /** The folder focused first, instead of the heading, once listed. */
+  /** The folder highlighted first, once listed. */
   preset: MailFolder | null
   onBack: (() => void) | null
   onChoose: (folder: MailFolder, removal: MoveRemoval) => void
@@ -107,14 +109,15 @@ function FolderStep({
   const heading = useRef<HTMLParagraphElement>(null)
   const presetPath = preset?.path ?? null
   const movable = state.kind === 'loaded' ? state.value.filter((folder) => movableInto(folder) && !isHandledLabel(known, folder.path)) : null
-  // The heading has focus unless the preset folder is listed: while loading, on a failure, or when
-  // it is gone since the sidebar was read.
+  // The heading has focus until the folders are listed, their search box then taking it (with the
+  // preset folder highlighted where it is listed).
   const presetListed = presetPath !== null && movable?.some((folder) => isSameFolder(folder.path, presetPath)) === true
+  const listed = movable !== null && movable.length > 0
   useEffect(() => {
-    if (!presetListed) {
+    if (!listed) {
       heading.current?.focus()
     }
-  }, [presetListed])
+  }, [listed])
   return (
     <>
       <div className="flex items-center gap-2 px-2">
@@ -182,35 +185,23 @@ function FolderList({
   onChoose: (folder: MailFolder) => void
 }): ReactElement {
   const { t } = useTranslation(MAIL_NS)
-  const presetButton = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    presetButton.current?.focus()
-  }, [])
   if (folders.length === 0) {
     return <p className="px-2 text-sm text-muted-foreground">{t('triage.noFolders')}</p>
   }
+  const containers = systemContainers(folders)
   return (
-    <ul className="flex max-h-64 flex-col overflow-y-auto in-data-sheet:max-h-none">
-      {folders.map((folder) => {
-        const isPreset = preset !== null && isSameFolder(folder.path, preset)
-        return (
-          <li key={folder.path}>
-            <Button
-              ref={isPreset ? presetButton : undefined}
-              variant="ghost"
-              size="sm"
-              title={folder.path}
-              className={cn('w-full justify-start focus-visible:ring-inset pointer-coarse:min-h-11', isPreset && 'bg-accent')}
-              onClick={() => {
-                onChoose(folder)
-              }}
-            >
-              <span className="truncate">{folderName(t, folder)}</span>
-            </Button>
-          </li>
-        )
-      })}
-    </ul>
+    <FolderSearch
+      label={t('triage.moveTo')}
+      options={folders.map((folder) => folderOption(folder.path, folder.delimiter, folder.role === null ? null : folderName(t, folder), containers))}
+      initial={preset === null ? undefined : folders.find((folder) => isSameFolder(folder.path, preset))?.path}
+      className="max-h-80 in-data-sheet:max-h-none in-data-sheet:flex-1"
+      onChoose={(option) => {
+        const folder = folders.find((each) => each.path === option.id)
+        if (folder !== undefined) {
+          onChoose(folder)
+        }
+      }}
+    />
   )
 }
 
