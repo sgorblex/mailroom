@@ -94,6 +94,36 @@ describe('RuleSetScreen', () => {
     })
   })
 
+  it('gives a filter’s text the first line of a phone and wraps its named controls below, touch-sized', async () => {
+    stubFiltersApi(state())
+    renderFiltersApp('/filters/1')
+
+    const [news] = within(await filterList()).getAllByRole('listitem')
+    if (news === undefined) {
+      throw new Error('no filter row')
+    }
+    const text = within(news).getByText('If the sender contains “news@”, move to Archive').parentElement
+    expect(text).toHaveClass('min-w-0', 'flex-1')
+    // Number and text: the whole first line on a phone, the free width beside the controls above it.
+    expect(text?.parentElement).toHaveClass('min-w-0', 'flex-1', 'basis-full', 'sm:basis-0')
+    expect(text?.parentElement?.parentElement).toHaveClass('flex-wrap')
+    expect(within(news).getByText('Newsletters')).toHaveClass('break-words')
+
+    const toggle = within(news).getByRole('switch', { name: 'Enable Newsletters' })
+    expect(toggle.parentElement).toHaveClass('ml-auto', 'flex-wrap', 'sm:shrink-0')
+    expect(toggle).toHaveClass('pointer-coarse:after:-inset-y-2.5')
+    for (const name of ['Move Newsletters up', 'Move Newsletters down']) {
+      expect(within(news).getByRole('button', { name })).toHaveClass('pointer-coarse:size-11')
+    }
+    for (const name of ['Edit Newsletters', 'Remove Newsletters']) {
+      const button = within(news).getByRole('button', { name })
+      expect(button).toHaveClass('pointer-coarse:min-h-11', 'max-sm:pointer-coarse:size-11')
+      // Below `sm`, on a touch screen, an icon alone: its word kept for screen readers.
+      expect(button.querySelector('svg')).toHaveClass('hidden', 'max-sm:pointer-coarse:block')
+      expect(button.querySelector('span')).toHaveClass('max-sm:pointer-coarse:sr-only')
+    }
+  })
+
   it('moves a filter down, keeping focus on it, and saves the order', async () => {
     const fetchMock = stubFiltersApi(state())
     renderFiltersApp('/filters/1')

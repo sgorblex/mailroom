@@ -351,6 +351,7 @@ function RuleSetRow({ ruleSet, onRemoved }: { ruleSet: RuleSet; onRemoved: () =>
               ref={removeTrigger}
               variant="outline"
               size="sm"
+              className="pointer-coarse:min-h-11"
               aria-label={t('filters.ruleSet.remove', { name: ruleSet.name })}
               onClick={() => {
                 setConfirming(true)

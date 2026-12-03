@@ -75,7 +75,7 @@ function Cards({ summary }: { summary: HomeSummary }): ReactElement | null {
     return null
   }
   return (
-    <div className="grid gap-4 md:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
       {mail !== null && <UnreadCard mail={mail} />}
       {mail !== null && <WaitingCard mail={mail} />}
       {filters !== null && <FiltersCard ruleSets={filters.rule_sets} />}
@@ -85,7 +85,7 @@ function Cards({ summary }: { summary: HomeSummary }): ReactElement | null {
 
 function Card({ id, title, children, className }: { id: string; title: string; children: ReactNode; className?: string }): ReactElement {
   return (
-    <section aria-labelledby={id} className={cn('flex flex-col gap-3 rounded-lg border bg-card p-4', className)}>
+    <section aria-labelledby={id} className={cn('flex min-w-0 flex-col gap-3 rounded-lg border bg-card p-4', className)}>
       <h2 id={id} className="font-medium">
         {title}
       </h2>

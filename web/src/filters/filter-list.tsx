@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState, type Dispatch, type ReactElement, type SetStateAction } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowDown, ArrowUp } from 'lucide-react'
+import { ArrowDown, ArrowUp, Pencil, Trash2 } from 'lucide-react'
 
 import { AccountsContext, useAccountName } from '@/accounts/accounts-context.ts'
 import type { Account } from '@/api/accounts.ts'
@@ -286,27 +286,32 @@ function FilterRow({
   }
   return (
     <li className="flex flex-col gap-3 p-3">
+      {/* On a phone the text takes the whole first line and the controls wrap below it: sharing
+          one line, they left the text a few characters wide. */}
       <div className="flex flex-wrap items-center gap-3">
-        <span aria-hidden="true" className="w-6 text-sm text-muted-foreground tabular-nums">
-          {index + 1}.
-        </span>
-        <div className={`flex min-w-0 flex-1 flex-col ${filter.enabled ? '' : 'opacity-60'}`}>
-          <span className="font-medium">{filter.name}</span>
-          <span className="text-sm break-words text-muted-foreground">{summary}</span>
-          <span className="text-xs text-muted-foreground">
-            {filter.matches_30d === 0
-              ? t('filters.filter.noMatches')
-              : t('filters.filter.matches', { count: filter.matches_30d })}
-            {' · '}
-            {t('filters.filter.edited', { date: formatDay(i18n.language, filter.updated_at, timeZone) })}
+        <div className="flex min-w-0 flex-1 basis-full items-center gap-3 sm:basis-0">
+          <span aria-hidden="true" className="w-6 shrink-0 text-sm text-muted-foreground tabular-nums">
+            {index + 1}.
           </span>
+          <div className={`flex min-w-0 flex-1 flex-col ${filter.enabled ? '' : 'opacity-60'}`}>
+            <span className="font-medium break-words">{filter.name}</span>
+            <span className="text-sm break-words text-muted-foreground">{summary}</span>
+            <span className="text-xs text-muted-foreground">
+              {filter.matches_30d === 0
+                ? t('filters.filter.noMatches')
+                : t('filters.filter.matches', { count: filter.matches_30d })}
+              {' · '}
+              {t('filters.filter.edited', { date: formatDay(i18n.language, filter.updated_at, timeZone) })}
+            </span>
+          </div>
         </div>
-        <span className="flex items-center gap-1">
+        <span className="ml-auto flex flex-wrap items-center justify-end gap-1 sm:shrink-0">
           <Switch
             checked={filter.enabled}
             // Not `disabled`: that would take focus from the switch just pressed.
             aria-disabled={pending}
-            className="mr-2 aria-disabled:opacity-50"
+            // A touch reaches the 24px-high switch over a 44px-high area.
+            className="mr-2 aria-disabled:opacity-50 pointer-coarse:after:absolute pointer-coarse:after:-inset-y-2.5 pointer-coarse:after:inset-x-0"
             aria-label={t('filters.filter.enable', { name: filter.name })}
             onCheckedChange={(next) => void toggle(next)}
           />
@@ -316,6 +321,7 @@ function FilterRow({
             }}
             variant="ghost"
             size="icon-sm"
+            className="pointer-coarse:size-11"
             disabled={index === 0}
             aria-label={t('filters.filter.moveUp', { name: filter.name })}
             onClick={() => {
@@ -330,6 +336,7 @@ function FilterRow({
             }}
             variant="ghost"
             size="icon-sm"
+            className="pointer-coarse:size-11"
             disabled={last}
             aria-label={t('filters.filter.moveDown', { name: filter.name })}
             onClick={() => {
@@ -344,25 +351,31 @@ function FilterRow({
                 ref={editTrigger}
                 variant="outline"
                 size="sm"
+                // On a narrow touch screen, its icon alone (the label kept for screen readers), so the
+                // controls keep to one line in every language.
+                className="pointer-coarse:min-h-11 max-sm:pointer-coarse:size-11 max-sm:pointer-coarse:px-0"
                 aria-label={t('filters.filter.edit', { name: filter.name })}
                 onClick={() => {
                   setError(null)
                   setMode('editing')
                 }}
               >
-                {t('filters.edit')}
+                <Pencil aria-hidden="true" className="hidden max-sm:pointer-coarse:block" />
+                <span className="max-sm:pointer-coarse:sr-only">{t('filters.edit')}</span>
               </Button>
               <Button
                 ref={removeTrigger}
                 variant="outline"
                 size="sm"
+                className="pointer-coarse:min-h-11 max-sm:pointer-coarse:size-11 max-sm:pointer-coarse:px-0"
                 aria-label={t('filters.filter.remove', { name: filter.name })}
                 onClick={() => {
                   setError(null)
                   setMode('confirming-removal')
                 }}
               >
-                {t('filters.remove')}
+                <Trash2 aria-hidden="true" className="hidden max-sm:pointer-coarse:block" />
+                <span className="max-sm:pointer-coarse:sr-only">{t('filters.remove')}</span>
               </Button>
             </>
           )}
