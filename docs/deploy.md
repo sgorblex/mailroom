@@ -121,7 +121,7 @@ linked sign-in counts for both.
    ```
 
    Restart the API: the sign-in screen shows "Sign in with Authentik". Users must exist in
-   Mailroom already; each links their sign-in on their *Profile* page (or set
+   Mailroom already; each links their sign-in in their *Settings* (or set
    `MAILROOM_OIDC_LINK_CLAIM=preferred_username`, [`requirements/mcp.md`](requirements/mcp.md) —
    *Web SSO*: only when Authentik's users cannot choose or change their usernames, since a first
    sign-in whose username equals a Mailroom username, exactly, becomes that user's). Once they have, an admin can turn
@@ -133,11 +133,11 @@ linked sign-in counts for both.
    ([`requirements/nonfunctional-requirements.md`](requirements/nonfunctional-requirements.md) —
    *External sign-in only*).
 3. **`oidc` mode** (optional: MCP clients connect only through an Authentik sign-in):
-   `MAILROOM_MCP_AUTH=oidc`, nothing else. Link each user's sign-in on their *Profile* page
+   `MAILROOM_MCP_AUTH=oidc`, nothing else. Link each user's sign-in in their *Settings*
    first (or let `MAILROOM_OIDC_LINK_CLAIM` link it, as for web SSO): an Authentik user linked to
    nobody is refused. The provider decides who may *connect*: grants approved before, in either
    mode, keep working, and so do apps connected by a user Authentik no longer lets in. Revoke them
-   on *Profile* to make those apps connect again through Authentik.
+   in *Settings* to make those apps connect again through Authentik.
 4. **External mode** (optional: Authentik issues the MCP tokens instead of Mailroom):
 
    ```bash

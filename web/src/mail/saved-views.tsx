@@ -1306,7 +1306,7 @@ export function IndexOffer({
                   {t('views.offer.indexAccount', { account: accountName(account) })}
                 </Button>
               ))}
-            <Link to="/profile" hash="mail" className="text-sm underline underline-offset-2">
+            <Link to="/settings/accounts" hash="index" className="text-sm underline underline-offset-2">
               {t('views.offer.settings')}
             </Link>
           </div>

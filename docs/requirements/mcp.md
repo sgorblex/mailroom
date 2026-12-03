@@ -40,7 +40,7 @@ domain each is for when it is a valid host name (`spf fail (evil.example), dkim 
 as an image, or as an embedded file, each type checked against the content. Their contract is
 the REST one in [`mail-client.md`](mail-client.md): the same service layer, so the same
 ownership, the same reads of the index (a Gmail label view's lines carry All Mail refs), the user's limits (`body_chars`, `attachment_max_mb` in their mailroom-core settings,
-set on their *Profile* page and never by a tool) and 30 s deadline. Reading never sets `\Seen`. `folders_list` gives each folder's `path` (the
+set in their *Settings* and never by a tool) and 30 s deadline. Reading never sets `\Seen`. `folders_list` gives each folder's `path` (the
 string `messages_list` and `messages_search` take as `folder`), `delimiter`, `segments` (what a
 rule set's folder and a `move_to` action take) and `role`; with `counts=true` it adds unread and
 total (`null` when the server would not say). An account that is not the user's is the same
@@ -380,8 +380,8 @@ interface, not on the app's routes), so it can move to a shared package later.
   token, revokes the whole grant and its tokens, and so does revoking either token.
 - **Tokens are opaque** and the database keeps only their SHA-256, so revoking takes effect at
   once and there is no signing key to manage.
-- Each approval is a [connected app](../GLOSSARY.md): the user sees and revokes them on their
-  *Profile* page (name, when connected, when last used: a token exchange or a call on `/mcp`,
+- Each approval is a [connected app](../GLOSSARY.md): the user sees and revokes them in their
+  *Settings* (name, when connected, when last used: a token exchange or a call on `/mcp`,
   recorded at most once a minute, and the tool groups it is approved for); revoking ends the
   grant's tokens at once, so the app's next call is a 401. There the user also approves the
   served groups it is not approved for, or changes its groups or its limits: the app's next call sees the
@@ -459,13 +459,13 @@ for users an admin has already created. **Nobody signs up through SSO.**
   refresh, `no-store`, no referrer): Firefox and Safari withhold a `SameSite=Strict` cookie from
   the first page at the end of a redirect chain through another site, so a plain redirect could
   land signed out.
-- **Linking policy.** By default an identity is linked only from the *Profile* page, while signed
+- **Linking policy.** By default an identity is linked only from the *Settings*, while signed
   in; an unlinked identity cannot sign in. With `MAILROOM_OIDC_LINK_CLAIM=preferred_username`,
   the first SSO sign-in links on its own when its `preferred_username` equals an existing user's
   username exactly (no case folding or trimming), and that user has no sign-in linked from this
   issuer yet. Only for a provider whose users cannot choose their usernames. Linking never
   changes an existing link.
-- A user lists and unlinks their linked sign-ins on their *Profile* page (not the provider's last
+- A user lists and unlinks their linked sign-ins in their *Settings* (not the provider's last
   one while passwords are off).
 
 ## Endpoints
@@ -515,7 +515,7 @@ workers; expired rows are swept on writes.
 | `MAILROOM_OIDC_ISSUER`, `MAILROOM_OIDC_CLIENT_ID`, `MAILROOM_OIDC_CLIENT_SECRET` | Web SSO's provider and confidential client; SSO is off without them. |
 | `MAILROOM_OIDC_NAME` | The SSO button's label. |
 | `MAILROOM_PASSWORD_SIGN_IN` | `on` keeps passwords working whatever the *External sign-in only* [instance setting](../GLOSSARY.md) says; anything else is ignored with a warning. |
-| `MAILROOM_OIDC_LINK_CLAIM` | Unset (link from the profile only) or `preferred_username`; anything else is ignored with a warning. |
+| `MAILROOM_OIDC_LINK_CLAIM` | Unset (link from the settings only) or `preferred_username`; anything else is ignored with a warning. |
 | `MAILROOM_MCP_OIDC_ISSUER` | External mode's issuer; defaults to `MAILROOM_OIDC_ISSUER`. |
 | `MAILROOM_MCP_OIDC_AUDIENCES` | Accepted `aud` values; required in external mode. |
 | `MAILROOM_MCP_OIDC_REQUIRED_SCOPE` | A scope every external token must carry; optional. |

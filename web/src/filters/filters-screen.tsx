@@ -74,7 +74,7 @@ export function FiltersScreen(): ReactElement {
       {accounts.kind === 'loaded' && accounts.value.length === 0 && (
         <p className="text-muted-foreground">
           {t('filters.noAccounts')}{' '}
-          <Link to="/accounts" className="text-foreground underline underline-offset-4">
+          <Link to="/settings/accounts" className="text-foreground underline underline-offset-4">
             {t('filters.goToAccounts')}
           </Link>
         </p>
@@ -123,7 +123,7 @@ function AccountRuleSets({
         <p className="text-sm text-muted-foreground">
           {account.run_filters === true ? t('filters.runFiltersOn') : t('filters.runFiltersOff')}{' '}
           {account.run_filters !== true && (
-            <Link to="/accounts" className="text-foreground underline underline-offset-4">
+            <Link to="/settings/accounts" className="text-foreground underline underline-offset-4">
               {t('filters.goToAccounts')}
             </Link>
           )}
@@ -164,7 +164,7 @@ function AllAccountsRuleSets({ accounts }: { accounts: Account[] }): ReactElemen
         <p className="max-w-[65ch] text-sm text-muted-foreground">
           {running ? t('filters.allAccounts.intro') : t('filters.allAccounts.noneRunning')}{' '}
           {!running && (
-            <Link to="/accounts" className="text-foreground underline underline-offset-4">
+            <Link to="/settings/accounts" className="text-foreground underline underline-offset-4">
               {t('filters.goToAccounts')}
             </Link>
           )}

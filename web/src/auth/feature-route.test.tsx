@@ -232,7 +232,7 @@ describe('the mail screen on opening', () => {
     expect(loaded.mail).not.toHaveBeenCalled()
   })
 
-  it.each(['/filters', '/activity', '/profile', '/'])('never fetches it at %s', async (path) => {
+  it.each(['/filters', '/activity', '/settings', '/'])('never fetches it at %s', async (path) => {
     remember({ home: 'dashboard', mail: true })
     await preload(path, true)
     expect(loaded.mail).not.toHaveBeenCalled()

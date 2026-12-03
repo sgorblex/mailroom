@@ -77,7 +77,7 @@ notifications](#desktop-notifications).
   folders in the same dialog, or renames a search; moves it up or down, or deletes it (its mail
   stays). A view whose folders are all gone (deleted, or their account removed) says so in place
   of its list and its quick filters, with *Edit view*.
-- **Conversations** in the list, when the user groups them (the Profile's *Conversations*, on by
+- **Conversations** in the list, when the user groups them (the Settings' *Conversations*, on by
   default; [below](#conversations)): a folder, search or view read from the index shows each
   conversation of several messages as one row, its latest message's, with its first writers in
   place of the sender, how many messages it has, unread while one of them is, starred when one
@@ -117,7 +117,7 @@ notifications](#desktop-notifications).
   `dmarc_pass`, loads the HTML with `remote=sender` at once when `remote_trusted` (the server
   checks the trust again as it serves it, so a read kept from before the sender was forgotten
   elsewhere loads nothing remote; a click in the tab asks `remote=1`), and lists the
-  remembered senders, each removable, on the *Profile* page. Beside the gate, a line says how many
+  remembered senders, each removable, in the *Settings*. Beside the gate, a line says how many
   remote images are blocked (`remote_images`) or shown (`loadable_remote_images`, and whether for
   the message or its sender), and the gate offers to show them only when some can be. What is
   removed either way is in the HTML route below.
@@ -148,7 +148,7 @@ notifications](#desktop-notifications).
 
 The screens live under `/mail`: account and folder sidebar with counts, message list, message view
 (three panes on desktop, one at a time on a phone; on desktop each pane scrolls on its own). On desktop
-the **reading pane** sits where the user put it on the *Profile* (the same on every device): on
+the **reading pane** sits where the user put it in the *Settings* (the same on every device): on
 the right of the list (the default), below it, or off. With it on the right, a divider between the
 list and the message view sets the list's width (30rem, 480 px, by default, from 320 to 960 px and
 always leaving the message view 480 px): dragged, or focused and moved with the arrow keys, and a
@@ -202,7 +202,7 @@ as read, delete the originals, the composer's questions, unsubscribe). The **com
 takes the whole screen down to the on-screen keyboard, with a Close button, and Back closes it.
 
 On a touch screen (whatever its width) a **swipe** of a message row runs the action the user chose
-for that side on the *Profile* (the same on every device): left moves to Trash and right archives
+for that side in the *Settings* (the same on every device): left moves to Trash and right archives
 unless changed; each side may instead mark read or unread, star or unstar, mark Handled or clear it,
 show the row's actions (below), or do nothing; in select mode rows do not swipe (a tap selects). It acts on that row alone, whatever is selected, through the same path as the
 toolbar, with its toast and Undo. While the finger moves, the action's icon and name show behind
@@ -260,7 +260,7 @@ across a reload). Choosing Text then offers, in a notice announced politely, *Al
 from {sender} as text*; choosing HTML on a message whose sender is read as text offers *Stop
 reading mail from {sender} as text*. Only accepting changes the sender's view
 ([sender views](#sender-views)); *Not now* dismisses the offer. None is made on the user's own
-mail (Sent, Drafts), and an answer landing after another switch or a dismissal says nothing. The *Profile* page lists the
+mail (Sent, Drafts), and an answer landing after another switch or a dismissal says nothing. The *Settings* list the
 senders read as text, each removable. In a dark theme the frame asks for the `dark` document
 (below), following the theme as it changes; *Original colours* above it, a toggle shown only
 once that document is framed (never beside an error) and marked with a check when pressed, shows
@@ -565,7 +565,7 @@ MCP `message_read` still never set `\Seen`.
   on the open and hovered rows' highlight, in either density; a conversation is unread while one
   of its messages is.
 - **Density:** comfortable rows (a sender line, the subject and the message's opening), or
-  compact ones with less padding and no opening, as the user chose on the *Profile* (the same
+  compact ones with less padding and no opening, as the user chose in the *Settings* (the same
   on every device).
 - **Select all matching:** once every loaded row is selected and the list or search has more, a
   line above the list says so and, from [`POST /messages/count`](#every-message-a-search-matches),
@@ -622,7 +622,7 @@ MCP `message_read` still never set `\Seen`.
   moves until the user picks; a drop never deletes for good. A selection spanning several
   accounts (from a search) takes no drop, as Move to… is not offered for it either. From the
   keyboard, `v` is the way.
-- **Row actions:** each row shows up to three buttons, as the user chose on the *Profile* or in the
+- **Row actions:** each row shows up to three buttons, as the user chose in the *Settings* or in the
   command palette (`row_actions`, the same on every device), in this order: Star, Handled, Mark read
   or unread, Reply, Forward, Archive, Report spam, Trash, Move to…, Snooze, Mute; Star and Handled
   unless changed, none when all are unticked. They come from the one list of actions (the
@@ -711,9 +711,9 @@ MCP `message_read` still never set `\Seen`.
   a list (the ARIA combobox and listbox pattern: ↑ and ↓ move, wrapping, Page Up and Page Down go
   to the first and the last, Enter or a click chooses, Escape closes). Its entries come in groups,
   each under a heading. On every page: *Navigation* (the app's pages as the nav lists them, and each
-  group of the Profile), each rule set by name where the instance runs filters (*Rule sets*, its
+  category of the Settings), each rule set by name where the instance runs filters (*Rule sets*, its
   account beside it), *Appearance* (each theme, density, text size and reading pane other than the
-  current one, saved as the Profile saves them; a refusal is said under the header until
+  current one, saved as the Settings save them; a refusal is said under the header until
   dismissed or the palette opens again) and *Account*
   (Sign out). The mail screen adds: *Mail* (the registry's actions on the open message, as the
   toolbar lists them, with their keys, and *Refresh*), *Selection* (start or stop select mode,
@@ -981,7 +981,7 @@ Gmail label's folder counted from the index);
 a second click while one is under way sends nothing more. A folder with subfolders a list of it
 would read (`with_subfolders`'s: none with a role kept apart, nor under one) offers it twice,
 "with subfolders" and "this folder only", the user's default first: the whole subtree unless they
-chose the folder alone on their *Profile* page (`mark_read_subfolders`); a level holding only
+chose the folder alone in their *Settings* (`mark_read_subfolders`); a level holding only
 folders offers the subtree alone. With subfolders, each folder the listing counted unread mail in
 is marked by a call of its own with its own `uid_validity` and `uid_next`, one after the other,
 and one refused leaves the others to go on. Above 50 unread in all it asks first, stating the
@@ -1080,8 +1080,8 @@ images, and the web composer writes either ([Web editor](#web-editor)).
   client each account's `identities` (`address`, `name`, `default`), its `send_mode`,
   `attachment_max_mb` (the user's limit, at most 25) and `max_recipients`, so the composer can say
   early what is not possible.
-- **Signatures:** <a id="signatures"></a>each identity can have one, written on the *Profile*
-  page in the same rich editor (no images: they are dropped) and kept per user, account and
+- **Signatures:** <a id="signatures"></a>each identity can have one, written on its account's
+  *Settings* page (*Signatures*, its *Edit* opening an editor per address) in the same rich editor (no images: they are dropped) and kept per user, account and
   address (`app.identity_signature`) as HTML sanitised as a send is, with its text part; one
   without text is removed. They are forgotten with the account and with the user. A message starts
   with the signature of the identity it goes from, in a marked block: in HTML a
@@ -1375,7 +1375,7 @@ user next sends, so a direct send's `GET /sends/{id}` is `not_found` after a day
   `schedule_send`, `cancel_scheduled` and `list_scheduled` (soonest first); a held send goes with
   its account and its user.
 - **Undo send:** <a id="undo-send"></a>each user's `undo_send_seconds` (`app.user`, 0 to 30,
-  10 by default), picked on their *Profile* page, is how long the web's Send holds a message
+  10 by default), picked in their *Settings*, is how long the web's Send holds a message
   (`PUT /api/v1/auth/me/undo-send`, `{"undo_send_seconds": 10}`, a JSON integer, answers the
   user; `auth/me`'s `user` carries it; logged as `undo_send_changed`).
   `POST /drafts/{ref}/send` with `undoable: true` (and no `confirm_resend`) holds the draft as a
@@ -1439,14 +1439,14 @@ user next sends, so a direct send's `GET /sends/{id}` is `not_found` after a day
 <a id="vacation-reply"></a>Each account can answer new mail while the user is away
 ([`../GLOSSARY.md`](../GLOSSARY.md)), as RFC 3834 asks of an automatic responder:
 
-- **Settings** (`app.vacation`, `mailroom.mail.vacation`), on the *Profile* page with the mail
-  client: on or off, a first and a last day (either open; days in the user's time zone), the
+- **Settings** (`app.vacation`, `mailroom.mail.vacation`), on the account's *Settings* page with
+  the mail client (a row saying whether it is on and until when, *Edit* opening the form): on or off, a first and a last day (either open; days in the user's time zone), the
   subject, the reply written in the composer's rich editor (kept sanitised as a message's HTML,
   images dropped), and the identity it goes from, or the one each message was addressed to.
   `GET /api/v1/accounts/{id}/vacation` answers `{enabled, starts_on, ends_on, subject, html, text,
   identity, answering, indexed}` (`answering`: on, and today is one of its days; `indexed`: new
-  mail reaches it, INBOX's index row being on and synced, on Gmail All Mail's, else the *Profile*
-  says to turn the index on for it and saving says it is not replying yet); `PUT` with `{enabled,
+  mail reaches it, INBOX's index row being on and synced, on Gmail All Mail's, else the *Settings*
+  say to turn the index on for it and saving says it is not replying yet); `PUT` with `{enabled,
   starts_on, ends_on, subject, html, identity}` keeps it and answers the same; 400
   `invalid_vacation` for an identity not the account's, a last day before the first, or one
   switched on without a subject or a text. Logged as `vacation_changed` (`enabled` only).
@@ -1562,7 +1562,7 @@ disabled for an account whose send mode is `off`.
 
 The user's own limits (`max_recipients`, `send_per_hour`, `attachment_max_mb`, `body_chars`
 for reading, and `move_max_mb` for [a move to another account](#moving-to-another-account)) are
-set on their *Profile* page ([`../REQUIREMENTS.md`](../REQUIREMENTS.md)).
+set in their *Settings* ([`../REQUIREMENTS.md`](../REQUIREMENTS.md)).
 
 | Limit | Value |
 | --- | --- |
@@ -2246,7 +2246,7 @@ status; the URL itself, and its query, are kept nowhere.
 ## Home
 
 The web opens on **Home** (`/`), a summary of the user's own mail and filters, unless their
-appearance's `home` (the Profile's *Open on*) names Mail, Filters, Accounts or Activity: then the
+appearance's `home` (the Settings' *Open on*) names Mail, Filters, Accounts or Activity: then the
 app opening on `/` (a tab's first page) goes there instead, while the instance offers that page;
 Home in the nav still opens the summary. The API's status, the old landing page, is at `/health`,
 in the user menu. Cards, each left out where the instance does not run its feature:
@@ -2266,7 +2266,7 @@ in the user menu. Cards, each left out where the instance does not run its featu
   a rule set run often shows fewer than the week's) and how many failed (in red), the messages its
   filters acted on in that week (the 30-day match counts, by UTC day), its last run, and a rule set the app
   turned off after an error; links to the rule set, Filters and Activity.
-- **Tiles** for Mail, Filters, Accounts, Activity and the Profile, as the instance offers them.
+- **Tiles** for Mail, Filters, Accounts, Activity and the Settings, as the instance offers them.
 
 `GET /api/v1/home` answers it from the app's tables only (the index, snoozes, scheduled sends,
 runs and match counts), never a mail server, so it answers at once on any instance: `mail` (null
@@ -2397,14 +2397,15 @@ folder off the index is read live, as before the index.
   STATUS's. MCP reads
   through the same service. When the index cannot be read at all, a first page and the counts go
   live (logged as `mail_index_read_failed`, with the exception's type only).
-- **Web.** The *Profile* page's *Index* section (with the mail client) sets the age limit (empty:
-  none) and, per account, shows the folders as a tree of checkboxes (nested lists, built as the
+- **Web.** With the mail client, the *Settings*' Accounts page sets the age limit (empty: none),
+  the same for every account, and each account's page has an *Indexed folders* row: how many of
+  its folders are indexed and how far back, below it the folders as a tree of checkboxes (nested lists, built as the
   folder pane's tree: split on each folder's `delimiter`, roles first, a level the server did not
-  list added): a filter box above the accounts keeps the folders whose path has its text (any
+  list added): a filter box above the tree keeps the folders whose path has its text (any
   case) and the levels above them; a parent's checkbox ticks or unticks it with every switchable
   folder shown under it, one call per folder changed (a line counting them while there are more
   than one, stopping at the first refused), and shows mixed (`indeterminate`) when only some are
-  on; *All* and *None* by each account's name switch every folder matching the filter. Switching
+  on; *All* and *None* beside the filter switch every folder matching it. Switching
   more than one folder off asks first, since it drops their indexed mail. Each checkbox is named
   by the folder's whole path: each one's switch (a Gmail label's and a live folder's disabled,
   showing its own state even with switchable folders under it; a label reads from All Mail while
@@ -2546,7 +2547,7 @@ do.
   (`folder_notifications_failed`, no paths) and the folder change stands; the web reads the
   choice again after either. A folder renamed or removed outside Mailroom stays in the choice and
   no longer notifies. Removing the account forgets its choice.
-- The Profile's *Notifications* section ([below](#notifications-settings)), under *While
+- The Settings' *Notifications* section ([below](#notifications-settings)), under *While
   Mailroom is open*, asks the browser's permission only from its *Allow desktop notifications*
   button, never on load, or says the browser shows them, blocks
   them (to allow in its site settings) or cannot: no Notification API, or, where service workers
@@ -2577,7 +2578,7 @@ subject unless the device hides them. In so far: the instance's key, the devices
 (`/api/v1/me/push`: the status and public key, `GET`/`POST …/devices`, `PATCH`/`DELETE
 …/devices/{id}`), the sender, with a test push to a device (`POST …/devices/{id}/test`), new
 mail pushed ([`nonfunctional-requirements.md`](nonfunctional-requirements.md) — *Web Push*),
-the web's [service worker](#service-worker), which shows what is pushed, and the Profile's
+the web's [service worker](#service-worker), which shows what is pushed, and the Settings'
 [*Notifications*](#notifications-settings) section, where a device is turned on and off. A
 subscribe names the key the browser used, and one the server refuses as replaced meanwhile (409
 `push_key_changed`) is made again with the new key.
@@ -2612,8 +2613,8 @@ subscribe names the key the browser used, and one the server refuses as replaced
 
 ### Notifications settings
 
-The Profile's *Notifications* section (`web/src/profile/notification-settings.tsx`, push's part
-in `push-settings.tsx`), in the *Mail* group:
+The Settings' *Notifications* section (`web/src/settings/notification-settings.tsx`, push's part
+in `push-settings.tsx`), its own category:
 
 - **Push on this device**: one switch. Turning it on asks the browser's permission when not yet
   answered (only from the switch), subscribes with the instance's key and keeps the subscription
@@ -2636,7 +2637,7 @@ in `push-settings.tsx`), in the *Mail* group:
   after the retries, `timeout`, `redirect`, `address`, `unresolved`, `failed`, `service_unknown`);
   or sent, by its `last_ok_at`. The devices are read every 2 s for 30 s, then the test is *not
   confirmed yet*. Announced in a live region.
-- **Devices with push**: each of the user's devices, this browser's first and marked *This
+- **Devices with push**: folded behind their count (*2 devices*); each of the user's devices, this browser's first and marked *This
   device*: its name (renamed in place, 64 characters at most, empty for none), whose push service
   delivers to it, signed out or not (one signed out gets nothing until signed in there again),
   whether it hides content, its last delivery and its last error in words, and *Remove* after a

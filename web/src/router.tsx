@@ -1,6 +1,5 @@
-import { createRootRoute, createRoute, createRouter, lazyRouteComponent } from '@tanstack/react-router'
+import { createRootRoute, createRoute, createRouter, lazyRouteComponent, redirect } from '@tanstack/react-router'
 
-import { AccountsScreen } from '@/accounts/accounts-screen.tsx'
 import { validateActivitySearch } from '@/activity/activity-search.ts'
 import { featureRoute, WRITES_MAIL } from '@/auth/feature-route.tsx'
 import { RootLayout } from '@/auth/root-layout.tsx'
@@ -9,7 +8,8 @@ import { HealthScreen } from '@/health/health-screen.tsx'
 import { HomeRoute } from '@/home/home-screen.tsx'
 import { validateMailSearch } from '@/mail/route-search.ts'
 import { ConnectRoute } from '@/oauth/connect-screen.tsx'
-import { ProfileScreen } from '@/profile/profile-screen.tsx'
+import { profileCategory } from '@/settings/old-urls.ts'
+import { AccountRoute, AccountsRoute, CategoryRoute, SettingsIndex, SettingsLayout } from '@/settings/settings-screen.tsx'
 import { UsersScreen } from '@/users/users-screen.tsx'
 
 const rootRoute = createRootRoute({ component: RootLayout })
@@ -34,10 +34,57 @@ const usersRoute = createRoute({
   component: UsersScreen,
 })
 
+// The settings, a category at a time; each category's sections load when it is first shown.
+const settingsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/settings',
+  component: SettingsLayout,
+})
+
+const settingsIndexRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: '/',
+  component: SettingsIndex,
+})
+
+// Static, so the nav links to it: it outranks `/settings/$category`.
+const settingsAccountsRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: '/accounts',
+  component: AccountsRoute,
+})
+
+const settingsAccountRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: '/accounts/$accountId',
+  component: AccountRoute,
+})
+
+const settingsCategoryRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: '/$category',
+  component: CategoryRoute,
+})
+
+// The pages the settings replaced. A sign-in link the API sent back to `/profile` (before it sent
+// it to Security) may still come with `sso_error` when it failed: the query goes along.
+const profileRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/profile',
+  beforeLoad: ({ location }) => {
+    const category = profileCategory(location.hash, 'sso_error' in location.search)
+    throw category === null
+      ? redirect({ to: '/settings', replace: true })
+      : redirect({ to: '/settings/$category', params: { category }, search: location.search, replace: true })
+  },
+})
+
 const accountsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/accounts',
-  component: AccountsScreen,
+  beforeLoad: ({ location }) => {
+    throw redirect({ to: '/settings/accounts', search: location.search, hash: location.hash, replace: true })
+  },
 })
 
 // The filter screens load when first opened: they would make the first load much heavier.
@@ -91,12 +138,6 @@ const activityRoute = createRoute({
   ),
 })
 
-const profileRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/profile',
-  component: ProfileScreen,
-})
-
 // Where the built-in OAuth server sends a user to approve an app (MCP client).
 const connectRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -116,6 +157,7 @@ export const routeTree = rootRoute.addChildren([
   ruleSetRoute,
   activityRoute,
   usersRoute,
+  settingsRoute.addChildren([settingsIndexRoute, settingsAccountsRoute, settingsAccountRoute, settingsCategoryRoute]),
   profileRoute,
   connectRoute,
 ])

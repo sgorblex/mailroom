@@ -188,7 +188,7 @@ def sso_start(
             return _failed(SsoError("state_invalid", consent_path))
         target = with_query(consent_path, request=authorization)
     else:
-        target = safe_return_to(return_to, "/profile" if intent == "link" else "/")
+        target = safe_return_to(return_to, "/settings/security" if intent == "link" else "/")
     sso = configured_sso(request)
     if sso is None:
         return _failed(SsoError("not_configured", target))

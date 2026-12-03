@@ -481,7 +481,7 @@ def test_with_query_keeps_the_path_and_replaces_the_parameter() -> None:
 
 def test_linking_needs_a_session(api_client: TestClient, sso: FakeIdp) -> None:
     response = start(api_client, intent="link")
-    assert response.headers["location"] == "/profile?sso_error=signed_out"
+    assert response.headers["location"] == "/settings/security?sso_error=signed_out"
 
 
 def test_linking_from_another_site_is_refused(user_client: TestClient, sso: FakeIdp) -> None:
@@ -491,14 +491,14 @@ def test_linking_from_another_site_is_refused(user_client: TestClient, sso: Fake
         headers={"Sec-Fetch-Site": "cross-site"},
         follow_redirects=False,
     )
-    assert response.headers["location"] == "/profile?sso_error=signed_out"
+    assert response.headers["location"] == "/settings/security?sso_error=signed_out"
 
 
 def test_a_signed_in_user_links_a_sign_in_then_uses_it(
     user_client: TestClient, sso: FakeIdp, db_session: Session, user: User
 ) -> None:
     response = sign_in(user_client, sso, intent="link")
-    assert response.headers["location"] == "/profile"
+    assert response.headers["location"] == "/settings/security"
     identities = user_client.get("/api/v1/me/identities").json()
     assert [(i["issuer"], i["subject"], i["name"]) for i in identities] == [
         (ISSUER, "sub-alice", "Example ID")

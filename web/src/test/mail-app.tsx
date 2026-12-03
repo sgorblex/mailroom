@@ -45,7 +45,7 @@ export function renderMailApp(
   })
   const accountsRoute = createRoute({
     getParentRoute: () => rootRoute,
-    path: '/accounts',
+    path: '/settings/accounts',
     component: () => <p>Accounts page</p>,
   })
   const filterDraftRoute = createRoute({

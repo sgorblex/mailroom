@@ -66,7 +66,7 @@ Decided on 2026-11-09, in this order ([`TODO.md`](TODO.md) — *Family roadmap*)
   `backend/core`.
 - **Editions:** an instance chooses its features in config (`MAILROOM_FEATURES`,
   [`REQUIREMENTS.md`](REQUIREMENTS.md) — *Editions*). There is always a base: users, sign-in,
-  accounts and their secrets, the settings screens (profile, accounts, users), and Postgres. On
+  accounts and their secrets, the settings screens (settings with the accounts, users), and Postgres. On
   top of it, the mail client, the MCP server (with its `/connect` consent screen and connected
   apps) and filters are each optional, and the MCP mail tools do not need the mail client. A
   disabled feature runs nothing: no routes, worker or screens. Every edition uses Postgres. Done:

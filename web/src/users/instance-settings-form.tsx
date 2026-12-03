@@ -23,16 +23,17 @@ const SESSION_IP_LABELS = {
   full: 'instance.sessionIpFull',
 } as const
 
-/** What an admin chooses for the whole instance; `onSaved` hears of a change. */
-export function InstanceSettingsForm({ onSaved }: { onSaved?: () => void }): ReactElement {
+/** What an admin chooses for the whole instance. */
+export function InstanceSettingsForm(): ReactElement {
   const { t } = useTranslation()
   const load = useCallback((signal: AbortSignal) => getInstanceSettings(signal), [])
   const { state, retry } = useLoad(load, (error) => apiErrorMessage(error, t('instance.loadFailed')))
   return (
-    <section aria-labelledby="instance-title" className="flex flex-col gap-3 rounded-lg border p-4">
-      <h2 id="instance-title" className="font-medium">
+    <section aria-labelledby="instance-title" className="flex flex-col gap-3 px-4 py-4 md:px-5">
+      {/* Named by its page's own title, the category of the same name: kept for the section's name, not shown twice. */}
+      <h3 id="instance-title" className="sr-only">
         {t('instance.title')}
-      </h2>
+      </h3>
       <p className="text-sm text-muted-foreground">{t('instance.intro')}</p>
       {state.kind === 'loading' && <p className="text-sm">{t('instance.loading')}</p>}
       {state.kind === 'failed' && (
@@ -45,7 +46,7 @@ export function InstanceSettingsForm({ onSaved }: { onSaved?: () => void }): Rea
           </Button>
         </div>
       )}
-      {state.kind === 'loaded' && <InstanceSettingsFields initial={state.value} onSaved={onSaved} />}
+      {state.kind === 'loaded' && <InstanceSettingsFields initial={state.value} />}
     </section>
   )
 }
@@ -78,13 +79,7 @@ function failureMessage(t: TFunction, failure: unknown): string {
   return apiErrorMessage(failure, t('instance.saveFailed'))
 }
 
-function InstanceSettingsFields({
-  initial,
-  onSaved,
-}: {
-  initial: InstanceSettingsAnswer
-  onSaved: (() => void) | undefined
-}): ReactElement {
+function InstanceSettingsFields({ initial }: { initial: InstanceSettingsAnswer }): ReactElement {
   const { t } = useTranslation()
   const [days, setDays] = useState(String(initial.audit_retention_days))
   const [sessionIp, setSessionIp] = useState(initial.session_ip)
@@ -110,7 +105,6 @@ function InstanceSettingsFields({
       setExternalOnly(saved.external_sign_in_only)
       setStored(saved)
       setOutcome({ kind: 'saved' })
-      onSaved?.()
     } catch (failure) {
       setOutcome({ kind: 'failed', message: failureMessage(t, failure) })
     } finally {

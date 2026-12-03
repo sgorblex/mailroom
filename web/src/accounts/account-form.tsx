@@ -42,6 +42,19 @@ type Field =
   | 'smtp.tls'
   | 'send_mode'
 
+/**
+ * The parts an account's page edits apart: its name, colour, addresses and sending
+ * (`identity`), and its login, password and servers (`server`).
+ */
+export type FormPart = 'identity' | 'server'
+
+/** The part a field is edited in. */
+function partOf(field: Field): FormPart {
+  return field === 'name' || field === 'colour' || field === 'default' || field === 'send_mode' || field.startsWith('identities.')
+    ? 'identity'
+    : 'server'
+}
+
 function identityField(index: number, key: 'address' | 'name'): Field {
   return `identities.${String(index)}.${key}` as Field
 }
@@ -253,14 +266,18 @@ function fieldsOf(state: FormState, account: Account | undefined): AccountFields
  * Every identity is edited here: the first, more added or removed, and which one is
  * the default once there are several. `save` sends it; a refusal shows next to the fields
  * mailroom-core found wrong. The send mode shows only with the mail client or MCP; otherwise the
- * account keeps its own, and a new one gets `drafts`.
+ * account keeps its own, and a new one gets `drafts`. An account's page edits it a `part` at a
+ * time; a refusal about a field of the other part is said with the form's error.
  */
 export function AccountForm({
   account,
+  part,
   save,
   onCancel,
 }: {
   account?: Account
+  /** Editing, only these of its fields (`FormPart`); the others are sent back as they are. */
+  part?: FormPart
   save: (fields: AccountFields) => Promise<unknown>
   onCancel: () => void
 }): ReactElement {
@@ -412,7 +429,7 @@ export function AccountForm({
         const nameTaken = failure.code === 'account_name_taken'
         for (const issue of refusalIssues(failure.body)) {
           const field = fieldOf(issue, state.identities.length)
-          if (field === null) {
+          if (field === null || !shows(partOf(field))) {
             general.push(issue.message)
           } else {
             const message = nameTaken && field === 'name' ? t('accountErrors.accountNameTaken') : issue.message
@@ -426,6 +443,7 @@ export function AccountForm({
     }
   }
 
+  const shows = (group: FormPart): boolean => part === undefined || part === group
   const errorId = `${prefix}-error`
   const titleId = `${prefix}-title`
   /** The input's id and state; its description is the row's hint (`hinted`) and issue. */
@@ -616,11 +634,12 @@ export function AccountForm({
       className="flex flex-col gap-3 rounded-lg border p-4"
       onSubmit={(event) => void submit(event)}
     >
-      <h2 id={titleId} className="font-medium">
+      {/* A part opens under its row, which names what it edits. */}
+      <h2 id={titleId} className={part === undefined ? 'font-medium' : 'sr-only'}>
         {editing ? t('accounts.editTitle', { account: account.display_name }) : t('accounts.add')}
       </h2>
       {!editing && addressRow}
-      {step === 'details' && (
+      {step === 'details' && shows('identity') && (
         <>
           {row(
             'name',
@@ -760,6 +779,10 @@ export function AccountForm({
               </select>,
               t('accounts.defaultAddressHint'),
             )}
+        </>
+      )}
+      {step === 'details' && shows('server') && (
+        <>
           {row(
             'login',
             t('accounts.login'),
@@ -811,7 +834,12 @@ export function AccountForm({
             />,
             t('accounts.authservIdHint'),
           )}
+        </>
+      )}
+      {step === 'details' && (
+        <>
           {sends &&
+            shows('identity') &&
             row(
               'send_mode',
               t('accounts.sendMode'),

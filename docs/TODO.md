@@ -390,9 +390,10 @@ To discuss before this milestone starts; none of it is decided.
       remember it for the sender; HTML on a remembered sender's message offers to forget it.
 - [ ] **Defaults shown in settings** — each setting's default in its help text or as the empty
       field's placeholder.
-- [ ] **Folder lists folded in settings** — collapsible, so the Profile needs less scrolling.
-- [ ] **Settings by category** — per-account settings apart, after choosing an account, and
-      unified where that makes sense; categories for the rest.
+- [ ] **Folder lists folded in settings** — collapsible, so the settings need less scrolling.
+- [x] **Settings by category** — per-account settings apart, after choosing an account, and
+      unified where that makes sense; categories for the rest (`/settings/<category>`, the old
+      Profile, Accounts and the instance settings moved in), each a panel of rows as the mockup.
 - [ ] **Settings searchable** — a search box over the settings.
 - [x] **Header always in view** — the top bar stays visible on long pages such as the Profile; on a
       phone's Mail the Mail header takes its place.

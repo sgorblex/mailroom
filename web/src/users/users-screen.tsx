@@ -21,7 +21,6 @@ import { useAuth } from '@/auth/auth-context.ts'
 import { useSignInWays } from '@/auth/sso.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
-import { InstanceSettingsForm } from '@/users/instance-settings-form.tsx'
 import { userErrorMessage } from '@/users/messages.ts'
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '@/users/password.ts'
 
@@ -30,7 +29,7 @@ type ListState =
   | { kind: 'failed'; message: string }
   | { kind: 'loaded'; users: ListedUser[] }
 
-/** Admins add and remove users, reset their passwords and change the instance's settings. */
+/** Admins add and remove users and reset their passwords; the instance's settings are under Settings. */
 export function UsersScreen(): ReactElement {
   const { t } = useTranslation()
   const auth = useAuth()
@@ -41,13 +40,12 @@ export function UsersScreen(): ReactElement {
       </main>
     )
   }
-  return <UsersAndInstance self={auth.user.username} />
+  return <UsersList self={auth.user.username} />
 }
 
-function UsersAndInstance({ self }: { self: string }): ReactElement {
+function UsersList({ self }: { self: string }): ReactElement {
   const { t } = useTranslation()
-  const [settingsSaves, setSettingsSaves] = useState(0)
-  const { passwords } = useSignInWays(settingsSaves)
+  const { passwords } = useSignInWays()
   const [list, setList] = useState<ListState>({ kind: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const reload = useCallback(() => {
@@ -101,11 +99,6 @@ function UsersAndInstance({ self }: { self: string }): ReactElement {
         </ul>
       )}
       <AddUserForm onAdded={reload} passwords={passwords !== false} />
-      <InstanceSettingsForm
-        onSaved={() => {
-          setSettingsSaves((count) => count + 1)
-        }}
-      />
     </main>
   )
 }

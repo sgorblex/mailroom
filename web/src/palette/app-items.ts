@@ -10,7 +10,7 @@ import { apiErrorMessage } from '@/api/http.ts'
 import { AuthContext, useAppearance } from '@/auth/auth-context.ts'
 import { navPages } from '@/auth/nav-pages.ts'
 import { ACCOUNTS_KEY } from '@/mail/queries.ts'
-import { profileGroups } from '@/profile/profile-groups.ts'
+import { offeredCategories } from '@/settings/registry.ts'
 
 import type { PaletteItem } from './palette.ts'
 import type { SignOutEntry } from './palette-host.tsx'
@@ -24,7 +24,7 @@ const LOOK_CHOICES = [
 ] as const
 
 /**
- * The entries of every page: the app's pages and the Profile's groups, each rule set by name where
+ * The entries of every page: the app's pages and the settings' categories, each rule set by name where
  * the instance runs filters, the look's choices other than the current ones, and Sign out. A
  * choice the server refuses goes to `onFailure`.
  */
@@ -46,14 +46,18 @@ export function useAppPaletteItems(signOut: SignOutEntry | undefined, onFailure:
       },
     }),
   )
-  const sections = (signedIn === null ? [] : profileGroups(features)).map(
-    (section): PaletteItem => ({
-      id: `profile:${section}`,
+  const paths = new Set<string>(pages.map((page) => page.id))
+  const categories = (signedIn === null ? [] : offeredCategories(features, signedIn.is_admin))
+    // A category that is also one of the app's pages (Accounts) is listed once, as that page.
+    .filter((category) => !paths.has(`page:/settings/${category}`))
+    .map(
+    (category): PaletteItem => ({
+      id: `settings:${category}`,
       group: 'pages',
-      label: t('palette.profileSection', { section: t(`profile.sections.${section}`) }),
+      label: t('palette.settingsCategory', { category: t(`settings.categories.${category}`) }),
       keywords: t('palette.settingsKeywords'),
       run: () => {
-        void navigate({ to: '/profile', hash: section })
+        void navigate({ to: '/settings/$category', params: { category } })
       },
     }),
   )
@@ -112,5 +116,5 @@ export function useAppPaletteItems(signOut: SignOutEntry | undefined, onFailure:
     signOut === undefined
       ? []
       : [{ id: 'signOut', group: 'account', label: t('auth.signOut'), disabledReason: signOut.disabledReason, run: signOut.run }]
-  return [...pages, ...sections, ...ruleSetItems, ...look, ...account]
+  return [...pages, ...categories, ...ruleSetItems, ...look, ...account]
 }

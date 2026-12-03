@@ -28,7 +28,7 @@ export function renderFiltersApp(path: string, { features }: { features?: Featur
   const rootRoute = createRootRoute({ component: Outlet })
   const accountsRoute = createRoute({
     getParentRoute: () => rootRoute,
-    path: '/accounts',
+    path: '/settings/accounts',
     component: () => <p>Accounts page</p>,
   })
   const mailRoute = createRoute({

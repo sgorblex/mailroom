@@ -79,7 +79,7 @@ describe('rule sets for all accounts on the Filters screen', () => {
 
     const region = await screen.findByRole('region', { name: 'All accounts' })
     expect(within(region).getByText(/it is off for every account/)).toBeInTheDocument()
-    expect(within(region).getByRole('link', { name: 'Go to Accounts' })).toHaveAttribute('href', '/accounts')
+    expect(within(region).getByRole('link', { name: 'Go to Accounts' })).toHaveAttribute('href', '/settings/accounts')
   })
 
   it('adds one on INBOX, Handled on each account, and opens it', async () => {

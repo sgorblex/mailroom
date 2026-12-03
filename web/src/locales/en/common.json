@@ -53,7 +53,7 @@
       "filters": "Rule sets that sort your mail",
       "accounts": "Your mail accounts",
       "activity": "What was done to your mail",
-      "profile": "Your settings"
+      "settings": "Your settings"
     }
   },
   "auth": {
@@ -120,7 +120,9 @@
     "confirmEndOthers": "Sign out every session but this one?",
     "confirm": "Sign out",
     "cancel": "Cancel",
-    "endFailed": "Could not sign it out. Try again."
+    "endFailed": "Could not sign it out. Try again.",
+    "count_one": "{{count}} session",
+    "count_other": "{{count}} sessions"
   },
   "yourData": {
     "title": "Your data",
@@ -169,7 +171,9 @@
     "revoke": "Revoke",
     "revokeNamed": "Revoke {{name}}",
     "confirmRevoke": "Revoke {{name}}? It stops working at once, and sends it scheduled fail.",
-    "revokeFailed": "Could not revoke it. Try again."
+    "revokeFailed": "Could not revoke it. Try again.",
+    "count_one": "{{count}} token",
+    "count_other": "{{count}} tokens"
   },
   "connectedApps": {
     "title": "Connected apps",
@@ -228,7 +232,7 @@
     "filters": "Filters",
     "activity": "Activity",
     "users": "Users",
-    "profile": "Profile"
+    "settings": "Settings"
   },
   "users": {
     "title": "Users",
@@ -431,10 +435,15 @@
       "unknown": "Usage unknown: the mail server does not report it.",
       "failed": "Usage not available: {{reason}}",
       "retry": "Check again"
-    }
+    },
+    "addressesCount_one": "{{count}} address",
+    "addressesCount_other": "{{count}} addresses",
+    "addressesSigned_one": "{{addresses}}, {{count}} with a signature",
+    "addressesSigned_other": "{{addresses}}, {{count}} with a signature",
+    "editIdentity": "Edit the name, colour and addresses of {{account}}",
+    "editServer": "Edit the server and password of {{account}}"
   },
   "profile": {
-    "title": "Profile",
     "changePassword": "Change your password",
     "currentPassword": "Current password",
     "newPassword": "New password",
@@ -442,16 +451,7 @@
     "save": "Change password",
     "changed": "Password changed. Your other sessions have been signed out.",
     "passwordsDiffer": "The new passwords differ.",
-    "unknownError": "Could not change the password.",
-    "sections": {
-      "label": "Profile sections",
-      "account": "Account",
-      "appearance": "Appearance",
-      "mail": "Mail",
-      "sending": "Sending",
-      "apps": "Apps",
-      "empty": "Nothing to set here on this server."
-    }
+    "unknownError": "Could not change the password."
   },
   "timeZone": {
     "title": "Time zone",
@@ -582,8 +582,6 @@
     "removeFailed": "Could not remove this sender."
   },
   "mailIndex": {
-    "title": "Index",
-    "intro": "Mailroom keeps the headers of your mail (senders, subjects, dates, flags and a short preview, never the text) for the folders checked below, so they list and search fast. A folder left unchecked is read from the server, as before.",
     "maxAge": "Days of mail to index",
     "maxAgeHint": "Older messages are not indexed and stay readable from the server. Leave it empty for no limit.",
     "save": "Save",
@@ -640,7 +638,7 @@
     "denied": "This browser blocks Mailroom's notifications: allow them in its settings for this site.",
     "unsupported": "This browser cannot show notifications.",
     "folders": "Folders of {{account}} that notify",
-    "indexedOnly": "Only folders on the index notify: switch one on under Index.",
+    "indexedOnly": "Only folders on the index notify: switch one on in its account's Indexed folders.",
     "noFolders": "No folder of this account is on the index.",
     "loading": "Loading the folders…",
     "loadFailed": "Could not load this account's folders.",
@@ -736,7 +734,9 @@
       "remove": "Remove",
       "removeNamed": "Remove {{device}}",
       "confirmRemove": "Stop push notifications to {{device}}?",
-      "removeFailed": "Could not remove it."
+      "removeFailed": "Could not remove it.",
+      "count_one": "{{count}} device",
+      "count_other": "{{count}} devices"
     }
   },
   "signatures": {
@@ -748,7 +748,8 @@
     "saved": "Saved.",
     "loading": "Loading the signatures…",
     "loadFailed": "Could not load the signatures.",
-    "saveFailed": "Could not save the signature."
+    "saveFailed": "Could not save the signature.",
+    "editOf": "Edit the signatures of {{account}}"
   },
   "vacation": {
     "title": "Vacation reply",
@@ -770,7 +771,13 @@
     "daysOutOfOrder": "The last day comes before the first.",
     "loading": "Loading the vacation reply…",
     "loadFailed": "Could not load the vacation reply.",
-    "saveFailed": "Could not save the vacation reply."
+    "saveFailed": "Could not save the vacation reply.",
+    "editOf": "Edit the vacation reply of {{account}}",
+    "off": "Off",
+    "on": "On",
+    "onFrom": "On from {{day}}",
+    "onUntil": "On until {{day}}",
+    "onBetween": "On from {{from}} to {{to}}"
   },
   "limits": {
     "title": "Mail limits",
@@ -940,11 +947,146 @@
       "settings": "Settings",
       "account": "Account"
     },
-    "profileSection": "Profile: {{section}}",
+    "settingsCategory": "Settings: {{category}}",
     "settingsKeywords": "settings preferences",
     "allAccounts": "All accounts",
     "ruleSetKeywords": "rule set filters",
     "lookChoice": "{{choice}}: {{value}}",
     "appearanceKeywords": "appearance look"
+  },
+  "settings": {
+    "title": "Settings",
+    "menu": "Settings menu",
+    "back": "Settings",
+    "loading": "Loading…",
+    "notOffered": "This server has no such settings page.",
+    "accountMissing": "This account is not one of yours, or was removed.",
+    "breadcrumb": "Breadcrumb",
+    "unsaved": {
+      "title": "Leave without saving?",
+      "body": "Changes on this page are not saved yet.",
+      "stay": "Stay",
+      "leave": "Leave without saving"
+    },
+    "categories": {
+      "general": "General",
+      "appearance": "Appearance",
+      "reading": "Reading",
+      "writing": "Writing",
+      "notifications": "Notifications",
+      "accounts": "Accounts",
+      "security": "Security",
+      "apps": "Apps and data",
+      "instance": "Instance"
+    },
+    "sections": {
+      "time-zone": {
+        "title": "Time zone",
+        "keywords": "time zone dates clock"
+      },
+      "appearance": {
+        "title": "Look and layout",
+        "keywords": "theme dark light accent colour text size density reading pane swipe row actions open on home"
+      },
+      "mark-read": {
+        "title": "Mark all as read",
+        "keywords": "mark read subfolders"
+      },
+      "conversations": {
+        "title": "Conversations",
+        "keywords": "threads group"
+      },
+      "remote-senders": {
+        "title": "Remote images",
+        "keywords": "images pictures senders privacy"
+      },
+      "text-senders": {
+        "title": "Read as text",
+        "keywords": "plain text html senders"
+      },
+      "undo-send": {
+        "title": "Undo send",
+        "keywords": "undo delay send"
+      },
+      "signatures": {
+        "title": "Signatures",
+        "keywords": "signature identity sign-off"
+      },
+      "vacation": {
+        "title": "Vacation reply",
+        "keywords": "vacation out of office automatic reply away"
+      },
+      "limits": {
+        "title": "Mail limits",
+        "keywords": "limits per hour recipients attachments size"
+      },
+      "notifications": {
+        "title": "Notifications",
+        "keywords": "notifications push devices folders desktop"
+      },
+      "accounts": {
+        "title": "Mail accounts",
+        "keywords": "accounts mailbox add imap smtp"
+      },
+      "index": {
+        "title": "Indexed folders",
+        "keywords": "index search folders offline"
+      },
+      "account-server": {
+        "title": "Server and password",
+        "keywords": "login password server imap smtp test edit remove host port"
+      },
+      "account-quota": {
+        "title": "Mailbox usage",
+        "keywords": "quota storage space usage"
+      },
+      "account-handled": {
+        "title": "Handled mark",
+        "keywords": "handled star keyword"
+      },
+      "account-run-filters": {
+        "title": "Run filters",
+        "keywords": "filters worker run"
+      },
+      "password": {
+        "title": "Password",
+        "keywords": "password change"
+      },
+      "linked-sign-in": {
+        "title": "Linked sign-ins",
+        "keywords": "sso single sign-on identity provider link"
+      },
+      "sessions": {
+        "title": "Sessions",
+        "keywords": "sessions devices signed in sign out browsers"
+      },
+      "connected-apps": {
+        "title": "Connected apps",
+        "keywords": "apps mcp agents oauth grants revoke"
+      },
+      "api-tokens": {
+        "title": "API tokens",
+        "keywords": "tokens api scripts command line"
+      },
+      "your-data": {
+        "title": "Your data",
+        "keywords": "download export rule sets activity"
+      },
+      "instance": {
+        "title": "Instance",
+        "keywords": "instance admin activity retention sessions ip external sign-in"
+      },
+      "account-identity": {
+        "title": "Name, colour and addresses",
+        "keywords": "name colour color addresses identities sender from send as sending display"
+      },
+      "index-age": {
+        "title": "Days of mail to index",
+        "keywords": "index search how far back days age limit"
+      }
+    },
+    "edit": "Edit",
+    "change": "Change",
+    "show": "Show"
   }
 }

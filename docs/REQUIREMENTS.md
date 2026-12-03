@@ -34,31 +34,31 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
 - **Users are separate.** Each user's accounts, filters and suggestions are theirs alone; nothing
   is shared. An [admin](GLOSSARY.md) adds and removes users and resets their passwords, or signs them out, on the
   *Users* page (the first admin comes from `mise run create-user <name> --admin`), and changes the
-  [instance settings](GLOSSARY.md) in its *Instance* section; there is no public
-  sign-up. Every user changes their own password on their *Profile* page. Each can revoke the
+  [instance settings](GLOSSARY.md) in *Settings › Instance*; there is no public
+  sign-up. Every user changes their own password in their *Settings*. Each can revoke the
   user's API tokens and connected apps too.
-- **Sessions.** Each user sees on their *Profile* page the browsers they are signed in on (browser
+- **Sessions.** Each user sees in their *Settings* the browsers they are signed in on (browser
   and system, when last seen and signed in, the IP address as far as the instance's setting goes,
   and which one is this device), and signs out one or every other one.
-- **Time zone.** Each user keeps a time zone (an IANA name), picked on their *Profile* page and
+- **Time zone.** Each user keeps a time zone (an IANA name), picked in their *Settings* and
   filled from the browser's zone when they first sign in to the web; over MCP, UTC until set. The
   web's dates (a list's "today" included), the MCP read tools' dates (each answer names the zone),
   reply and forward quotes, the send limit's refusal and the filters' `older_than_days` use it. How:
   [`requirements/nonfunctional-requirements.md`](requirements/nonfunctional-requirements.md) —
   *Sign-in*.
-- **Mark all as read.** Each user picks on their *Profile* page what "Mark all as read" on a
+- **Mark all as read.** Each user picks in their *Settings* what "Mark all as read" on a
   folder with subfolders does first: the folder and its subfolders (the default) or the folder
   alone; the folder's menu offers the other second
   ([`requirements/mail-client.md`](requirements/mail-client.md) — *Folder management*).
-- **Remote images.** Each user lists on their *Profile* page the senders whose remote images
+- **Remote images.** Each user lists in their *Settings* the senders whose remote images
   they always show, and removes them there; a sender is added only from a message whose DMARC
   passed ([`requirements/mail-client.md`](requirements/mail-client.md) — *Remote content*).
 - **Read as text.** A message with HTML opens in it; choosing Text switches that message alone
   and offers to remember its sender (not on the user's own mail), whose mail then opens as text;
-  choosing HTML there offers to forget it. Each user lists those senders on their *Profile* page
+  choosing HTML there offers to forget it. Each user lists those senders in their *Settings*
   and removes them there ([`requirements/mail-client.md`](requirements/mail-client.md) —
   *Sender views*).
-- **Appearance.** Each user picks on their *Profile* page the web's theme (light, dark, or as the
+- **Appearance.** Each user picks in their *Settings* the web's theme (light, dark, or as the
   device), its accent colour (teal by default, blue, violet, green, terracotta or rose), its text
   size (small, default, large), the page the web opens on (Home, or Mail, Filters, Accounts or
   Activity), the density of the message lists (comfortable, or compact rows
@@ -76,27 +76,40 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
   *Accessibility*.
 - **Navigation.** Every signed-in page sits under one header: the Mailroom mark, the instance's
   pages with an icon each (Mail, Filters and Activity only where it runs them, Users only to an
-  admin), the current one marked, and a user menu with the Profile, the API status and Sign out. It
+  admin), the current one marked, and a user menu with the Settings, the API status and Sign out. It
   stays in view as the page scrolls, under the deploy banner. On a phone the header keeps the mark
   and the user menu, and a tab bar at the bottom holds Home, Mail and Filters (as the instance has
-  them), with the other pages, the Profile and Sign out under More; on Mail the phone shows the
+  them), with the other pages, the Settings and Sign out under More; on Mail the phone shows the
   Mail header in its place, and while a message or the composer takes the screen neither shows
   ([`requirements/mail-client.md`](requirements/mail-client.md)). Both menus
   work from the keyboard (the ARIA menu button pattern); on a phone they, and every other menu, are
   sheets at the foot of the screen that Back closes ([`requirements/mail-client.md`](requirements/mail-client.md)). The web app installs on a phone's home
   screen or as a desktop app, with Mailroom's icon (on staging, as *Mailroom staging* with the icon
   banded in amber); it still needs the server, nothing works offline.
-- **Profile.** The *Profile* page groups its settings as Account (password, time zone, linked
-  sign-ins, sessions, *Your data*), Appearance, Mail, Sending (Undo send, signatures, vacation reply, limits) and Apps
-  (connected apps, API tokens), each group only where the instance has its settings, with a nav to them that
-  marks the one in view; a link names a group as `/profile#<group>`.
+- **Settings.** One category at a time (`/settings/<category>`): General (time zone), Appearance,
+  Reading (*Mark all as read*, conversations, remote images, read as text), Writing (Undo send,
+  limits), Notifications, Accounts (the list, the index's age limit; choosing an account opens its
+  own page, `/settings/accounts/<id>`, under an *Accounts / <name>* breadcrumb: name, colour and
+  addresses, signatures, server and password, *Run filters*, Handled, indexed folders, vacation
+  reply, usage), Security (password, linked sign-ins, sessions), Apps and data (connected apps, API
+  tokens, *Your data*) and, to an admin, Instance; a section or category only where the instance has
+  it. A category is one panel of full-width rows, as the chosen mockup draws them: each setting's
+  name and description at the left, its control at the right (below the text on a phone); a larger
+  editor (a form, a list) opens below its row from the row's button (*Edit*, *Change*, a count),
+  and stays on the page, hidden, once folded again. A registry of the sections (category, scope,
+  feature, keywords) builds the menu and the palette's entries. On a desktop the menu stays on the
+  left; on a phone it is the first screen, a category opening from it with Back. A form changed
+  and not saved asks before the page is left.
+  The old `/profile` leads to the settings (its `#<group>` to that group's category, its
+  `sso_error` to Security) and `/accounts` to Accounts; an SSO link comes back to
+  `/settings/security`.
 - **Home.** The web opens on a summary of the user's mail and filters: unread mail per account
   inbox and in all, what waits on them (starred, Handled, snoozed coming back today, scheduled
   sends), each rule set's recent runs and failures and its week's messages acted on, and a tile
-  per page, each part only where the instance runs its feature. The Profile's *Open on* makes the
+  per page, each part only where the instance runs its feature. The Settings' *Open on* makes the
   app open on Mail, Filters, Accounts or Activity instead, Home in the nav still showing the
   summary ([`requirements/mail-client.md`](requirements/mail-client.md#home)).
-- **Undo send.** Each user picks on their *Profile* page how long the web's Send holds a
+- **Undo send.** Each user picks in their *Settings* how long the web's Send holds a
   message for an Undo, 0 (off) to 30 seconds, 10 by default
   ([`requirements/mail-client.md`](requirements/mail-client.md#undo-send)).
 - **Send later.** The composer schedules a message for a time in the user's time zone, and the
@@ -106,21 +119,21 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
   user's time zone, when the worker brings it back unread; the mail screen's *Snoozed* list
   brings one back sooner, and an agent snoozes with `messages_snooze`
   ([`requirements/mail-client.md`](requirements/mail-client.md#snooze)).
-- **Vacation reply.** Each account's automatic answer while the user is away, set on their
-  *Profile* page (on and off, first and last days, subject, rich text, identity): the worker
+- **Vacation reply.** Each account's automatic answer while the user is away, set in their
+  *Settings* (on and off, first and last days, subject, rich text, identity): the worker
   answers a person's new mail addressed to the account, never a list, bulk or automatic mail, a
   no-reply or own sender, each sender once in 4 days, through the send gate as the user
   ([`requirements/mail-client.md`](requirements/mail-client.md#vacation-reply)).
-- **Signatures.** Each user writes on their *Profile* page a signature for each identity of
+- **Signatures.** Each user writes in their *Settings* a signature for each identity of
   their accounts, which their messages from it start with
   ([`requirements/mail-client.md`](requirements/mail-client.md#signatures)).
-- **Index.** Each user picks on their *Profile* page how far back the mail index keeps their
+- **Index.** Each user picks in their *Settings* how far back the mail index keeps their
   mail and, per account, which folders it keeps, ticked in a tree with a filter and all/none,
   each with its sync state and counts; while a folder the mail screen lists or searches is first
   being indexed, a line above the list says how far it has come ([`requirements/mail-client.md`](requirements/mail-client.md) — *Index*).
 - **Single sign-on** (optional): "Sign in with …" an OpenID Connect provider, for users an admin
-  already created; nobody signs up through it. A user links the provider's sign-in on their
-  *Profile* page (and unlinks it there), or, when the instance says so, their first SSO sign-in
+  already created; nobody signs up through it. A user links the provider's sign-in in their
+  *Settings* (and unlinks it there), or, when the instance says so, their first SSO sign-in
   links by username. An admin may make it the only way in (*External sign-in only*, an
   [instance setting](GLOSSARY.md)): passwords are then refused and hidden, with an override in the
   environment in case the provider breaks. How: [`requirements/nonfunctional-requirements.md`](requirements/nonfunctional-requirements.md)
@@ -155,7 +168,7 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
   How: [`requirements/nonfunctional-requirements.md`](requirements/nonfunctional-requirements.md)
   — *Mail accounts*.
 - Where the instance reads and sends mail (mail or MCP), each user sets their own **mail limits**
-  on their *Profile* page: messages per hour, recipients per message, attachments per message (at
+  in their *Settings*: messages per hour, recipients per message, attachments per message (at
   most 25 MB), the window a message's text is read in and the size of a message moved to another
   account (at most 50 MB). They hold for the web and MCP alike,
   and no MCP tool changes them. Until changed, mailroom-core's defaults apply.
@@ -174,7 +187,7 @@ features.
   three**, so a deployment that never set it keeps everything; **empty means none**, the base
   only. A name that is no feature stops the API and the worker from starting.
 - **The base is always there:** users and sign-in (password and SSO), accounts and their sealed
-  secrets, the web app's *Profile*, *Accounts* and *Users* screens, and Postgres.
+  secrets, the web app's *Settings* and *Users* screens, and Postgres.
 - **A feature that is off runs nothing:** no routes, no worker, no screens. Without `filters`,
   accounts have no *Run filters* switch and the MCP server serves no `filters_*` tool group.
   Without `mcp`, there is no `/mcp`, no authorization server, no `/connect` consent screen and no
@@ -206,7 +219,7 @@ the folder being viewed, its changes pushed as server-sent events
 client's counts, lists, flags and indexing line follow, and desktop notifications of new mail
 in the folders each user chooses (*Desktop notifications* there; push notifications to devices
 with no tab open are under way, *Push notifications*: new mail is pushed once filters ran, the
-web's service worker shows it, with *Archive* and *Mark read* buttons, and the Profile's
+web's service worker shows it, with *Archive* and *Mark read* buttons, and the Settings'
 *Notifications* section turns each device on and off, tests it and lists them). A
 [search syntax](requirements/mail-client.md#search-syntax) (`from:ada is:unread`, with Gmail's
 `OR`, `-` and parentheses) is taken by MCP's
@@ -280,7 +293,7 @@ the index and live updates; tier 3 items arrive one at a time.
 **Maturity: Partial** — as specified in [`requirements/mcp.md`](requirements/mcp.md): `/mcp`,
 the `filters_*`, `mail_read`, `mail_organize`, `mail_draft`, `mail_send`, `mail_folders` and
 `audit_read` tools, `mail_transfer` in preview, the built-in
-authorization server with its `/connect` consent screen, connected apps on the profile and external issuer mode are in.
+authorization server with its `/connect` consent screen, connected apps in the settings and external issuer mode are in.
 
 - The app's own MCP server at `/mcp`, for each user's own data: accounts, folders, rule sets,
   dry runs and runs, in [tool groups](GLOSSARY.md) chosen by instance config, each client
@@ -300,7 +313,7 @@ authorization server with its `/connect` consent screen, connected apps on the p
   then approve the client; or, on the instance's say-so, through SSO only, for every connection),
   or tokens from an external issuer such as Authentik; each approval is
   a [connected app](GLOSSARY.md) the user can revoke.
-- **Personal API tokens:** a user makes a [token](GLOSSARY.md) on their profile for a script or a
+- **Personal API tokens:** a user makes a [token](GLOSSARY.md) in their settings for a script or a
   command-line client, with the tool groups, accounts and send ceiling an app would get, and an
   expiry if they like; it is shown once and revoked there. It works on the REST API, where it
   reaches what the tool groups cover, and on `/mcp`; account settings, sign-in, users, sessions
@@ -312,7 +325,7 @@ authorization server with its `/connect` consent screen, connected apps on the p
 
 **Maturity: Done** — the exports; reading a rule sets' export back is not built.
 
-The profile's *Your data* downloads, for the signed-in user alone (or a script, with a personal API
+The settings' *Your data* downloads, for the signed-in user alone (or a script, with a personal API
 token):
 
 - every [rule set](GLOSSARY.md) with its filters, as JSON, its accounts named by login
@@ -333,7 +346,7 @@ token):
 - Records outlive a removed account, go with their user, and are kept 90 days unless the instance says otherwise.
 - The user reviews their own trail on the *Activity* page, newest first, filtered by account, who
   acted, the app (a connected app or API token), action and result, each kept in the URL; every
-  connected app and API token on the profile links to its own, as does a record to its app's. An
+  connected app and API token in the settings links to its own, as does a record to its app's. An
   agent can list it through MCP.
   How: [`requirements/nonfunctional-requirements.md`](requirements/nonfunctional-requirements.md)
   — *Audit trail*.

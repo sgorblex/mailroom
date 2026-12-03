@@ -153,7 +153,7 @@ export function MailScreen(): ReactElement {
       <main className="flex-1 p-6">
         <p className="text-muted-foreground">
           {t('mail.noAccounts')}{' '}
-          <Link to="/accounts" className="text-foreground underline underline-offset-4">
+          <Link to="/settings/accounts" className="text-foreground underline underline-offset-4">
             {t('mail.goToAccounts')}
           </Link>
         </p>
