@@ -23,6 +23,7 @@ from mailroom.auth.users import time_zone_of
 from mailroom.errors import Refusal
 from mailroom.filters.transfers import ledger_uids
 from mailroom.models import MailIndexFolder, Vacation, VacationReplied
+from mailroom.models.mail_index import inbox_rows
 from mailroom_core import mail as core
 from mailroom_core import render
 
@@ -131,14 +132,13 @@ def today_of(db: Session, user_id: int, now: datetime | None = None) -> date:
 def inbox_indexed(db: Session, user_id: int, account_id: int) -> bool:
     """Whether the account's new mail in INBOX reaches ``queue_vacation_replies``: INBOX's index
     row on and synced (a folder still in its first sync, or off, stores no mail as new). On
-    Gmail, whose only row is All Mail's (INBOX is a label of it), that row's."""
+    Gmail, where INBOX is a label of All Mail, All Mail's (``inbox_rows``)."""
     rows = db.scalars(
         select(MailIndexFolder).where(
             MailIndexFolder.user_id == user_id, MailIndexFolder.account_id == account_id
         )
     ).all()
-    inbox = [row for row in rows if row.path.upper() == "INBOX"]
-    return any(row.enabled and row.state == "ready" for row in inbox or rows)
+    return any(row.enabled and row.state == "ready" for row in inbox_rows(rows))
 
 
 def in_inbox(message: IndexedMessage) -> bool:

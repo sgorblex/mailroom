@@ -209,6 +209,8 @@
     "notFound": "Questa vista non esiste più, o nomina un account che non c'è più.",
     "notIndexed_one": "Resta fuori, perché non è ancora indicizzata: {{folders}}.",
     "notIndexed_other": "Restano fuori, perché non sono ancora indicizzate: {{folders}}.",
+    "ageLimited_one": "La posta più vecchia del limite di età dell'indice resta fuori da: {{folders}}.",
+    "ageLimited_other": "La posta più vecchia del limite di età dell'indice resta fuori da: {{folders}}.",
     "everyFolder": "tutte le cartelle",
     "new": "Nuova vista",
     "edit": "Modifica…",
@@ -224,6 +226,28 @@
     "foldersFull": "Una vista contiene al massimo {{count}} cartelle: togline una per sceglierne un'altra.",
     "folderMissing": "{{folder}}: non trovata",
     "noFolders": "Questa vista non ha più cartelle: sono state eliminate, o il loro account rimosso. Modificala per sceglierne altre.",
+    "roles": {
+      "all_sent": "Tutta la posta inviata",
+      "all_drafts": "Tutte le bozze",
+      "all_archive": "Tutto l'archivio",
+      "all_junk": "Tutta la posta indesiderata",
+      "all_trash": "Tutto il cestino"
+    },
+    "showInSidebar": "Mostra nella barra laterale",
+    "offer": {
+      "junk_one": "La posta indesiderata di {{accounts}} è letta dal server ogni volta, perché non è indicizzata.",
+      "junk_other": "La posta indesiderata di {{accounts}} è letta dal server ogni volta, perché non è indicizzata.",
+      "trash_one": "Il cestino di {{accounts}} è letto dal server ogni volta, perché non è indicizzato.",
+      "trash_other": "I cestini di {{accounts}} sono letti dal server ogni volta, perché non sono indicizzati.",
+      "note": "L'indice tiene solo le intestazioni di ogni messaggio e apre questa vista più in fretta.",
+      "building": "Indicizzazione in corso, letta dal server fino ad allora: {{folders}}.",
+      "indexAll": "Indicizza tutto",
+      "indexIt": "Indicizza",
+      "indexAccount": "Indicizza {{account}}",
+      "settings": "Impostazioni dell'indice",
+      "started": "Indicizzazione avviata: la vista leggerà queste cartelle dall'indice quando saranno pronte.",
+      "failed": "Impossibile inserire le cartelle nell'indice."
+    },
     "errors": {
       "nameMissing": "Dai un nome alla vista.",
       "nameTaken": "Hai già una vista con questo nome.",
@@ -233,7 +257,8 @@
       "changeFailed": "Impossibile modificare la vista.",
       "nameInvalid": "La vista non può avere questo nome.",
       "foldersInvalid": "La vista non può essere salvata così: controlla il nome e le cartelle.",
-      "accountGone": "Un account di questa vista è stato rimosso."
+      "accountGone": "Un account di questa vista è stato rimosso.",
+      "shownFailed": "Impossibile salvare quali viste mostra la barra laterale."
     }
   },
   "search": {

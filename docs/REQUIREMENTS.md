@@ -207,8 +207,9 @@ web's service worker shows it, with *Archive* and *Mark read* buttons, and the P
 `messages_search` and the web client's search box, which shows its terms as chips and stays
 in the folder or view it was started from ([search scope](requirements/mail-client.md#search-scope));
 quick filters (unread, starred, with attachments) narrow the list shown.
-[Views](requirements/mail-client.md#views) (*All inboxes*, with INBOX's subfolders or without, and the user's saved views: folders of any
-accounts, or a search) are read from the index and kept in the web sidebar, where a search is saved
+[Views](requirements/mail-client.md#views) (*All inboxes*, with INBOX's subfolders or without; *All sent*, *All drafts*,
+*All archive*, *All junk* and *All trash*, by folder role, shown when the user chooses; and the user's saved views: folders of any
+accounts, or a search) are read from the index (a view by role reads its folders off it live) and kept in the web sidebar, where a search is saved
 as one and a view of folders is made or edited from each account's folder tree. A list, search or view read from the index can come
 [grouped by conversation](requirements/mail-client.md#conversations), as the web shows it unless the
 user turns that off: a conversation is a row, read as a thread and acted on whole. The web list is

@@ -405,16 +405,46 @@ export const MAX_VIEW_FOLDERS = 100
 const viewsSchema = z.object({ views: z.array(savedViewSchema) })
 
 export const ALL_INBOXES = 'all_inboxes'
-/** A saved view's id, or the built-in *All inboxes*. */
-export type ViewKey = number | typeof ALL_INBOXES
+/** The built-in views by folder role, each that folder of every account, and the role each reads, in the sidebar's order. */
+export const ROLE_VIEWS = {
+  all_sent: 'sent',
+  all_drafts: 'drafts',
+  all_archive: 'archive',
+  all_junk: 'junk',
+  all_trash: 'trash',
+} as const satisfies Record<string, FolderRole>
+export type RoleView = keyof typeof ROLE_VIEWS
+/** *All inboxes* and the views by role, in the sidebar's order. */
+export const BUILT_IN_VIEWS = [ALL_INBOXES, ...(Object.keys(ROLE_VIEWS) as RoleView[])] as const
+export type BuiltInView = typeof ALL_INBOXES | RoleView
+/** A saved view's id, or a built-in view. */
+export type ViewKey = number | BuiltInView
+
+export function isRoleView(value: unknown): value is RoleView {
+  return typeof value === 'string' && Object.hasOwn(ROLE_VIEWS, value)
+}
+
+export function isBuiltInView(value: unknown): value is BuiltInView {
+  return value === ALL_INBOXES || isRoleView(value)
+}
 
 const viewPageSchema = pageFields
   .extend({
     /** The view's folders left out, off the index or not ready; `*` for an account's every folder. */
     not_indexed: z.array(viewSourceSchema),
+    /** A view by role: its folders off the index, read live (`building`: switched on, not ready yet); absent from an older API. */
+    read_live: z.array(viewSourceSchema.extend({ building: z.boolean().default(false) })).default([]),
+    /** Its folders whose mail older than the index's age limit is left out (Gmail's All Mail in *All archive*). */
+    age_limited: z.array(viewSourceSchema).default([]),
   })
   .transform(withConversations)
-export type ViewPage = Omit<z.infer<typeof viewPageSchema>, 'conversations'> & { conversations?: Conversation[] | null }
+/** A folder a view by role reads live. */
+export type ReadLive = ViewSource & { building: boolean }
+export type ViewPage = Omit<z.infer<typeof viewPageSchema>, 'conversations' | 'read_live' | 'age_limited'> & {
+  conversations?: Conversation[] | null
+  read_live?: ReadLive[]
+  age_limited?: ViewSource[]
+}
 
 const viewsPath = `${base}/views`
 
@@ -454,7 +484,7 @@ export async function reorderViews(ids: number[]): Promise<SavedView[]> {
 }
 
 /**
- * A page of the view's messages, newest first, read from the index only; `grouped`, by
+ * A page of the view's messages, newest first, read from the index (a view by role reads its folders off it live); `grouped`, by
  * conversation; `subfolders`, *All inboxes* with INBOX's subfolders; `only`, the quick filters on.
  */
 export function viewMessages(

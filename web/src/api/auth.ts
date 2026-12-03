@@ -62,6 +62,7 @@ export function withRowAction(chosen: readonly RowAction[], action: RowAction, i
  * `index_max_age_days`: the user's own age limit of the mail index, in days; `null` for none (the instance's cap still holds).
  * `conversations`: whether the message lists are grouped by conversation.
  * `inbox_subfolders`: whether *All inboxes* takes in INBOX's subfolders; absent from an older API, which does not.
+ * `shown_views`: the built-in views the sidebar shows (`BUILT_IN_VIEWS`); absent from an older API, which has *All inboxes* alone.
  * `undo_send_seconds`: how long Send holds a message for an Undo; 0 sends at once.
  * `appearance`: how the app looks, the same on every device; absent from an older API, so its defaults.
  */
@@ -73,11 +74,12 @@ export const userSchema = z.object({
   index_max_age_days: z.number().nullable(),
   conversations: z.boolean(),
   inbox_subfolders: z.boolean().default(false),
+  shown_views: z.array(z.string()).default(() => ['all_inboxes']),
   undo_send_seconds: z.number(),
   appearance: appearanceSchema.catch(() => ({ ...DEFAULT_APPEARANCE })).default(() => ({ ...DEFAULT_APPEARANCE })),
 })
 export type User = z.infer<typeof userSchema>
-/** A user as the API may send one: `appearance` and `inbox_subfolders` may be missing, the former or partly unknown. */
+/** A user as the API may send one: `appearance`, `inbox_subfolders` and `shown_views` may be missing, the former or partly unknown. */
 export type UserJson = z.input<typeof userSchema>
 
 /** The optional parts of an instance, on top of the base that is always there. */
@@ -152,6 +154,11 @@ export function changeConversations(conversations: boolean): Promise<User> {
 /** Whether *All inboxes* takes in INBOX's subfolders. */
 export function changeInboxSubfolders(included: boolean): Promise<User> {
   return apiPutJson('/api/v1/auth/me/inbox-subfolders', { inbox_subfolders: included }, { schema: userSchema })
+}
+
+/** Which built-in views (`BUILT_IN_VIEWS`) the sidebar shows. */
+export function changeShownViews(views: readonly string[]): Promise<User> {
+  return apiPutJson('/api/v1/auth/me/shown-views', { shown_views: views }, { schema: userSchema })
 }
 
 /** The longest Send can wait for an Undo, in seconds (the server's limit too). */

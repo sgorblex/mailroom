@@ -5,14 +5,14 @@ a folder a read involves is not indexed and ready.
 A source is read from the index when its folder's row is on, ``ready`` and holds a UIDVALIDITY. A
 read of every folder leaves out a virtual one (All Mail, Flagged) off Gmail unless it is on. On
 Gmail (``X-GM-EXT-1``) INBOX and the label folders are All Mail's rows carrying their label
-(``gmail_label``), each with All Mail's ref, and counted from its rows (``label_counts``);
-Spam and Trash stay live. Rows are ordered newest first by arrival, then folder and UID: the
-index's cursor (version 3) keeps that key, so mail indexed meanwhile never shifts a page. A
-folder indexed under an age limit holds only the mail since its day: once its rows run out, the
-rest of it is read live (``BEFORE`` that day), and the cursor then carries the live one. A
-search's ``since`` and ``before`` are days of the user's time zone; a live read keeps the server's,
-but for that live tail, which asks a day more on each side and keeps the user's days
-(``tail_query``, ``in_days``).
+(``gmail_label``), each with All Mail's ref, and counted from its rows (``label_counts``); Spam and
+Trash, which All Mail leaves out, are folders of their own. Rows are ordered newest first by
+arrival, then folder and UID: the index's cursor (version 3) keeps that key, so mail indexed
+meanwhile never shifts a page. A folder indexed under an age limit holds only the mail since its
+day: once its rows run out, the rest of it is read live (``BEFORE`` that day), and the cursor then
+carries the live one. A search's ``since`` and ``before`` are days of the user's time zone; a live
+read keeps the server's, but for that live tail, which asks a day more on each side and keeps the
+user's days (``tail_query``, ``in_days``).
 
 Grouped by conversation (``read_conversations``), a read gives each conversation once, at its
 latest matching row, with the rest of its rows in the source read: within one account, those of
@@ -91,6 +91,9 @@ _SEEN: Final = "\\Seen"
 _FLAGGED: Final = "\\Flagged"
 INBOX_LABEL: Final = "\\Inbox"
 """The X-GM-LABELS label of Gmail's INBOX, which is a label view of All Mail."""
+NOT_ARCHIVED: Final = (INBOX_LABEL, "\\Sent", "\\Draft")
+"""The X-GM-LABELS labels of All Mail's rows Gmail's *All archive* leaves out: received mail
+archived is what is left."""
 _GMAIL_SPECIAL: Final = {
     "\\sent": "\\Sent",
     "\\drafts": "\\Draft",
@@ -98,8 +101,8 @@ _GMAIL_SPECIAL: Final = {
     "\\important": "\\Important",
 }
 """Gmail's special-use folders read from All Mail by the label X-GM-LABELS gives them."""
-_GMAIL_LIVE: Final = frozenset({"\\all", "\\junk", "\\trash"})
-"""All Mail is its own row; Spam and Trash, which All Mail leaves out, are never indexed."""
+_GMAIL_OWN: Final = frozenset({"\\all", "\\junk", "\\trash"})
+"""All Mail is its own row; so are Spam and Trash, which All Mail leaves out, once indexed."""
 _STALE: Final = "The folder changed since the previous page; start over without a cursor."
 
 
@@ -111,7 +114,7 @@ def gmail_label(folder: Folder) -> str | None:
     if folder.path.upper() == "INBOX":
         return INBOX_LABEL
     lowered = {flag.lower() for flag in folder.flags}
-    if lowered & _GMAIL_LIVE:
+    if lowered & _GMAIL_OWN:
         return None
     return next((_GMAIL_SPECIAL[f] for f in sorted(lowered) if f in _GMAIL_SPECIAL), folder.path)
 
@@ -124,7 +127,7 @@ def readable(query: SearchQuery | None) -> bool:
 @dataclass(frozen=True, slots=True)
 class IndexSource:
     """An indexed folder a read takes rows from: all of them, or on Gmail those carrying one of
-    ``labels``."""
+    ``labels``, but those carrying one of ``without``."""
 
     account: int
     folder: str
@@ -141,10 +144,13 @@ class IndexSource:
     row is listed under the first whose label it carries (``ListedSummary``)."""
     handled: HandledMark = STAR
     """What its account keeps Handled as, read afresh for each page (never in the cursor)."""
+    without: tuple[str, ...] = ()
+    """On Gmail, the labels whose rows it leaves out: INBOX's for *All archive*, All Mail
+    without INBOX."""
 
     def json(self) -> list[object]:
         labels = None if self.labels is None else list(self.labels)
-        return [
+        out: list[object] = [
             self.account,
             self.folder,
             self.uid_validity,
@@ -153,6 +159,7 @@ class IndexSource:
             list(self.live),
             [list(pair) for pair in self.listed],
         ]
+        return [*out, list(self.without)] if self.without else out
 
 
 @dataclass(frozen=True, slots=True)
@@ -420,6 +427,9 @@ def _of_sources(
         own = message.folder_id == source.folder_id
         if source.labels is not None:
             own = and_(own, message.labels.overlap(literal(list(source.labels), ARRAY(Text))))
+        if source.without:
+            left = message.labels.overlap(literal(list(source.without), ARRAY(Text)))
+            own = and_(own, not_(left))
         if query is not None and query.handled is not None:
             held = _is_handled(source.handled, message)
             own = and_(own, held if query.handled else not_(held))
@@ -849,7 +859,9 @@ class IndexCursor:
     live tail (``tail``: the folders read live, each with its day, and mailroom-core's cursor of
     that read, None before it began), or in both read side by side (``mixed``: sources none once
     their rows ran out, key None before the first row; tail none once the live read ended).
-    ``carried``: the failures carried on, as mailroom-core encodes them, None for none."""
+    ``carried``: the failures carried on, as mailroom-core encodes them, None for none. ``view``:
+    the view a page of it was read in (``service.view_messages``), which refuses it in another;
+    None for a list's or a search's."""
 
     mode: str
     sources: tuple[IndexSource, ...] = ()
@@ -857,6 +869,7 @@ class IndexCursor:
     tail: tuple[TailEntry, ...] = ()
     live: str | None = None
     carried: str | None = None
+    view: str | None = None
 
     @classmethod
     def index(
@@ -919,6 +932,8 @@ class IndexCursor:
             body = [[s.json() for s in self.sources], key, tail, self.live, self.carried]
         else:
             body = [tail, self.live, self.carried]
+        if self.view is not None:
+            body.append(self.view)
         text = json.dumps([CURSOR_VERSION, self.mode, *body], separators=(",", ":")).encode()
         if len(text) > _PACK_FROM:
             text = zlib.compress(text)
@@ -991,6 +1006,14 @@ def _optional_text(value: object) -> str | None:
 
 def _cursor(value: list[object]) -> IndexCursor:
     mode, *body = value
+    size = {INDEX: 3, MIXED: 5, TAIL: 3}.get(mode) if isinstance(mode, str) else None
+    if size is None or len(body) not in (size, size + 1):
+        raise ValueError
+    view = _optional_text(body.pop()) if len(body) > size else None
+    return replace(_cursor_body(mode, body), view=view)
+
+
+def _cursor_body(mode: object, body: list[object]) -> IndexCursor:
     if mode == INDEX and len(body) == 3:
         sources, key, carried = body
         if not isinstance(sources, list):
@@ -1028,13 +1051,16 @@ def _cursor(value: list[object]) -> IndexCursor:
 
 def _source(value: object) -> IndexSource:
     # A cursor given before rows named the folder they were listed under has no `listed`.
-    if not isinstance(value, list) or len(value) not in (6, 7):
+    if not isinstance(value, list) or len(value) not in (6, 7, 8):
         raise TypeError
     account, folder, uid_validity, folder_id, labels, live, *more = value
     listed = more[0] if more else []
+    without = more[1] if len(more) > 1 else []
     if labels is not None and not isinstance(labels, list):
         raise TypeError
     if not isinstance(live, list) or not isinstance(listed, list):
+        raise TypeError
+    if not isinstance(without, list):
         raise TypeError
     if not all(isinstance(pair, list) and len(pair) == 2 for pair in listed):
         raise TypeError
@@ -1047,6 +1073,7 @@ def _source(value: object) -> IndexSource:
         oldest=None,
         live=tuple(_text(path) for path in live),
         listed=tuple((_text(label), _text(path)) for label, path in listed),
+        without=tuple(_text(label) for label in without),
     )
 
 
@@ -1210,7 +1237,12 @@ def inbox_unread(db: Session, user_id: int, accounts: Sequence[int]) -> dict[int
         gmail = (
             select(MailIndexFolder.account_id, func.count().filter(unread))
             .select_from(_rows_with_folders())
-            .where(*_whole(user_id, rest), MailIndexMessage.gm_msgid.is_not(None))
+            .where(
+                *_whole(user_id, rest),
+                MailIndexMessage.gm_msgid.is_not(None),
+                # Spam and Trash, indexed apart, are not All Mail.
+                func.coalesce(MailIndexFolder.role, "").not_in(("junk", "trash")),
+            )
             .group_by(MailIndexFolder.account_id)
         )
         counts.update(db.execute(gmail).all())

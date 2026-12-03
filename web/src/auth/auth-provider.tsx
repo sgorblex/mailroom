@@ -4,6 +4,7 @@ import {
   changeAppearance as saveAppearance,
   changeConversations as saveConversations,
   changeInboxSubfolders as saveInboxSubfolders,
+  changeShownViews as saveShownViews,
   changeIndexMaxAge as saveIndexMaxAge,
   changeMarkReadSubfolders as saveMarkReadSubfolders,
   changeTimeZone as saveTimeZone,
@@ -123,6 +124,13 @@ export function AuthProvider({ children }: { children: ReactNode }): ReactElemen
     [updateUser],
   )
 
+  const changeShownViews = useCallback(
+    async (views: readonly string[]) => {
+      updateUser(await saveShownViews(views))
+    },
+    [updateUser],
+  )
+
   const changeUndoSend = useCallback(
     async (seconds: number) => {
       updateUser(await saveUndoSend(seconds))
@@ -155,8 +163,8 @@ export function AuthProvider({ children }: { children: ReactNode }): ReactElemen
   }, [])
 
   const value = useMemo<AuthContextValue>(
-    () => ({ ...state, features, signIn, signOut, changeTimeZone, changeMarkReadSubfolders, changeIndexMaxAge, changeConversations, changeInboxSubfolders, changeUndoSend, changeAppearance, recheck }),
-    [state, features, signIn, signOut, changeTimeZone, changeMarkReadSubfolders, changeIndexMaxAge, changeConversations, changeInboxSubfolders, changeUndoSend, changeAppearance, recheck],
+    () => ({ ...state, features, signIn, signOut, changeTimeZone, changeMarkReadSubfolders, changeIndexMaxAge, changeConversations, changeInboxSubfolders, changeShownViews, changeUndoSend, changeAppearance, recheck }),
+    [state, features, signIn, signOut, changeTimeZone, changeMarkReadSubfolders, changeIndexMaxAge, changeConversations, changeInboxSubfolders, changeShownViews, changeUndoSend, changeAppearance, recheck],
   )
   return <AuthContext value={value}>{children}</AuthContext>
 }

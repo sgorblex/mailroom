@@ -22,15 +22,19 @@ from mailroom.auth.sessions import (
 from mailroom.auth.sign_in_client import sign_in_client
 from mailroom.auth.throttle import LoginThrottle, client_key
 from mailroom.auth.users import (
+    BUILT_IN_VIEWS,
     INDEX_MAX_AGE_DAYS,
     UNDO_SEND_SECONDS,
+    BuiltInView,
     set_appearance,
     set_conversations,
     set_inbox_subfolders,
     set_index_max_age,
     set_mark_read_subfolders,
+    set_shown_views,
     set_time_zone,
     set_undo_send,
+    shown_views,
     user_by_username,
 )
 from mailroom.config.features import Feature, Features
@@ -62,6 +66,8 @@ class UserOut(BaseModel):
     """Whether the web's message lists are grouped by conversation."""
     inbox_subfolders: bool
     """Whether the web's *All inboxes* takes in INBOX's subfolders."""
+    shown_views: list[str]
+    """The built-in views the web's sidebar shows, in its order (``BUILT_IN_VIEWS``)."""
     undo_send_seconds: int
     """How long the web's Send holds a message for an Undo; 0 sends at once."""
     appearance: Appearance
@@ -77,6 +83,7 @@ class UserOut(BaseModel):
             index_max_age_days=user.index_max_age_days,
             conversations=user.conversations,
             inbox_subfolders=user.inbox_subfolders,
+            shown_views=shown_views(user),
             undo_send_seconds=user.undo_send_seconds,
             appearance=appearance_of(user.appearance),
         )
@@ -102,6 +109,12 @@ class InboxSubfoldersChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     inbox_subfolders: StrictBool
+
+
+class ShownViewsChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    shown_views: Annotated[list[BuiltInView], Field(max_length=len(BUILT_IN_VIEWS))]
 
 
 class IndexMaxAgeChange(BaseModel):
@@ -200,6 +213,15 @@ def change_inbox_subfolders(
     logger.info(
         "inbox_subfolders_changed", extra={"event": "inbox_subfolders_changed", "user_id": user.id}
     )
+    return UserOut.of(user)
+
+
+@auth_router.put("/me/shown-views")
+def change_shown_views(body: ShownViewsChange, db: DbSession, user: CurrentUser) -> UserOut:
+    """Which built-in views (*All inboxes*, *All sent*...) the web's sidebar shows. The answer
+    is the user."""
+    set_shown_views(db, user, body.shown_views)
+    logger.info("shown_views_changed", extra={"event": "shown_views_changed", "user_id": user.id})
     return UserOut.of(user)
 
 

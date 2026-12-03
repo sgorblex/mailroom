@@ -1,13 +1,47 @@
 import type { Account, AccountId } from '@/api/accounts.ts'
-import { ALL_INBOXES, type MailFolder, type SavedView, type SearchQuery, type ViewKey } from '@/api/mail.ts'
+import type { TFunction } from 'i18next'
+
+import {
+  ALL_INBOXES,
+  isBuiltInView,
+  isRoleView,
+  ROLE_VIEWS,
+  type BuiltInView,
+  type MailFolder,
+  type RoleView,
+  type SavedView,
+  type SearchQuery,
+  type ViewKey,
+} from '@/api/mail.ts'
 
 import { findNode, folderTree, listedSubfolders } from './folder-tree.ts'
 import type { IndexScope } from './index-progress.ts'
 import { lineOf, namedAccount, parseSearch } from './search-syntax.ts'
 import { isSameFolder } from './triage-context.ts'
 
-/** A view as the screen reads it: *All inboxes*, or one of the user's saved views. */
-export type ShownView = typeof ALL_INBOXES | SavedView
+/** A view as the screen reads it: a built-in view (*All inboxes*, a view by role), or one of the user's saved views. */
+export type ShownView = BuiltInView | SavedView
+
+/** The view `key` names: a built-in view, or the saved view of that id among `saved` (`undefined` while unknown). */
+export function viewOf(key: ViewKey, saved: readonly SavedView[] | undefined): ShownView | undefined {
+  return isBuiltInView(key) ? key : saved?.find((each) => each.id === key)
+}
+
+/** A built-in view's name, in the reader's language. */
+export function builtInViewName(t: TFunction, view: BuiltInView): string {
+  return view === ALL_INBOXES ? t('views.allInboxes') : t(`views.roles.${view}`)
+}
+
+/**
+ * The folder a view by role reads of an account whose folders are `listed`: the one with the
+ * role; for *All archive*, All Mail first where the account has one, as the server reads Gmail's
+ * (All Mail without INBOX, Sent and Drafts), a label named Archive being no archive there. The
+ * web cannot tell Gmail from a server with an `\All` folder of its own: there it watches All Mail.
+ */
+function roleViewFolder(view: RoleView, listed: readonly MailFolder[]): MailFolder | undefined {
+  const role = ROLE_VIEWS[view]
+  return (role === 'archive' ? listed.find((each) => each.role === 'all') : undefined) ?? listed.find((each) => each.role === role)
+}
 
 /**
  * Names a view's list (`inboxSubfolders`: *All inboxes* with INBOX's subfolders; `only`, the quick
@@ -43,8 +77,20 @@ export function savableLine(query: SearchQuery): string | null {
   return line === '' ? null : line
 }
 
-/** The folders a view of folders, or *All inboxes* (with INBOX's subfolders among those `listed`), reads; `null` for a search. */
+/**
+ * The folders a view of folders, *All inboxes* (with INBOX's subfolders among those `listed`) or a
+ * view by role (of the accounts `listed`) reads; `null` for a search, and for a view by role without `listed`.
+ */
 function viewFolders(view: ShownView, accounts: readonly AccountId[], listed: Listed | null): { account: AccountId; folder: string }[] | null {
+  if (isRoleView(view)) {
+    if (listed === null) {
+      return null
+    }
+    return accounts.flatMap((account) => {
+      const found = roleViewFolder(view, listed(account) ?? [])
+      return found === undefined ? [] : [{ account, folder: found.path }]
+    })
+  }
   if (view === ALL_INBOXES) {
     return accounts.flatMap((account) =>
       ['INBOX', ...(listed === null ? [] : inboxSubfolders(listed(account)))].map((folder) => ({ account, folder })),
@@ -102,6 +148,10 @@ export function viewUnread(
   withSubfolders = false,
   once: CountedOnce = () => undefined,
 ): number | null {
+  // Sent, drafts, archive, junk and trash: their unread mail asks nothing of the user.
+  if (isRoleView(view)) {
+    return null
+  }
   const read = viewFolders(view, accounts, withSubfolders ? folders : null)
   if (read === null) {
     return null
@@ -133,11 +183,11 @@ export function viewUnread(
 /**
  * The folder a view's actions are taken from, which a Gmail row (listed from All Mail's) is acted
  * on in: INBOX for *All inboxes*, none when it takes in subfolders; a search's `in:` (INBOX by default, none over every folder); its
- * folders' path when they all share it; else none. A row naming its own (`listed_folder`) is
- * acted on there whatever this says.
+ * folders' path when they all share it; else none, as for a view by role (each account's folder its own; Gmail's
+ * archive is All Mail itself). A row naming its own (`listed_folder`) is acted on there whatever this says.
  */
 export function viewFolder(view: ShownView | undefined, withSubfolders = false): string | undefined {
-  if (view === undefined) {
+  if (view === undefined || isRoleView(view)) {
     return undefined
   }
   if (view === ALL_INBOXES) {
@@ -176,7 +226,8 @@ export function viewInterest(scopes: readonly IndexScope[], most: number): { acc
  * What a view reads, as scopes live events are matched against: each folder, or the search's
  * folder (INBOX by default) of its account (every account by default); none for a search that no
  * longer reads. `listed`, for *All inboxes* with INBOX's subfolders: those of the folders listed;
- * `lists`, the folders listed, whose delimiter splits a search's subfolders.
+ * `lists`, the folders listed, whose delimiter splits a search's subfolders and which name the
+ * folder of each role (a view by role: those of the accounts listed so far).
  */
 export function viewScopes(
   view: ShownView,
@@ -191,11 +242,11 @@ export function viewScopes(
     subfolders: false,
     delimiter: null,
   })
-  const read = viewFolders(view, ids, listed)
+  const read = viewFolders(view, ids, isRoleView(view) ? lists : listed)
   if (read !== null) {
     return read.map(({ account, folder }) => scope([account], folder))
   }
-  if (view === ALL_INBOXES || view.query === null) {
+  if (isBuiltInView(view) || view.query === null) {
     return []
   }
   const parsed = parseSearch(view.query)

@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import json
 import logging
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast
@@ -22,6 +23,7 @@ from mailroom.mail.index import reads
 from mailroom.mail.index.reads import IndexCursor, decode_cursor
 from mailroom.mail.saved_views import MAX_VIEWS
 from mailroom.mail.service import read as read_service
+from mailroom.mail.service import views as views_service
 from mailroom.mail.service.views import view_sources
 from mailroom.models import MailIndexFolder, SavedView
 from mailroom_core.mail import (
@@ -1165,3 +1167,268 @@ def test_a_search_in_a_view_merges_the_index_with_its_folders_read_live(
         [["live 5", "indexed 4"], ["live 3", "indexed 2"], ["live 1"]],
         None,
     )
+
+
+# The built-in views by folder role.
+
+
+def _server(monkeypatch: pytest.MonkeyPatch, server: Any, reader: Any = None) -> None:
+    """The views' calls on ``server`` (``folders``, ``capabilities``), live reads by ``reader``
+    (``_live_reader``'s) when given."""
+    monkeypatch.setattr(views_service, "_call", lambda *args, **_: args[6](server))
+    if reader is not None:
+        monkeypatch.setattr(
+            views_service.core, "read_page", lambda _connections, *args, **kw: reader(*args, **kw)
+        )
+
+
+def test_a_view_by_role_reads_that_folder_of_every_account(
+    user_client: TestClient, db_session: Session, user: User, admin: User
+) -> None:
+    work = added(user_client, new_account("work"))
+    home = added(user_client, new_account("home"))
+    folders: dict[int, int] = {}
+    for account, sent in ((work, "Sent"), (home, "Sent Items")):
+        ready(db_session, user, account, "INBOX", role="inbox")
+        folders[account] = ready(db_session, user, account, sent, role="sent")
+    theirs = ready(db_session, admin, work, "Sent", role="sent")
+    db_session.add_all(
+        [
+            message(folders[work], user.id, 1, received=DAY, subject="w1"),
+            message(folders[home], user.id, 1, received=DAY + timedelta(hours=1), subject="h1"),
+            message(folders[work], user.id, 2, received=DAY + timedelta(hours=2), subject="w2"),
+            message(theirs, admin.id, 3, received=DAY + timedelta(hours=3), subject="theirs"),
+        ]
+    )
+    db_session.commit()
+
+    url = f"{VIEWS}/all_sent/messages"
+    # Every account's roles are known (each has its INBOX's): no server is asked.
+    first = user_client.get(url, params={"limit": 2}).json()
+    assert (_subjects(first), first["failures"], first["not_indexed"]) == (["w2", "h1"], [], [])
+    assert first["read_live"] == []
+    second = user_client.get(url, params={"limit": 2, "cursor": first["next_cursor"]}).json()
+    assert (_subjects(second), second["next_cursor"]) == (["w1"], None)
+    # An account without the role has nothing to show: All archive is empty.
+    assert _subjects(user_client.get(f"{VIEWS}/all_archive/messages").json()) == []
+    # Its cursor is the view's: another view refuses it.
+    for other in ("all_drafts", "all_inboxes"):
+        refused = user_client.get(
+            f"{VIEWS}/{other}/messages", params={"cursor": first["next_cursor"]}
+        )
+        assert (refused.status_code, _code(refused)) == (400, "invalid_argument")
+    inbox_cursor = user_client.get(f"{VIEWS}/all_inboxes/messages", params={"limit": 1}).json()
+    assert inbox_cursor["next_cursor"] is None  # no mail in the inboxes
+    subfolders = user_client.get(url, params={"subfolders": True})
+    assert (subfolders.status_code, _code(subfolders)) == (400, "invalid_argument")
+    assert user_client.get(f"{VIEWS}/all_mail/messages").status_code == 422
+
+    # A search in it reads those folders.
+    found = _search(user_client, view="all_sent", subject="h").json()
+    assert (_subjects(found), found["failures"]) == (["h1"], [])
+
+
+def test_junk_and_trash_off_the_index_are_read_live(
+    user_client: TestClient, db_session: Session, user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    work = added(user_client, new_account("work"))
+    home = added(user_client, new_account("home"))
+    for account in (work, home):
+        ready(db_session, user, account, "INBOX", role="inbox")
+    # Junk is off the index by default: read live, merged by date with home's, indexed.
+    ready(db_session, user, work, "Junk", role="junk", enabled=False, state="pending")
+    junk = ready(db_session, user, home, "Spam", role="junk")
+    db_session.add_all(
+        [
+            message(
+                junk, user.id, uid, received=DAY + timedelta(hours=uid), subject=f"indexed {uid}"
+            )
+            for uid in (0, 2, 4)
+        ]
+    )
+    db_session.commit()
+    live = _live_reader(
+        {
+            Source(work, "Junk"): [
+                (12, DAY + timedelta(hours=5)),
+                (11, DAY + timedelta(hours=3)),
+                (10, DAY + timedelta(hours=1)),
+            ]
+        }
+    )
+    plain = SimpleNamespace(
+        folders=lambda _: [], capabilities=lambda _: SimpleNamespace(gmail=False)
+    )
+    _server(monkeypatch, plain, live)
+    url = f"{VIEWS}/all_junk/messages"
+    pages: list[list[str]] = []
+    first = user_client.get(url, params={"limit": 2}).json()
+    assert first["read_live"] == [{"account_id": work, "folder": "Junk", "building": False}]
+    assert first["not_indexed"] == []
+    cursor = first["next_cursor"]
+    pages.append(_subjects(first))
+    while cursor is not None:
+        page = user_client.get(url, params={"limit": 2, "cursor": cursor}).json()
+        assert page["read_live"] == []
+        pages.append(_subjects(page))
+        cursor = page["next_cursor"]
+    assert pages == [
+        ["live 12", "indexed 4"],
+        ["live 11", "indexed 2"],
+        ["live 10", "indexed 0"],
+    ]
+    # Unread only, as a folder's quick filter: the index's rows and the live ones alike.
+    assert user_client.get(url, params={"unread": True}).status_code == 200
+    # Switched on and still being built: read live, and said so.
+    row = db_session.scalars(select(MailIndexFolder).where(MailIndexFolder.path == "Junk")).one()
+    row.enabled = True
+    db_session.commit()
+    building = user_client.get(url, params={"limit": 2}).json()["read_live"]
+    assert building == [{"account_id": work, "folder": "Junk", "building": True}]
+
+
+def test_a_view_by_role_names_an_account_it_cannot_read(
+    user_client: TestClient, db_session: Session, user: User
+) -> None:
+    work = added(user_client, new_account("work"))
+    home = added(user_client, new_account("home"))
+    ready(db_session, user, work, "INBOX", role="inbox")
+    ready(db_session, user, work, "Trash", role="trash", enabled=False, state="pending")
+    db_session.commit()
+    # Work's Trash is off the index and its server is asked whether it is Gmail's; home's roles
+    # are unknown and its server is asked which folder is its Trash: neither can be reached.
+    page = user_client.get(f"{VIEWS}/all_trash/messages").json()
+    failed = {(f["account_id"], f["folder"], f["code"]) for f in page["failures"]}
+    assert failed == {(work, "Trash", "unreachable"), (home, None, "unreachable")}
+    assert (page["messages"], page["next_cursor"]) == ([], None)
+
+
+def test_gmail_archive_is_received_mail_archived_and_sent_its_label(
+    user_client: TestClient, db_session: Session, user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gmail = added(user_client, new_account("gmail"))
+    every = ready(db_session, user, gmail, ALL_MAIL, role="all")
+    spam = ready(db_session, user, gmail, "[Gmail]/Spam", role="junk")
+    for uid, labels, subject in (
+        (1, ["\\Inbox"], "inbox"),
+        (2, [], "kept"),
+        (3, ["\\Sent"], "sent"),
+        (4, ["\\Inbox", "Work"], "inbox work"),
+        (5, ["Work"], "work"),
+        (6, ["\\Draft"], "draft"),
+        (7, ["Home"], "home"),
+    ):
+        db_session.add(
+            message(
+                every,
+                user.id,
+                uid,
+                labels=labels,
+                received=DAY + timedelta(hours=uid),
+                subject=subject,
+            )
+        )
+    db_session.add(message(spam, user.id, 1, received=DAY, subject="spam"))
+    db_session.commit()
+    _server(
+        monkeypatch,
+        SimpleNamespace(
+            folders=lambda _: GMAIL, capabilities=lambda _: SimpleNamespace(gmail=True)
+        ),
+    )
+
+    # All Mail without INBOX, Sent and Drafts: received mail that was archived.
+    url = f"{VIEWS}/all_archive/messages"
+    archive = user_client.get(url, params={"limit": 2}).json()
+    assert (_subjects(archive), archive["not_indexed"]) == (["home", "work"], [])
+    assert archive["age_limited"] == []
+    rest = user_client.get(url, params={"cursor": archive["next_cursor"]}).json()
+    assert _subjects(rest) == ["kept"]
+    # Acted on from All Mail itself: the row names no folder of its own.
+    assert archive["messages"][0]["listed_folder"] is None
+    # A search in it leaves them out too, on every page.
+    found = _search(user_client, view="all_archive", unread=True).json()
+    assert (_subjects(found), found["failures"]) == (["home", "work", "kept"], [])
+    first = _search(user_client, view="all_archive", unread=True, limit=1).json()
+    more = _search(user_client, view="all_archive", unread=True, cursor=first["next_cursor"])
+    assert _subjects(more.json()) == ["work", "kept"]
+
+    sent = user_client.get(f"{VIEWS}/all_sent/messages").json()
+    assert _subjects(sent) == ["sent"]
+    assert sent["messages"][0]["listed_folder"] == "[Gmail]/Sent Mail"
+    # Spam, once switched on, is indexed on its own.
+    assert _subjects(user_client.get(f"{VIEWS}/all_junk/messages").json()) == ["spam"]
+
+    # Under an age limit, All Mail's older mail is not read live: it is named as left out.
+    row = db_session.get(MailIndexFolder, every)
+    assert row is not None
+    row.oldest_indexed = DAY.date()
+    db_session.commit()
+    limited = user_client.get(url).json()
+    assert _subjects(limited) == ["home", "work", "kept"]
+    assert limited["age_limited"] == [{"account_id": gmail, "folder": ALL_MAIL}]
+    assert limited["read_live"] == []
+
+    # All Mail off the index: All archive cannot be read live (it would be INBOX's too), nor
+    # searched.
+    row.state = "pending"
+    db_session.commit()
+    left = user_client.get(url).json()
+    assert (left["messages"], left["read_live"]) == ([], [])
+    assert left["not_indexed"] == [{"account_id": gmail, "folder": ALL_MAIL}]
+    nothing = _search(user_client, view="all_archive", unread=True).json()
+    assert (nothing["messages"], nothing["failures"]) == ([], [])
+
+
+def test_a_role_views_cursor_reads_only_that_roles_folders(
+    user_client: TestClient, db_session: Session, user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    work = added(user_client, new_account("work"))
+    ready(db_session, user, work, "INBOX", role="inbox")
+    ready(db_session, user, work, "Junk", role="junk", enabled=False, state="pending")
+    ready(db_session, user, work, "Secret", enabled=False, state="pending")
+    live = _live_reader(
+        {
+            Source(work, "Junk"): _at((12, 5), (11, 3)),
+            Source(work, "Secret"): _at((22, 4)),
+        }
+    )
+    plain = SimpleNamespace(
+        folders=lambda _: [], capabilities=lambda _: SimpleNamespace(gmail=False)
+    )
+    _server(monkeypatch, plain, live)
+    url = f"{VIEWS}/all_junk/messages"
+    first = user_client.get(url, params={"limit": 1}).json()
+    resumed = decode_cursor(first["next_cursor"])
+    assert resumed is not None
+    assert resumed.tail == ((work, "Junk", None),)
+    forged = replace(resumed, tail=((work, "Secret", None),)).encode()
+    refused = user_client.get(url, params={"cursor": forged})
+    assert (refused.status_code, _code(refused)) == (400, "invalid_argument")
+    assert _subjects(user_client.get(url, params={"cursor": first["next_cursor"]}).json()) == [
+        "live 11"
+    ]
+    # Nor does a folder's list or a search take a view's cursor.
+    taken = _search(user_client, view="all_junk", unread=True, cursor=first["next_cursor"])
+    assert (taken.status_code, _code(taken)) == (400, "invalid_argument")
+
+
+def test_a_gmail_role_view_lists_the_folders_once(
+    user_client: TestClient, db_session: Session, user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gmail = added(user_client, new_account("gmail"))
+    every = ready(db_session, user, gmail, ALL_MAIL, role="all")
+    db_session.add(message(every, user.id, 1, labels=["\\Sent"], subject="sent"))
+    db_session.commit()
+    listed: list[int] = []
+
+    def folders(account: int) -> Any:
+        listed.append(account)
+        return GMAIL
+
+    _server(
+        monkeypatch,
+        SimpleNamespace(folders=folders, capabilities=lambda _: SimpleNamespace(gmail=True)),
+    )
+    assert _subjects(user_client.get(f"{VIEWS}/all_sent/messages").json()) == ["sent"]
+    assert listed == [gmail]

@@ -177,14 +177,17 @@ def resync_in(db: Session, user_id: int, folders: Iterable[tuple[int, str]]) -> 
 def labelled_folders(
     db: Session, user_id: int, accounts: Iterable[int]
 ) -> Sequence[MailIndexFolder]:
-    """Of ``accounts``, the folders on the index whose rows carry Gmail's message ids: All Mail's,
-    which a label's folder, without a row of its own, is read from."""
+    """Of ``accounts``, the folders on the index that a label's folder, without a row of its own,
+    is read from: Gmail's All Mail, a row whose messages carry Gmail's ids and whose role is
+    ``all`` (or not written yet: Spam's and Trash's, folders of their own, get theirs with the
+    row)."""
     labelled = (
         select(MailIndexFolder)
         .where(
             MailIndexFolder.user_id == user_id,
             MailIndexFolder.account_id.in_(sorted(accounts)),
             MailIndexFolder.enabled,
+            func.coalesce(MailIndexFolder.role, "all") == "all",
             exists().where(
                 MailIndexMessage.folder_id == MailIndexFolder.id,
                 MailIndexMessage.gm_msgid.is_not(None),

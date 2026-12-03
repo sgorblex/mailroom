@@ -217,7 +217,7 @@ def test_virtual_folders_are_off_by_default_but_can_be_switched_on(
     assert _by_path(mailbox.get("/index/accounts/1"))["Virtual/All"]["state"] == "pending"
 
 
-def test_on_gmail_only_all_mail_is_indexed(
+def test_on_gmail_all_mail_is_indexed_and_spam_and_trash_may_be(
     mailbox: Mailbox, db_session: Session, user: User, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     gmail = Capabilities(
@@ -245,19 +245,28 @@ def test_on_gmail_only_all_mail_is_indexed(
     assert {path: folder["indexed_as"] for path, folder in folders.items()} == {
         "INBOX": "label",
         "[Gmail]/All Mail": "folder",
-        "[Gmail]/Spam": "live",
-        "[Gmail]/Trash": "live",
+        "[Gmail]/Spam": "folder",
+        "[Gmail]/Trash": "folder",
         "Receipts": "label",
     }
-    assert [row.path for row in db_session.scalars(select(MailIndexFolder))] == ["[Gmail]/All Mail"]
+    rows = db_session.scalars(select(MailIndexFolder).order_by(MailIndexFolder.path))
+    assert [(row.path, row.enabled, row.role) for row in rows] == [
+        ("[Gmail]/All Mail", True, "all"),
+        ("[Gmail]/Spam", False, "junk"),
+        ("[Gmail]/Trash", False, "trash"),
+    ]
     assert folders["INBOX"]["enabled"] is True
     assert (folders["INBOX"]["state"], folders["INBOX"]["indexed"]) == ("pending", None)
     assert folders["INBOX"]["total"] == 3
     assert folders["[Gmail]/Spam"]["enabled"] is False
 
-    for path in ("INBOX", "[Gmail]/Spam"):
+    for path in ("INBOX", "Receipts"):
         refused = mailbox.client.put(SWITCH, json={"folder": path, "enabled": False})
         assert detail(refused) == (409, "index_gmail_label")
+    # Spam and Trash are folders of their own, never chosen until the user does.
+    chosen = mailbox.client.put(SWITCH, json={"folder": "[Gmail]/Trash", "enabled": True})
+    assert chosen.status_code == 200
+    assert _by_path(mailbox.get("/index/accounts/1"))["[Gmail]/Trash"]["state"] == "pending"
     switched = mailbox.client.put(SWITCH, json={"folder": "[Gmail]/All Mail", "enabled": False})
     assert switched.status_code == 200
     folders = _by_path(mailbox.get("/index/accounts/1"))

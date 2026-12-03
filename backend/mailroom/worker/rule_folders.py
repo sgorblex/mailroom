@@ -50,6 +50,7 @@ from mailroom.models import (
     RuleSet,
     UserSession,
 )
+from mailroom.models.mail_index import inbox_rows
 from mailroom.push import new_mail
 from mailroom.push.devices import has_live_device
 from mailroom_core.mail import MailError, indexed_messages
@@ -134,7 +135,7 @@ def check_rule_folders(
         _forget(db, user_id, account_id, ())
         db.commit()
         return
-    indexed = _indexed(db, user_id, account_id)
+    indexed, every = _indexed(db, user_id, account_id)
     before = _statuses(db, user_id, account_id)
     db.commit()
     store = user_store(mailboxes.engine, user_id)
@@ -144,7 +145,7 @@ def check_rule_folders(
             return
         with mailboxes.lease(user_id, load_accounts(store).revision) as connections:
             gmail = connections.capabilities(account_id).gmail
-            all_mail = next(iter(indexed.values())) if gmail and len(indexed) == 1 else None
+            all_mail = every if gmail else None
 
             def ours(folder: Folder) -> bool:
                 path = inbox_folded(folder.path)
@@ -257,18 +258,20 @@ def _labelled(folder: Folder) -> bool:
     return label is not None and (label == INBOX_LABEL or not label.startswith("\\"))
 
 
-def _indexed(db: Session, user_id: int, account_id: int) -> dict[str, int]:
-    """The account's folders the index keeps, with the mail client: path and id."""
+def _indexed(db: Session, user_id: int, account_id: int) -> tuple[dict[str, int], int | None]:
+    """The account's folders the index keeps, with the mail client: path and id; and, when it
+    keeps it, the id of the folder INBOX's mail is stored in but INBOX (Gmail's All Mail:
+    ``inbox_rows``)."""
     if not features_from_env().mail:
-        return {}
-    rows = db.execute(
-        select(MailIndexFolder.path, MailIndexFolder.id).where(
-            MailIndexFolder.user_id == user_id,
-            MailIndexFolder.account_id == account_id,
-            MailIndexFolder.enabled,
+        return {}, None
+    rows = db.scalars(
+        select(MailIndexFolder).where(
+            MailIndexFolder.user_id == user_id, MailIndexFolder.account_id == account_id
         )
-    )
-    return {inbox_folded(path): folder_id for path, folder_id in rows}
+    ).all()
+    indexed = {inbox_folded(row.path): row.id for row in rows if row.enabled}
+    main = (row.id for row in inbox_rows(rows) if row.enabled and row.path != "INBOX")
+    return indexed, next(main, None)
 
 
 def _compare(

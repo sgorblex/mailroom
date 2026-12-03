@@ -1,6 +1,7 @@
 import { createContext, useContext, useMemo } from 'react'
 
 import { DEFAULT_APPEARANCE, type Appearance, type Feature, type User } from '@/api/auth.ts'
+import { ALL_INBOXES, isBuiltInView, type BuiltInView } from '@/api/mail.ts'
 import { writableTimeZone } from '@/lib/time-zone.ts'
 
 export type AuthState =
@@ -26,6 +27,8 @@ export type AuthContextValue = AuthState & {
   changeConversations: (conversations: boolean) => Promise<void>
   /** Saves whether *All inboxes* takes in INBOX's subfolders; rejects with the API error. */
   changeInboxSubfolders: (included: boolean) => Promise<void>
+  /** Saves which built-in views the sidebar shows; rejects with the API error. */
+  changeShownViews: (views: readonly BuiltInView[]) => Promise<void>
   /** Saves how long Send holds a message for an Undo (0: none); rejects with the API error. */
   changeUndoSend: (seconds: number) => Promise<void>
   /** Saves some of the appearance choices, kept over the others; rejects with the API error. */
@@ -84,6 +87,21 @@ export function useInboxSubfolders(): { included: boolean; change: (included: bo
   const auth = useContext(AuthContext)
   const signedIn = auth?.status === 'signed-in' ? auth : null
   return { included: signedIn?.user.inbox_subfolders ?? false, change: signedIn?.changeInboxSubfolders ?? notSignedIn }
+}
+
+const ONLY_ALL_INBOXES: readonly BuiltInView[] = [ALL_INBOXES]
+
+/**
+ * The built-in views the sidebar shows: the signed-in user's choice, else (outside an
+ * `AuthProvider`) *All inboxes* alone. `change` saves it and rejects with the API error, or when
+ * nobody is signed in.
+ */
+export function useShownViews(): { shown: readonly BuiltInView[]; change: (views: readonly BuiltInView[]) => Promise<void> } {
+  const auth = useContext(AuthContext)
+  const signedIn = auth?.status === 'signed-in' ? auth : null
+  const kept = signedIn?.user.shown_views
+  const shown = useMemo(() => (kept === undefined ? ONLY_ALL_INBOXES : kept.filter(isBuiltInView)), [kept])
+  return { shown, change: signedIn?.changeShownViews ?? notSignedIn }
 }
 
 /**

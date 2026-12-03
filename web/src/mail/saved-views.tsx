@@ -4,20 +4,26 @@ import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { Bookmark, Folders, MoreHorizontal, Plus, Search } from 'lucide-react'
+import { Bookmark, Eye, Folders, MoreHorizontal, Plus, Search } from 'lucide-react'
 
 import type { Account, AccountId } from '@/api/accounts.ts'
 import { ApiRequestError } from '@/api/http.ts'
 import {
   ALL_INBOXES,
+  BUILT_IN_VIEWS,
   changeView,
   createFolderView,
   createView,
   deleteView,
   foldersUnread,
+  isBuiltInView,
+  isRoleView,
   MAX_VIEW_FOLDERS,
+  ROLE_VIEWS,
   renameView,
   reorderViews,
+  setIndexFolder,
+  type BuiltInView,
   type MailFolder,
   type SavedView,
   type SearchQuery,
@@ -26,7 +32,7 @@ import {
   type ViewSource,
 } from '@/api/mail.ts'
 import { useAccountName } from '@/accounts/accounts-context.ts'
-import { useInboxSubfolders } from '@/auth/auth-context.ts'
+import { useInboxSubfolders, useShownViews } from '@/auth/auth-context.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Dialog } from '@/components/ui/dialog.tsx'
 import { Input } from '@/components/ui/input.tsx'
@@ -37,10 +43,10 @@ import { Buttons } from './folder-dialogs.tsx'
 import { folderTree, type FolderNode } from './folder-tree.ts'
 import { MAIL_NS } from './i18n.ts'
 import { mailErrorMessage } from './messages.ts'
-import { ALL_MESSAGES_KEY, foldersUnreadKey, LIST_KEPT, messagesKey, useListedFolders, VIEWS_KEY, viewsQuery } from './queries.ts'
-import { ALL_INBOXES_ICON } from './role-icons.ts'
+import { ALL_MESSAGES_KEY, foldersUnreadKey, indexStatusKey, LIST_KEPT, messagesKey, useListedFolders, VIEWS_KEY, viewsQuery } from './queries.ts'
+import { ALL_INBOXES_ICON, ROLE_ICONS } from './role-icons.ts'
 import { isSameFolder, useAccountFolders } from './triage-context.ts'
-import { overlappingFolders, savableLine, viewUnread, type CountedOnce, type ShownView } from './views.ts'
+import { builtInViewName, overlappingFolders, savableLine, viewUnread, type CountedOnce, type ShownView } from './views.ts'
 
 /** As the server keeps them: a name of 1-100 characters, trimmed. */
 const MAX_VIEW_NAME = 100
@@ -73,10 +79,11 @@ type ViewAction = 'save' | 'folders' | 'change'
 type ViewDialog = { kind: 'new' } | { kind: 'edit'; view: SavedView } | { kind: 'rename'; view: SavedView } | { kind: 'delete'; view: SavedView }
 
 /**
- * The sidebar's views: *All inboxes* and the user's saved views, each opening its list, with the
- * unread count of its folders where they are listed already. "New view" makes a view of folders;
- * each saved view's menu edits a view of folders (its name and folders) or renames a search, moves
- * or deletes it.
+ * The sidebar's views: the built-in views the user shows (*All inboxes*, then those by role, chosen
+ * in "Show in sidebar") and their saved views, each opening its list, with the unread count of its
+ * folders where they are listed already (none for a view by role). "New view" makes a view of
+ * folders; each saved view's menu edits a view of folders (its name and folders) or renames a
+ * search, moves or deletes it.
  */
 export function ViewsSection({
   accounts,
@@ -97,6 +104,12 @@ export function ViewsSection({
   // Every account's folders, listed once, so that the counts are whole without opening each.
   const listed = useListedFolders(ids, true)
   const { included } = useInboxSubfolders()
+  const { shown, change: changeShown } = useShownViews()
+  // A choice not saved yet, and the saves in turn: a second toggle before the first is saved
+  // builds on it, and the server keeps the last.
+  const pendingShown = useRef<readonly BuiltInView[] | null>(null)
+  const savingShown = useRef<Promise<void>>(Promise.resolve())
+  const [shownMenu, setShownMenu] = useState<HTMLElement | null>(null)
   const [menu, setMenu] = useState<{ view: SavedView; anchor: HTMLElement } | null>(null)
   const [dialog, setDialog] = useState<ViewDialog | null>(null)
   const [notice, setNotice] = useState<{ text: string; alert: boolean } | null>(null)
@@ -154,6 +167,27 @@ export function ViewsSection({
     return items
   }
 
+  function toggleShown(view: BuiltInView): void {
+    setNotice(null)
+    const base = pendingShown.current ?? shown
+    const next = BUILT_IN_VIEWS.filter((each) => (each === view ? !base.includes(each) : base.includes(each)))
+    pendingShown.current = next
+    const saved = savingShown.current.then(() => changeShown(next))
+    savingShown.current = saved.then(
+      () => undefined,
+      () => undefined,
+    )
+    void saved
+      .catch(() => {
+        setNotice({ text: t('views.errors.shownFailed'), alert: true })
+      })
+      .finally(() => {
+        if (pendingShown.current === next) {
+          pendingShown.current = null
+        }
+      })
+  }
+
   function done(kind: 'rename' | 'delete', view: SavedView): void {
     setDialog(null)
     if (kind === 'rename') {
@@ -174,28 +208,52 @@ export function ViewsSection({
         <h2 id={headingId} className="text-sm font-medium">
           {t('views.title')}
         </h2>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label={t('views.new')}
-          title={t('views.new')}
-          className="text-muted-foreground hover:text-foreground pointer-coarse:size-8"
-          onClick={() => {
-            setNotice(null)
-            setDialog({ kind: 'new' })
-          }}
-        >
-          <Plus aria-hidden="true" />
-        </Button>
+        <div className="flex items-center">
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={t('views.showInSidebar')}
+            aria-haspopup="menu"
+            aria-expanded={shownMenu !== null}
+            title={t('views.showInSidebar')}
+            className="text-muted-foreground hover:text-foreground pointer-coarse:size-8"
+            // The menu's click-outside does not see this press: a second click closes the menu.
+            onPointerDown={(event) => {
+              event.stopPropagation()
+            }}
+            onClick={(event) => {
+              setNotice(null)
+              setShownMenu(shownMenu === null ? event.currentTarget : null)
+            }}
+          >
+            <Eye aria-hidden="true" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={t('views.new')}
+            title={t('views.new')}
+            className="text-muted-foreground hover:text-foreground pointer-coarse:size-8"
+            onClick={() => {
+              setNotice(null)
+              setDialog({ kind: 'new' })
+            }}
+          >
+            <Plus aria-hidden="true" />
+          </Button>
+        </div>
       </div>
       <ul aria-labelledby={headingId} className="flex flex-col gap-px">
-        <ViewRow
-          view={ALL_INBOXES}
-          name={t('views.allInboxes')}
-          accountId={accountId}
-          current={current === ALL_INBOXES}
-          unread={viewUnread(ALL_INBOXES, ids, listed, included)}
-        />
+        {shown.map((view) => (
+          <ViewRow
+            key={view}
+            view={view}
+            name={builtInViewName(t, view)}
+            accountId={accountId}
+            current={current === view}
+            unread={viewUnread(view, ids, listed, view === ALL_INBOXES && included)}
+          />
+        ))}
         {saved.map((view) => (
           <ViewRow
             key={view.id}
@@ -228,6 +286,23 @@ export function ViewsSection({
         <p role="alert" className="px-2 text-xs">
           {notice.text}
         </p>
+      )}
+      {shownMenu !== null && (
+        <Menu
+          label={t('views.showInSidebar')}
+          anchor={shownMenu}
+          items={BUILT_IN_VIEWS.map((view) => ({
+            id: view,
+            label: builtInViewName(t, view),
+            checked: shown.includes(view),
+            onSelect: () => {
+              toggleShown(view)
+            },
+          }))}
+          onClose={() => {
+            setShownMenu(null)
+          }}
+        />
       )}
       {menu !== null && (
         <Menu
@@ -293,12 +368,18 @@ function ViewRow({
   accountId: AccountId
   current: boolean
   unread: number | null
-  /** Opens the view's menu under the given button; none for *All inboxes*. */
+  /** Opens the view's menu under the given button; none for a built-in view. */
   onMenu?: (anchor: HTMLElement) => void
 }): ReactElement {
   const { t } = useTranslation(MAIL_NS)
-  const key: ViewKey = view === ALL_INBOXES ? ALL_INBOXES : view.id
-  const Icon = view === ALL_INBOXES ? ALL_INBOXES_ICON : view.query === null ? Folders : Search
+  const key: ViewKey = isBuiltInView(view) ? view : view.id
+  const Icon = isRoleView(view)
+    ? ROLE_ICONS[ROLE_VIEWS[view]]
+    : view === ALL_INBOXES
+      ? ALL_INBOXES_ICON
+      : view.query === null
+        ? Folders
+        : Search
   const counted = unread !== null && unread > 0
   return (
     <li
@@ -849,19 +930,121 @@ export function NotIndexedNotice({
     queryKey: messagesKey(source, null),
     queryFn: ({ signal }) => loadPage(null, signal),
     // The list's triage and live merges may write the cached page again without it.
-    select: (page: Partial<ViewPage>) => page.not_indexed ?? [],
+    select: (page: Partial<ViewPage>) => ({ left: page.not_indexed ?? [], limited: page.age_limited ?? [] }),
     ...LIST_KEPT,
   })
-  const left = first.data ?? []
-  if (left.length === 0) {
+  const left = first.data?.left ?? []
+  const limited = first.data?.limited ?? []
+  if (left.length === 0 && limited.length === 0) {
     return null
   }
-  const folders = left
-    .map((each) => `${accountName(each.account_id)}: ${each.folder === '*' ? t('views.everyFolder') : each.folder}`)
-    .join('; ')
+  const named = (sources: readonly ViewSource[]): string =>
+    sources.map((each) => `${accountName(each.account_id)}: ${each.folder === '*' ? t('views.everyFolder') : each.folder}`).join('; ')
   return (
-    <p role="status" className="text-xs text-muted-foreground">
-      {t('views.notIndexed', { count: left.length, folders })}
-    </p>
+    <div role="status" className="flex flex-col text-xs text-muted-foreground">
+      {left.length > 0 && <p>{t('views.notIndexed', { count: left.length, folders: named(left) })}</p>}
+      {limited.length > 0 && <p>{t('views.ageLimited', { count: limited.length, folders: named(limited) })}</p>}
+    </div>
+  )
+}
+
+/**
+ * Above *All junk* and *All trash*: while the view reads some accounts' folders live, as they are
+ * off the index, an offer to index them (headers only, as the index keeps every folder), each
+ * account's or all at once, and a link to the index settings that choose them; those switched on
+ * already, which the index is still building, are only named.
+ */
+export function IndexOffer({
+  view,
+  source,
+  loadPage,
+}: {
+  view: 'all_junk' | 'all_trash'
+  source: string
+  loadPage: (cursor: string | null, signal: AbortSignal) => Promise<ViewPage>
+}): ReactElement | null {
+  const { t } = useTranslation(MAIL_NS)
+  const accountName = useAccountName()
+  const queryClient = useQueryClient()
+  const [busy, setBusy] = useState(false)
+  const [outcome, setOutcome] = useState<{ text: string; alert: boolean } | null>(null)
+  const first = useQuery({
+    queryKey: messagesKey(source, null),
+    queryFn: ({ signal }) => loadPage(null, signal),
+    // The list's triage and live merges may write the cached page again without it.
+    select: (page: Partial<ViewPage>) => page.read_live ?? [],
+    ...LIST_KEPT,
+  })
+  const read = first.data ?? []
+  const live = read.filter((each) => !each.building)
+  const building = read.filter((each) => each.building)
+  // "Indexing started" says so while the folders are still read live (being built); a failure
+  // stays until the next try.
+  const said = outcome !== null && (outcome.alert || read.length > 0) ? outcome : null
+  if (read.length === 0 && said === null) {
+    return null
+  }
+  const accounts = [...new Set(live.map((each) => each.account_id))]
+
+  async function index(folders: readonly ViewSource[]): Promise<void> {
+    setBusy(true)
+    setOutcome(null)
+    try {
+      for (const folder of folders) {
+        await setIndexFolder(folder.account_id, folder.folder, true)
+        void queryClient.invalidateQueries({ queryKey: indexStatusKey(folder.account_id) })
+      }
+      setOutcome({ text: t('views.offer.started'), alert: false })
+    } catch (error) {
+      setOutcome({ text: mailErrorMessage(t, error, t('views.offer.failed')), alert: true })
+    } finally {
+      setBusy(false)
+      void queryClient.invalidateQueries({ queryKey: messagesKey(source, null) })
+    }
+  }
+
+  const kind = view === 'all_junk' ? 'junk' : 'trash'
+  return (
+    <div className="flex flex-col items-start gap-2 rounded-md border px-3 py-2 text-sm">
+      {live.length > 0 && (
+        <>
+          <p>{t(`views.offer.${kind}`, { count: accounts.length, accounts: accounts.map((each) => accountName(each)).join(', ') })}</p>
+          <p className="text-xs text-muted-foreground">{t('views.offer.note')}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" disabled={busy} onClick={() => void index(live)}>
+              {accounts.length > 1 ? t('views.offer.indexAll') : t('views.offer.indexIt')}
+            </Button>
+            {accounts.length > 1 &&
+              accounts.map((account) => (
+                <Button
+                  key={account}
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => void index(live.filter((each) => each.account_id === account))}
+                >
+                  {t('views.offer.indexAccount', { account: accountName(account) })}
+                </Button>
+              ))}
+            <Link to="/profile" hash="mail" className="text-sm underline underline-offset-2">
+              {t('views.offer.settings')}
+            </Link>
+          </div>
+        </>
+      )}
+      {building.length > 0 && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {t('views.offer.building', { folders: building.map((each) => `${accountName(each.account_id)}: ${each.folder}`).join('; ') })}
+        </p>
+      )}
+      {said !== null &&
+        (said.alert ? (
+          <p role="alert">{said.text}</p>
+        ) : (
+          <p role="status" className="text-xs text-muted-foreground">
+            {said.text}
+          </p>
+        ))}
+    </div>
   )
 }

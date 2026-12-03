@@ -1,20 +1,24 @@
 """The user's saved views (``app.saved_view``; ``docs/requirements/mail-client.md``, *Views*):
 some folders of any of their accounts, or a search in the search syntax, named and ordered in the
-sidebar, and the built-in *All inboxes* (INBOX of every account, with its subfolders or
-without), which is no row. Each is read from the mail index only (``service.view_messages``).
+sidebar, and the built-in views, which are no rows: *All inboxes* (INBOX of every account, with
+its subfolders or without) and the views by folder role (*All sent*, *All drafts*, *All archive*,
+*All junk*, *All trash*: that folder of every account). Each is read from the mail index
+(``service.view_messages``); a view by role reads its folders off the index live. Which built-in
+views the sidebar shows is the user's (``user.shown_views``).
 A folder renamed or deleted, or an account removed, is followed by the views
 (``mailroom.mail.view_scopes``); the views go with their user."""
 
 from __future__ import annotations
 
 import logging
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Final, Literal
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from mailroom.accounts.service import account_not_found
+from mailroom.auth.users import BUILT_IN_VIEWS, BuiltInView
 from mailroom.errors import Refusal
 from mailroom.mail import service
 from mailroom.mail.index.reads import inbox_subfolders
@@ -23,10 +27,11 @@ from mailroom.models import SavedView
 from mailroom_core.mail import SearchQuery, Source
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
     from sqlalchemy.orm import Session
 
+    from mailroom.accounts.service import Via
     from mailroom.context import AppContext
     from mailroom.mail.search_syntax import ParsedSearch
 
@@ -34,8 +39,20 @@ logger = logging.getLogger(__name__)
 
 type AllInboxes = Literal["all_inboxes"]
 ALL_INBOXES: Final[AllInboxes] = "all_inboxes"
-type ViewKey = int | AllInboxes
-"""A saved view's id, or the built-in *All inboxes*."""
+type RoleViewKey = Literal["all_sent", "all_drafts", "all_archive", "all_junk", "all_trash"]
+type ViewKey = int | BuiltInView
+"""A saved view's id, or a built-in view."""
+ROLE_VIEWS: Final[Mapping[str, service.ViewRole]] = {
+    "all_sent": "sent",
+    "all_drafts": "drafts",
+    "all_archive": "archive",
+    "all_junk": "junk",
+    "all_trash": "trash",
+}
+"""The built-in views by folder role, each that folder of every account, in the sidebar's order."""
+BUILT_IN: Final = BUILT_IN_VIEWS
+"""The built-in views, in the sidebar's order; which the sidebar shows is the user's
+(``mailroom.auth.users.shown_views``)."""
 MAX_VIEWS: Final = 100
 """Of one user."""
 MAX_SOURCES: Final = 100
@@ -267,28 +284,57 @@ def narrowed(
     )
 
 
-def shown_view(db: Session, user_id: int, key: ViewKey, *, subfolders: bool) -> SavedView | None:
+@dataclass(frozen=True, slots=True)
+class RoleView:
+    """A built-in view by folder role: that folder of every account."""
+
+    key: RoleViewKey
+    role: service.ViewRole
+
+
+type Shown = SavedView | RoleView | None
+"""A view to read: a saved one, one by role, or (None) *All inboxes*."""
+
+
+def shown_view(db: Session, user_id: int, key: ViewKey, *, subfolders: bool) -> Shown:
     """The view ``key`` names (None: *All inboxes*); ``not_found`` for one that is not the
-    user's, ``invalid_argument`` for a saved one with ``subfolders``: its folders are its own."""
+    user's, ``invalid_argument`` for another than *All inboxes* with ``subfolders``: its folders
+    are its own."""
     if key == ALL_INBOXES:
         return None
-    view = owned_view(db, user_id, key)
+    view = RoleView(key, ROLE_VIEWS[key]) if isinstance(key, str) else owned_view(db, user_id, key)
     if subfolders:
         raise Refusal("invalid", "invalid_argument", "Only All inboxes takes in subfolders.")
     return view
 
 
+def view_tag(key: ViewKey) -> str:
+    """How a cursor names the view it was read in."""
+    return str(key)
+
+
 def searched_folders(
-    ctx: AppContext, db: Session, user_id: int, key: ViewKey, *, subfolders: bool = False
-) -> list[Source]:
-    """The folders of the view, which a search in it reads; ``invalid_argument`` for a view that
-    is a search itself: its criteria are the caller's to ask for."""
+    ctx: AppContext,
+    db: Session,
+    user_id: int,
+    key: ViewKey,
+    *,
+    subfolders: bool = False,
+    via: Via = "web",
+) -> tuple[list[Source], set[Source]]:
+    """The folders of the view, which a search in it reads, and among them the Gmail All Mail
+    folders read as *All archive* (``service.RoleSources``), which the search reads so too;
+    ``invalid_argument`` for a view that is a search itself: its criteria are the caller's to ask
+    for."""
     view = shown_view(db, user_id, key, subfolders=subfolders)
-    if view is not None and view.sources is None:
+    if isinstance(view, SavedView) and view.sources is None:
         msg = "That view is a search: search with its terms instead."
         raise Refusal("invalid", "invalid_argument", msg)
-    sources, _ = reading(ctx, db, user_id, view, subfolders=subfolders)
-    return sources
+    if isinstance(view, RoleView):
+        found = service.role_view_sources(ctx, user_id, view.role, via=via)
+        return found.sources, found.archives
+    sources, _ = reading(ctx, db, user_id, view, subfolders=subfolders, via=via)
+    return sources, set()
 
 
 def _inboxes(ctx: AppContext, db: Session, user_id: int, *, subfolders: bool) -> list[Source]:
@@ -304,15 +350,24 @@ def _inboxes(ctx: AppContext, db: Session, user_id: int, *, subfolders: bool) ->
 
 
 def reading(
-    ctx: AppContext, db: Session, user_id: int, view: SavedView | None, *, subfolders: bool = False
+    ctx: AppContext,
+    db: Session,
+    user_id: int,
+    view: Shown,
+    *,
+    subfolders: bool = False,
+    via: Via = "web",
 ) -> tuple[list[Source], SearchQuery | None]:
     """What ``service.view_messages`` reads for ``view`` (None: *All inboxes*, with
-    ``subfolders`` INBOX's subfolders too). A search reads
+    ``subfolders`` INBOX's subfolders too; a view by role, that folder of each account whose
+    server could say, on Gmail All Mail for *All archive*). A search reads
     ``in:``'s folder (``*``: every folder), else INBOX, of ``account:``'s account, else of
     every account, as ``POST /search`` does; ``not_found`` for an account that is not the
     user's."""
     if view is None:
         return _inboxes(ctx, db, user_id, subfolders=subfolders), None
+    if isinstance(view, RoleView):
+        return service.role_view_sources(ctx, user_id, view.role, via=via).sources, None
     if view.sources is not None:
         return [Source(int(account), str(path)) for account, path in view.sources], None
     # Checked when saved; refused, not a failure, should the syntax have changed since.

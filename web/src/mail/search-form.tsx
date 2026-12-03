@@ -4,7 +4,7 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { ListFilter, Search, X } from 'lucide-react'
 
 import type { AccountId, Account } from '@/api/accounts.ts'
-import { SEARCH_FLAG_FIELDS, type SearchQuery } from '@/api/mail.ts'
+import { isRoleView, SEARCH_FLAG_FIELDS, type SearchQuery } from '@/api/mail.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { buttonVariants } from '@/components/ui/button-variants.ts'
 import { Input } from '@/components/ui/input.tsx'
@@ -15,6 +15,7 @@ import { SaveViewButton } from './saved-views.tsx'
 import { ALL_MAIL, searchedIn, type SearchScope } from './search-scope.ts'
 import { listQuery, type QuickFilter } from './route-search.ts'
 import { MAIL_NS } from './i18n.ts'
+import { builtInViewName } from './views.ts'
 import {
   accountTerm,
   flagValues,
@@ -259,9 +260,10 @@ export function SearchForm({
   const chips = lexed.terms.filter((term) => term.key !== null || term.value !== '')
   // A quote left open hides where the line's terms end: the form waits for it to be closed.
   const locked = lexed.unterminated
-  const viewName = scope.view?.name ?? t('views.allInboxes')
+  const builtIn = scope.view !== null && isRoleView(scope.view.id) ? builtInViewName(t, scope.view.id) : null
+  const viewName = scope.view?.name ?? builtIn ?? t('views.allInboxes')
   const scopeName =
-    scope.view !== null ? (scope.view.name ?? t('views.allInboxesSubfolders')) : placeName(scope.account, scope.folder)
+    scope.view !== null ? (scope.view.name ?? builtIn ?? t('views.allInboxesSubfolders')) : placeName(scope.account, scope.folder)
   const searchedName = inView ? scopeName : placeName(searchedAccount, searchedFolder)
   // Widening what is asked for: nothing is, with the box empty and no search shown.
   const asks = query !== undefined || line.trim() !== '' || gmailQuery.trim() !== ''

@@ -3,7 +3,7 @@ whether that is done. Not open to API tokens."""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Annotated, Literal
+from typing import TYPE_CHECKING, Annotated
 from uuid import UUID
 
 from fastapi import Request
@@ -12,7 +12,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from mailroom.api.deps import Context, CurrentUser, DbSession
 from mailroom.api.routes.mail._shared import mail_router
 from mailroom.api.routes.mail.folders import FolderPath
+from mailroom.auth.users import BuiltInView
 from mailroom.mail import saved_views, service
+from mailroom.models import SavedView
 from mailroom_core.config import MAX_SAFE_INTEGER
 
 if TYPE_CHECKING:
@@ -32,12 +34,12 @@ class RefreshList(BaseModel):
 
 
 class RefreshView(BaseModel):
-    """A view's messages: a saved view's id, or ``all_inboxes`` (with ``subfolders``, INBOX's
-    subfolders too)."""
+    """A view's messages: a saved view's id, or a built-in view (``all_inboxes``, with
+    ``subfolders`` INBOX's subfolders too; a view by role)."""
 
     model_config = ConfigDict(extra="forbid")
 
-    view: _Id | Literal["all_inboxes"]
+    view: _Id | BuiltInView
     subfolders: bool = False
 
 
@@ -63,8 +65,10 @@ def refresh(
     service.admit_refresh(limit, user.id)
     if isinstance(body, RefreshView):
         view = saved_views.shown_view(db, user.id, body.view, subfolders=body.subfolders)
-        sources, _ = saved_views.reading(ctx, db, user.id, view, subfolders=body.subfolders)
-        if view is not None and view.subfolders:
+        sources, _ = saved_views.reading(
+            ctx, db, user.id, view, subfolders=body.subfolders, via=ctx.origin.via
+        )
+        if isinstance(view, SavedView) and view.subfolders:
             sources = [
                 with_subfolders
                 for source in sources

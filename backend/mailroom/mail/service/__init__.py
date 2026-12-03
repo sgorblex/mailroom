@@ -136,7 +136,14 @@ from mailroom.mail.service.send import (
     send_test,
 )
 from mailroom.mail.service.snooze import SnoozeView, list_snoozes, snooze, wake_now
-from mailroom.mail.service.views import TEXT_REFUSED, ViewPage, view_messages
+from mailroom.mail.service.views import (
+    TEXT_REFUSED,
+    RoleSources,
+    ViewPage,
+    ViewRole,
+    role_view_sources,
+    view_messages,
+)
 
 __all__ = [
     "ALL_ACCOUNTS",
@@ -174,10 +181,12 @@ __all__ = [
     "Prefill",
     "Printable",
     "Quotas",
+    "RoleSources",
     "ScheduledView",
     "SendView",
     "SnoozeView",
     "ViewPage",
+    "ViewRole",
     "account_by_name",
     "account_ids",
     "account_keywords",
@@ -227,6 +236,7 @@ __all__ = [
     "refresh_limit",
     "refresh_running",
     "rename_folder",
+    "role_view_sources",
     "save_draft",
     "schedule_later",
     "schedule_send",

@@ -1,9 +1,10 @@
-"""The user's saved views and the built-in *All inboxes*: listing, creating, changing, deleting
-and ordering them, and a view's messages, read from the mail index only."""
+"""The user's saved views and the built-in ones (*All inboxes*, the views by folder role):
+listing, creating, changing, deleting and ordering the saved ones, and a view's messages, read
+from the mail index (a view by role reads its folders off the index live)."""
 
 from __future__ import annotations
 
-from typing import Annotated, Any, Literal, Self
+from typing import Annotated, Any, Self
 
 from fastapi import Path, Query
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -12,11 +13,13 @@ from mailroom.api.deps import Context, CurrentUser, DbSession
 from mailroom.api.routes.mail._shared import mail_router
 from mailroom.api.routes.mail.folders import FolderPath
 from mailroom.api.routes.mail.read import PAGE_SIZE, Cursor, Group, Limit, MessagePage
+from mailroom.auth.users import BuiltInView
 from mailroom.mail import saved_views, service
 from mailroom.models import SavedView
 from mailroom_core.config import MAX_SAFE_INTEGER
 
 ViewId = Annotated[int, Path(ge=1, le=MAX_SAFE_INTEGER)]
+ShownViewKey = Annotated[int, Field(ge=1, le=MAX_SAFE_INTEGER)] | BuiltInView
 ViewName = Annotated[str, Field(min_length=1, max_length=saved_views.MAX_NAME)]
 ViewQuery = Annotated[str, Field(min_length=1, max_length=service.MAX_TERM)]
 
@@ -115,9 +118,20 @@ class NotIndexed(BaseModel):
     """``*``: the account's every folder (a search's ``in:*``)."""
 
 
+class ReadLive(NotIndexed):
+    building: bool = False
+    """Switched on the index, which is still building it: read live until it is ready."""
+
+
 class ViewPage(MessagePage):
     not_indexed: list[NotIndexed]
     """The view's folders left out, off the index or not ready yet; on the first page only."""
+    read_live: list[ReadLive] = Field(default_factory=list)
+    """A view by role: its folders off the index or not ready yet, read live; on the first page
+    only."""
+    age_limited: list[NotIndexed] = Field(default_factory=list)
+    """Its folders whose mail older than the index's age limit is left out, not read live
+    (Gmail's All Mail in *All archive*); on the first page only."""
 
 
 @mail_router.get("/views")
@@ -171,8 +185,12 @@ def delete_view(view_id: ViewId, db: DbSession, user: CurrentUser) -> None:
 @mail_router.get("/views/{view_id}/messages")
 def view_messages(
     view_id: Annotated[
-        Annotated[int, Field(ge=1, le=MAX_SAFE_INTEGER)] | Literal["all_inboxes"],
-        Path(description="A saved view's id, or all_inboxes: INBOX of every account."),
+        ShownViewKey,
+        Path(
+            description="A saved view's id, or a built-in view: all_inboxes (INBOX of every "
+            "account), all_sent, all_drafts, all_archive, all_junk or all_trash (that folder of "
+            "every account)."
+        ),
     ],
     ctx: Context,
     db: DbSession,
@@ -187,10 +205,16 @@ def view_messages(
     flagged: Annotated[bool, Query(description="Starred messages only.")] = False,
     has_attachment: Annotated[bool, Query(description="Messages with attachments only.")] = False,
 ) -> ViewPage:
-    """The view's messages, newest first, from the mail index only; narrowed by the quick
-    filters on, as a folder's list is."""
+    """The view's messages, newest first, from the mail index (a view by role reads its folders
+    off it live); narrowed by the quick filters on, as a folder's list is."""
     view = saved_views.shown_view(db, user.id, view_id, subfolders=subfolders)
-    sources, query = saved_views.reading(ctx, db, user.id, view, subfolders=subfolders)
+    role = view.role if isinstance(view, saved_views.RoleView) else None
+    if role is None:
+        sources, query = saved_views.reading(
+            ctx, db, user.id, view, subfolders=subfolders, via=ctx.origin.via
+        )
+    else:
+        sources, query = [], None
     narrowed = saved_views.narrowed(
         query, unread=unread, flagged=flagged, has_attachment=has_attachment
     )
@@ -204,10 +228,13 @@ def view_messages(
         user.id,
         sources,
         narrowed,
+        view=saved_views.view_tag(view_id),
+        role=role,
         limit=limit,
         cursor=cursor,
         group=group == "thread",
-        subfolders=view is not None and view.subfolders,
+        subfolders=isinstance(view, SavedView) and view.subfolders,
+        via=ctx.origin.via,
     )
     page = MessagePage.of(read.page)
     return ViewPage(
@@ -216,4 +243,9 @@ def view_messages(
         failures=page.failures,
         conversations=page.conversations,
         not_indexed=[NotIndexed(account_id=s.account, folder=s.folder) for s in read.not_indexed],
+        read_live=[
+            ReadLive(account_id=s.account, folder=s.folder, building=s in read.building)
+            for s in read.read_live
+        ],
+        age_limited=[NotIndexed(account_id=s.account, folder=s.folder) for s in read.age_limited],
     )

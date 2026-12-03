@@ -379,6 +379,32 @@ def test_a_folder_without_a_row_syncs_the_gmail_folder_holding_its_mail(
     assert queued(db_session) == [all_mail]
 
 
+def test_on_gmail_the_labels_folders_are_read_from_all_mail_never_spam_or_trash(
+    user_client: TestClient,
+    db_session: Session,
+    sessions: sessionmaker[Session],
+    user: User,
+    account: int,
+) -> None:
+    """Spam's and Trash's rows carry X-GM-MSGID too: All Mail, by its role, is the labelled
+    folder; with All Mail off there is none."""
+    all_mail = folder(db_session, user, account, "[Gmail]/All Mail", role="all")
+    spam = folder(db_session, user, account, "[Gmail]/Spam", role="junk")
+    trash = folder(db_session, user, account, "[Gmail]/Trash", role="trash")
+    for row_id, gm_msgid in ((all_mail, 1), (spam, 2), (trash, 3)):
+        db_session.add(message(row_id, user.id, 1, gm_msgid=gm_msgid))
+    db_session.commit()
+    items = [AuditItem(account=account, folder="Work", uid=3, seen=True, result="ok")]
+    writes.organized(sessions, user.id, items, [], refs=[ref(account, "Work", 3)])
+    assert queued(db_session) == [all_mail]
+
+    db_session.execute(
+        text("UPDATE app.mail_index_folder SET enabled = false WHERE id = :id"), {"id": all_mail}
+    )
+    db_session.commit()
+    assert writes.labelled_folders(db_session, user.id, [account]) == []
+
+
 def test_a_folder_off_the_index_is_left_alone(
     db_session: Session, sessions: sessionmaker[Session], user: User, account: int
 ) -> None:

@@ -578,6 +578,43 @@ def test_on_gmail_all_mail_stands_for_inbox(
     assert dict(wanted.inbox) == {(user.id, work): "[Gmail]/All Mail"}
 
 
+@pytest.mark.parametrize("spam_on", [False, True])
+def test_on_gmail_all_mail_stands_for_inbox_beside_spam_and_trash(
+    user_client: TestClient, db_session: Session, user: User, spam_on: bool
+) -> None:
+    """Gmail's Spam and Trash rows leave All Mail, known by its role, standing for INBOX."""
+    work = add_account(user_client)
+    all_mail = index_folder(db_session, user, work, "[Gmail]/All Mail", role="all")
+    index_folder(db_session, user, work, "[Gmail]/Spam", role="junk", enabled=spam_on)
+    index_folder(db_session, user, work, "[Gmail]/Trash", role="trash", enabled=False)
+    wanted = wanted_folders(db_session, NOW, rules=True, index=True)
+    assert dict(wanted.index) == {(user.id, work, "[Gmail]/All Mail"): all_mail}
+    assert dict(wanted.inbox) == {(user.id, work): "[Gmail]/All Mail"}
+
+    # All Mail off: Spam is no INBOX.
+    db_session.execute(
+        text("UPDATE app.mail_index_folder SET enabled = false WHERE id = :id"), {"id": all_mail}
+    )
+    db_session.commit()
+    wanted = wanted_folders(db_session, NOW, rules=True, index=True)
+    assert dict(wanted.index) == {}
+    assert dict(wanted.inbox) == {}
+
+
+def test_on_gmail_all_mail_without_its_role_yet_stands_for_inbox(
+    user_client: TestClient, db_session: Session, user: User
+) -> None:
+    """Before an index turn writes All Mail's role, Spam's and Trash's rows, which get theirs
+    with the row, leave it the only row without one."""
+    work = add_account(user_client)
+    all_mail = index_folder(db_session, user, work, "[Gmail]/All Mail")
+    index_folder(db_session, user, work, "[Gmail]/Spam", role="junk", enabled=False)
+    index_folder(db_session, user, work, "[Gmail]/Trash", role="trash", enabled=False)
+    wanted = wanted_folders(db_session, NOW, rules=True, index=True)
+    assert dict(wanted.index) == {(user.id, work, "[Gmail]/All Mail"): all_mail}
+    assert dict(wanted.inbox) == {(user.id, work): "[Gmail]/All Mail"}
+
+
 def test_on_gmail_all_mail_s_watch_stands_for_inbox_s_rule_sets(
     user_client: TestClient,
     db_session: Session,

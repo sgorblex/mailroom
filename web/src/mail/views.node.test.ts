@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { Account } from '@/api/accounts.ts'
 import type { MailFolder, SavedView } from '@/api/mail.ts'
 
-import { overlappingFolders, savableLine, viewFolder, viewInterest, viewScopes, viewSource, viewUnread } from './views.ts'
+import { overlappingFolders, savableLine, viewFolder, viewInterest, viewOf, viewScopes, viewSource, viewUnread } from './views.ts'
 
 const folder = (path: string, unread: number): MailFolder => ({
   path,
@@ -180,5 +180,42 @@ describe("a view's live interest", () => {
       [[1], true, '/'],
       [[2], true, '.'],
     ])
+  })
+})
+
+describe('a view by folder role', () => {
+  const role = (path: string, kind: MailFolder['role']): MailFolder => ({ ...folder(path, 5), role: kind })
+  const lists: Record<number, MailFolder[]> = {
+    1: [role('INBOX', 'inbox'), role('Sent', 'sent'), role('Archive', 'archive')],
+    // A Gmail label named Archive gets that role from its name: All Mail is still the archive.
+    2: [role('INBOX', 'inbox'), role('[Gmail]/All Mail', 'all'), role('[Gmail]/Sent Mail', 'sent'), role('Archive', 'archive')],
+  }
+  const listed = (account: number): MailFolder[] | undefined => lists[account]
+
+  it("reads that folder of each account listed, Gmail's archive being All Mail", () => {
+    expect(viewScopes('all_sent', accounts, null, listed).map((each) => [each.accounts, each.folder])).toEqual([
+      [[1], 'Sent'],
+      [[2], '[Gmail]/Sent Mail'],
+    ])
+    expect(viewScopes('all_archive', accounts, null, listed).map((each) => [each.accounts, each.folder])).toEqual([
+      [[1], 'Archive'],
+      [[2], '[Gmail]/All Mail'],
+    ])
+    expect(viewScopes('all_trash', accounts, null, listed)).toEqual([])
+    // Before any account's folders are listed, nothing is known to be its.
+    expect(viewScopes('all_sent', accounts)).toEqual([])
+  })
+
+  it('counts no unread mail and acts from each row\'s own folder', () => {
+    expect(viewUnread('all_sent', [1, 2], listed)).toBeNull()
+    expect(viewUnread('all_junk', [1, 2], listed)).toBeNull()
+    expect(viewFolder('all_archive')).toBeUndefined()
+    expect(overlappingFolders('all_sent', [1, 2], listed)).toEqual([])
+  })
+
+  it('is a built-in view, whatever the saved views', () => {
+    expect(viewOf('all_trash', undefined)).toBe('all_trash')
+    expect(viewOf(1, [view({})])).toEqual(view({}))
+    expect(viewOf(2, [view({})])).toBeUndefined()
   })
 })

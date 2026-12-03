@@ -3,9 +3,10 @@
 Each folder of an account gets its row (``app.mail_index_folder``) the first time the index sees
 it, switched on but for the Junk role's and, off Gmail, a virtual folder's (``\\All`` or
 ``\\Flagged``), which only repeats mail kept elsewhere. On Gmail (``X-GM-EXT-1``, never by host
-name) only All Mail is indexed, with each message's labels: INBOX and the label folders are read
-from it, and Spam and Trash, which All Mail leaves out, stay live. Switching a folder off deletes
-its messages' rows; its reads go live as before the index.
+name) All Mail is indexed, with each message's labels: INBOX and the label folders are read from
+it; Spam and Trash, which All Mail leaves out, are folders of their own, off until switched on.
+Each row keeps its folder's role as last listed, for the views by role. Switching a folder off
+deletes its messages' rows; its reads go live as before the index.
 
 The age limit is the user's ``index_max_age_days`` capped by ``MAILROOM_INDEX_MAX_AGE_DAYS``: the
 smaller of the two, none when neither is set.
@@ -19,7 +20,7 @@ from datetime import date, datetime
 from typing import TYPE_CHECKING, Any, Final, Literal, cast
 
 from pydantic import BaseModel
-from sqlalchemy import delete, select, update
+from sqlalchemy import case, delete, null, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from mailroom.auth.users import INDEX_MAX_AGE_DAYS
@@ -43,7 +44,7 @@ logger = logging.getLogger(__name__)
 MAX_AGE_ENV: Final = "MAILROOM_INDEX_MAX_AGE_DAYS"
 GMAIL_LABEL: Final = "index_gmail_label"
 _GMAIL_LABEL_TEXT: Final = (
-    "On Gmail only All Mail is indexed: the other folders are read from it, or live."
+    "On Gmail only All Mail, Spam and Trash are indexed: the other folders are read from All Mail."
 )
 
 type IndexedAs = Literal["folder", "label", "live"]
@@ -107,11 +108,9 @@ def effective_max_age(user_days: int | None) -> int | None:
 
 
 def _indexed_as(folder: Folder, gmail: bool, all_mail: bool) -> IndexedAs:
-    if not gmail or folder.role == "all":
+    if not gmail or folder.role in ("all", "junk", "trash"):
         return "folder"
-    if folder.role in ("junk", "trash") or not all_mail:
-        return "live"
-    return "label"
+    return "label" if all_mail else "live"
 
 
 def _kinds(gmail: bool, folders: Sequence[Folder]) -> list[tuple[Folder, IndexedAs]]:
@@ -131,8 +130,10 @@ def virtual(folder: Folder) -> bool:
 
 
 def _on_by_default(folder: Folder, gmail: bool) -> bool:
-    """Junk is off; so, off Gmail, a virtual folder."""
-    return folder.role != "junk" and (gmail or not virtual(folder))
+    """Junk is off; so, off Gmail, a virtual folder, and on Gmail Trash."""
+    if gmail:
+        return folder.role not in ("junk", "trash")
+    return folder.role != "junk" and not virtual(folder)
 
 
 def _first_sight(
@@ -149,6 +150,7 @@ def _first_sight(
             "account_id": account_id,
             "path": folder.path,
             "enabled": _on_by_default(folder, gmail),
+            "role": folder.role,
         }
         for folder, kind in kinds
         if kind == "folder"
@@ -172,7 +174,8 @@ def discover_folders(
     """Bring the account's rows in step with its folder listing (without STATUS): a row for each
     indexable folder first seen, as ``index_status`` gives it, and none for a folder no longer
     listed (deleted, or renamed: its new name is a folder first seen), its messages' rows going
-    with it; and which of them are INBOX's subfolders. Commits; returns how many rows went."""
+    with it; and which of them are INBOX's subfolders, and each one's role. Commits; returns how
+    many rows went."""
     gmail = connections.capabilities(account_id).gmail
     folders = connections.folders(account_id)
     listed = [folder for folder in folders if folder.selectable]
@@ -187,14 +190,18 @@ def discover_folders(
         )
     )
     inside = MailIndexFolder.path.in_([] if gmail else _inbox_subfolders(folders))
+    mine = (MailIndexFolder.user_id == user_id, MailIndexFolder.account_id == account_id)
     db.execute(
         update(MailIndexFolder)
-        .where(
-            MailIndexFolder.user_id == user_id,
-            MailIndexFolder.account_id == account_id,
-            MailIndexFolder.inbox_subfolder.is_distinct_from(inside),
-        )
+        .where(*mine, MailIndexFolder.inbox_subfolder.is_distinct_from(inside))
         .values(inbox_subfolder=inside)
+    )
+    roles = {folder.path: folder.role for folder, kind in kinds if kind == "folder"}
+    role = case(roles, value=MailIndexFolder.path, else_=None) if roles else null()
+    db.execute(
+        update(MailIndexFolder)
+        .where(*mine, MailIndexFolder.role.is_distinct_from(role))
+        .values(role=role)
     )
     db.commit()
     return cast("CursorResult[Any]", gone).rowcount
@@ -294,8 +301,8 @@ def set_folder_enabled(
 ) -> IndexFolderSwitched:
     """Switch a folder on or off the index. Off deletes its messages' rows and forgets its sync;
     on leaves it to be built. A folder the index has not seen yet is looked up on the server
-    first: one it does not list is ``mailbox_missing``, and on Gmail one but All Mail is
-    ``index_gmail_label``."""
+    first: one it does not list is ``mailbox_missing``, and on Gmail one but All Mail, Spam and
+    Trash is ``index_gmail_label``."""
     if path.upper() == "INBOX":
         path = "INBOX"
     row = _row(db, user_id, account_id, path)

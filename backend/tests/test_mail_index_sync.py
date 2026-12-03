@@ -168,7 +168,7 @@ def test_a_folder_synced_late_in_a_turn_is_due_at_the_next(
     assert due_folders(db_session, user.id, work, NOW + index_sync.RESYNC_EVERY) == [folder_id]
 
 
-def test_on_gmail_only_all_mail_gets_a_row(
+def test_on_gmail_all_mail_spam_and_trash_get_a_row(
     user_client: TestClient, db_session: Session, user: User
 ) -> None:
     work = add_account(user_client)
@@ -177,6 +177,7 @@ def test_on_gmail_only_all_mail_gets_a_row(
         Folder("INBOX", "/", "inbox", ()),
         Folder("[Gmail]/All Mail", "/", "all", ("\\All",)),
         Folder("[Gmail]/Spam", "/", "junk", ("\\Junk",)),
+        Folder("[Gmail]/Trash", "/", "trash", ("\\Trash",)),
         Folder("Receipts", "/", None, ()),
     ]
     gmail = SimpleNamespace(
@@ -184,8 +185,48 @@ def test_on_gmail_only_all_mail_gets_a_row(
         folders=lambda _account: listed,
     )
     assert discover_folders(db_session, cast("MailConnections", gmail), user.id, work) == 1
-    assert list(db_session.scalars(select(MailIndexFolder.path))) == ["[Gmail]/All Mail"]
+    rows = db_session.execute(
+        select(MailIndexFolder.path, MailIndexFolder.enabled, MailIndexFolder.role).order_by(
+            MailIndexFolder.path
+        )
+    )
+    # Spam and Trash, which All Mail leaves out, are there to switch on, off until then.
+    assert rows.all() == [
+        ("[Gmail]/All Mail", True, "all"),
+        ("[Gmail]/Spam", False, "junk"),
+        ("[Gmail]/Trash", False, "trash"),
+    ]
     assert list(db_session.scalars(select(MailIndexMessage.uid))) == []
+
+
+def test_each_turn_keeps_the_folders_roles(
+    user_client: TestClient, db_session: Session, user: User
+) -> None:
+    work = add_account(user_client)
+    # A row from before roles were kept: the next turn names its role.
+    sent = indexed(db_session, user.id, work, "Sent", uids=())
+    listed = [
+        Folder("INBOX", "/", "inbox", ()),
+        Folder("Sent", "/", "sent", ("\\Sent",)),
+        Folder("Archive", "/", "archive", ("\\Archive",)),
+        Folder("Lists", "/", None, ()),
+    ]
+    server = SimpleNamespace(
+        capabilities=lambda _account: SimpleNamespace(gmail=False),
+        folders=lambda _account: listed,
+    )
+
+    def roles() -> dict[str, str | None]:
+        discover_folders(db_session, cast("MailConnections", server), user.id, work)
+        db_session.expire_all()
+        return dict(db_session.execute(select(MailIndexFolder.path, MailIndexFolder.role)).all())
+
+    assert roles() == {"INBOX": "inbox", "Sent": "sent", "Archive": "archive", "Lists": None}
+    # A role moves to another folder: both rows follow it.
+    listed[1] = Folder("Sent", "/", None, ())
+    listed[3] = Folder("Lists", "/", "sent", ("\\Sent",))
+    assert roles() == {"INBOX": "inbox", "Sent": None, "Archive": "archive", "Lists": "sent"}
+    assert db_session.get(MailIndexFolder, sent) is not None
 
 
 def test_the_listing_says_which_folders_are_inboxs_subfolders(
