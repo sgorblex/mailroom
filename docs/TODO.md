@@ -419,6 +419,50 @@ To discuss before this milestone starts; none of it is decided.
       search started there but never by *Search all mail*; a row that stops matching stays until
       the list is left or refreshed.
 
+#### Found while checking milestone G
+
+Part of this milestone (decided 2026-12-02):
+
+- [ ] **Select mode's actions on a phone** — the selection bar has a labelled *More* that opens
+      the bottom-sheet menu (Move, Trash, Handled, Star…), not only toolbar icons.
+- [ ] **Swipe to trash** — its red background shows for a split second only.
+- [ ] **Move and trash at once** — the row leaves on the click, comes back on Undo, and comes back
+      with an error if the server refuses; today it leaves once the server answers.
+- [ ] **One searchable folder picker** — moving a message picks its destination from a searchable
+      list: full screen on a phone, a dropdown with a search box on a desktop. Settings that choose
+      among many folders (indexed folders, folders that notify…) show a summary that opens the
+      same picker, so the page never grows tall.
+
+After this milestone, to design first:
+
+- [ ] **Quick views** — the default filter grows into quick views: saved sets of filters, sort and
+      which row icons show (attachments…), switched with a button each; the default filter becomes
+      the default quick view. To design: how they apply to views over several folders, and which
+      quick views a folder or view offers.
+- [ ] **Rule sets on any folders** — one rule set over a choice of folders of any accounts (an
+      INBOX of each, a subfolder…): INBOXes watched over IDLE, the others woken by automatic
+      triggers.
+- [ ] **Older than any age** — minutes and hours as well as days; IMAP searches whole days, so the
+      finer age is checked after the server's search.
+- [ ] **One spam filter** — *Filter for spam* adds the sender to one filter rather than one filter
+      per address (today's merged into it once); its page removes single addresses.
+- [ ] **Handled as the server allows** — only the handled modes an account's server supports
+      offered; and a user setting ordering the modes, the first the server supports applied.
+- [ ] **Sending address from any account** — the composer's From lists every account's identities,
+      defaulting to the one the replied message was sent to, else the selected account's.
+- [ ] **Rename an attachment** — in the composer, without uploading it again.
+- [ ] **Draft from the Drafts folder** — reported not opening in the composer on a desktop;
+      opening a draft there should open the composer: check on staging, fix if it still fails.
+- [ ] **ChatGPT as an MCP client** — its connector's sign-in differs from Claude's and fails today.
+- [ ] **Views over MCP** — agents list *All inboxes*, views by role and saved views, as users often
+      name no account.
+- [ ] **Quick actions on phone rows** — one or two icons at a row's end (Handled, Star…) for a
+      single message without select mode, alongside swipe and long press.
+- [ ] **Order of the selection's actions** — the user orders the actions on selected messages, so
+      the ones they use stay icons on the bar and the rest go to *More*.
+- [ ] **Leave select mode with the last tick** — unticking the only selected message leaves select
+      mode.
+
 #### 13. Integrations
 
 - [ ] **Microsoft accounts over OAuth2** — Outlook.com and Microsoft 365 refuse a password over
