@@ -328,6 +328,7 @@
         "preset": "Mailroom's own settings for {{provider}}."
       },
       "appPassword": "{{provider}} wants an app password, created in your {{provider}} account's security settings, not your usual password.",
+      "appPasswordHelp": "How to make an app password at {{provider}}",
       "check": "Check them before adding the account.",
       "outsideDomain_one": "These settings send your password to a server outside {{domain}}: {{hosts}}. Use them only if you know your mail is hosted there.",
       "outsideDomain_other": "These settings send your password to servers outside {{domain}}: {{hosts}}. Use them only if you know your mail is hosted there.",

@@ -328,6 +328,7 @@
         "preset": "Impostazioni di Mailroom per {{provider}}."
       },
       "appPassword": "{{provider}} richiede una password per app, da creare nelle impostazioni di sicurezza del tuo account {{provider}}, non la tua solita password.",
+      "appPasswordHelp": "Come creare una password per app su {{provider}}",
       "check": "Controllale prima di aggiungere l'account.",
       "outsideDomain_one": "Queste impostazioni inviano la tua password a un server fuori da {{domain}}: {{hosts}}. Usale solo se sai che la tua posta è ospitata lì.",
       "outsideDomain_other": "Queste impostazioni inviano la tua password a server fuori da {{domain}}: {{hosts}}. Usale solo se sai che la tua posta è ospitata lì.",

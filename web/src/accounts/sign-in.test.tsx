@@ -96,6 +96,10 @@ describe('Sign-in through the provider', () => {
     const button = await within(form).findByRole('button', { name: 'Sign in with Google' })
     expect(within(form).getByLabelText('Password')).toBeInTheDocument()
     expect(within(form).getByRole('button', { name: 'Add account' })).toBeInTheDocument()
+    expect(within(form).getByRole('link', { name: 'How to make an app password at Gmail' })).toHaveAttribute(
+      'href',
+      'https://myaccount.google.com/apppasswords',
+    )
     await userEvent.click(button)
 
     expect(started(fetchMock)).toEqual({

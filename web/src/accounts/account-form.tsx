@@ -25,7 +25,7 @@ import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
 import { AccountDot } from '@/accounts/account-name.tsx'
 import { accountErrorMessage } from '@/accounts/messages.ts'
-import { PRESETS } from '@/accounts/presets.ts'
+import { APP_PASSWORD_HELP, PRESETS } from '@/accounts/presets.ts'
 import { PROVIDER_LABELS, goTo, providerOf } from '@/accounts/sign-in.ts'
 import { DefaultHint } from '@/settings/setting-parts.tsx'
 
@@ -492,6 +492,8 @@ export function AccountForm({
       ? (suggested?.sign_in ?? null)
       : (account.sign_in ?? (possible !== null && providers.data?.includes(possible) === true ? possible : null))
   /** A new account at a provider that refuses passwords: only its sign-in is offered. */
+  const appPasswordHelp =
+    suggested?.note === 'app_password' ? APP_PASSWORD_HELP[suggested.provider ?? ''] : undefined
   const signInOnly = !editing && signInProvider !== null && suggested?.note === 'oauth_required'
   const signInBox = (provider: SignInProvider): ReactElement => {
     const label = PROVIDER_LABELS[provider]
@@ -645,6 +647,11 @@ export function AccountForm({
       <p id={lookupId} role="status" className="text-sm">
         {message}
       </p>
+      {appPasswordHelp !== undefined && suggested?.provider != null && (
+        <a href={appPasswordHelp} target="_blank" rel="noopener noreferrer" className="self-start text-sm underline underline-offset-2">
+          {t('accounts.autoconfig.appPasswordHelp', { provider: suggested.provider })}
+        </a>
+      )}
       {lookup.kind === 'confirm' && (
         <div className="flex flex-wrap gap-2">
           <Button
