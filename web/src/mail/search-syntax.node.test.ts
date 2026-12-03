@@ -5,6 +5,7 @@ import vectors from '@/test/search-syntax-vectors.json'
 
 import {
   accountTerm,
+  appended,
   asksText,
   groupsOf,
   lineOf,
@@ -124,6 +125,26 @@ describe('the search syntax', () => {
     expect(parseSearch('a OR b in:INBOX')).toEqual({ ok: true, parsed: { folder: 'INBOX', where: { or: [{ text: 'a' }, { text: 'b' }] } } })
     expect(withField('from:x (from:y OR to:z)', 'from', 'w')).toBe('from:w (from:y OR to:z)')
     expect(withField('(a OR b) in:INBOX', 'folder', undefined)).toBe('(a OR b)')
+  })
+
+  it('appends a term or a line so that it means both', () => {
+    const cases: [string, string, string][] = [
+      ['a OR b', 'x', 'a OR b x'],
+      ['x', 'a OR b', 'x a OR b'],
+      ['', 'in:INBOX', 'in:INBOX'],
+      ['  ', 'from:ada OR from:bob', 'from:ada OR from:bob'],
+      ['from:a OR from:b', 'in:INBOX', 'from:a OR from:b in:INBOX'],
+      ['-(a OR b)', 'account:2', '-(a OR b) account:2'],
+    ]
+    for (const [line, addition, both] of cases) {
+      expect(appended(line, addition)).toBe(both)
+      // Each side's groups are ANDed whole: none takes a term of the other.
+      const groups = [groupsOf(line || undefined), groupsOf(addition)].filter((each) => each !== undefined)
+      expect(groupsOf(both)).toEqual(groups.length > 1 ? { and: groups } : groups[0])
+    }
+    // A quote left open is closed first; a line ending in OR keeps it dangling, not an operand.
+    expect(appended('subject:"board', 'is:unread')).toBe('subject:"board" is:unread')
+    expect(appended('a OR', 'x')).toBe('x a OR')
   })
 
   it('tells a tree that asks for words', () => {

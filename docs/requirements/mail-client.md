@@ -359,6 +359,25 @@ until it is closed; a line with groups has its criteria there disabled (the acco
 stay) and says to change them in the box. A search from the URL is shown as a line again, its words first; Gmail's own
 search stays a field of the form.
 
+**Help and completion.** A *?* button beside the box opens a guide (a sheet on a phone): each key
+and operator with an example, which a click adds to the end of the line, ANDed with it (the focus
+back in the box, on a phone too); where a search is read
+(the index without words, the server with any); and what is refused, as above, in plain words.
+The box itself is a combobox (WAI-ARIA 1.2, list autocomplete, focus kept in the box) completing
+the term the caret is in, only that term replaced: keys as a prefix of one is typed (and `OR`),
+the values of `is:` and `has:`, after `in:` the selectable folders of the account searched (of
+every account when it is all, a view's or *Search in*'s; not a path holding `"`), after
+`account:` the accounts by the name the line would use; `in:` and `account:` only where the
+syntax takes them (not after `-`, in a group or beside `OR`) and not while *Search in* has
+folders. The term ends before the `)` closing it (a term taken there is followed by no space),
+and at the caret inside an open quote. Each
+suggestion shows its syntax and what it means in the user's language. Nothing is chosen until an
+arrow key; Enter or Tab takes the one chosen (a tap too), a key going on to its values, Enter
+without one searches and closes the list; Escape closes the list and leaves the line; keys an
+input method composes with are left to it. Folders come from the
+lists already loaded, read when `in:` is first completed; there is no endpoint of its own. The
+global `?` (the shortcut sheet) is unchanged: typing in the box is not a shortcut.
+
 ### Search scope
 
 A line naming no account or folder searches where it was started: the folder open (with its

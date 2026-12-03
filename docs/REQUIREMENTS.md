@@ -210,7 +210,8 @@ web's service worker shows it, with *Archive* and *Mark read* buttons, and the P
 *Notifications* section turns each device on and off, tests it and lists them). A
 [search syntax](requirements/mail-client.md#search-syntax) (`from:ada is:unread`, with Gmail's
 `OR`, `-` and parentheses) is taken by MCP's
-`messages_search` and the web client's search box, which shows its terms as chips and stays
+`messages_search` and the web client's search box, which shows its terms as chips, completes
+them and has a guide beside it, and stays
 in the folder or view it was started from ([search scope](requirements/mail-client.md#search-scope)),
 or searches folders of any accounts picked under *Search in*;
 quick filters (unread, starred, with attachments) narrow the list shown.

@@ -663,13 +663,46 @@ export function withField(line: string, field: Exclude<SearchField, 'text' | 'wh
   const next = termFor(field, value)
   const [first, ...rest] = setting
   if (first === undefined) {
-    const kept = line.trimEnd()
-    return next === null ? kept : kept === '' ? next : `${kept} ${next}`
+    return next === null ? line.trimEnd() : appended(line, next)
   }
   const edited = next === null ? line : line.slice(0, first.start) + next + line.slice(first.end)
   const shift = next === null ? 0 : next.length - (first.end - first.start)
   const moved = rest.map((term) => ({ ...term, start: term.start + shift, end: term.end + shift }))
   return without(edited, next === null ? setting : moved)
+}
+
+/**
+ * `line` ANDed with `addition` (a term, or a line of its own such as `a OR b`): written after it,
+ * as `OR` binds tighter than terms side by side, each keeps its meaning (`a OR b` then `x` is
+ * `(a OR b) x`); a quote `line` leaves open is closed first, so that it does not take `addition`
+ * in, and a line ending in `OR`, which would take it as its operand, has it before instead.
+ */
+export function appended(line: string, addition: string): string {
+  const added = addition.trim()
+  let kept = line.trim()
+  if (kept === '' || added === '') {
+    return kept === '' ? added : kept
+  }
+  const lexed = tokens(kept)
+  if (lexed.unterminated) {
+    kept = `${kept}"`
+  } else if (lexed.tokens.at(-1)?.kind === 'OR') {
+    return `${added} ${kept}`
+  }
+  return `${kept} ${added}`
+}
+
+/**
+ * Whether a scope term (`in:`, `account:`) at `start` to `end` of `line` stands where the syntax
+ * takes one: ANDed at the top, not inside a group nor on either side of `OR` (a `-` right before
+ * it is the caller's to see).
+ */
+export function takesScope(line: string, start: number, end: number): boolean {
+  const before = tokens(line.slice(0, start)).tokens
+  const open = before.reduce((depth, token) => depth + (token.kind === '(' ? 1 : token.kind === ')' ? -1 : 0), 0)
+  const last = before.at(-1)?.kind
+  const next = tokens(line.slice(end)).tokens[0]?.kind
+  return open === 0 && last !== 'OR' && next !== 'OR'
 }
 
 export type AccountChoice = { ok: true; account: string } | { ok: false; code: 'unknown_account' | 'ambiguous_account' }

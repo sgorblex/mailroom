@@ -165,7 +165,7 @@ describe('Mail on a phone', () => {
     await userEvent.click(button)
     expect(button).toHaveAttribute('aria-expanded', 'true')
     expect(region).not.toHaveClass('hidden')
-    expect(within(form).getByRole('searchbox', { name: 'Search terms' })).toHaveFocus()
+    expect(within(form).getByRole('combobox', { name: 'Search terms' })).toHaveFocus()
 
     await userEvent.click(button)
     expect(region).toHaveClass('hidden')
@@ -293,7 +293,7 @@ describe('Mail on a phone', () => {
 
     await userEvent.click(button)
     expect(button).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByRole('searchbox', { name: 'Search terms' })).toHaveFocus()
+    expect(screen.getByRole('combobox', { name: 'Search terms' })).toHaveFocus()
   })
 
   it('keeps the docked action bar to the screen, the actions that do not fit going to More', async () => {

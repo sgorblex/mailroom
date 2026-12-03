@@ -1,8 +1,8 @@
-import { useId, useRef, useState, type ReactElement, type SubmitEvent } from 'react'
+import { useEffect, useId, useRef, useState, type ReactElement, type SubmitEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { ListFilter, Search, X } from 'lucide-react'
+import { CircleHelp, ListFilter, Search, X } from 'lucide-react'
 
 import type { AccountId, Account } from '@/api/accounts.ts'
 import { isRoleView, SEARCH_FLAG_FIELDS, type SearchQuery, type ViewSource } from '@/api/mail.ts'
@@ -13,6 +13,8 @@ import { cn } from '@/lib/utils.ts'
 
 import { useFiltersOffered } from './filter-draft.ts'
 import { SaveViewButton } from './saved-views.tsx'
+import { SearchBox } from './search-box.tsx'
+import { SearchHelpDialog } from './search-help.tsx'
 import { SearchInDialog } from './search-in.tsx'
 import { ALL_MAIL, searchedIn, sourcesLabel, type SearchScope } from './search-scope.ts'
 import { listQuery, type QuickFilter } from './route-search.ts'
@@ -20,6 +22,7 @@ import { MAIL_NS } from './i18n.ts'
 import { builtInViewName } from './views.ts'
 import {
   accountTerm,
+  appended,
   flagValues,
   groupsOf,
   lineOf,
@@ -75,7 +78,8 @@ function lineOfQuery(query: SearchQuery | undefined, accounts: Account[], scope:
 
 /**
  * A search over one account or all. The box takes the search syntax (`from:ada is:unread
- * invoice`), read as the user types: its terms show as chips, removed by a click, and "More
+ * invoice`), read as the user types and completed as it is (`SearchBox`), a guide to it beside
+ * (`SearchHelpDialog`): its terms show as chips, removed by a click, and "More
  * options" holds the same search as a form, every change written back into the line. Gmail's own
  * search sits only in the form. A line naming no account or folder searches where it was started
  * (`scope`), said beside the box, which widens it to all mail and back. A search shown can become a filter, where the instance runs them.
@@ -114,6 +118,9 @@ export function SearchForm({
   const [gmailQuery, setGmailQuery] = useState(query?.gmail_query ?? '')
   const [sources, setSources] = useState<ViewSource[] | null>(query?.sources ?? null)
   const [picking, setPicking] = useState(false)
+  const [helping, setHelping] = useState(false)
+  // An example the guide added: the box takes the focus once the guide is gone.
+  const refocus = useRef(false)
   const [expanded, setExpanded] = useState(
     query !== undefined && Object.keys(query).some((key) => !['text', 'account', 'folder', 'view', 'query', 'sources'].includes(key)),
   )
@@ -141,6 +148,17 @@ export function SearchForm({
       : choice.ok
         ? null
         : t(`search.errors.${choice.code}`)
+
+  useEffect(() => {
+    // On a phone the example comes once the sheet is gone, after `helping`: the line it changes
+    // brings the focus back then.
+    if (!helping && refocus.current) {
+      refocus.current = false
+      const input = box.current
+      input?.focus()
+      input?.setSelectionRange(input.value.length, input.value.length)
+    }
+  }, [helping, line])
 
   function set(field: Exclude<SearchField, 'text' | 'where'>, value: string | boolean | undefined): void {
     const next = withField(line, field, value)
@@ -314,6 +332,11 @@ export function SearchForm({
     folderOptions.push([searchedFolder, searchedFolder])
   }
 
+  // `in:` offers the folders of the account searched, else of every account.
+  const folderAccounts =
+    sources === null && !inView && choice.ok && searchedAccount !== ALL
+      ? accounts.filter((account) => String(account.id) === searchedAccount).map((account) => account.id)
+      : accounts.map((account) => account.id)
   const optionsId = `${id}-options`
   const problemId = `${id}-problem`
   const chips = lexed.parts.filter((part) => part.kind !== 'term' || part.term.key !== null || part.term.value !== '')
@@ -405,21 +428,30 @@ export function SearchForm({
       className={cn('flex gap-2', compact ? 'flex-wrap items-center' : 'flex-col')}
     >
       <div className={cn('flex gap-2', compact && 'min-w-48 flex-1')}>
-        <Input
+        <SearchBox
           ref={box}
-          type="search"
-          name="q"
-          aria-label={t('search.text')}
+          line={line}
+          onLine={setLine}
+          accounts={accounts}
+          folderAccounts={folderAccounts}
+          label={t('search.text')}
           placeholder={t('search.placeholder')}
-          autoComplete="off"
-          spellCheck={false}
-          value={line}
-          aria-invalid={problem !== null}
-          aria-describedby={problem === null ? undefined : problemId}
-          onChange={(event) => {
-            setLine(event.target.value)
-          }}
+          invalid={problem !== null}
+          describedBy={problem === null ? undefined : problemId}
+          scopeTerms={sources === null}
         />
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label={t('search.help.open')}
+          aria-haspopup="dialog"
+          onClick={() => {
+            setHelping(true)
+          }}
+        >
+          <CircleHelp aria-hidden="true" />
+        </Button>
         <Button type="submit" variant="outline" size="icon" aria-label={t('search.submit')}>
           <Search aria-hidden="true" />
         </Button>
@@ -599,6 +631,20 @@ export function SearchForm({
           />
         </Field>
       </div>
+      {helping &&
+        createPortal(
+          <SearchHelpDialog
+            accounts={accounts}
+            onCancel={() => {
+              setHelping(false)
+            }}
+            onInsert={(example) => {
+              refocus.current = true
+              setLine(appended(line, example))
+            }}
+          />,
+          document.body,
+        )}
       {/* Out of the search form: a form holds no other form. */}
       {picking &&
         createPortal(

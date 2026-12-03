@@ -44,7 +44,7 @@ function state(fields: Partial<FakeMailState> = {}): FakeMailState {
   }
 }
 
-const box = (): HTMLElement => screen.getByRole('searchbox', { name: 'Search terms' })
+const box = (): HTMLElement => screen.getByRole('combobox', { name: 'Search terms' })
 const button = (name: string): HTMLElement => screen.getByRole('button', { name })
 const results = (): Promise<HTMLElement> => screen.findByRole('list', { name: 'Search results' })
 

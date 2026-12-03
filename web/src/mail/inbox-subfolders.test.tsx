@@ -43,7 +43,7 @@ function state(fields: Partial<FakeMailState> = {}): FakeMailState {
 }
 
 const toggle = (): Promise<HTMLElement> => screen.findByRole('button', { name: 'Include subfolders' })
-const box = (): HTMLElement => screen.getByRole('searchbox', { name: 'Search terms' })
+const box = (): HTMLElement => screen.getByRole('combobox', { name: 'Search terms' })
 
 afterEach(() => {
   vi.unstubAllGlobals()
