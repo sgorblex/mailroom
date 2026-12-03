@@ -433,6 +433,8 @@ Part of this milestone (decided 2026-12-02):
       among many folders (indexed folders, folders that notify…) show a summary that opens the
       same picker, so the page never grows tall. Done so; the indexed folders open their tree (its
       own filter box, a parent ticking its subfolders) over the page rather than the flat picker.
+- [x] **The filters' folder choice** — a rule set's folder and an action's target open the same
+      searchable picker instead of a long dropdown.
 
 After this milestone, to design first:
 

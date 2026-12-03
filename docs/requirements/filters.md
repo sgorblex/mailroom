@@ -387,6 +387,10 @@ A filter's `move_to_account` moves mail to a folder of **another of the user's a
   were (in both accounts, so the rule set is turned off) and stops the moves left (`unsupported`).
   A [snoozed](mail-client.md#snooze) message brought back joins the ledger too, so no run takes
   it for new mail.
+- **In the web**, a folder (a rule set's, an action's) is chosen behind a button naming the
+  choice, which opens the account's folders searchable, as the mail client's move picker does
+  (full screen on a phone), so a long list never makes the form tall; an optional one lists the
+  account's default first. Where the folders cannot be listed, the path is typed instead.
 - **In the web**, the filter editor's *Move to another account* picks the account among the
   user's others (greyed out with none, and in a rule set for all accounts), then a folder of
   that account, listed once it is chosen; choosing another account clears the folder, and a

@@ -1140,6 +1140,7 @@
     "placeholder": "Search folders",
     "none": "No folder matches.",
     "count_one": "{{count}} folder",
-    "count_other": "{{count}} folders"
+    "count_other": "{{count}} folders",
+    "close": "Close"
   }
 }

@@ -1,7 +1,13 @@
 import { useId, useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ChevronDown } from 'lucide-react'
 
+import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
+import { ResponsiveDialog } from '@/components/ui/responsive-dialog.tsx'
+import { cn } from '@/lib/utils.ts'
+import type { FolderOption } from '@/mail/folder-options.ts'
+import { FolderSearch } from '@/mail/folder-search.tsx'
 
 import { folderLabel } from './describe.ts'
 import type { FoldersState } from './folders.ts'
@@ -10,14 +16,15 @@ import { FILTERS_NS } from './i18n.ts'
 export const selectClass = 'h-9 w-full rounded-md border bg-transparent px-2 text-sm aria-invalid:border-destructive'
 
 /**
- * Picks one of the account's folders. `null` is no folder: "choose one" unless `noneLabel` names
- * what none means (the trash action's default folder). When the folders cannot be listed, the
- * path is typed instead, its segments separated by `/`; so it is for a rule set for all accounts,
- * where an optional folder is the account's own by role unless a path is chosen, and a path warns
- * that an account without it fails the move.
+ * Picks one of the account's folders, from the searchable list (full screen on a phone). `null` is
+ * no folder: "choose one" unless `noneLabel` names what none means (the trash action's default
+ * folder). When the folders cannot be listed, the path is typed instead, its segments separated by
+ * `/`; so it is for a rule set for all accounts, where an optional folder is the account's own by
+ * role unless a path is chosen, and a path warns that an account without it fails the move.
  */
 export function FolderPicker({
   id,
+  label,
   folders,
   value,
   onChange,
@@ -26,6 +33,8 @@ export function FolderPicker({
   invalid = false,
 }: {
   id: string
+  /** What the folder is for, naming the list. */
+  label: string
   folders: FoldersState
   value: readonly string[] | null
   onChange: (path: string[] | null) => void
@@ -64,36 +73,135 @@ export function FolderPicker({
   }
 
   const paths = folders.kind === 'loaded' ? folders.paths : []
-  const key = (path: readonly string[]): string => JSON.stringify(path)
-  // A folder gone from the server still shows, so the stored choice is not silently changed.
-  const known = chosen === null || paths.some((path) => key(path) === key(chosen))
   return (
-    <select
+    <ListedFolder
       id={id}
-      aria-describedby={describedBy}
-      aria-invalid={invalid}
-      required={noneLabel === undefined}
-      disabled={folders.kind === 'loading' || folders.kind === 'no-account'}
-      className={selectClass}
-      value={chosen === null ? '' : key(chosen)}
-      onChange={(event) => {
-        onChange(event.target.value === '' ? null : (JSON.parse(event.target.value) as string[]))
-      }}
-    >
-      <option value="">
-        {folders.kind === 'loading'
+      label={label}
+      paths={paths}
+      value={chosen}
+      onChange={onChange}
+      placeholder={
+        folders.kind === 'loading'
           ? t('filters.foldersLoading')
           : folders.kind === 'no-account'
             ? t('filters.chooseAccountFirst')
-            : (noneLabel ?? t('filters.chooseFolder'))}
-      </option>
-      {!known && <option value={key(chosen)}>{folderLabel(chosen)}</option>}
-      {paths.map((path) => (
-        <option key={key(path)} value={key(path)}>
-          {folderLabel(path)}
-        </option>
-      ))}
-    </select>
+            : (noneLabel ?? t('filters.chooseFolder'))
+      }
+      optional={noneLabel !== undefined}
+      disabled={folders.kind === 'loading' || folders.kind === 'no-account'}
+      describedBy={describedBy}
+      invalid={invalid}
+    />
+  )
+}
+
+const NONE = ''
+
+/**
+ * The listed folders behind a button that shows the choice: it opens them searchable, full screen
+ * on a phone, so a long list never makes the form tall. An optional folder lists "none" first
+ * (`placeholder` naming it).
+ */
+function ListedFolder({
+  id,
+  label,
+  paths,
+  value,
+  onChange,
+  placeholder,
+  optional,
+  disabled,
+  describedBy,
+  invalid,
+}: {
+  id: string
+  label: string
+  paths: readonly (readonly string[])[]
+  value: readonly string[] | null
+  onChange: (path: string[] | null) => void
+  placeholder: string
+  optional: boolean
+  disabled: boolean
+  describedBy: string | undefined
+  invalid: boolean
+}): ReactElement {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const choiceId = useId()
+  const key = (path: readonly string[]): string => JSON.stringify(path)
+  const option = (path: readonly string[]): FolderOption => ({
+    id: key(path),
+    label: path.at(-1) ?? '',
+    title: folderLabel(path),
+    ...(path.length > 1 ? { within: folderLabel(path.slice(0, -1)) } : {}),
+  })
+  // A folder gone from the server still shows, so the stored choice is not silently changed.
+  const gone = value !== null && !paths.some((path) => key(path) === key(value)) ? [option(value)] : []
+  const options = [
+    ...(optional ? [{ id: NONE, label: placeholder }] : []),
+    ...gone,
+    ...paths.map(option),
+  ]
+  return (
+    <>
+      <Button
+        id={id}
+        type="button"
+        variant="outline"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        // Its label names it; the choice it shows is read after, as a select's value would be.
+        aria-describedby={describedBy === undefined ? choiceId : `${choiceId} ${describedBy}`}
+        aria-invalid={invalid}
+        disabled={disabled}
+        className={cn('w-full justify-between px-2 font-normal', value === null && 'text-muted-foreground')}
+        onClick={() => {
+          setOpen(true)
+        }}
+      >
+        <span id={choiceId} className="min-w-0 truncate">
+          {value === null ? placeholder : folderLabel(value)}
+        </span>
+        <ChevronDown aria-hidden="true" className="opacity-50" />
+      </Button>
+      {open && (
+        <ResponsiveDialog
+          label={label}
+          full={{ closeLabel: t('folderSearch.close') }}
+          onCancel={() => {
+            setOpen(false)
+          }}
+        >
+          {(close) => (
+            <div className="flex min-h-0 flex-1 flex-col gap-3">
+              <h2 className="text-base font-medium max-md:sr-only">{label}</h2>
+              <FolderSearch
+                label={label}
+                options={options}
+                initial={value === null ? NONE : key(value)}
+                className="max-h-[60dvh] max-md:max-h-none max-md:flex-1"
+                onChoose={(chosen) => {
+                  onChange(chosen.id === NONE ? null : (JSON.parse(chosen.id) as string[]))
+                  close()
+                }}
+              />
+              {/* A phone's sheet has its close button at its top. */}
+              <div className="flex justify-end max-md:hidden">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    close()
+                  }}
+                >
+                  {t('folderSearch.close')}
+                </Button>
+              </div>
+            </div>
+          )}
+        </ResponsiveDialog>
+      )}
+    </>
   )
 }
 

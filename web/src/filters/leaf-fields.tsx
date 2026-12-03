@@ -148,6 +148,7 @@ function ArgField({
       input = (
         <FolderPicker
           id={id}
+          label={label}
           folders={folders}
           value={Array.isArray(value) ? value.map(String) : null}
           noneLabel={field.optional ? t('filters.folderDefault') : undefined}

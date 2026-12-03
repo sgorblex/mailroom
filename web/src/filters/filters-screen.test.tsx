@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { expectNoAxeViolations } from '@/test/axe.ts'
 import { type FakeState, HOME, sentBody, stubFiltersApi, WORK } from '@/test/fake-filters-api.ts'
-import { renderFiltersApp } from '@/test/filters-app.tsx'
+import { chooseFolder, renderFiltersApp } from '@/test/filters-app.tsx'
 
 const MUTED = { id: 4, account_id: WORK, ids: 1, gmail: false, run_filters: true, created_at: '2026-11-19T09:00:00Z' }
 
@@ -91,8 +91,7 @@ describe('FiltersScreen', () => {
     await vi.waitFor(() => {
       expect(folder).toBeEnabled()
     })
-    expect(folder).toBeRequired()
-    await userEvent.selectOptions(folder, 'Lists / Nerds')
+    await chooseFolder(folder, 'Lists / Nerds')
     expect(within(form).queryByLabelText('Every (minutes)')).not.toBeInTheDocument()
     await userEvent.click(within(form).getByLabelText('On a schedule'))
     const interval = within(form).getByLabelText('Every (minutes)')
@@ -125,7 +124,7 @@ describe('FiltersScreen', () => {
     await vi.waitFor(() => {
       expect(folder).toBeEnabled()
     })
-    await userEvent.selectOptions(folder, 'INBOX')
+    await chooseFolder(folder, 'INBOX')
     expect(within(form).queryByLabelText('Handled')).not.toBeInTheDocument()
     await userEvent.click(within(form).getByLabelText('Only marked messages'))
     expect(within(form).getByLabelText('Handled')).toBeChecked()

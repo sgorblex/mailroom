@@ -131,6 +131,7 @@ export function RuleSetForm({
           ) : (
             <FolderPicker
               id={id('folder')}
+              label={t('filters.ruleSet.folder')}
               folders={folders}
               value={folder}
               invalid={folderMissing}
