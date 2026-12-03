@@ -10,7 +10,8 @@ in the browser, tried with a dry run, and run by the worker. Product scope:
   nothing for that account: no trigger fires and *Run now* is refused. Editing, enabling a rule
   set and dry runs work either way.
 - A **rule set** belongs to one account and one folder, and has a **trigger**:
-  - `new_mail` — runs when the folder gets new mail (IMAP IDLE);
+  - `automatic` — runs when something concerning it happens in the folder: for now, when the
+    folder gets new mail (IMAP IDLE). [*Automatic rule sets*](#automatic-rule-sets);
   - `scheduled` — runs every `interval_minutes`;
   - `manual` — runs only on *Run now*.
 
@@ -28,8 +29,8 @@ in the browser, tried with a dry run, and run by the worker. Product scope:
   **INBOX only** (another folder is refused, `all_accounts_inbox_only`) of **each account whose
   *Run filters* is on**, as that account's own rule sets do, with no exemption: a run per account,
   each recorded with its `account_id`, held by that account's one-run-at-a-time lock, kept in its
-  own history (100 runs per rule set and account) and, when scheduled, on its own schedule; a
-  `new_mail` one watches each such account's INBOX. Each account's run stands alone: one that
+  own history (100 runs per rule set and account) and, when scheduled, on its own schedule; an
+  `automatic` one watches each such account's INBOX. Each account's run stands alone: one that
   fails leaves the others to run. Actions by **role** work on every account (`trash` without a
   folder, `junk`); a `move_to` or `trash` naming a folder fails `mailbox_missing` on an account
   without that folder, recorded in that account's run and its audit trail, and no folder is ever
@@ -105,7 +106,7 @@ in the browser, tried with a dry run, and run by the worker. Product scope:
 - **Patterns are matched under a timeout**: the filter engine stops a match that takes longer than its
   match timeout (1 s on one message), and the run — dry or not — fails with the error code
   `match_timeout` in its history.
-- **Run history**: every run — on new mail, scheduled, run now or dry — records its trigger
+- **Run history**: every run — automatic, scheduled, run now or dry — records its trigger
   (`manual` for run now and dry runs), start and end, the report (what each filter matched and
   did) and any error. A real run also writes to the user's audit trail: a record per message a
   filter acted on, as the report lists it, the subject only as its hash
@@ -123,11 +124,36 @@ in the browser, tried with a dry run, and run by the worker. Product scope:
 - **The worker** checks *Run filters* and the rule set's *enabled* again when a run starts; a run
   refused then is recorded with its error. A run's mailbox failure is recorded as
   `<code>: <message>`, mailroom-core's code and fixed message (the app's `password_missing` and
-  `secrets_key_missing` aside). A `new_mail` rule set also runs each time the worker
+  `secrets_key_missing` aside). An `automatic` rule set also runs each time the worker
   (re)connects to its folder, to catch mail that arrived meanwhile, so it runs once at worker
   start. A failed run keeps the report of the filters that finished. A run's report keeps the
   first 200 matches per filter, with the total. A run cut short by the worker stopping is closed
   as `interrupted` when the worker starts again.
+
+### Automatic rule sets
+
+One entry point wakes them, `wake_rule_sets` (`mailroom.worker.tasks`), given an account's folder
+and what happened there: mail arrived, marks were set on messages already there, or cleared
+(`mailroom.filters.wake`). It queues a run of each `automatic` rule set on the folder, enabled and
+with the account's *Run filters* on, that the change concerns:
+
+- **Mail arriving** concerns every one, those limited to marked messages included.
+- **A mark set** concerns a rule set when its marker is that mark, or a criterion of one of its
+  enabled filters asks for it.
+- **A mark cleared** concerns a rule set when such a criterion asks for its absence; never by the
+  marker.
+
+A criterion under `not` asks for the opposite. A change that can only end a match concerns nothing
+(marking read, for `is_unread`), nor does any mark concern a rule set without enabled filters, or
+a muted threads' one. The marks are read (`\Seen`), the star, answered, the To sort keyword and
+Handled; Handled is what the account the change happened on keeps it as, for a rule set for all
+accounts too, so there a star may be both.
+
+Only the IDLE watches call it so far, with mail arriving. A run so queued is a run as any other:
+it looks at the whole folder, and one already waiting is not queued again.
+
+`automatic` was called `new_mail`: the API and MCP still take that name for it, and answer
+`automatic`, as the export does. A past run keeps the trigger it recorded.
 
 ### Handled
 
@@ -188,7 +214,7 @@ only while the account's *Run filters* is on, and the mute's answer says whether
   `muted_thread_id`; a mute's the message's folder and UID, and the ids of the threads it
   `merged`), by the agent and its app when over MCP.
 - **The system rule set.** The account's first muted thread makes its one hidden rule set of
-  kind `mute`: on `INBOX`, `new_mail`, enabled, with one filter, `in_thread` `muted` and
+  kind `mute`: on `INBOX`, `automatic`, enabled, with one filter, `in_thread` `muted` and
   `is_unread` → `mark_as_read`. Its last muted thread removes it. A run resolves `muted` to the
   account's muted threads (their Message-IDs and Gmail threads), and each message it matched
   then joins the thread it cites one of or shares the Gmail thread of, by its Message-ID, so a
@@ -240,7 +266,7 @@ A filter's `move_to_account` moves mail to a folder of **another of the user's a
   folder, UIDVALIDITY, UID), written as each chunk of copies is confirmed, before its originals are
   removed. Every run on a folder, dry runs included, leaves the copies listed there alone, reading
   the ledger again before each filter, so the target account's own filters never move a copy on or
-  back (A to B and B to A, or the target's `new_mail` rule sets), a run that started while the
+  back (A to B and B to A, or the target's `automatic` rule sets), a run that started while the
   copies were made included. A copy stays listed 90 days; its folder's entries go once its
   UIDVALIDITY changes, follow its rename, and go with its account and user; a leading INBOX is one
   folder in any case. A ledger the database cannot write leaves that chunk's originals where they
@@ -271,7 +297,7 @@ any of the user's accounts. Segments compare exactly, but for a leading `INBOX`,
 - **A rename** points every such rule set and filter action of the account, and every
   `move_to_account` to it, at the new path, in one transaction, **enabled rule sets included**: they keep acting on the same folder, so this
   is no edit of what runs, and it is made even where an edit needs the rule set disabled first
-  (the MCP write tools). A `new_mail` rule set's IDLE watch moves to the new path at the worker's next reconcile
+  (the MCP write tools). An `automatic` rule set's IDLE watch moves to the new path at the worker's next reconcile
   (30 s). A run going on meanwhile may fail `mailbox_missing`. When the database step fails, the
   folder is renamed and the rule sets still name the old path: the answer says so
   (`rule_sets_updated: false`) and the user points them again.
@@ -333,7 +359,7 @@ picks what it does.
   in its URL as the mail screen does. It shows the filter editor started from the draft, a
   message's `criteria` to match on instead, and the search's `dropped` fields named as left out.
   The filter goes into a rule set of the account's `INBOX`, one it has (each saying whether it is
-  enabled, an enabled one acting on new mail at once) or a new one, made `new_mail` and disabled
+  enabled, an enabled one acting on new mail at once) or a new one, made `automatic` and disabled
   as any new rule set; a search over all accounts asks which. Adding the filter opens its rule
   set; a rule set made when adding the filter then failed is the one the next try adds to.
 - **After a report of spam** the mail screen offers a `from_is` → `junk` filter on the sender
@@ -358,7 +384,7 @@ Schema `app`; every row belongs to the user who owns the account.
 
 | Table | Columns |
 | --- | --- |
-| `rule_set` | `id`, `user_id`, `account_id` (null: all accounts, a `user` rule set only), `folder` (`text[]`, path segments), `name`, `trigger` (`new_mail` \| `scheduled` \| `manual`), `interval_minutes` (`scheduled` only), `mark` (its marker: `none` \| `starred` \| `handled`), `enabled`, `disabled_reason` (why the app turned it off, or null), `kind` (`user` \| `mute`, one `mute` per account at most), timestamps |
+| `rule_set` | `id`, `user_id`, `account_id` (null: all accounts, a `user` rule set only), `folder` (`text[]`, path segments), `name`, `trigger` (`automatic` \| `scheduled` \| `manual`), `interval_minutes` (`scheduled` only), `mark` (its marker: `none` \| `starred` \| `handled`), `enabled`, `disabled_reason` (why the app turned it off, or null), `kind` (`user` \| `mute`, one `mute` per account at most), timestamps |
 | `filter` | `id`, `rule_set_id`, `position`, `name`, `enabled`, `spec` (`jsonb`, a filter spec), timestamps |
 | `transfer_ledger` | `user_id`, `account_id`, `folder` (as the server names it), `uid_validity`, `uid` (the key), `created_at`: a copy a `move_to_account` made |
 | `muted_thread` | `id`, `user_id`, `account_id`, `message_ids` (`jsonb`, at most 200), `gm_thrid` (Gmail's thread id, or null), `created_at` |

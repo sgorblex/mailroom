@@ -221,9 +221,9 @@ def test_a_user_adds_edits_and_removes_a_rule_set(
     assert changed["interval_minutes"] == 15
 
     # Leaving the schedule drops its interval.
-    changed = user_client.patch(path, json={"trigger": "new_mail"}).json()
-    assert (changed["trigger"], changed["interval_minutes"]) == ("new_mail", None)
-    assert user_client.get(path).json()["trigger"] == "new_mail"
+    changed = user_client.patch(path, json={"trigger": "automatic"}).json()
+    assert (changed["trigger"], changed["interval_minutes"]) == ("automatic", None)
+    assert user_client.get(path).json()["trigger"] == "automatic"
 
     assert user_client.delete(path).status_code == 204
     assert user_client.get(path).status_code == 404

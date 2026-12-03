@@ -1,8 +1,8 @@
-"""The worker's IMAP IDLE watches: new mail runs the ``new_mail`` rule sets, and any change to an
+"""The worker's IMAP IDLE watches: new mail runs the ``automatic`` rule sets, and any change to an
 indexed folder (new mail, a flag, an expunge) syncs its index.
 
 ``IdleSupervisor`` runs on a thread of the worker process. It works out which folders to watch
-(``wanted_folders``): with filters, each folder the runnable ``new_mail`` rule sets run on
+(``wanted_folders``): with filters, each folder the runnable ``automatic`` rule sets run on
 (``mailroom.worker.tasks.runnable_rule_sets``: enabled, on an account whose Run filters is on);
 with the mail client, at most ``INDEX_WATCHES_PER_ACCOUNT`` indexed folders per account: INBOX
 when it is on the index (on Gmail, where All Mail is the account's only row, All Mail), and the
@@ -39,10 +39,11 @@ from sqlalchemy import and_, select
 
 from mailroom.accounts.store import AccountNotFound, account_password, load_accounts, user_store
 from mailroom.errors import SECRETS_KEY_MISSING
+from mailroom.filters.wake import ARRIVED
 from mailroom.mail.connections import PASSWORD_MISSING, PASSWORD_MISSING_TEXT, PasswordMissing
 from mailroom.mail.index import INTEREST_CHANNEL, prune_interest
 from mailroom.models import AccountFilterSettings, MailIndexFolder, MailViewInterest, RuleSet
-from mailroom.worker.tasks import queue_folder_sync, queue_new_mail_runs, runnable_rule_sets
+from mailroom.worker.tasks import queue_folder_sync, runnable_rule_sets, wake_rule_sets
 from mailroom_core.mail import IdleWatch, MailError
 
 if TYPE_CHECKING:
@@ -97,7 +98,7 @@ class Reactions:
     """What a watched folder's events do."""
 
     rule_folder: tuple[str, ...] | None = None
-    """The folder of runnable ``new_mail`` rule sets, as they name it: new mail queues their
+    """The folder of runnable ``automatic`` rule sets, as they name it: new mail queues their
     runs."""
     index_folder: int | None = None
     """The indexed folder's id (``app.mail_index_folder``): any change queues its sync."""
@@ -112,7 +113,7 @@ class Wanted:
     """The folders to watch, before a rule set's folder is named as the server names it."""
 
     rules: frozenset[tuple[int, int, tuple[str, ...]]] = frozenset()
-    """(user, account, segments) of the runnable ``new_mail`` rule sets."""
+    """(user, account, segments) of the runnable ``automatic`` rule sets."""
     index: Mapping[tuple[int, int, str], int] = field(default_factory=dict)
     """(user, account, path) of the indexed folders to watch, with their ids."""
 
@@ -142,10 +143,10 @@ class Wanted:
 
 
 def rule_set_folders(db: Session) -> frozenset[tuple[int, int, tuple[str, ...]]]:
-    """The folders the runnable ``new_mail`` rule sets run on, an all-accounts one's INBOX on each
+    """The folders the runnable ``automatic`` rule sets run on, an all-accounts one's INBOX on each
     account it runs on: (user, account, segments)."""
     rows = db.execute(
-        runnable_rule_sets("new_mail")
+        runnable_rule_sets("automatic")
         .with_only_columns(RuleSet.user_id, AccountFilterSettings.account_id, RuleSet.folder)
         .distinct()
     )
@@ -426,7 +427,7 @@ class _FolderReactor:
         try:
             with self._supervisor.sessions() as db:
                 if rule_folder is not None:
-                    queue_new_mail_runs(db, folder.user_id, folder.account_id, rule_folder)
+                    wake_rule_sets(db, folder.user_id, folder.account_id, rule_folder, ARRIVED)
                 if index_folder is not None:
                     queue_folder_sync(db, folder.user_id, folder.account_id, index_folder)
                 db.commit()
@@ -471,7 +472,7 @@ class IdleSupervisor:
         clock: Callable[[], float] = time.monotonic,
         stop_seconds: float = STOP_SECONDS,
     ) -> None:
-        """``rules``: watch the ``new_mail`` rule sets' folders (filters); ``index``: the index's
+        """``rules``: watch the ``automatic`` rule sets' folders (filters); ``index``: the index's
         (the mail client). ``listen`` opens the autocommit connection that LISTENs on
         ``INTEREST_CHANNEL``; without it only the interval reconciles.
         ``start_watch(folder, revision, reactor)`` starts a folder's watch (``FolderWatch`` on

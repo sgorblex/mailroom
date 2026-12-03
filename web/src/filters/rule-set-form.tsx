@@ -50,7 +50,7 @@ export function RuleSetForm({
   const allAccounts = folders.kind === 'all-accounts'
   const [name, setName] = useState(ruleSet?.name ?? '')
   const [folder, setFolder] = useState<string[] | null>(ruleSet?.folder ?? (allAccounts ? [...INBOX] : null))
-  const [trigger, setTrigger] = useState<Trigger>(ruleSet?.trigger ?? 'new_mail')
+  const [trigger, setTrigger] = useState<Trigger>(ruleSet?.trigger ?? 'automatic')
   const [interval, setIntervalMinutes] = useState(String(ruleSet?.interval_minutes ?? DEFAULT_INTERVAL_MINUTES))
   const [markedOnly, setMarkedOnly] = useState(ruleSet !== undefined && ruleSet.marker !== 'none')
   const [chosen, setMark] = useState<Mark | null>(

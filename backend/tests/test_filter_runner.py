@@ -11,6 +11,7 @@ import pytest
 from sqlalchemy import select, text
 
 from mailroom.auth.users import set_time_zone
+from mailroom.filters.wake import ARRIVED
 from mailroom.mail.connections import mail_ssl_context
 from mailroom.models import AuditRecord, FilterRun, MailIndexFolder, RuleSet
 from mailroom.worker import tasks
@@ -26,9 +27,9 @@ from mailroom.worker.runs import (
     execute_run,
 )
 from mailroom.worker.tasks import (
-    queue_new_mail_runs,
     queue_scheduled_runs,
     run_rule_set,
+    wake_rule_sets,
 )
 from mailroom_core.config import TimeZoneName
 from mailroom_core.filters import Folder
@@ -132,7 +133,7 @@ def test_only_runnable_scheduled_rule_sets_are_queued(
     add_rule_set(user_client, work, **EVERY_15, enabled=False)
     add_rule_set(user_client, home, **EVERY_15)
     add_rule_set(user_client, work, trigger="manual")
-    add_rule_set(user_client, work, trigger="new_mail")
+    add_rule_set(user_client, work, trigger="automatic")
 
     assert queue_scheduled_runs(db_session, datetime.now(UTC)) == []
     assert jobs(db_session) == []
@@ -143,16 +144,16 @@ def test_new_mail_queues_the_folders_new_mail_rule_sets(
 ) -> None:
     work = add_account(user_client)
     home = add_account(user_client, "home", run_filters=False)
-    inbox = add_rule_set(user_client, work, trigger="new_mail")
-    add_rule_set(user_client, work, trigger="new_mail", folder=["Archive"])
-    add_rule_set(user_client, work, trigger="new_mail", enabled=False)
+    inbox = add_rule_set(user_client, work, trigger="automatic")
+    add_rule_set(user_client, work, trigger="automatic", folder=["Archive"])
+    add_rule_set(user_client, work, trigger="automatic", enabled=False)
     add_rule_set(user_client, work, trigger="scheduled", interval_minutes=5)
-    add_rule_set(user_client, home, trigger="new_mail")
+    add_rule_set(user_client, home, trigger="automatic")
 
-    [run_id] = queue_new_mail_runs(db_session, user.id, work, ["INBOX"])
-    assert [(run.id, run.trigger) for run in runs(db_session, inbox)] == [(run_id, "new_mail")]
+    [run_id] = wake_rule_sets(db_session, user.id, work, ["INBOX"], ARRIVED)
+    assert [(run.id, run.trigger) for run in runs(db_session, inbox)] == [(run_id, "automatic")]
     # More new mail while that run waits: it will see that mail too.
-    assert queue_new_mail_runs(db_session, user.id, work, ["INBOX"]) == []
+    assert wake_rule_sets(db_session, user.id, work, ["INBOX"], ARRIVED) == []
     assert len(jobs(db_session)) == 1
 
 
@@ -265,12 +266,14 @@ def test_runs_queue_while_the_worker_has_procrastinate_open(
     from mailroom.worker.app import app, database_connector
 
     work = add_account(user_client)
-    rule_set_id = add_rule_set(user_client, work, trigger="new_mail")
+    rule_set_id = add_rule_set(user_client, work, trigger="automatic")
     user = db_session.get_one(RuleSet, rule_set_id).user_id
 
     async def queue_with_the_app_open() -> list[int]:
         async with app.open_async():
-            return await asyncio.to_thread(queue_new_mail_runs, db_session, user, work, ["INBOX"])
+            return await asyncio.to_thread(
+                wake_rule_sets, db_session, user, work, ["INBOX"], ARRIVED
+            )
 
     with app.replace_connector(database_connector(os.environ["DATABASE_URL"])):
         [run_id] = asyncio.run(queue_with_the_app_open())
@@ -684,7 +687,7 @@ def test_a_rule_set_for_all_accounts_is_queued_on_each_running_account(
     home = add_account(user_client, "home")
     add_account(user_client, "off", run_filters=False)
     scheduled = add_rule_set(user_client, "all", **EVERY_15)
-    new_mail = add_rule_set(user_client, "all", trigger="new_mail")
+    new_mail = add_rule_set(user_client, "all", trigger="automatic")
     now = datetime.now(UTC)
 
     assert len(queue_scheduled_runs(db_session, now)) == 2
@@ -696,9 +699,9 @@ def test_a_rule_set_for_all_accounts_is_queued_on_each_running_account(
         [f"rule_set:{scheduled}:{work}", f"rule_set:{scheduled}:{home}"]
     )
 
-    [run_id] = queue_new_mail_runs(db_session, user.id, home, ["INBOX"])
+    [run_id] = wake_rule_sets(db_session, user.id, home, ["INBOX"], ARRIVED)
     assert [(run.id, run.account_id) for run in runs(db_session, new_mail)] == [(run_id, home)]
-    assert queue_new_mail_runs(db_session, user.id, home, ["Archive"]) == []
+    assert wake_rule_sets(db_session, user.id, home, ["Archive"], ARRIVED) == []
     watched = {folder for folder in rule_set_folders(db_session) if folder[0] == user.id}
     assert watched == {(user.id, work, ("INBOX",)), (user.id, home, ("INBOX",))}
 

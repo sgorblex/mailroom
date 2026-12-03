@@ -2,12 +2,12 @@
 messages in INBOX arrive marked read; nothing is moved.
 
 Muting rides on the account's filter runs: the account's one hidden rule set of kind ``mute``, on
-INBOX and triggered by new mail, made enabled with the first muted thread and removed with the
-last, holds one filter, ``MUTE_SPEC``: an unread message of a muted thread is marked read. It runs
-only while the account's Run filters is on, as any rule set. Its ``in_thread`` names ``THREAD``,
-which a run resolves to every muted thread of the account (``ThreadJoins``); each message it
-matched then joins its thread by its Message-ID, so later replies that cite only it are found, in
-the same run too. A run reads INBOX's newest ``NEWEST`` messages only. Never by subject.
+INBOX and ``automatic`` (woken by new mail only), made enabled with the first muted thread and
+removed with the last, holds one filter, ``MUTE_SPEC``: an unread message of a muted thread is
+marked read. It runs only while the account's Run filters is on, as any rule set. Its ``in_thread``
+names ``THREAD``, which a run resolves to every muted thread of the account (``ThreadJoins``); each
+message it matched then joins its thread by its Message-ID, so later replies that cite only it are
+found, in the same run too. A run reads INBOX's newest ``NEWEST`` messages only. Never by subject.
 
 Specification: ``docs/requirements/filters.md`` (*Muted threads*).
 """
@@ -123,7 +123,7 @@ def _ensure_rule_set(db: Session, user_id: int, account_id: int) -> None:
             account_id=account_id,
             folder=["INBOX"],
             name=RULE_SET_NAME,
-            trigger="new_mail",
+            trigger="automatic",
             marker="none",
             enabled=True,
             kind="mute",

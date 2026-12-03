@@ -43,7 +43,7 @@
 | **Filter** | A rule (criteria plus actions) that sorts mail on the server, stored as its spec and run by the filter engine in the app's worker. |
 | **Filter engine** | `mailroom_core.filters`: criteria, actions, rules as data (specs), the runner and the IDLE monitor. It was imap-thingy, a library of its own on PyPI, until 2026-11-11; [`core.md`](core.md) — *Filters*. Not the app's `mailroom.filters`, the feature built on it. |
 | **Handled** | A mark on a message: dealt with, the filters may sort it. Each account keeps it as the **star** (`\Flagged`, the default), an IMAP **keyword** (on a server that keeps them, PERMANENTFLAGS holding `\*`, never Gmail) or a **Gmail label**. It replaced **To sort**, the keyword `$MailroomSort`, which an account that used it still keeps it as. [`requirements/filters.md`](requirements/filters.md#handled), [`core.md`](core.md) — *Organize*. |
-| **Trigger** | What starts a rule set's run: `new_mail` (IMAP IDLE), `scheduled` (every so many minutes) or `manual` (only *Run now*). |
+| **Trigger** | What starts a rule set's run: `automatic` (something concerning it happens in its folder: for now, mail arriving, seen by IMAP IDLE; formerly `new_mail`), `scheduled` (every so many minutes) or `manual` (only *Run now*). |
 | **Run filters** | The per-account switch, off by default, without which the worker runs no rule set of that account. |
 | **Dry run** | Evaluating a rule set against real mail and reporting what each filter would match and do, changing nothing. |
 | **Suggestion** | A filter proposed from a user's own triage, with its evidence; inert until that user accepts it. |

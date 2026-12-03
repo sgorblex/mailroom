@@ -528,7 +528,7 @@ MCP `message_read` still never set `\Seen`.
   filter sending that sender's mail to Junk (`from_is` → `junk`), saying it acts only while its
   rule set and the account's Run filters are on. Nothing is added unless the user chooses *Add the
   filter*: it goes to a rule set of the account's `INBOX` that runs by itself (one acting on new
-  mail, an enabled one first), else to a new one, made `new_mail` and disabled as any new rule set
+  mail, an enabled one first), else to a new one, made `automatic` and disabled as any new rule set
   (a retry after the filter failed adds to that one). Then a disabled rule set and Run filters off
   are each named with a button turning it on; neither is turned on unasked. Undo, *No thanks* or
   another report of spam takes the offer away.
@@ -726,7 +726,7 @@ brings it back ([`../GLOSSARY.md`](../GLOSSARY.md)):
   comes back to INBOX (the move adds INBOX's label), and gets back the label it was snoozed from
   when that was another. **A woken message is not new mail:** its new refs go into the filter
   runs' ledger ([`filters.md`](filters.md#moves-to-another-account), the loop guard) as soon as the
-  move answered, so the `new_mail` rule sets its arrival queues, a muted thread's mark-as-read,
+  move answered, so the `automatic` rule sets its arrival queues, a muted thread's mark-as-read,
   every later run of that folder and the vacation reply ([*Vacation reply*](#vacation-reply))
   leave it alone, unread where it was; the live updates may still notify that it is back. A
   message no longer in Snoozed (another client moved or deleted it) is recorded (`wake`,
@@ -2147,8 +2147,8 @@ folder off the index is read live, as before the index.
   folder a browser viewed last, while that browser's interest lasts (`app.mail_view_interest`,
   each row with its expiry; the API holds them for its event streams, [Live
   updates](#live-updates)): new mail, a flag changed or a message expunged
-  there, by any client, syncs that folder at once (one sync waiting per folder). A folder a
-  `new_mail` rule set watches shares that watch. Details:
+  there, by any client, syncs that folder at once (one sync waiting per folder). A folder an
+  `automatic` rule set watches shares that watch. Details:
   [`nonfunctional-requirements.md`](nonfunctional-requirements.md) — *Filters* (the IDLE
   supervisor).
 - **Refresh.** A *Refresh* button above every list (a folder's, a search's, a view's), the palette's

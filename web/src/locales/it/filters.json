@@ -61,17 +61,17 @@
     "folderTyped": "es. Archivio/2026",
     "folderDefault": "Quella predefinita dell'account",
     "triggers": {
-      "new_mail": "All'arrivo di posta",
+      "automatic": "All'arrivo di posta",
       "scheduled": "A intervalli",
       "manual": "Solo con Esegui ora"
     },
     "triggerHints": {
-      "new_mail": "Gira appena arriva posta nella cartella.",
+      "automatic": "Gira appena arriva posta nella cartella.",
       "scheduled": "Gira ogni tot minuti.",
       "manual": "Gira solo quando premi Esegui ora."
     },
     "triggerSummary": {
-      "new_mail": "all'arrivo di posta",
+      "automatic": "all'arrivo di posta",
       "scheduled_one": "ogni minuto",
       "scheduled_other": "ogni {{count}} minuti",
       "manual": "solo con Esegui ora"
@@ -238,6 +238,7 @@
       "failed": "Non riuscita",
       "dryRun": "Simulazione",
       "triggers": {
+        "automatic": "Posta in arrivo",
         "new_mail": "Posta in arrivo",
         "scheduled": "Programmata",
         "manual": "Esegui ora"

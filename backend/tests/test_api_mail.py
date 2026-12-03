@@ -2523,7 +2523,7 @@ def add_rule_set(
         account_id=account_id,
         folder=folder,
         name=name,
-        trigger="new_mail",
+        trigger="automatic",
         enabled=enabled,
     )
     db.add(rule_set)
@@ -3081,7 +3081,7 @@ def test_a_message_mutes_its_thread_until_it_is_unmuted(
     assert (hidden.kind, hidden.folder, hidden.trigger, hidden.enabled) == (
         "mute",
         ["INBOX"],
-        "new_mail",
+        "automatic",
         True,
     )
     # Muting reads the headers only, never marking the message read.

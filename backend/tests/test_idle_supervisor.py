@@ -17,6 +17,7 @@ from sqlalchemy import select, text
 
 from mailroom.accounts.store import load_accounts, user_store
 from mailroom.database import libpq_database_url
+from mailroom.filters.wake import ARRIVED
 from mailroom.mail.index import INTEREST_CHANNEL
 from mailroom.models import MailViewInterest
 from mailroom.worker import idle, tasks
@@ -186,8 +187,8 @@ def test_the_supervisor_follows_the_rule_sets(
     inbox = WatchedFolder(user.id, 1, "INBOX")
     archive = WatchedFolder(user.id, 1, "Archive")
     add_account(user_client)
-    first = add_rule_set(user_client, 1, trigger="new_mail")
-    add_rule_set(user_client, 1, trigger="new_mail")
+    first = add_rule_set(user_client, 1, trigger="automatic")
+    add_rule_set(user_client, 1, trigger="automatic")
     add_rule_set(user_client, 1, trigger="scheduled", interval_minutes=5, folder=["Archive"])
     add_rule_set(user_client, 1, trigger="manual", folder=["Archive"])
 
@@ -200,7 +201,7 @@ def test_the_supervisor_follows_the_rule_sets(
     assert len(watches.started) == 1
 
     # Another folder.
-    archived = add_rule_set(user_client, 1, trigger="new_mail", folder=["Archive"])
+    archived = add_rule_set(user_client, 1, trigger="automatic", folder=["Archive"])
     supervisor.reconcile()
     assert supervisor.watched == {inbox, archive}
 
@@ -233,7 +234,7 @@ def test_the_supervisor_restarts_changed_and_dead_watches(
 ) -> None:
     inbox = WatchedFolder(user.id, 1, "INBOX")
     add_account(user_client)
-    add_rule_set(user_client, 1, trigger="new_mail")
+    add_rule_set(user_client, 1, trigger="automatic")
     supervisor.reconcile()
     first = watches.latest(inbox)
 
@@ -280,10 +281,10 @@ def test_new_mail_queues_runs(
     watches: Watches,
 ) -> None:
     add_account(user_client)
-    rule_set_id = add_rule_set(user_client, 1, trigger="new_mail")
+    rule_set_id = add_rule_set(user_client, 1, trigger="automatic")
     supervisor.reconcile()
     watches.latest(WatchedFolder(user.id, 1, "INBOX")).reactor.connected()
-    assert [run.trigger for run in runs(db_session, rule_set_id)] == ["new_mail"]
+    assert [run.trigger for run in runs(db_session, rule_set_id)] == ["automatic"]
 
 
 def test_an_account_that_cannot_be_watched_is_logged_once(
@@ -297,7 +298,7 @@ def test_an_account_that_cannot_be_watched_is_logged_once(
     from mailroom.worker.context import Mailboxes
 
     add_account(user_client)
-    add_rule_set(user_client, 1, trigger="new_mail")
+    add_rule_set(user_client, 1, trigger="automatic")
     keyless = Mailboxes(migrated_engine, None, mail_ssl_context())
     supervisor = IdleSupervisor(sessions, keyless, start_watch=watches)
     caplog.set_level(logging.WARNING, logger="mailroom.worker.idle")
@@ -317,7 +318,7 @@ def test_a_starttls_account_is_watched_and_the_tls_mode_alone_restarts_it(
 ) -> None:
     inbox = WatchedFolder(user.id, 1, "INBOX")
     add_account(user_client)
-    add_rule_set(user_client, 1, trigger="new_mail")
+    add_rule_set(user_client, 1, trigger="automatic")
     supervisor.reconcile()
     watch = watches.latest(inbox)
 
@@ -367,7 +368,7 @@ def test_a_watch_that_keeps_failing_is_retried_less_and_less_often(
 ) -> None:
     inbox = WatchedFolder(user.id, 1, "INBOX")
     add_account(user_client)
-    add_rule_set(user_client, 1, trigger="new_mail")
+    add_rule_set(user_client, 1, trigger="automatic")
     clock = Clock()
     supervisor = IdleSupervisor(sessions, mailboxes, start_watch=watches, interval=30, clock=clock)
     caplog.set_level(logging.WARNING, logger="mailroom.worker.idle")
@@ -430,7 +431,7 @@ def test_the_supervisor_stops_every_watch_when_told(
     watches: Watches,
 ) -> None:
     add_account(user_client)
-    add_rule_set(user_client, 1, trigger="new_mail")
+    add_rule_set(user_client, 1, trigger="automatic")
     supervisor = IdleSupervisor(sessions, mailboxes, start_watch=watches, interval=0.01)
     stop = threading.Event()
     thread = threading.Thread(target=supervisor.run, args=(stop,))
@@ -531,14 +532,14 @@ def test_a_folder_wanted_by_both_has_one_watch_doing_both(
     watch = watches.latest(inbox)
 
     # A rule set on the same folder: the same watch does both, without a restart.
-    rule_set_id = add_rule_set(user_client, work, trigger="new_mail")
+    rule_set_id = add_rule_set(user_client, work, trigger="automatic")
     supervisor.reconcile()
     assert watches.latest(inbox) is watch
     assert supervisor.reactions(inbox) == Reactions(rule_folder=("INBOX",), index_folder=inbox_id)
 
     # A connection queues both.
     watch.reactor.connected()
-    assert [run.trigger for run in runs(db_session, rule_set_id)] == ["new_mail"]
+    assert [run.trigger for run in runs(db_session, rule_set_id)] == ["automatic"]
     assert sync_jobs(db_session) == [inbox_id]
     # Coalesced: one sync waits per folder.
     watch.reactor.changed(IdleChange(exists=2))
@@ -547,9 +548,7 @@ def test_a_folder_wanted_by_both_has_one_watch_doing_both(
     # New mail queues both; a flag change, any other FETCH or an expunge the sync alone; a mere
     # OK nothing.
     queued: list[tuple[str, object]] = []
-    monkeypatch.setattr(
-        idle, "queue_new_mail_runs", lambda _db, *args: queued.append(("runs", args))
-    )
+    monkeypatch.setattr(idle, "wake_rule_sets", lambda _db, *args: queued.append(("runs", args)))
     monkeypatch.setattr(idle, "queue_folder_sync", lambda _db, *args: queued.append(("sync", args)))
     changes = [
         IdleChange(exists=3),
@@ -560,7 +559,7 @@ def test_a_folder_wanted_by_both_has_one_watch_doing_both(
     ]
     for change in changes:
         watch.reactor.changed(change)
-    runs_args, sync_args = (user.id, work, ("INBOX",)), (user.id, work, inbox_id)
+    runs_args, sync_args = (user.id, work, ("INBOX",), ARRIVED), (user.id, work, inbox_id)
     assert queued == [("runs", runs_args)] + [("sync", sync_args)] * 4
 
     # The folder off the index: the watch goes on for the rule set alone.
@@ -579,7 +578,7 @@ def test_a_rule_set_folder_of_several_segments_joins_the_index_watch_once_named(
     watches: Watches,
 ) -> None:
     work = add_account(user_client)
-    add_rule_set(user_client, work, trigger="new_mail", folder=["Archive", "2026"])
+    add_rule_set(user_client, work, trigger="automatic", folder=["Archive", "2026"])
     unnamed = WatchedFolder(user.id, work, "", ("Archive", "2026"))
     named = WatchedFolder(user.id, work, "Archive/2026")
     supervisor.reconcile()
@@ -626,7 +625,7 @@ def test_only_the_features_on_are_watched(
 ) -> None:
     work = add_account(user_client)
     index_folder(db_session, user, work, "INBOX")
-    add_rule_set(user_client, work, trigger="new_mail", folder=["Archive"])
+    add_rule_set(user_client, work, trigger="automatic", folder=["Archive"])
     filters_only = IdleSupervisor(sessions, mailboxes, index=False, start_watch=watches)
     filters_only.reconcile()
     assert filters_only.watched == {WatchedFolder(user.id, work, "Archive")}

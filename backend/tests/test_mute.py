@@ -10,9 +10,10 @@ from sqlalchemy import select
 
 from mailroom.filters.mute import MAX_IDS, MUTE_SPEC, NEWEST, THREAD, ThreadJoins, capped
 from mailroom.filters.spec import loaded_filter, normalized_spec
+from mailroom.filters.wake import ARRIVED
 from mailroom.models import Filter, MutedThread, RuleSet
 from mailroom.worker.runs import execute_run
-from mailroom.worker.tasks import queue_new_mail_runs
+from mailroom.worker.tasks import wake_rule_sets
 from mailroom_core.filters import Folder, Message
 from mailroom_core.mail import parsed_message
 from tests.test_filter_runner import add_account
@@ -49,7 +50,7 @@ def mute_rule_set(db: Session, user: User, account_id: int) -> RuleSet:
         account_id=account_id,
         folder=["INBOX"],
         name="Muted threads",
-        trigger="new_mail",
+        trigger="automatic",
         enabled=True,
         kind="mute",
     )
@@ -120,7 +121,7 @@ def test_a_mute_run_reads_the_newest_messages_only(
         newest.append(kwargs.get("newest"))
 
     monkeypatch.setattr(Folder, "run_into", run_into)
-    [run_id] = queue_new_mail_runs(db_session, user.id, work, ["INBOX"])
+    [run_id] = wake_rule_sets(db_session, user.id, work, ["INBOX"], ARRIVED)
     db_session.commit()
     execute_run(db_session, run_id, mailboxes)
     assert newest == [NEWEST]
@@ -166,7 +167,7 @@ def test_the_mute_rule_set_is_hidden_but_runs_on_new_mail(
         response = user_client.request(method, path, json=body)
         assert response.status_code == 404, (method, path)
 
-    assert len(queue_new_mail_runs(db_session, user.id, work, ["INBOX"])) == 1
+    assert len(wake_rule_sets(db_session, user.id, work, ["INBOX"], ARRIVED)) == 1
 
 
 def test_muted_threads_go_with_their_account(

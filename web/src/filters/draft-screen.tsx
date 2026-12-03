@@ -319,7 +319,7 @@ function DraftTarget({
       ruleSet = await addRuleSet(account.id, {
         name: newName.trim(),
         folder: INBOX,
-        trigger: 'new_mail',
+        trigger: 'automatic',
         interval_minutes: null,
         marker: 'none',
         enabled: false,

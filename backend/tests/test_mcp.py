@@ -376,6 +376,14 @@ def test_a_rule_set_created_over_mcp_starts_disabled(
     assert [rule_set["id"] for rule_set in listed] == [rule_set_id]
 
 
+def test_the_former_trigger_is_taken_over_mcp(mcp: Mcp, token: str, rule_set_id: int) -> None:
+    changed = mcp.call(token, "rule_set_update", rule_set_id=rule_set_id, trigger="new_mail")
+    assert changed["trigger"] == "automatic"
+    assert mcp.call(token, "rule_set_get", rule_set_id=rule_set_id)["trigger"] == "automatic"
+    refused = mcp.error(token, "rule_set_update", rule_set_id=rule_set_id, trigger="mark")
+    assert "automatic" in refused
+
+
 def test_a_rule_set_s_marker_is_set_over_mcp(
     mcp: Mcp,
     db_session: Session,

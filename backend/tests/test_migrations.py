@@ -6,6 +6,7 @@ import pytest
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 
 from mailroom import db_migrations
 from mailroom.db_migrations import applied_revisions, expected_heads, wait_for_head
@@ -697,3 +698,84 @@ def test_handled_replaces_to_sort_and_no_rule_set_acts_on_other_mail(
         assert downgraded["all to sort"] == ("to_sort", False)
         assert downgraded["own star under all to sort"] == ("star", True)
         assert downgraded["own star elsewhere"] == ("star", True)
+
+
+def test_new_mail_becomes_automatic_and_past_runs_keep_it(
+    throwaway_databases: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``202611251400``: only the trigger's name changes, and no rule set becomes enabled."""
+    from alembic import command
+    from alembic.config import Config
+
+    from mailroom.db_migrations import alembic_ini_path
+    from mailroom_core.store import upgrade
+
+    with throwaway_databases.migrated(lambda _: None) as engine:
+        monkeypatch.setenv("DATABASE_URL", engine.url.render_as_string(hide_password=False))
+        config = Config(str(alembic_ini_path()))
+        config.attributes["quiet"] = True
+        upgrade(engine, CORE_MIGRATIONS)
+        command.upgrade(config, "202611251000")
+        user = _insert(
+            engine, "insert into app.user (username, password_hash) values ('u', 'x') returning id"
+        )
+        for name, trigger, every, kind, mark, enabled in (
+            ("on", "new_mail", None, "user", "none", True),
+            ("off", "new_mail", None, "user", "handled", False),
+            ("muted", "new_mail", None, "mute", "none", True),
+            ("scheduled", "scheduled", 5, "user", "none", True),
+            ("manual", "manual", None, "user", "starred", False),
+        ):
+            rule_set = _insert(
+                engine,
+                "insert into app.rule_set (user_id, account_id, folder, name, trigger, "
+                "interval_minutes, kind, mark, enabled) "
+                "values (:u, 1, '{INBOX}', :n, :t, :i, :k, :m, :e) returning id",
+                u=user,
+                n=name,
+                t=trigger,
+                i=every,
+                k=kind,
+                m=mark,
+                e=enabled,
+            )
+            _insert(
+                engine,
+                "insert into app.filter_run (rule_set_id, account_id, trigger, dry_run) "
+                "values (:r, 1, :t, false) returning id",
+                r=rule_set,
+                t=trigger,
+            )
+        rule_sets = "select * from app.rule_set order by id"
+        triggers = "select name, trigger from app.rule_set order by id"
+        ran = "select trigger from app.filter_run order by id"
+        before, past = _rows(engine, rule_sets), _rows(engine, ran)
+
+        command.upgrade(config, "202611251400")
+        assert _rows(engine, triggers) == [
+            ("on", "automatic"),
+            ("off", "automatic"),
+            ("muted", "automatic"),
+            ("scheduled", "scheduled"),
+            ("manual", "manual"),
+        ]
+        kept = [
+            tuple("new_mail" if value == "automatic" else value for value in row)
+            for row in _rows(engine, rule_sets)
+        ]
+        assert kept == [tuple(row) for row in before]
+        assert _rows(engine, ran) == past
+        with pytest.raises(IntegrityError), engine.begin() as connection:
+            connection.execute(text("update app.rule_set set trigger = 'new_mail'"))
+        with engine.begin() as connection:
+            connection.execute(
+                text("update app.filter_run set trigger = 'automatic' where trigger = 'manual'")
+            )
+
+        command.downgrade(config, "202611251000")
+        assert _rows(engine, rule_sets) == before
+        assert [row[0] for row in _rows(engine, ran)] == [
+            *["new_mail"] * 3,
+            "scheduled",
+            "new_mail",
+        ]

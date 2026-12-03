@@ -16,6 +16,7 @@ from mailroom.audit import listing
 from mailroom.audit.export import COLUMNS
 from mailroom.auth.users import create_user
 from mailroom.config.features import Features
+from mailroom.filters.export import ExportedRuleSet
 from mailroom.filters.spec import normalized_spec
 from mailroom.mcp.groups import GROUPS
 from mailroom.models import Filter, RuleSet
@@ -161,7 +162,7 @@ def test_rule_sets_name_accounts_by_login_and_hold_no_id(
         marker="starred",
         enabled=True,
     )
-    add_rule_set(db_session, user.id, None, name="Everywhere")
+    add_rule_set(db_session, user.id, None, name="Everywhere", trigger="automatic")
 
     first, everywhere = exported(user_client)
     filters = first.pop("filters")
@@ -182,6 +183,10 @@ def test_rule_sets_name_accounts_by_login_and_hold_no_id(
     assert (moved["type"], moved["args"]["account"]) == ("move_to_account", home)
     assert moved["args"]["folder"] == ["INBOX"]
     assert (everywhere["account"], everywhere["filters"]) == ("all", [])
+    assert everywhere["trigger"] == "automatic"
+    # A document exported before the trigger was renamed still reads.
+    former = ExportedRuleSet.model_validate({**everywhere, "trigger": "new_mail"})
+    assert former.trigger == "automatic"
 
 
 def test_an_account_gone_is_not_named(

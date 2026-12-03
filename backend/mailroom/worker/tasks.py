@@ -35,9 +35,11 @@ from procrastinate.tasks import configure_task
 from sqlalchemy import and_, bindparam, func, or_, select, text
 from sqlalchemy.dialects.postgresql import JSONB
 
+from mailroom.accounts.handled import handled_mark
 from mailroom.config.features import features_from_env
 from mailroom.filters.runs import prune_runs
-from mailroom.models import AccountFilterSettings, FilterRun, RuleSet, ScheduledSend, Snooze
+from mailroom.filters.wake import concerns
+from mailroom.models import AccountFilterSettings, Filter, FilterRun, RuleSet, ScheduledSend, Snooze
 from mailroom.worker.app import PROCRASTINATE_SCHEMA, app
 from mailroom.worker.context import worker_context
 from mailroom.worker.index import (
@@ -58,6 +60,8 @@ if TYPE_CHECKING:
     from sqlalchemy import Select
     from sqlalchemy.engine import Engine
     from sqlalchemy.orm import Session
+
+    from mailroom.filters.wake import FolderChange
 
 logger = logging.getLogger(__name__)
 
@@ -681,13 +685,14 @@ def queue_scheduled_runs(db: Session, now: datetime) -> list[int]:
     return [run_id for run_id in queued if run_id is not None]
 
 
-def queue_new_mail_runs(
-    db: Session, user_id: int, account_id: int, folder: Sequence[str]
+def wake_rule_sets(
+    db: Session, user_id: int, account_id: int, folder: Sequence[str], change: FolderChange
 ) -> list[int]:
-    """Queue a run on ``account_id`` of each runnable ``new_mail`` rule set on the folder, the
-    user's all-accounts ones included (the caller commits). Returns the queued runs' ids."""
+    """Queue a run on ``account_id`` of each runnable ``automatic`` rule set on the folder that
+    ``change`` concerns (``mailroom.filters.wake``), the user's all-accounts ones included (the
+    caller commits). Returns the queued runs' ids."""
     statement = (
-        runnable_rule_sets("new_mail")
+        runnable_rule_sets("automatic")
         .where(
             RuleSet.user_id == user_id,
             AccountFilterSettings.account_id == account_id,
@@ -695,8 +700,20 @@ def queue_new_mail_runs(
         )
         .order_by(RuleSet.id)
     )
-    queued = (
-        queue_run(db, rule_set, account_id, "new_mail")
-        for rule_set, _ in db.execute(statement).all()
-    )
+    found = [rule_set for rule_set, _ in db.execute(statement).all()]
+    if not change.arrived and found:
+        handled = handled_mark(db, user_id, account_id)
+        specs: dict[int, list[dict[str, Any]]] = {rule_set.id: [] for rule_set in found}
+        for rule_set_id, spec in db.execute(
+            select(Filter.rule_set_id, Filter.spec).where(
+                Filter.rule_set_id.in_(specs), Filter.enabled
+            )
+        ):
+            specs[rule_set_id].append(spec)
+        found = [
+            rule_set
+            for rule_set in found
+            if concerns(change, rule_set, specs[rule_set.id], handled)
+        ]
+    queued = (queue_run(db, rule_set, account_id, "automatic") for rule_set in found)
     return [run_id for run_id in queued if run_id is not None]

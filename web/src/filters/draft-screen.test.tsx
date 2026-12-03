@@ -24,7 +24,7 @@ function state(overrides: Partial<FakeState> = {}): FakeState {
         account_id: WORK,
         folder: ['INBOX'],
         name: 'Inbox rules',
-        trigger: 'new_mail',
+        trigger: 'automatic',
         interval_minutes: null,
         marker: 'none',
         enabled: true,
@@ -164,7 +164,7 @@ describe('a filter drafted from a message', () => {
     expect(sentBody(fetchMock, 'POST', `/api/v1/accounts/${String(HOME)}/rule-sets`)).toEqual({
       name: 'Lists',
       folder: ['INBOX'],
-      trigger: 'new_mail',
+      trigger: 'automatic',
       interval_minutes: null,
       marker: 'none',
       enabled: false,

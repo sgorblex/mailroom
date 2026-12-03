@@ -328,7 +328,7 @@ def test_rule_sets_for_all_accounts_are_refused(mcp: Mcp, user: User, work_only:
         account_id="all",
         name="x",
         folder=["INBOX"],
-        trigger="new_mail",
+        trigger="automatic",
     )
     assert "beyond this app" in created
     # Both accounts chosen is still not all of them: one added later is not its own.

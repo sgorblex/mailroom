@@ -77,8 +77,8 @@ _MARKER = (
     "marked' pick handled."
 )
 _TRIGGER = (
-    "new_mail: on each new message in the folder; scheduled: every interval_minutes; "
-    "manual: only on run_now."
+    "automatic (new_mail, its former name, is taken too): on each new message in the folder; "
+    "scheduled: every interval_minutes; manual: only on run_now."
 )
 
 RUN_FILTERS_OFF_NOTE: Final = (

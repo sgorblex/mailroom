@@ -48,7 +48,14 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-Trigger = Literal["new_mail", "scheduled", "manual"]
+Trigger = Annotated[
+    Literal["automatic", "scheduled", "manual"],
+    BeforeValidator(lambda value: "automatic" if value == "new_mail" else value),
+]
+"""What starts a rule set's runs; ``new_mail`` is what ``automatic`` was called, taken from a client
+that has not read the new name."""
+RunTrigger = Literal["automatic", "scheduled", "manual", "new_mail"]
+"""What started a run, as it recorded it: ``new_mail`` before ``automatic`` was so called."""
 Marker = Annotated[
     Literal["none", "starred", "handled"],
     BeforeValidator(lambda value: "starred" if value == "star" else value),
@@ -160,7 +167,7 @@ class RunOut(BaseModel):
     rule_set_id: int
     account_id: int
     """The account it ran on: its rule set's, or one of an all-accounts rule set's."""
-    trigger: Trigger
+    trigger: RunTrigger
     dry_run: bool
     created_at: datetime
     started_at: datetime | None

@@ -26,7 +26,7 @@ function state(overrides: Partial<FakeState> = {}): FakeState {
         account_id: WORK,
         folder: ['INBOX'],
         name: 'Inbox sorting',
-        trigger: 'new_mail',
+        trigger: 'automatic',
         interval_minutes: null,
         marker: 'none',
         enabled: true,
@@ -304,7 +304,7 @@ describe('RuleSetScreen', () => {
           {
             id: 50,
             rule_set_id: 1,
-            trigger: 'new_mail',
+            trigger: 'automatic',
             created_at: '2026-10-19T09:00:00Z',
             started_at: '2026-10-19T09:00:00Z',
             finished_at: '2026-10-19T09:00:02Z',
