@@ -19,13 +19,14 @@ import { onSessionEnded } from '@/api/http.ts'
 import { AuthContext, type AuthContextValue, type AuthState } from '@/auth/auth-context.ts'
 import { setRouteFeatures } from '@/auth/feature-route.tsx'
 import { browserTimeZone } from '@/lib/time-zone.ts'
+import { dropSubscriptionHere } from '@/push/push.ts'
 
 const NO_FEATURES: ReadonlySet<Feature> = new Set()
 
 /**
  * Asks the API once who this browser is signed in as and what the instance runs, then tracks
  * sign-in and sign-out. The features stay as they were across both. A user with no time zone gets
- * the browser's, saved once per sign-in.
+ * the browser's, saved once per sign-in. Signing out drops this browser's push subscription.
  */
 export function AuthProvider({ children }: { children: ReactNode }): ReactElement {
   const [state, setState] = useState<AuthState>({ status: 'checking' })
@@ -142,6 +143,8 @@ export function AuthProvider({ children }: { children: ReactNode }): ReactElemen
   }, [])
 
   const signOut = useCallback(async () => {
+    // The session's push device goes with it on the server; the browser's subscription goes here.
+    await dropSubscriptionHere()
     await logout()
     setState({ status: 'signed-out' })
   }, [])

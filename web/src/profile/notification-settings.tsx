@@ -16,10 +16,13 @@ import { notificationAccess, notifies, type NotificationAccess } from '@/mail/no
 import { ACCOUNT_NOT_FOUND, mailErrorMessage } from '@/mail/messages.ts'
 import { ACCOUNTS_KEY, indexStatusKey, NOTIFICATIONS_KEY, READ_ON_MOUNT } from '@/mail/queries.ts'
 import { isSameFolder } from '@/mail/triage-context.ts'
+import { PushSettings } from '@/profile/push-settings.tsx'
 
 /**
- * Desktop notifications: the browser's permission, asked only from its button here, and per
- * account the folders whose new mail notifies (INBOX until the user chooses).
+ * Notifications: push on this device and the user's devices (`PushSettings`); an open tab's own
+ * notifications, which push replaces on a device where it is on, with the browser's permission
+ * asked only from its button here; and per account the folders whose new mail notifies (INBOX
+ * until the user chooses), for push and an open tab alike.
  */
 export function NotificationSettings(): ReactElement {
   const { t } = useTranslation()
@@ -32,27 +35,45 @@ export function NotificationSettings(): ReactElement {
   }
 
   return (
-    <section aria-labelledby="desktop-notifications" className="flex flex-col gap-3">
-      <h3 id="desktop-notifications" className="font-medium">
-        {t('desktopNotifications.title')}
-      </h3>
-      <p className="text-sm text-muted-foreground">{t('desktopNotifications.intro')}</p>
-      {access === 'default' ? (
-        <Button type="button" onClick={() => void allow()}>
-          {t('desktopNotifications.allow')}
-        </Button>
-      ) : (
-        <p className="text-sm">
-          {t(`desktopNotifications.${access}`)}
-        </p>
-      )}
-      {(accounts.isError || chosen.isError) && (
-        <p role="alert" className="text-sm text-destructive">
-          {apiErrorMessage(accounts.error ?? chosen.error, t('desktopNotifications.loadFailed'))}
-        </p>
-      )}
-      {chosen.data !== undefined &&
-        accounts.data?.map((account) => <AccountFolders key={account.id} account={account} chosen={chosen.data} />)}
+    <section aria-labelledby="notifications" className="flex flex-col gap-5">
+      <div className="flex flex-col gap-2">
+        <h3 id="notifications" className="font-medium">
+          {t('notificationSettings.title')}
+        </h3>
+        <p className="text-sm text-muted-foreground">{t('notificationSettings.intro')}</p>
+      </div>
+      <PushSettings
+        permission={access === 'unsupported' ? null : access}
+        onPermission={() => {
+          setAccess(notificationAccess())
+        }}
+      />
+      <section aria-labelledby="desktop-notifications" className="flex flex-col gap-3">
+        <h4 id="desktop-notifications" className="text-sm font-medium">
+          {t('desktopNotifications.title')}
+        </h4>
+        <p className="text-xs text-muted-foreground">{t('desktopNotifications.intro')}</p>
+        {access === 'default' ? (
+          <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => void allow()}>
+            {t('desktopNotifications.allow')}
+          </Button>
+        ) : (
+          <p className="text-sm">{t(`desktopNotifications.${access}`)}</p>
+        )}
+      </section>
+      <section aria-labelledby="notification-folders" className="flex flex-col gap-3">
+        <h4 id="notification-folders" className="text-sm font-medium">
+          {t('notificationSettings.foldersTitle')}
+        </h4>
+        <p className="text-xs text-muted-foreground">{t('notificationSettings.foldersIntro')}</p>
+        {(accounts.isError || chosen.isError) && (
+          <p role="alert" className="text-sm text-destructive">
+            {apiErrorMessage(accounts.error ?? chosen.error, t('desktopNotifications.loadFailed'))}
+          </p>
+        )}
+        {chosen.data !== undefined &&
+          accounts.data?.map((account) => <AccountFolders key={account.id} account={account} chosen={chosen.data} />)}
+      </section>
     </section>
   )
 }
@@ -102,9 +123,9 @@ function AccountFolders({ account, chosen }: { account: Account; chosen: Account
   const folders = status.data?.folders.filter((folder) => notifying(folder, gmail))
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
-      <h4 id={headingId} className="text-sm font-medium">
+      <h5 id={headingId} className="text-sm">
         {account.display_name}
-      </h4>
+      </h5>
       {status.isPending && <p className="text-sm text-muted-foreground">{t('desktopNotifications.loading')}</p>}
       {status.isError && (
         <p role="alert" className="text-sm text-destructive">

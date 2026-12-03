@@ -28,7 +28,7 @@ import {
   type OpenPage,
   type Place,
 } from './notifications.ts'
-import { DEVICES_PATH, renewalBody } from './renewal.ts'
+import { CHOICES_CACHE, CHOICES_PATH, choicesFor, DEVICES_PATH, renewalBody } from './renewal.ts'
 
 declare const self: ServiceWorkerGlobalScope
 
@@ -169,7 +169,13 @@ async function renew(old: PushSubscription | null, renewed: PushSubscription | n
     if (subscription === null) {
       return
     }
-    const body = renewalBody(subscription.toJSON(), subscription.options.applicationServerKey ?? key, old?.endpoint ?? null)
+    const choices = await signedInChoices()
+    if (choices === null) {
+      // Not the signed-in user's to keep: they did not turn push on here.
+      await subscription.unsubscribe()
+      return
+    }
+    const body = renewalBody(subscription.toJSON(), subscription.options.applicationServerKey ?? key, old?.endpoint ?? null, choices)
     if (body === null) {
       return
     }
@@ -182,6 +188,21 @@ async function renew(old: PushSubscription | null, renewed: PushSubscription | n
   } catch {
     // Offline, or signed out: the page takes it up.
   }
+}
+
+/** What the signed-in user chose for this browser's device, as the pages remembered it; null when
+ * they did not turn push on here. Signed out: thrown, and the page takes it up. */
+async function signedInChoices(): Promise<Record<string, unknown> | null> {
+  const me = await self.fetch('/api/v1/auth/me', { credentials: 'same-origin' })
+  if (!me.ok) {
+    throw new Error('signed out')
+  }
+  const { user } = (await me.json()) as { user?: { username?: unknown } }
+  if (typeof user?.username !== 'string') {
+    throw new Error('signed out')
+  }
+  const kept = await (await caches.open(CHOICES_CACHE)).match(CHOICES_PATH)
+  return choicesFor(kept === undefined ? null : await kept.json(), user.username)
 }
 
 /** The instance's public key, as `GET /api/v1/me/push` gives it; null when it does not push. */
