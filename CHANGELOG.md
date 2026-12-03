@@ -1,5 +1,64 @@
 # Changelog
 
+## [0.18.0](https://github.com/sgorblex/mailroom/compare/v0.17.0...v0.18.0) (2026-12-03)
+
+
+### Features
+
+* **filters:** find a rule set by name, folder, trigger or content ([#275](https://github.com/sgorblex/mailroom/issues/275)) ([5f23232](https://github.com/sgorblex/mailroom/commit/5f23232ddeb7aa268bc9f3f7a3b13eb28c522444))
+* **filters:** pick a rule set's or an action's folder by searching ([#283](https://github.com/sgorblex/mailroom/issues/283)) ([ea2ab05](https://github.com/sgorblex/mailroom/commit/ea2ab05c51248a7a308d81d81e423440af1d3686))
+* **filters:** the app's own actions wake the automatic rule sets they concern ([#240](https://github.com/sgorblex/mailroom/issues/240)) ([c094c81](https://github.com/sgorblex/mailroom/commit/c094c81a90fe801f0700c29a24e5dacb63aff5fa))
+* **filters:** the new_mail trigger becomes automatic, woken through one entry point ([#239](https://github.com/sgorblex/mailroom/issues/239)) ([b165209](https://github.com/sgorblex/mailroom/commit/b1652093730824d6a27c2de5e3aea47c895ed021))
+* **filters:** the web shows automatic rule sets and what started each run ([#243](https://github.com/sgorblex/mailroom/issues/243)) ([6969ab9](https://github.com/sgorblex/mailroom/commit/6969ab9442a7c5ff2b458cf05b6febea23449ea7))
+* **filters:** what the sync finds on the server wakes the automatic rule sets it concerns ([#241](https://github.com/sgorblex/mailroom/issues/241)) ([b94f94b](https://github.com/sgorblex/mailroom/commit/b94f94b236ac47fecf22d12d222f6ebaca5e7345))
+* **mail:** built-in views by folder role: all sent, drafts, archive, junk and trash ([#258](https://github.com/sgorblex/mailroom/issues/258)) ([376f8c8](https://github.com/sgorblex/mailroom/commit/376f8c820cfddb0d7fce94fa69bcbb80329149a3))
+* **mail:** default filter per folder or saved view, applied when its list opens ([#271](https://github.com/sgorblex/mailroom/issues/271)) ([fc1de81](https://github.com/sgorblex/mailroom/commit/fc1de813c7621a5b4b4537f14c827eb67d0557bb))
+* **mail:** move, trash and flag at once, before the server answers ([#281](https://github.com/sgorblex/mailroom/issues/281)) ([4298261](https://github.com/sgorblex/mailroom/commit/42982613f6522cc45a6b8b32f7ff465dfff73839))
+* **mail:** name the selection's actions in a More menu on phones ([#279](https://github.com/sgorblex/mailroom/issues/279)) ([c31c45d](https://github.com/sgorblex/mailroom/commit/c31c45df3adb572073aa01599d8e522ddd66ae7d))
+* **mail:** one searchable folder picker, full screen on phones ([#282](https://github.com/sgorblex/mailroom/issues/282)) ([d375841](https://github.com/sgorblex/mailroom/commit/d37584112491e29019d694d4a78feb9f535ce647))
+* **mail:** save a search in chosen folders as a view ([#277](https://github.com/sgorblex/mailroom/issues/277)) ([301a664](https://github.com/sgorblex/mailroom/commit/301a6640d02c9eef30db942ebd656416704869f4))
+* **mail:** search several folders across accounts, picked under Search in ([#269](https://github.com/sgorblex/mailroom/issues/269)) ([a6fd8d7](https://github.com/sgorblex/mailroom/commit/a6fd8d739ce969a6fefa0377370f13c057e0a63a))
+* **mail:** search with OR, negation and groups, as Gmail's syntax ([#268](https://github.com/sgorblex/mailroom/issues/268)) ([38d95a1](https://github.com/sgorblex/mailroom/commit/38d95a12eed35b3a0ceb92b31cd5112b4bdd6414))
+* **push:** a service worker shows pushed new mail; the pages lose no event ([#247](https://github.com/sgorblex/mailroom/issues/247)) ([e963872](https://github.com/sgorblex/mailroom/commit/e96387262b8dd89737992ada1df3647b30a24bba))
+* **push:** Archive and Mark read buttons on pushed new mail ([#249](https://github.com/sgorblex/mailroom/issues/249)) ([dbf1d8a](https://github.com/sgorblex/mailroom/commit/dbf1d8ac8c2050dd692016e77f0c7ad5b8673626))
+* **push:** Notifications settings turn push on per device, test it and list devices ([#248](https://github.com/sgorblex/mailroom/issues/248)) ([d33e809](https://github.com/sgorblex/mailroom/commit/d33e80915ea3718d4dc7d5ec19da11675e751b39))
+* **push:** push new mail to the user's devices once filters ran ([#246](https://github.com/sgorblex/mailroom/issues/246)) ([d4c9172](https://github.com/sgorblex/mailroom/commit/d4c91728b0193d0dffb884b87977c9d1ce364306))
+* **push:** send push messages to a user's devices, and a test push ([#245](https://github.com/sgorblex/mailroom/issues/245)) ([321faec](https://github.com/sgorblex/mailroom/commit/321faec219a04b184fbbefa20456c3d220bad6c6))
+* **push:** the instance's push key and each user's push devices ([#244](https://github.com/sgorblex/mailroom/issues/244)) ([6d23ada](https://github.com/sgorblex/mailroom/commit/6d23adae7a98a0240b0aeefd2fc8aaccaab71a77))
+* **web:** app header always in view, the phone's mail with one header ([#265](https://github.com/sgorblex/mailroom/issues/265)) ([0fe5009](https://github.com/sgorblex/mailroom/commit/0fe500939340e7b1ad7959467fb74893bbeed41a))
+* **web:** command palette on every page, with menus, views and settings ([#266](https://github.com/sgorblex/mailroom/issues/266)) ([8f2fb18](https://github.com/sgorblex/mailroom/commit/8f2fb1834d3dfa4b0b2c66813bfca9d944f51609))
+* **web:** explicit select mode with a tinted, barred and ticked row ([#263](https://github.com/sgorblex/mailroom/issues/263)) ([645858d](https://github.com/sgorblex/mailroom/commit/645858dc7770906a293aaf82626a1a01e14c20e8))
+* **web:** Gmail's system folders at the top level of the folder trees ([#259](https://github.com/sgorblex/mailroom/issues/259)) ([4179ce3](https://github.com/sgorblex/mailroom/commit/4179ce3e38c6588228b59fe718cba554ff9ee671))
+* **web:** menus as bottom sheets on phones ([#260](https://github.com/sgorblex/mailroom/issues/260)) ([a0e2835](https://github.com/sgorblex/mailroom/commit/a0e28357b0820f355079a67e5922df8c75a06588))
+* **web:** pickers and short forms as sheets on phones ([#261](https://github.com/sgorblex/mailroom/issues/261)) ([57c156a](https://github.com/sgorblex/mailroom/commit/57c156acf71bd93e5bcbfaf8831460deff47606d))
+* **web:** read one message as text, then offer to remember its sender ([#264](https://github.com/sgorblex/mailroom/issues/264)) ([62827c7](https://github.com/sgorblex/mailroom/commit/62827c7761ee0c6dabcbe7a171babc2f44e23d97))
+* **web:** search guide beside the box and completion of its terms ([#270](https://github.com/sgorblex/mailroom/issues/270)) ([7b0a1f9](https://github.com/sgorblex/mailroom/commit/7b0a1f91558474c0c192bc5931e407acbfe810c2))
+* **web:** search the settings by name, from their menu and the palette ([#274](https://github.com/sgorblex/mailroom/issues/274)) ([0f288eb](https://github.com/sgorblex/mailroom/commit/0f288eb65170c2f602335e2a720bf7d94d02d231))
+* **web:** settings by category, from one registry, with each account's own page ([#272](https://github.com/sgorblex/mailroom/issues/272)) ([790704a](https://github.com/sgorblex/mailroom/commit/790704a1d28b50f3e0aa99024d56b934dda5f6d8))
+* **web:** settings show their defaults and fold long folder lists ([#273](https://github.com/sgorblex/mailroom/issues/273)) ([9fa01f7](https://github.com/sgorblex/mailroom/commit/9fa01f7304949f708ca3751f193f4027927a9fd0))
+* **web:** show the running version and commit, and an older page ([#251](https://github.com/sgorblex/mailroom/issues/251)) ([9a5e646](https://github.com/sgorblex/mailroom/commit/9a5e6461e0986641880a698183fa5c072522a2a8))
+* **web:** unread rows with a dot, bold text and an accent date ([#262](https://github.com/sgorblex/mailroom/issues/262)) ([f82111d](https://github.com/sgorblex/mailroom/commit/f82111dd1aaea3fad9723f50790ee12ccb054529))
+* **web:** views made and edited from folders of any account ([#257](https://github.com/sgorblex/mailroom/issues/257)) ([2819782](https://github.com/sgorblex/mailroom/commit/28197822e855e2bc7ae0ba1b3359b819a9a6b502))
+
+
+### Bug Fixes
+
+* **mail:** a view of several Gmail labels lists each row under its label ([#254](https://github.com/sgorblex/mailroom/issues/254)) ([2724c39](https://github.com/sgorblex/mailroom/commit/2724c39778a5019b56e28965a554a184159c01be))
+* **mail:** open a Gmail draft in the composer from its All Mail copy ([#286](https://github.com/sgorblex/mailroom/issues/286)) ([4202dd2](https://github.com/sgorblex/mailroom/commit/4202dd2d080b73806e508f038183f80949ebd254))
+* **mail:** saved views follow a folder renamed or deleted, and an account removed ([#255](https://github.com/sgorblex/mailroom/issues/255)) ([f51a9e0](https://github.com/sgorblex/mailroom/commit/f51a9e0001dfa7457f631dabec20d9130f4edaaa))
+* **mail:** show a swiped row's colour throughout, until it is gone ([#280](https://github.com/sgorblex/mailroom/issues/280)) ([a00f2ca](https://github.com/sgorblex/mailroom/commit/a00f2cafd8bb706d86d7792939909b381fedf3cf))
+* **mail:** views take quick filters, keep a search's subfolders and stay live ([#256](https://github.com/sgorblex/mailroom/issues/256)) ([32bb654](https://github.com/sgorblex/mailroom/commit/32bb6547a712144d97642b92707250d18250199d))
+* **web:** every load fetches the page whole, so a new build is never missed ([#252](https://github.com/sgorblex/mailroom/issues/252)) ([bebda6a](https://github.com/sgorblex/mailroom/commit/bebda6a736712325da123876579c465990659811))
+* **web:** filter rows wrap on a phone, text first and controls below ([#267](https://github.com/sgorblex/mailroom/issues/267)) ([7856ada](https://github.com/sgorblex/mailroom/commit/7856ada18cb88687673c6a42df8952c4694cb071))
+* **web:** staging installs as Mailroom staging also where the page has not run yet ([#253](https://github.com/sgorblex/mailroom/issues/253)) ([0ace7cc](https://github.com/sgorblex/mailroom/commit/0ace7cc0f454008775ab461c2167c581f6f4540f))
+* **web:** the settings nav marks the section tapped, also when its scroll stops short ([#250](https://github.com/sgorblex/mailroom/issues/250)) ([dd1e84b](https://github.com/sgorblex/mailroom/commit/dd1e84b612a32c594e4f14df2b6353b6406ec2eb))
+
+
+### Performance Improvements
+
+* **filters:** IDLE watches only INBOX and the folder being viewed ([#242](https://github.com/sgorblex/mailroom/issues/242)) ([4dbb64a](https://github.com/sgorblex/mailroom/commit/4dbb64afceff791ba0755af4383ee0af735b836e))
+* **web:** preload the cold screens' code and data when idle ([#276](https://github.com/sgorblex/mailroom/issues/276)) ([30c3a41](https://github.com/sgorblex/mailroom/commit/30c3a4151d2edb93209b2db0d0cd566a78c6ee41))
+
 ## [0.17.0](https://github.com/sgorblex/mailroom/compare/v0.16.0...v0.17.0) (2026-11-25)
 
 
