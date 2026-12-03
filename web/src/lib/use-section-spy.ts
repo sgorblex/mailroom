@@ -18,6 +18,20 @@ function hashSection<Id extends string>(ids: readonly Id[]): Id | null {
   return isSection(ids, id) ? id : null
 }
 
+/**
+ * Whether the section has reached the top of the page as read: its top is no lower than its scroll
+ * margin (where a nav link puts it, under the sticky nav) and a quarter of the window more. The
+ * slack keeps the mark on a section a click scrolled to when the scroll stops a little short, as
+ * it does when the page above changes height while it runs.
+ */
+function reached(element: HTMLElement | null): boolean {
+  if (element === null) {
+    return false
+  }
+  const margin = Number.parseFloat(getComputedStyle(element).scrollMarginTop) || 0
+  return element.getBoundingClientRect().top <= margin + window.innerHeight / 4
+}
+
 /** Whether the page is scrolled down to its end (and can scroll at all). */
 function atBottom(): boolean {
   return window.scrollY > 0 && window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 1
@@ -48,12 +62,12 @@ function letGo(held: RefObject<(() => void) | null>): void {
 
 /**
  * Which of a page's sections (elements whose ids are `ids`, in page order) a nav marks: the one the
- * URL names on arrival (scrolled to), then the first one crossing the top third of the window as it
- * scrolls, the last one once the page is scrolled to its end (a short last section never reaches the
- * top), and the one a nav link was clicked for. A click or a hash holds its section until the scroll
- * it starts settles, so the sections passed on the way do not take the mark. Without
- * `IntersectionObserver` it follows the clicks and the hash only. Returns the marked id and the nav
- * links' click handler, which scrolls to the section, focuses it and keeps its hash in the URL.
+ * URL names on arrival (scrolled to), then, as the page scrolls, the last one whose top has
+ * `reached` the top (the first while none has), the last one once the page is scrolled to its end
+ * (a short last section never reaches the top), and the one a nav link was clicked for. A click or
+ * a hash holds its section until the scroll it starts settles, so the sections passed on the way
+ * do not take the mark. Returns the marked id and the nav links' click handler, which scrolls to
+ * the section, focuses it and keeps its hash in the URL.
  */
 export function useSectionSpy<Id extends string>(
   ids: readonly Id[],
@@ -75,48 +89,21 @@ export function useSectionSpy<Id extends string>(
     }
     follow()
     window.addEventListener('hashchange', follow)
-    if (typeof IntersectionObserver !== 'function') {
-      return () => {
-        window.removeEventListener('hashchange', follow)
-        letGo(held)
-      }
-    }
-    const visible = new Set<string>()
     function mark(): void {
       if (held.current !== null) {
         return
       }
-      const id = atBottom() ? sections.at(-1) : sections.find((section) => visible.has(section))
+      const id = atBottom() ? sections.at(-1) : (sections.findLast((section) => reached(document.getElementById(section))) ?? sections[0])
       if (id !== undefined) {
         setCurrent(id)
       }
     }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            visible.add(entry.target.id)
-          } else {
-            visible.delete(entry.target.id)
-          }
-        }
-        mark()
-      },
-      // A band across the top third of the window: the section crossing it is the one being read.
-      { rootMargin: '0px 0px -66% 0px' },
-    )
-    for (const id of sections) {
-      const element = document.getElementById(id)
-      if (element !== null) {
-        observer.observe(element)
-      }
-    }
-    // Reaching the end of the page crosses no section's edge: the scroll itself tells.
     window.addEventListener('scroll', mark, { passive: true })
+    window.addEventListener('resize', mark)
     return () => {
       window.removeEventListener('hashchange', follow)
       window.removeEventListener('scroll', mark)
-      observer.disconnect()
+      window.removeEventListener('resize', mark)
       letGo(held)
     }
   }, [key])

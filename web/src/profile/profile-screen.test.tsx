@@ -92,44 +92,17 @@ async function fill(current: string, next: string, repeated: string): Promise<vo
 /** jsdom has no `scrollIntoView`; the nav tests set one and this puts back what was there. */
 const ORIGINAL_SCROLL = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView')
 
-/** jsdom has no `IntersectionObserver`: this one is driven by hand, as a scroll would. */
-class FakeObserver {
-  static last: FakeObserver | undefined
-  readonly targets = new Map<string, Element>()
-  private readonly callback: IntersectionObserverCallback
-  constructor(callback: IntersectionObserverCallback) {
-    this.callback = callback
-    FakeObserver.last = this
+/** Where each group's top sits, in pixels from the top of the window, then the scroll that tells the
+ * nav (jsdom lays nothing out). Groups not named stay at 0. */
+function scrollTo(tops: Record<string, number>): void {
+  for (const [id, top] of Object.entries(tops)) {
+    const group = document.getElementById(id)
+    if (group === null) {
+      throw new Error(`no ${id} group`)
+    }
+    vi.spyOn(group, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, top, 390, 300))
   }
-  observe(element: Element): void {
-    this.targets.set(element.id, element)
-  }
-  unobserve(element: Element): void {
-    this.targets.delete(element.id)
-  }
-  disconnect(): void {
-    this.targets.clear()
-  }
-  takeRecords(): IntersectionObserverEntry[] {
-    return []
-  }
-  /** The groups `into` the top third of the window and those `out` of it. */
-  cross(into: string[], out: string[] = []): void {
-    const entries = [
-      ...into.map((id) => ({ target: this.targets.get(id), isIntersecting: true })),
-      ...out.map((id) => ({ target: this.targets.get(id), isIntersecting: false })),
-    ] as unknown as IntersectionObserverEntry[]
-    act(() => {
-      this.callback(entries, this as unknown as IntersectionObserver)
-    })
-  }
-}
-
-function observer(): FakeObserver {
-  if (FakeObserver.last === undefined) {
-    throw new Error('no IntersectionObserver was made')
-  }
-  return FakeObserver.last
+  fireEvent.scroll(window)
 }
 
 /** The page scrolled to its end: 1000px down a page 768px taller than jsdom's window. */
@@ -157,7 +130,6 @@ afterEach(() => {
     Object.defineProperty(Element.prototype, 'scrollIntoView', ORIGINAL_SCROLL)
   }
   window.history.replaceState(null, '', '/')
-  FakeObserver.last = undefined
   if (ORIGINAL_SCROLL_Y === undefined) {
     Reflect.deleteProperty(window, 'scrollY')
   } else {
@@ -373,9 +345,8 @@ describe('ProfileScreen', () => {
     expect(scrolled).toHaveBeenCalledTimes(1)
   })
 
-  it('marks the group crossing the top of the window, and holds a clicked one until its scroll ends', async () => {
+  it('marks the last group to reach the top of the window, and holds a clicked one until its scroll ends', async () => {
     stubApi()
-    vi.stubGlobal('IntersectionObserver', FakeObserver)
     Element.prototype.scrollIntoView = vi.fn()
     renderSignedIn(<ProfileScreen />, ALICE, ['mail', 'mcp'])
     const nav = screen.getByRole('navigation', { name: 'Profile sections' })
@@ -384,30 +355,46 @@ describe('ProfileScreen', () => {
         .getAllByRole('link')
         .find((link) => link.getAttribute('aria-current') === 'location')?.textContent
 
-    observer().cross(['account', 'appearance'])
+    // jsdom's window is 768px tall: a group within 192px of the top has reached it.
+    scrollTo({ account: 0, appearance: 400, mail: 900, sending: 1400, apps: 1900 })
     expect(marked()).toBe('Account')
-    observer().cross(['mail'], ['account', 'appearance'])
+    scrollTo({ account: -800, appearance: -400, mail: 100, sending: 600, apps: 1100 })
     expect(marked()).toBe('Mail')
 
     await userEvent.click(within(nav).getByRole('link', { name: 'Apps' }))
     // The groups passed on the way there do not take the mark from the one clicked.
-    observer().cross(['sending'], ['mail'])
+    scrollTo({ mail: -400, sending: 100, apps: 600 })
     expect(marked()).toBe('Apps')
 
     act(() => {
       fireEvent(window, new Event('scrollend'))
     })
-    observer().cross([], [])
+    scrollTo({})
     expect(marked()).toBe('Sending')
+  })
+
+  it('keeps a clicked group marked when its scroll stops a little short', async () => {
+    stubApi()
+    Element.prototype.scrollIntoView = vi.fn()
+    renderSignedIn(<ProfileScreen />, ALICE, ['mail', 'mcp'])
+    const nav = screen.getByRole('navigation', { name: 'Profile sections' })
+    await userEvent.click(within(nav).getByRole('link', { name: 'Mail' }))
+    act(() => {
+      fireEvent(window, new Event('scrollend'))
+    })
+    // Mail meant to stop at its 64px margin but stopped at 110px, Appearance's end still showing.
+    const mail = document.getElementById('mail')
+    mail?.style.setProperty('scroll-margin-top', '64px')
+    scrollTo({ account: -1300, appearance: -400, mail: 110, sending: 700, apps: 1300 })
+    expect(within(nav).getByRole('link', { name: 'Mail' })).toHaveAttribute('aria-current', 'location')
   })
 
   it('marks the last group once the page is scrolled to its end', () => {
     stubApi()
-    vi.stubGlobal('IntersectionObserver', FakeObserver)
     Element.prototype.scrollIntoView = vi.fn()
     renderSignedIn(<ProfileScreen />, ALICE, ['mail', 'mcp'])
     scrollToEnd()
-    observer().cross(['sending'])
+    scrollTo({ account: -1300, appearance: -900, mail: -500, sending: 0, apps: 500 })
     const nav = screen.getByRole('navigation', { name: 'Profile sections' })
     expect(within(nav).getByRole('link', { name: 'Apps' })).toHaveAttribute('aria-current', 'location')
   })
