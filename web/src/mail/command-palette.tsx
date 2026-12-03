@@ -2,13 +2,18 @@ import { useContext, useEffect, useId, useState, type ReactElement } from 'react
 import { useCombobox } from 'downshift'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from '@tanstack/react-router'
+import { X } from 'lucide-react'
 
 import type { Account, AccountId } from '@/api/accounts.ts'
 import { MAX_ROW_ACTIONS, ROW_ACTIONS, withRowAction } from '@/api/auth.ts'
 import { apiErrorMessage } from '@/api/http.ts'
 import { AuthContext, useAppearance } from '@/auth/auth-context.ts'
 import { navPages } from '@/auth/nav-pages.ts'
+import { useKeyboardInset } from '@/lib/keyboard-inset.ts'
+import { usePhoneAtOpen } from '@/lib/media-query.ts'
 import { cn } from '@/lib/utils.ts'
+import { useBackCloses } from '@/components/ui/back-closes.ts'
+import { Button } from '@/components/ui/button.tsx'
 import { Dialog } from '@/components/ui/dialog.tsx'
 
 import { MAIL_ACTIONS, runnable } from './action-registry.ts'
@@ -32,7 +37,8 @@ const GROUPS = ['recent', 'actions', 'folders', 'accounts', 'pages', 'settings']
  * The command palette (Ctrl/⌘+K): a combobox over the actions the open or selected messages can
  * take now, the folders and the accounts, the app's pages, and
  * which actions message rows show. Its words match by the start of a
- * word, else anywhere; on no query it lists the recent choices first.
+ * word, else anywhere; on no query it lists the recent choices first. On a phone (as the window
+ * was when it opened) it fills the screen, with a Close button, and Back closes it.
  */
 export function CommandPalette({
   accounts,
@@ -50,6 +56,11 @@ export function CommandPalette({
   // Read once: choosing an item, the only change to them, closes the palette.
   const [recents] = useState(storedRecents)
   const groupId = useId()
+  const phone = usePhoneAtOpen()
+  // What a choice runs comes after the history entry Back closes the palette with, on a phone.
+  const close = useBackCloses(onClose, phone)
+  // Full screen on a phone, down to the on-screen keyboard, so that the results stay above it.
+  const keyboard = useKeyboardInset()
 
   const groups = paletteGroups(items, query, recents)
   const options = groups.flatMap((group) => group.items)
@@ -57,8 +68,9 @@ export function CommandPalette({
 
   function choose(item: PaletteItem): void {
     storeRecent(item.id)
-    onClose()
-    item.run()
+    close(() => {
+      item.run()
+    })
   }
 
   const { getInputProps, getMenuProps, getItemProps, highlightedIndex } = useCombobox<PaletteItem>({
@@ -101,36 +113,63 @@ export function CommandPalette({
 
   const starts = groups.map((_, at) => groups.slice(0, at).reduce((sum, group) => sum + group.items.length, 0))
   return (
-    <Dialog label={t('palette.title')} onCancel={onClose} size="lg">
-      <div className="flex w-full flex-col gap-2">
-        <input
-          {...getInputProps({
-            'aria-label': t('palette.input'),
-            onKeyDown: (event) => {
-              // Escape closes the palette rather than clearing the query.
-              if (event.key === 'Escape') {
-                Object.assign(event.nativeEvent, { preventDownshiftDefault: true })
-                event.preventDefault()
-                onClose()
-              }
-              // Home and End move the caret in the query, as in any text field.
-              if (event.key === 'Home' || event.key === 'End') {
-                Object.assign(event.nativeEvent, { preventDownshiftDefault: true })
-              }
-            },
-          })}
-          // Not a credential field: keep password managers from offering to fill it.
-          type="search"
-          data-palette
-          data-1p-ignore
-          data-lpignore="true"
-          data-bwignore
-          data-form-type="other"
-          placeholder={t('palette.placeholder')}
-          spellCheck={false}
-          className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring"
-        />
-        <ul {...getMenuProps({ 'aria-label': t('palette.results') })} className="max-h-80 overflow-y-auto">
+    <Dialog
+      label={t('palette.title')}
+      onCancel={() => {
+        close()
+      }}
+      size="lg"
+      style={phone ? { height: `calc(100dvh - ${String(keyboard)}px)` } : undefined}
+      className={cn(
+        phone &&
+          'm-0 max-h-none w-full max-w-none rounded-none border-0 pt-[calc(1rem+env(safe-area-inset-top))] pb-[env(safe-area-inset-bottom)]',
+      )}
+    >
+      <div data-palette-full={phone ? '' : undefined} className="flex h-full w-full flex-col gap-2">
+        <div className="flex items-center gap-2">
+          <input
+            {...getInputProps({
+              'aria-label': t('palette.input'),
+              onKeyDown: (event) => {
+                // Escape closes the palette rather than clearing the query.
+                if (event.key === 'Escape') {
+                  Object.assign(event.nativeEvent, { preventDownshiftDefault: true })
+                  event.preventDefault()
+                  close()
+                }
+                // Home and End move the caret in the query, as in any text field.
+                if (event.key === 'Home' || event.key === 'End') {
+                  Object.assign(event.nativeEvent, { preventDownshiftDefault: true })
+                }
+              },
+            })}
+            // Not a credential field: keep password managers from offering to fill it.
+            type="search"
+            data-palette
+            data-1p-ignore
+            data-lpignore="true"
+            data-bwignore
+            data-form-type="other"
+            placeholder={t('palette.placeholder')}
+            spellCheck={false}
+            className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring"
+          />
+          {phone && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="shrink-0 pointer-coarse:size-11"
+              aria-label={t('palette.close')}
+              onClick={() => {
+                close()
+              }}
+            >
+              <X aria-hidden="true" />
+            </Button>
+          )}
+        </div>
+        <ul {...getMenuProps({ 'aria-label': t('palette.results') })} className={cn('overflow-y-auto', phone ? 'min-h-0 flex-1' : 'max-h-80')}>
           {groups.map((group, groupAt) => (
             <li key={group.name} role="presentation">
               <div id={`${groupId}-${group.name}`} role="presentation" className="px-2 pt-2 text-xs font-medium text-muted-foreground">
@@ -144,7 +183,7 @@ export function CommandPalette({
                       key={item.id}
                       {...getItemProps({ item, index })}
                       className={cn(
-                        'flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm',
+                        'flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm pointer-coarse:min-h-11',
                         index === highlightedIndex && 'bg-accent text-accent-foreground',
                       )}
                     >

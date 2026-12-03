@@ -175,7 +175,7 @@ function UserMenu({ username, pages, signOut }: { username: string; pages: NavPa
         aria-label={t('nav.userMenu')}
         title={signedInAs}
         {...buttonProps}
-        className="grid size-8 place-items-center rounded-full bg-accent-soft text-sm font-semibold text-accent-soft-foreground outline-none hover:ring-2 hover:ring-ring/30 focus-visible:ring-2 focus-visible:ring-ring"
+        className="relative grid size-8 place-items-center rounded-full bg-accent-soft text-sm font-semibold text-accent-soft-foreground outline-none hover:ring-2 hover:ring-ring/30 focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5"
       >
         <span aria-hidden="true">{Array.from(username)[0]?.toUpperCase()}</span>
       </button>

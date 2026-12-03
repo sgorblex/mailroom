@@ -186,6 +186,13 @@ entry, the destructive ones marked as on desktop, scrolling inside the sheet whe
 indicator. Back, a tap on the scrim or Escape closes it, and the keys work as in the desktop's
 menu; an entry's action follows once the sheet and its Back entry are gone, so Back from a page it
 opened returns to the page under the sheet. The desktop's menus stay where they open.
+The **pickers and short forms** are sheets there too: the move and the account move pickers, snooze
+and send later, a view's new, edit, rename and save-search forms, and a folder's new and rename;
+Back closes them alike. While a form saves, its Cancel waits and Escape or the scrim leaves it
+open; Back still closes it, and the save, made all the same, opens nothing after. A choice acts once,
+however often it is tapped. **Confirmations stay centred** (delete a folder or a view, mark all
+as read, delete the originals, the composer's questions, unsubscribe). The **command palette**
+takes the whole screen down to the on-screen keyboard, with a Close button, and Back closes it.
 
 On a touch screen (whatever its width) a **swipe** of a message row runs the action the user chose
 for that side on the *Profile* (the same on every device): left moves to Trash and right archives
@@ -595,7 +602,7 @@ MCP `message_read` still never set `\Seen`.
 - **The shortcut sheet** (`?`, or the keyboard button beside *Compose*) is a dialog listing every
   key of this table in three groups (moving around, writing, acting on messages), read from the
   action registry and the screen's own keys, so it cannot drift from what the keys do.
-- **The command palette** (Ctrl+K, ⌘+K on a Mac; again to close) is a dialog with a combobox over
+- **The command palette** (Ctrl+K, ⌘+K on a Mac; again to close) is a dialog (full screen on a phone) with a combobox over
   a list (the ARIA combobox and listbox pattern: ↑ and ↓ move, wrapping, Page Up and Page Down go
   to the first and the last, Enter or a click chooses, Escape closes). It offers, in groups: the
   registry's actions that can run now on the selection or the open message (as the toolbar lists

@@ -102,7 +102,7 @@ export function RowActions({
             className={cn(
               'shrink-0 text-muted-foreground hover:text-foreground',
               'aria-disabled:cursor-not-allowed aria-disabled:text-muted-foreground/50 aria-disabled:hover:text-muted-foreground/50',
-              revealed && 'pointer-coarse:size-9',
+              revealed && 'pointer-coarse:size-11',
             )}
             onClick={() => {
               if (!disabled) {

@@ -129,7 +129,9 @@ describe('Mail on a phone', () => {
     fireEvent(drawer() ?? document.body, new Event('cancel', { cancelable: true }))
 
     expect(drawer()).not.toBeInTheDocument()
-    expect(drawerOpen).toEqual([false])
+    // The drawer's own Dialog gives it back too: never while a modal is open.
+    expect(drawerOpen).not.toHaveLength(0)
+    expect(drawerOpen).not.toContain(true)
     expect(button).toHaveFocus()
   })
 

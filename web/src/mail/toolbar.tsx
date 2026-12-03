@@ -6,7 +6,10 @@ import { X } from 'lucide-react'
 import type { AccountId } from '@/api/accounts.ts'
 import { useAccountName } from '@/accounts/accounts-context.ts'
 import type { MailFolder, MoveRemoval } from '@/api/mail.ts'
+import { useBackCloses, type SheetClose } from '@/components/ui/back-closes.ts'
 import { Button } from '@/components/ui/button.tsx'
+import { Sheet } from '@/components/ui/sheet.tsx'
+import { usePhoneAtOpen } from '@/lib/media-query.ts'
 import { cn } from '@/lib/utils.ts'
 
 import { AccountMovePicker, MoveForGoodDialog } from './account-move-picker.tsx'
@@ -181,6 +184,7 @@ export function TriagePickers({
   trigger: RefObject<HTMLButtonElement | null>
   accountTrigger: RefObject<HTMLButtonElement | null>
 }): ReactElement {
+  const { t } = useTranslation(MAIL_NS)
   const showPicker = picker && actions.moveChoices !== null
   const showAccountPicker = accountPicker && actions.otherAccounts !== null
   const pickerWasOpen = useRef(false)
@@ -209,29 +213,42 @@ export function TriagePickers({
   return (
     <>
       {showPicker && actions.moveChoices !== null && (
-        <MovePicker
-          folders={actions.moveChoices}
-          onChoose={(folder) => {
-            onClosePicker()
-            actions.move(folder)
-          }}
-        />
+        <PickerFrame label={t('triage.moveTo')} onClose={onClosePicker}>
+          {(close) => (
+            <MovePicker
+              folders={actions.moveChoices ?? []}
+              onChoose={(folder) => {
+                close(() => {
+                  actions.move(folder)
+                })
+              }}
+            />
+          )}
+        </PickerFrame>
       )}
       {showAccountPicker && actions.otherAccounts !== null && (
-        <AccountMovePicker
+        <PickerFrame
           // A drop on another folder opens it anew there.
           key={into === null ? '' : `${String(into.account)} ${into.folder.path}`}
-          accounts={actions.otherAccounts}
-          into={into}
-          onChoose={(account: AccountId, folder: MailFolder, removal: MoveRemoval) => {
-            onCloseAccountPicker()
-            if (removal === 'delete') {
-              setForGood({ account, folder })
-            } else {
-              actions.moveToAccount(account, folder, removal)
-            }
-          }}
-        />
+          label={t('triage.moveToAccountTitle')}
+          onClose={onCloseAccountPicker}
+        >
+          {(close) => (
+            <AccountMovePicker
+              accounts={actions.otherAccounts ?? []}
+              into={into}
+              onChoose={(account: AccountId, folder: MailFolder, removal: MoveRemoval) => {
+                close(() => {
+                  if (removal === 'delete') {
+                    setForGood({ account, folder })
+                  } else {
+                    actions.moveToAccount(account, folder, removal)
+                  }
+                })
+              }}
+            />
+          )}
+        </PickerFrame>
       )}
       {forGood !== null && (
         <MoveForGoodDialog
@@ -288,7 +305,8 @@ function ToolButton({
       title={unavailable === undefined ? named : `${named}: ${unavailable}`}
       aria-keyshortcuts={unavailable === undefined ? shortcut : undefined}
       aria-disabled={disabled || unavailable !== undefined}
-      className={cn(unavailable !== undefined && 'opacity-50')}
+      // A finger's size on a touch screen.
+      className={cn('pointer-coarse:size-11', unavailable !== undefined && 'opacity-50')}
       aria-haspopup={expanded === undefined ? undefined : 'dialog'}
       aria-expanded={expanded}
       onClick={() => {
@@ -299,6 +317,37 @@ function ToolButton({
     >
       {children}
     </Button>
+  )
+}
+
+/**
+ * A picker of the toolbar's, `label` naming it: inline under the toolbar, or on a phone (as the
+ * window was when it opened) a sheet that Back closes. Its content takes `close`, which closes the
+ * picker and then runs what a choice does.
+ */
+function PickerFrame({
+  label,
+  onClose,
+  children,
+}: {
+  label: string
+  onClose: () => void
+  children: (close: SheetClose) => ReactNode
+}): ReactElement {
+  const phone = usePhoneAtOpen()
+  // The desktop's close: no history entry, but once only, as the sheet's.
+  const plain = useBackCloses(onClose, false)
+  if (phone) {
+    return (
+      <Sheet label={label} onClose={onClose}>
+        {(close) => <div className="flex flex-col gap-1 pb-2">{children(close)}</div>}
+      </Sheet>
+    )
+  }
+  return (
+    <div role="dialog" aria-label={label} className="flex flex-col gap-1 rounded-lg border p-2">
+      {children(plain)}
+    </div>
   )
 }
 
@@ -315,12 +364,12 @@ function MovePicker({
     first.current?.focus()
   }, [])
   return (
-    <div role="dialog" aria-label={t('triage.moveTo')} className="flex flex-col gap-1 rounded-lg border p-2">
+    <>
       <p className="px-2 text-xs text-muted-foreground">{t('triage.moveTo')}</p>
       {folders.length === 0 ? (
         <p className="px-2 text-sm text-muted-foreground">{t('triage.noFolders')}</p>
       ) : (
-        <ul className="flex max-h-64 flex-col overflow-y-auto">
+        <ul className="flex max-h-64 flex-col overflow-y-auto in-data-sheet:max-h-none">
           {folders.map((folder, index) => (
             <li key={folder.path}>
               <Button
@@ -328,7 +377,7 @@ function MovePicker({
                 variant="ghost"
                 size="sm"
                 title={folder.path}
-                className="w-full justify-start"
+                className="w-full justify-start focus-visible:ring-inset pointer-coarse:min-h-11"
                 onClick={() => {
                   onChoose(folder)
                 }}
@@ -339,7 +388,7 @@ function MovePicker({
           ))}
         </ul>
       )}
-    </div>
+    </>
   )
 }
 

@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -275,6 +275,33 @@ describe('folder actions', () => {
       { folder: 'Projects', messages: 3 },
       { folder: 'Projects', messages: 4 },
     ])
+  })
+
+  it('opens rename as a bottom sheet on a phone, which Back closes, and keeps delete centred', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: !query.includes('min-width'),
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }))
+    stubMailApi(state())
+    const history = renderMailApp('/mail')
+    await userEvent.click(await screen.findByRole('button', { name: 'Folders' }))
+
+    await userEvent.click(within(await menuOf('Projects')).getByRole('menuitem', { name: 'Rename or move…' }))
+    const rename = await screen.findByRole('dialog', { name: 'Rename or move “Projects”' })
+    expect(rename.querySelector('[data-sheet]')).not.toBeNull()
+    expect(rename).toHaveClass('mt-auto')
+    act(() => {
+      history.back()
+    })
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Rename or move “Projects”' })).not.toBeInTheDocument()
+    })
+
+    await userEvent.click(within(await menuOf('Projects')).getByRole('menuitem', { name: 'Delete…' }))
+    const question = await screen.findByRole('dialog', { name: 'Delete “Projects”' })
+    expect(question.querySelector('[data-sheet]')).toBeNull()
+    expect(question).toHaveClass('m-auto')
   })
 
   it('says why the label an account keeps Handled as is not deleted', async () => {

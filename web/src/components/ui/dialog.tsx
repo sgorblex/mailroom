@@ -2,8 +2,10 @@ import { useEffect, useRef, type CSSProperties, type MouseEvent, type ReactEleme
 
 import { cn } from "@/lib/utils"
 
+// Each within the window less a 1rem gutter a side: a class's max-width takes the place of the
+// browser's own, which kept one.
 const SIZES = {
-  md: "max-w-md",
+  md: "max-w-[min(28rem,calc(100vw-2rem))]",
   lg: "w-full max-w-[min(36rem,calc(100vw-2rem))]",
 }
 
@@ -13,7 +15,9 @@ const SIZES = {
  * of a dialog opened from within it (React passes `cancel` up its tree). `lg` is for content that
  * takes the dialog's width rather than setting its own; `className` places one elsewhere (a drawer),
  * and `onClick` sees the clicks on it, its backdrop's included (their target is the dialog itself).
- * `style` is for what a class cannot know (the on-screen keyboard's height, in `Sheet`).
+ * `style` is for what a class cannot know (the on-screen keyboard's height, in `Sheet`). However
+ * it closes, focus goes back to what had it when it opened (a menu's anchor, for a dialog one of
+ * its items opened), unless something else took it meanwhile.
  */
 export function Dialog({
   label,
@@ -36,9 +40,15 @@ export function Dialog({
 
   useEffect(() => {
     const element = dialog.current
+    const opener = document.activeElement
     element?.showModal()
     return () => {
       element?.close()
+      // The browser gives focus back only to a dialog closed in place, not one taken off the page.
+      const now = document.activeElement
+      if (opener instanceof HTMLElement && opener.isConnected && (now === null || now === document.body)) {
+        opener.focus()
+      }
     }
   }, [])
 

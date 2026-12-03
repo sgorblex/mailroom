@@ -371,31 +371,40 @@ export const MessageList = memo(function MessageList({
                     }}
                   >
                     <SwipeRow message={message} compact={density === 'compact'}>
-                      <input
-                        type="checkbox"
-                        name="message"
-                        value={message.ref}
-                        aria-label={t('triage.select', { subject: message.subject === '' ? t('message.noSubject') : message.subject })}
+                      {/* On a touch screen, while rows are selected, the box takes a finger's width and the row's height; elsewhere, its own size. */}
+                      <label
                         className={cn(
-                          'mr-0 ml-3 size-4 shrink-0 accent-primary',
-                          density === 'compact' ? 'my-2' : 'my-3',
-                          // Hidden, not removed: it keeps its place and the keyboard still reaches it. On a touch
-                          // screen it takes no width either until a row is selected (a finger held on one).
-                          !selecting &&
-                            'opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 pointer-coarse:sr-only',
+                          'flex shrink-0 pointer-coarse:self-stretch',
+                          selecting && 'pointer-coarse:w-12 pointer-coarse:items-center pointer-coarse:justify-center',
                         )}
-                        checked={checked}
-                        onChange={(event) => {
-                          const from = event.nativeEvent instanceof MouseEvent && event.nativeEvent.shiftKey
-                            ? messages.findIndex((each) => each.ref === lastChecked.current)
-                            : -1
-                          lastChecked.current = message.ref
-                          triage.select(
-                            from === -1 ? [message] : messages.slice(Math.min(from, row.index), Math.max(from, row.index) + 1),
-                            event.target.checked,
-                          )
-                        }}
-                      />
+                      >
+                        <input
+                          type="checkbox"
+                          name="message"
+                          value={message.ref}
+                          aria-label={t('triage.select', { subject: message.subject === '' ? t('message.noSubject') : message.subject })}
+                          className={cn(
+                            'mr-0 ml-3 size-4 shrink-0 accent-primary',
+                            density === 'compact' ? 'my-2' : 'my-3',
+                            // Hidden, not removed: it keeps its place and the keyboard still reaches it. On a touch
+                            // screen it takes no width either until a row is selected (a finger held on one).
+                            !selecting &&
+                              'opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 pointer-coarse:sr-only',
+                            selecting && 'pointer-coarse:m-0 pointer-coarse:size-5',
+                          )}
+                          checked={checked}
+                          onChange={(event) => {
+                            const from = event.nativeEvent instanceof MouseEvent && event.nativeEvent.shiftKey
+                              ? messages.findIndex((each) => each.ref === lastChecked.current)
+                              : -1
+                            lastChecked.current = message.ref
+                            triage.select(
+                              from === -1 ? [message] : messages.slice(Math.min(from, row.index), Math.max(from, row.index) + 1),
+                              event.target.checked,
+                            )
+                          }}
+                        />
+                      </label>
                       <MessageRow
                         message={message}
                         source={searching || view ? 'account' : subfolders ? 'folder' : null}
@@ -577,12 +586,12 @@ function SelectAll({ messages }: { messages: Target[] }): ReactElement {
     }
   }, [chosen, all])
   return (
-    <label className="flex items-center gap-3 px-3 text-sm text-muted-foreground">
+    <label className="flex items-center gap-3 px-3 text-sm text-muted-foreground pointer-coarse:min-h-11">
       <input
         ref={box}
         type="checkbox"
         name="all"
-        className="size-4 accent-primary"
+        className="size-4 accent-primary pointer-coarse:size-5"
         checked={all}
         onChange={() => {
           select(messages, !all)

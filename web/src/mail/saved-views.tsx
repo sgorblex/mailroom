@@ -34,7 +34,9 @@ import {
 import { useAccountName } from '@/accounts/accounts-context.ts'
 import { useInboxSubfolders, useShownViews } from '@/auth/auth-context.ts'
 import { Button } from '@/components/ui/button.tsx'
+import type { SheetClose } from '@/components/ui/back-closes.ts'
 import { Dialog } from '@/components/ui/dialog.tsx'
+import { ResponsiveDialog } from '@/components/ui/responsive-dialog.tsx'
 import { Input } from '@/components/ui/input.tsx'
 import { Menu, type MenuItem } from '@/components/ui/menu.tsx'
 import { cn } from '@/lib/utils.ts'
@@ -455,12 +457,23 @@ function NameField({ id, value, error, onChange }: { id: string; value: string; 
   )
 }
 
-/** A name dialog's form: the trimmed name sent to `save`, a refusal said in it. */
+/**
+ * A name dialog's form: the trimmed name sent to `save`, a refusal said in it. `save` takes the
+ * dialog's `close` (`ResponsiveDialog`), to close it before what follows a save.
+ */
 function useNameForm(
   initial: string,
   action: ViewAction,
-  save: (name: string) => Promise<void>,
-): { id: string; name: string; setName: (name: string) => void; error: string | null; failure: string | null; busy: boolean; submit: (event: SubmitEvent<HTMLFormElement>) => void } {
+  save: (name: string, close: SheetClose) => Promise<void>,
+): {
+  id: string
+  name: string
+  setName: (name: string) => void
+  error: string | null
+  failure: string | null
+  busy: boolean
+  submit: (event: SubmitEvent<HTMLFormElement>, close: SheetClose) => void
+} {
   const { t } = useTranslation(MAIL_NS)
   const id = useId()
   const [name, setName] = useState(initial)
@@ -468,7 +481,7 @@ function useNameForm(
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   const missing = name.trim() === ''
-  const submit = (event: SubmitEvent<HTMLFormElement>): void => {
+  const submit = (event: SubmitEvent<HTMLFormElement>, close: SheetClose): void => {
     event.preventDefault()
     // Not the search form's, which a dialog opened from it is portalled out of.
     event.stopPropagation()
@@ -482,7 +495,7 @@ function useNameForm(
     }
     setBusy(true)
     setFailure(null)
-    save(name.trim()).catch((error: unknown) => {
+    save(name.trim(), close).catch((error: unknown) => {
       setFailure(viewErrorMessage(t, error, action))
       setBusy(false)
     })
@@ -500,19 +513,38 @@ function Failure({ text }: { text: string | null }): ReactElement | null {
 
 function RenameViewDialog({ view, onCancel, onDone }: { view: SavedView; onCancel: () => void; onDone: (view: SavedView) => void }): ReactElement {
   const { t } = useTranslation(MAIL_NS)
-  const form = useNameForm(view.name, 'change', async (name) => {
-    onDone(name === view.name ? view : await renameView(view.id, name))
+  const form = useNameForm(view.name, 'change', async (name, close) => {
+    const renamed = name === view.name ? view : await renameView(view.id, name)
+    close(() => {
+      onDone(renamed)
+    })
   })
   const title = t('views.renameTitle', { name: view.name })
   return (
-    <Dialog label={title} onCancel={onCancel}>
-      <form noValidate onSubmit={form.submit} className="flex w-80 max-w-full flex-col gap-3">
-        <h2 className="text-base font-medium">{title}</h2>
-        <NameField id={form.id} value={form.name} error={form.error} onChange={form.setName} />
-        <Failure text={form.failure} />
-        <Buttons cancel={t('views.cancel')} confirm={t('views.renameConfirm')} disabled={form.busy} onCancel={onCancel} />
-      </form>
-    </Dialog>
+    <ResponsiveDialog label={title} busy={form.busy} onCancel={onCancel}>
+      {(close) => (
+        <form
+          noValidate
+          onSubmit={(event) => {
+            form.submit(event, close)
+          }}
+          className="flex w-80 max-w-full flex-col gap-3"
+        >
+          <h2 className="text-base font-medium">{title}</h2>
+          <NameField id={form.id} value={form.name} error={form.error} onChange={form.setName} />
+          <Failure text={form.failure} />
+          <Buttons
+            cancel={t('views.cancel')}
+            confirm={t('views.renameConfirm')}
+            disabled={form.busy}
+            busy={form.busy}
+            onCancel={() => {
+              close()
+            }}
+          />
+        </form>
+      )}
+    </ResponsiveDialog>
   )
 }
 
@@ -586,13 +618,15 @@ export function ViewFoldersDialog({
   const foldersId = useId()
   const [chosen, setChosen] = useState<ViewSource[]>(view?.sources ?? [])
   const full = chosen.length >= MAX_VIEW_FOLDERS
-  const form = useNameForm(view?.name ?? '', 'folders', async (name) => {
+  const form = useNameForm(view?.name ?? '', 'folders', async (name, close) => {
     if (view === null) {
       const made = await createFolderView(name, chosen)
       queryClient.setQueryData<SavedView[]>(VIEWS_KEY, (old) => (old === undefined ? undefined : [...old, made]))
       void queryClient.invalidateQueries({ queryKey: VIEWS_KEY })
-      onDone(made)
-      void navigate({ to: '/mail', search: (previous) => ({ account: previous.account, view: made.id }) })
+      close(() => {
+        onDone(made)
+        void navigate({ to: '/mail', search: (previous) => ({ account: previous.account, view: made.id }) })
+      })
       return
     }
     const refolded = !sameSources(chosen, view.sources ?? [])
@@ -608,7 +642,9 @@ export function ViewFoldersDialog({
         predicate: ({ queryKey }) => typeof queryKey[1] === 'string' && listed.test(queryKey[1]),
       })
     }
-    onDone(changed)
+    close(() => {
+      onDone(changed)
+    })
   })
 
   function toggle(account: AccountId, folder: string, on: boolean): void {
@@ -623,43 +659,54 @@ export function ViewFoldersDialog({
 
   const title = view === null ? t('views.new') : t('views.editTitle', { name: view.name })
   return (
-    <Dialog label={title} size="lg" onCancel={onCancel}>
-      <form noValidate onSubmit={form.submit} className="flex flex-col gap-3">
-        <h2 className="text-base font-medium">{title}</h2>
-        <NameField id={form.id} value={form.name} error={form.error} onChange={form.setName} />
-        <fieldset aria-describedby={`${foldersId}-count`} className="flex min-h-0 min-w-0 flex-col gap-1">
-          <legend className="mb-1 text-sm font-medium">{t('views.folders')}</legend>
-          <div className="flex max-h-[50dvh] flex-col gap-3 overflow-y-auto rounded-md border p-2">
-            {accounts.map((account) => (
-              <AccountFolderChecks
-                key={account.id}
-                account={account}
-                chosen={chosen}
-                full={full}
-                onToggle={(folder, on) => {
-                  toggle(account.id, folder, on)
-                }}
-              />
-            ))}
-          </div>
-          <p id={`${foldersId}-count`} aria-live="polite" className="text-xs text-muted-foreground">
-            {chosen.length === 0
-              ? t('views.noFolderChosen')
-              : full
-                ? t('views.foldersFull', { count: MAX_VIEW_FOLDERS })
-                : t('views.foldersChosen', { count: chosen.length })}
-          </p>
-        </fieldset>
-        <p className="text-sm text-muted-foreground">{t('views.foldersNote')}</p>
-        <Failure text={form.failure} />
-        <Buttons
-          cancel={t('views.cancel')}
-          confirm={view === null ? t('views.saveConfirm') : t('views.editConfirm')}
-          disabled={form.busy || chosen.length === 0}
-          onCancel={onCancel}
-        />
-      </form>
-    </Dialog>
+    <ResponsiveDialog label={title} size="lg" busy={form.busy} onCancel={onCancel}>
+      {(close) => (
+        <form
+          noValidate
+          onSubmit={(event) => {
+            form.submit(event, close)
+          }}
+          className="flex flex-col gap-3"
+        >
+          <h2 className="text-base font-medium">{title}</h2>
+          <NameField id={form.id} value={form.name} error={form.error} onChange={form.setName} />
+          <fieldset aria-describedby={`${foldersId}-count`} className="flex min-h-0 min-w-0 flex-col gap-1">
+            <legend className="mb-1 text-sm font-medium">{t('views.folders')}</legend>
+            <div className="flex max-h-[50dvh] flex-col gap-3 overflow-y-auto rounded-md border p-2 in-data-sheet:max-h-none">
+              {accounts.map((account) => (
+                <AccountFolderChecks
+                  key={account.id}
+                  account={account}
+                  chosen={chosen}
+                  full={full}
+                  onToggle={(folder, on) => {
+                    toggle(account.id, folder, on)
+                  }}
+                />
+              ))}
+            </div>
+            <p id={`${foldersId}-count`} aria-live="polite" className="text-xs text-muted-foreground">
+              {chosen.length === 0
+                ? t('views.noFolderChosen')
+                : full
+                  ? t('views.foldersFull', { count: MAX_VIEW_FOLDERS })
+                  : t('views.foldersChosen', { count: chosen.length })}
+            </p>
+          </fieldset>
+          <p className="text-sm text-muted-foreground">{t('views.foldersNote')}</p>
+          <Failure text={form.failure} />
+          <Buttons
+            cancel={t('views.cancel')}
+            confirm={view === null ? t('views.saveConfirm') : t('views.editConfirm')}
+            disabled={form.busy || chosen.length === 0}
+            busy={form.busy}
+            onCancel={() => {
+              close()
+            }}
+          />
+        </form>
+      )}
+    </ResponsiveDialog>
   )
 }
 
@@ -895,23 +942,41 @@ function SaveViewDialog({ line, subfolders, onCancel }: { line: string; subfolde
   const { t } = useTranslation(MAIL_NS)
   const queryClient = useQueryClient()
   const navigate = useNavigate()
-  const form = useNameForm('', 'save', async (name) => {
+  const form = useNameForm('', 'save', async (name, close) => {
     const view = await createView(name, line, subfolders)
     queryClient.setQueryData<SavedView[]>(VIEWS_KEY, (old) => (old === undefined ? undefined : [...old, view]))
     void queryClient.invalidateQueries({ queryKey: VIEWS_KEY })
-    void navigate({ to: '/mail', search: (previous) => ({ account: previous.account, view: view.id }) })
+    close(() => {
+      void navigate({ to: '/mail', search: (previous) => ({ account: previous.account, view: view.id }) })
+    })
   })
   const title = t('views.saveTitle')
   return (
-    <Dialog label={title} onCancel={onCancel}>
-      <form noValidate onSubmit={form.submit} className="flex w-80 max-w-full flex-col gap-3">
-        <h2 className="text-base font-medium">{title}</h2>
-        <NameField id={form.id} value={form.name} error={form.error} onChange={form.setName} />
-        <p className="text-sm text-muted-foreground">{t('views.saveNote')}</p>
-        <Failure text={form.failure} />
-        <Buttons cancel={t('views.cancel')} confirm={t('views.saveConfirm')} disabled={form.busy} onCancel={onCancel} />
-      </form>
-    </Dialog>
+    <ResponsiveDialog label={title} busy={form.busy} onCancel={onCancel}>
+      {(close) => (
+        <form
+          noValidate
+          onSubmit={(event) => {
+            form.submit(event, close)
+          }}
+          className="flex w-80 max-w-full flex-col gap-3"
+        >
+          <h2 className="text-base font-medium">{title}</h2>
+          <NameField id={form.id} value={form.name} error={form.error} onChange={form.setName} />
+          <p className="text-sm text-muted-foreground">{t('views.saveNote')}</p>
+          <Failure text={form.failure} />
+          <Buttons
+            cancel={t('views.cancel')}
+            confirm={t('views.saveConfirm')}
+            disabled={form.busy}
+            busy={form.busy}
+            onCancel={() => {
+              close()
+            }}
+          />
+        </form>
+      )}
+    </ResponsiveDialog>
   )
 }
 

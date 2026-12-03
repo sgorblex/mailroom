@@ -8,8 +8,10 @@ import { createFolder, deleteFolder, listMailFolders, renameFolder, type FolderR
 import { useAccountName } from '@/accounts/accounts-context.ts'
 import { ApiRequestError } from '@/api/http.ts'
 import { Button } from '@/components/ui/button.tsx'
+import type { SheetClose } from '@/components/ui/back-closes.ts'
 import { Dialog } from '@/components/ui/dialog.tsx'
 import { Input } from '@/components/ui/input.tsx'
+import { ResponsiveDialog } from '@/components/ui/responsive-dialog.tsx'
 
 import { accountDelimiter, ancestorPaths, isWithin, MAX_FOLDER_NAME, nameProblem, pathSegments } from './folder-tree.ts'
 import { MAIL_NS } from './i18n.ts'
@@ -95,11 +97,15 @@ function nameError(t: TFunction, name: string, delimiter: string | null, parent:
   return t(`folderActions.problems.${problem}`)
 }
 
-/** Cancel, then the action: opening the dialog focuses Cancel where no field comes first. */
+/**
+ * Cancel, then the action: opening the dialog focuses Cancel where no field comes first. While
+ * `busy` (a save under way), Cancel waits for it.
+ */
 export function Buttons({
   cancel,
   confirm,
   disabled,
+  busy = false,
   destructive = false,
   onCancel,
   cancelRef,
@@ -107,13 +113,14 @@ export function Buttons({
   cancel: string
   confirm: string | null
   disabled: boolean
+  busy?: boolean
   destructive?: boolean
   onCancel: () => void
   cancelRef?: Ref<HTMLButtonElement>
 }): ReactElement {
   return (
     <div className="mt-4 flex justify-end gap-2">
-      <Button ref={cancelRef} type="button" variant="ghost" size="sm" onClick={onCancel}>
+      <Button ref={cancelRef} type="button" variant="ghost" size="sm" disabled={busy} onClick={onCancel}>
         {cancel}
       </Button>
       {confirm !== null && (
@@ -184,7 +191,7 @@ function CreateDialog({
   const [failure, setFailure] = useState<string | null>(null)
   const problem = nameError(t, name, delimiter, parent)
 
-  async function submit(event: SubmitEvent<HTMLFormElement>): Promise<void> {
+  async function submit(event: SubmitEvent<HTMLFormElement>, close: SheetClose): Promise<void> {
     event.preventDefault()
     setTouched(true)
     if (problem !== null) {
@@ -198,7 +205,10 @@ function CreateDialog({
     setBusy(true)
     setFailure(null)
     try {
-      onDone({ kind: 'created', path: await createFolder(accountId, parent, name) })
+      const path = await createFolder(accountId, parent, name)
+      close(() => {
+        onDone({ kind: 'created', path })
+      })
     } catch (error) {
       setFailure(mailErrorMessage(t, error, t('folderActions.failed')))
       setBusy(false)
@@ -206,21 +216,31 @@ function CreateDialog({
   }
 
   return (
-    <Dialog label={t('folderActions.createTitle')} onCancel={onCancel}>
-      <form noValidate onSubmit={(event) => void submit(event)} className="flex w-80 max-w-full flex-col gap-3">
-        <h2 className="text-base font-medium">{t('folderActions.createTitle')}</h2>
-        <p className="text-sm text-muted-foreground">
-          {parent === null ? t('folderActions.atTop', { account: accountName(accountId) }) : t('folderActions.inside', { parent })}
-        </p>
-        <NameField id={id} value={name} error={touched ? problem : null} onChange={setName} />
-        {failure !== null && (
-          <p role="alert" className="text-sm text-destructive">
-            {failure}
+    <ResponsiveDialog label={t('folderActions.createTitle')} busy={busy} onCancel={onCancel}>
+      {(close) => (
+        <form noValidate onSubmit={(event) => void submit(event, close)} className="flex w-80 max-w-full flex-col gap-3">
+          <h2 className="text-base font-medium">{t('folderActions.createTitle')}</h2>
+          <p className="text-sm text-muted-foreground">
+            {parent === null ? t('folderActions.atTop', { account: accountName(accountId) }) : t('folderActions.inside', { parent })}
           </p>
-        )}
-        <Buttons cancel={t('folderActions.cancel')} confirm={t('folderActions.create')} disabled={busy} onCancel={onCancel} />
-      </form>
-    </Dialog>
+          <NameField id={id} value={name} error={touched ? problem : null} onChange={setName} />
+          {failure !== null && (
+            <p role="alert" className="text-sm text-destructive">
+              {failure}
+            </p>
+          )}
+          <Buttons
+            cancel={t('folderActions.cancel')}
+            confirm={t('folderActions.create')}
+            disabled={busy}
+            busy={busy}
+            onCancel={() => {
+              close()
+            }}
+          />
+        </form>
+      )}
+    </ResponsiveDialog>
   )
 }
 
@@ -262,7 +282,7 @@ function RenameDialog({
   const unchanged = chosenParent === currentParent && name === ownName(current, delimiter)
   const named = folderName(t, folder)
 
-  async function submit(event: SubmitEvent<HTMLFormElement>): Promise<void> {
+  async function submit(event: SubmitEvent<HTMLFormElement>, close: SheetClose): Promise<void> {
     event.preventDefault()
     if (problem !== null || unchanged || busy) {
       return
@@ -270,7 +290,11 @@ function RenameDialog({
     setBusy(true)
     setFailure(null)
     try {
-      onDone({ kind: 'renamed', answer: await renameFolder(accountId, current, chosenParent, name) })
+      const answer = await renameFolder(accountId, current, chosenParent, name)
+      // What follows may open the folder at its new path: after the sheet's history entry.
+      close(() => {
+        onDone({ kind: 'renamed', answer })
+      })
     } catch (error) {
       setFailure(mailErrorMessage(t, error, t('folderActions.failed')))
       setBusy(false)
@@ -278,47 +302,52 @@ function RenameDialog({
   }
 
   return (
-    <Dialog label={t('folderActions.renameTitle', { name: named })} onCancel={onCancel}>
-      <form noValidate onSubmit={(event) => void submit(event)} className="flex w-80 max-w-full flex-col gap-3">
-        <h2 className="text-base font-medium">{t('folderActions.renameTitle', { name: named })}</h2>
-        <NameField id={id} value={name} error={problem} onChange={setName} />
-        {/* A server without a hierarchy has nowhere to move a folder to. */}
-        {delimiter !== null && (
-        <div className="flex flex-col gap-1">
-          <label htmlFor={parentId} className="text-sm font-medium">
-            {t('folderActions.parent')}
-          </label>
-          <select
-            id={parentId}
-            value={parent}
-            onChange={(event) => {
-              setParent(event.target.value)
+    <ResponsiveDialog label={t('folderActions.renameTitle', { name: named })} busy={busy} onCancel={onCancel}>
+      {(close) => (
+        <form noValidate onSubmit={(event) => void submit(event, close)} className="flex w-80 max-w-full flex-col gap-3">
+          <h2 className="text-base font-medium">{t('folderActions.renameTitle', { name: named })}</h2>
+          <NameField id={id} value={name} error={problem} onChange={setName} />
+          {/* A server without a hierarchy has nowhere to move a folder to. */}
+          {delimiter !== null && (
+          <div className="flex flex-col gap-1">
+            <label htmlFor={parentId} className="text-sm font-medium">
+              {t('folderActions.parent')}
+            </label>
+            <select
+              id={parentId}
+              value={parent}
+              onChange={(event) => {
+                setParent(event.target.value)
+              }}
+              className="h-9 rounded-md border border-input bg-transparent px-2 text-sm"
+            >
+              <option value={TOP_LEVEL}>{t('folderActions.topLevel')}</option>
+              {parents.map((path) => (
+                <option key={path} value={path}>
+                  {path}
+                </option>
+              ))}
+            </select>
+          </div>
+          )}
+          <p className="text-sm text-muted-foreground">{t('folderActions.renameNote')}</p>
+          {failure !== null && (
+            <p role="alert" className="text-sm text-destructive">
+              {failure}
+            </p>
+          )}
+          <Buttons
+            cancel={t('folderActions.cancel')}
+            confirm={t('folderActions.renameSave')}
+            disabled={busy || unchanged || problem !== null}
+            busy={busy}
+            onCancel={() => {
+              close()
             }}
-            className="h-9 rounded-md border border-input bg-transparent px-2 text-sm"
-          >
-            <option value={TOP_LEVEL}>{t('folderActions.topLevel')}</option>
-            {parents.map((path) => (
-              <option key={path} value={path}>
-                {path}
-              </option>
-            ))}
-          </select>
-        </div>
-        )}
-        <p className="text-sm text-muted-foreground">{t('folderActions.renameNote')}</p>
-        {failure !== null && (
-          <p role="alert" className="text-sm text-destructive">
-            {failure}
-          </p>
-        )}
-        <Buttons
-          cancel={t('folderActions.cancel')}
-          confirm={t('folderActions.renameSave')}
-          disabled={busy || unchanged || problem !== null}
-          onCancel={onCancel}
-        />
-      </form>
-    </Dialog>
+          />
+        </form>
+      )}
+    </ResponsiveDialog>
   )
 }
 

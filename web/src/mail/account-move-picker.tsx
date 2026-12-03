@@ -18,9 +18,9 @@ import { isSameFolder, useAccountFolders, type Destination } from './triage-cont
 
 /**
  * Moving to another of the user's accounts (their ids): the account (skipped when there is one),
- * then what becomes of the originals and the folder, which `onChoose` takes. Inline, as the
- * folder picker. `into`, where a drop chose to move to, opens it on that account's folders with
- * focus on that folder, the originals going to Trash.
+ * then what becomes of the originals and the folder, which `onChoose` takes: the content of a
+ * `PickerFrame`, as the folder picker. `into`, where a drop chose to move to, opens it on that
+ * account's folders with focus on that folder, the originals going to Trash.
  */
 export function AccountMovePicker({
   accounts,
@@ -31,32 +31,27 @@ export function AccountMovePicker({
   into?: Destination | null
   onChoose: (account: AccountId, folder: MailFolder, removal: MoveRemoval) => void
 }): ReactElement {
-  const { t } = useTranslation(MAIL_NS)
   const [only] = accounts
   const [account, setAccount] = useState<AccountId | null>(
     into !== null && accounts.includes(into.account) ? into.account : accounts.length === 1 && only !== undefined ? only : null,
   )
-  return (
-    <div role="dialog" aria-label={t('triage.moveToAccountTitle')} className="flex flex-col gap-1 rounded-lg border p-2">
-      {account === null ? (
-        <AccountStep accounts={accounts} onChoose={setAccount} />
-      ) : (
-        <FolderStep
-          account={account}
-          preset={into?.account === account ? into.folder : null}
-          onBack={
-            accounts.length > 1
-              ? () => {
-                  setAccount(null)
-                }
-              : null
-          }
-          onChoose={(folder, removal) => {
-            onChoose(account, folder, removal)
-          }}
-        />
-      )}
-    </div>
+  return account === null ? (
+    <AccountStep accounts={accounts} onChoose={setAccount} />
+  ) : (
+    <FolderStep
+      account={account}
+      preset={into?.account === account ? into.folder : null}
+      onBack={
+        accounts.length > 1
+          ? () => {
+              setAccount(null)
+            }
+          : null
+      }
+      onChoose={(folder, removal) => {
+        onChoose(account, folder, removal)
+      }}
+    />
   )
 }
 
@@ -77,7 +72,7 @@ function AccountStep({ accounts, onChoose }: { accounts: AccountId[]; onChoose: 
               ref={index === 0 ? first : undefined}
               variant="ghost"
               size="sm"
-              className="w-full justify-start"
+              className="w-full justify-start focus-visible:ring-inset pointer-coarse:min-h-11"
               onClick={() => {
                 onChoose(account)
               }}
@@ -135,7 +130,7 @@ function FolderStep({
       <fieldset className="flex flex-col gap-1 px-2 py-1 text-sm">
         <legend className="text-xs text-muted-foreground">{t('triage.originals')}</legend>
         {(['trash', 'delete'] as const).map((choice) => (
-          <label key={choice} className="flex items-center gap-2">
+          <label key={choice} className="flex items-center gap-2 pointer-coarse:min-h-11">
             <input
               type="radio"
               name={name}
@@ -195,7 +190,7 @@ function FolderList({
     return <p className="px-2 text-sm text-muted-foreground">{t('triage.noFolders')}</p>
   }
   return (
-    <ul className="flex max-h-64 flex-col overflow-y-auto">
+    <ul className="flex max-h-64 flex-col overflow-y-auto in-data-sheet:max-h-none">
       {folders.map((folder) => {
         const isPreset = preset !== null && isSameFolder(folder.path, preset)
         return (
@@ -205,7 +200,7 @@ function FolderList({
               variant="ghost"
               size="sm"
               title={folder.path}
-              className={cn('w-full justify-start', isPreset && 'bg-accent')}
+              className={cn('w-full justify-start focus-visible:ring-inset pointer-coarse:min-h-11', isPreset && 'bg-accent')}
               onClick={() => {
                 onChoose(folder)
               }}
