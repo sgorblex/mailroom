@@ -2,11 +2,11 @@
 notification.
 
 ``{"kind", "title", "body", "tag", "url", "hidden", "data"}``: ``kind`` says what it is about
-(``test``, ``new_mail``), ``tag`` lets a newer notification replace an older one, ``url`` is the
-app's page a click opens (a path, never another site's), and ``data`` is anything else the
-service worker needs. A device that hides content gets ``hidden`` true, an empty title and body
-and no ``data``: only the kind, tag and page, never a sender or subject (``for_device``). The
-service worker words such a notification itself.
+(``test``, ``new_mail``, ``new_mail_summary``), ``tag`` lets a newer notification replace an older
+one, ``url`` is the app's page a click opens (a path, never another site's), and ``data`` is
+anything else the service worker needs. A device that hides content gets ``hidden`` true, an empty
+title and body and no ``data``: only the kind, tag and page, never a sender or subject
+(``for_device``). The service worker words such a notification itself.
 
 The encoded JSON is kept within ``MAX_PLAINTEXT`` (3993 octets, what a 4096-octet push message
 holds after the encryption's header, delimiter and tag): the body is shortened first, then the
@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 
     from procrastinate.types import JSONDict, JSONValue
 
-type PushKind = Literal["test", "new_mail"]
+type PushKind = Literal["test", "new_mail", "new_mail_summary"]
 MAX_TAG: Final = 64
 MAX_URL: Final = 512
 _ELLIPSIS: Final = "…"

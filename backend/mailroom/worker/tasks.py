@@ -31,7 +31,9 @@ reply answers (``mailroom.mail.vacation``), in the transaction storing them.
 client: it takes no mailbox's lock, so a push never waits for mail nor mail for a push. Its
 arguments name what it pushes by ids (``mailroom.push.messages``): the payload is built when it
 runs. A device whose push service asks to wait (429, 5xx, no answer) gets the message again from a
-job of its own, queued for later (``defer_push``'s ``attempt``), which builds it again.
+job of its own, queued for later (``defer_push``'s ``attempt``), which builds it again. New mail
+is recorded for it by the index's sync and settled by ``settle_new_mail``, under the mailbox's lock
+(``mailroom.push.new_mail``).
 """
 
 from __future__ import annotations
@@ -55,6 +57,9 @@ from mailroom.filters.runs import RunCause, prune_runs
 from mailroom.filters.wake import MARK_WAIT, MAX_DEPTH, concerns
 from mailroom.models import AccountFilterSettings, Filter, FilterRun, RuleSet, ScheduledSend, Snooze
 from mailroom.push.messages import payload_for
+from mailroom.push.new_mail import imap_fetch
+from mailroom.push.new_mail import prune as prune_candidates
+from mailroom.push.new_mail import settle as settle_candidates
 from mailroom.push.sender import URGENCIES, is_topic
 from mailroom.push.sender import send_push as push_to_devices
 from mailroom.worker.app import PROCRASTINATE_SCHEMA, app
@@ -66,6 +71,7 @@ from mailroom.worker.index import (
     run_turn_share,
 )
 from mailroom.worker.rule_folders import check_rule_folders as check_folders
+from mailroom.worker.rule_folders import push_watched_accounts
 from mailroom.worker.runs import execute_run
 from mailroom.worker.sends import send_scheduled
 from mailroom.worker.snoozes import wake_snooze as wake_snoozed
@@ -115,6 +121,10 @@ VACATION_REPLY: Final = "vacation_reply"
 """The job answering one new message (its ref) with its account's vacation reply."""
 SEND_PUSH: Final = "send_push"
 """The job pushing one message to a user's devices (``mailroom.push.sender``)."""
+SETTLE_NEW_MAIL: Final = "settle_new_mail"
+"""The job settling an account's new mail for the push (``mailroom.push.new_mail``)."""
+SETTLE_NEW_MAIL_LATER: Final = "settle_new_mail_later"
+"""The job queueing ``settle_new_mail`` once its fallback time comes."""
 REFRESH_PRIORITY: Final = 1
 """The priority of a refresh's first share, which the user waits for on the screen; its later ones
 take their turn at ``ASKED_PRIORITY``."""
@@ -180,13 +190,14 @@ def dispatch_scheduled(timestamp: int) -> None:
 @app.periodic(cron="*/5 * * * *")
 @app.task(name=DISPATCH_INDEX, queueing_lock=DISPATCH_INDEX)
 def dispatch_index(timestamp: int) -> None:
-    """Every 5 minutes, with the mail client: queue ``sync_account`` for every account."""
-    _ = timestamp
+    """Every 5 minutes, with the mail client: queue ``sync_account`` for every account, and forget
+    the new mail found for the push a day ago (``mailroom.push.new_mail``)."""
     if not features_from_env().mail:
         return
     context = worker_context()
     with context.sessions() as db:
         queue_index_accounts(db, context.mailboxes.engine)
+        prune_candidates(db, datetime.fromtimestamp(timestamp, UTC))
         db.commit()
 
 
@@ -259,17 +270,26 @@ def sync_folder(user_id: int, account_id: int, folder_id: int) -> None:
 @app.periodic(cron="*/5 * * * *")
 @app.task(name=DISPATCH_RULE_FOLDERS, queueing_lock=DISPATCH_RULE_FOLDERS)
 def dispatch_rule_folders(timestamp: int) -> None:
-    """Every 5 minutes, with filters: queue ``check_rule_folders`` for every account with a
-    runnable ``automatic`` rule set, with or without the mail client."""
+    """Every 5 minutes: queue ``check_rule_folders`` for every account with a runnable
+    ``automatic`` rule set, with filters, with or without the mail client; and, with the mail
+    client, for every account with notification folders of a user the push reaches (the check
+    watches those the index does not keep)."""
     _ = timestamp
-    if not features_from_env().filters:
+    features = features_from_env()
+    if not (features.filters or features.mail):
         return
     with worker_context().sessions() as db:
-        accounts = db.execute(
-            runnable_rule_sets("automatic")
-            .with_only_columns(RuleSet.user_id, AccountFilterSettings.account_id)
-            .distinct()
-        ).all()
+        accounts: set[tuple[int, int]] = set()
+        if features.filters:
+            accounts.update(
+                db.execute(
+                    runnable_rule_sets("automatic")
+                    .with_only_columns(RuleSet.user_id, AccountFilterSettings.account_id)
+                    .distinct()
+                ).tuples()
+            )
+        if features.mail:
+            accounts.update(push_watched_accounts(db))
         for user_id, account_id in sorted(accounts):
             queue_rule_folder_check(db, user_id, account_id, priority=ROUTINE_PRIORITY)
         db.commit()
@@ -279,9 +299,10 @@ def dispatch_rule_folders(timestamp: int) -> None:
 def check_rule_folders(
     user_id: int, account_id: int, *, idle: bool = False, marked: bool = False
 ) -> None:
-    """Check the account's folders of ``automatic`` rule sets off the index
-    (``mailroom.worker.rule_folders``)."""
-    if not features_from_env().filters:
+    """Check the account's folders of ``automatic`` rule sets, and those watched for the push, off
+    the index (``mailroom.worker.rule_folders``)."""
+    features = features_from_env()
+    if not (features.filters or features.mail):
         return
     context = worker_context()
     with context.sessions() as db:
@@ -394,6 +415,70 @@ def defer_push(
             "attempt": attempt,
         },
     )
+
+
+@app.task(name=SETTLE_NEW_MAIL)
+def settle_new_mail(user_id: int, account_id: int) -> None:
+    """Settle the account's new mail for the push (``mailroom.push.new_mail.settle``)."""
+    if not features_from_env().mail:
+        return
+    context = worker_context()
+    with context.sessions() as db:
+        settle_candidates(db, user_id, account_id, imap_fetch(context.mailboxes, user_id))
+
+
+@app.task(name=SETTLE_NEW_MAIL_LATER)
+def settle_new_mail_later(user_id: int, account_id: int) -> None:
+    """Queue ``settle_new_mail`` for the account, its fallback time come."""
+    if not features_from_env().mail:
+        return
+    with worker_context().sessions() as db:
+        queue_settle(db, user_id, account_id)
+        db.commit()
+
+
+def queue_settle(db: Session, user_id: int, account_id: int) -> None:
+    """Queue ``settle_new_mail`` for the account (the caller commits), under the mailbox's lock,
+    behind every job of it queued so far: one already waiting goes to the back."""
+    queueing_lock = f"new_mail:{user_id}:{account_id}"
+    waiting = db.scalar(
+        text(
+            f"SELECT id FROM {PROCRASTINATE_SCHEMA}.procrastinate_jobs"
+            " WHERE queueing_lock = :queueing_lock AND status = 'todo' FOR UPDATE"
+        ),
+        {"queueing_lock": queueing_lock},
+    )
+    if waiting is not None:
+        cancel_job(db, waiting)
+    try:
+        with db.begin_nested():
+            _defer(
+                db,
+                SETTLE_NEW_MAIL,
+                lock=mailbox_lock(user_id, account_id),
+                queueing_lock=queueing_lock,
+                arguments={"user_id": user_id, "account_id": account_id},
+            )
+    except AlreadyEnqueued:
+        return  # queued meanwhile, behind the same jobs
+
+
+def queue_settle_later(db: Session, user_id: int, account_id: int, at: datetime) -> None:
+    """Queue ``settle_new_mail_later`` for the account at ``at`` (the caller commits), one waiting
+    per account: one that waits keeps its time. Without the mailbox's lock, as ``send_draft``:
+    waiting, it would hold back every later job of the mailbox."""
+    try:
+        with db.begin_nested():
+            _defer(
+                db,
+                SETTLE_NEW_MAIL_LATER,
+                lock=None,
+                queueing_lock=f"new_mail_later:{user_id}:{account_id}",
+                schedule_at=at,
+                arguments={"user_id": user_id, "account_id": account_id},
+            )
+    except AlreadyEnqueued:
+        return
 
 
 def mailbox_lock(user_id: int, account_id: int) -> str:

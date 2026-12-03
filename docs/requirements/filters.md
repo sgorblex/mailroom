@@ -260,6 +260,12 @@ an arrival or a mark from another client's of the same kind in the same folder w
 minutes when neither carries a UID or Message-ID it holds (such a change then wakes at the run's
 depth, or not at all for the web's own); past 15 minutes, an echo not yet seen wakes at depth 0.
 
+**Notifications wait for filters.** New mail pushed to the user's devices
+([`mail-client.md`](mail-client.md#push-notifications)) waits for the runs its arrival woke and
+those they woke in turn, to the end of the chain (10 minutes at most), and is then pushed from
+the folder it ended in, if the user's notifications cover it and it is still unread: a rule set
+that files mail away or marks it read keeps it quiet.
+
 `automatic` was called `new_mail`: the API and MCP still take that name for it, and answer
 `automatic`, as the export does. A past run keeps the trigger it recorded.
 

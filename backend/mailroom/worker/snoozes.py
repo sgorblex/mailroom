@@ -4,7 +4,8 @@ worker's pool (``docs/requirements/mail-client.md``, *Snooze*).
 At its time the job finds the message in Snoozed by its Message-ID and size, its ref there first
 (``mailroom_core.mail.wake_snoozed``), marks it unread and moves it back to the folder it came
 from (INBOX when that folder is gone; on Gmail the move adds INBOX's label back), audited
-``wake`` as whoever snoozed it, and the row goes. A message no longer in Snoozed, moved or deleted
+``wake`` as whoever snoozed it, recorded to be pushed to the user's devices once, as new mail
+(``mailroom.push.new_mail``), and the row goes. A message no longer in Snoozed, moved or deleted
 by another client, is recorded (``wake``, ``not_found``) and the row dropped; one the server
 could not be asked about keeps its row with the code, and the job is queued again ``RETRY`` later.
 """
@@ -25,6 +26,7 @@ from mailroom.filters.transfers import ledger_copies
 from mailroom.mail.connections import PASSWORD_MISSING, PasswordMissing, unusable
 from mailroom.mail.index import writes as index_writes
 from mailroom.models import Snooze
+from mailroom.push import new_mail
 from mailroom_core import mail as core
 from mailroom_core.mail import MailError
 
@@ -151,6 +153,7 @@ def _wake(sessions: sessionmaker[Session], mailboxes: Mailboxes, due: _Due) -> s
     if group.error is not None:
         return _retry(sessions, due, group.error.code)
     _not_new(sessions, due, woken.refs)
+    _push_returned(sessions, due, woken.refs)
     _settle(sessions, due.id)
     return OK
 
@@ -175,6 +178,17 @@ def _not_new(sessions: sessionmaker[Session], due: _Due, refs: Sequence[str]) ->
                     "account_id": due.account_id,
                 },
             )
+
+
+def _push_returned(sessions: sessionmaker[Session], due: _Due, refs: Sequence[str]) -> None:
+    """Record the message brought back for the push (``mailroom.push.new_mail``): it notifies once,
+    as new mail would. A failure is logged: it is back."""
+    try:
+        with sessions() as db:
+            new_mail.record_returned(db, due.user_id, due.account_id, refs, due.message_id)
+            db.commit()
+    except Exception as error:
+        new_mail.record_failed(due.user_id, due.account_id, error)
 
 
 def _settle(sessions: sessionmaker[Session], snooze_id: int) -> None:

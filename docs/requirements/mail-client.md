@@ -728,7 +728,8 @@ brings it back ([`../GLOSSARY.md`](../GLOSSARY.md)):
   runs' ledger ([`filters.md`](filters.md#moves-to-another-account), the loop guard) as soon as the
   move answered, so the `automatic` rule sets its arrival queues, a muted thread's mark-as-read,
   every later run of that folder and the vacation reply ([*Vacation reply*](#vacation-reply))
-  leave it alone, unread where it was; the live updates may still notify that it is back. A
+  leave it alone, unread where it was; the live updates may still notify that it is back, and it
+is pushed to the user's devices once ([*Push notifications*](#push-notifications)). A
   message no longer in Snoozed (another client moved or deleted it) is recorded (`wake`,
   `not_found`) and the snooze dropped; one snoozed in the last 2 minutes is tried again instead,
   as its move may still be on its way. A wake that fails (the server
@@ -2380,9 +2381,36 @@ Under way (milestone G): the same folders' new mail pushed to a [device](../GLOS
 Mailroom tab open, through its browser vendor's push service, opt-in per device, the sender and
 subject unless the device hides them. In so far: the instance's key, the devices
 (`/api/v1/me/push`: the status and public key, `GET`/`POST …/devices`, `PATCH`/`DELETE
-…/devices/{id}`) and the sender, with a test push to a device (`POST …/devices/{id}/test`;
-[`nonfunctional-requirements.md`](nonfunctional-requirements.md) — *Web Push*). New mail is not
-pushed yet, and the web does not offer it.
+…/devices/{id}`), the sender, with a test push to a device (`POST …/devices/{id}/test`), and new
+mail pushed ([`nonfunctional-requirements.md`](nonfunctional-requirements.md) — *Web Push*). The
+web does not offer it yet, nor shows what it gets (its service worker is the next step).
+
+- **What is pushed**: new mail in a folder the user's [notification
+  choice](#desktop-notifications) covers (one choice, for the desktop notifications and every
+  device), to every device of the user's whose session is live. Pushed **once the account's
+  filters ran**: mail an `automatic` rule set may move or mark waits for the runs its arrival
+  woke, and those they woke in turn ([`filters.md`](filters.md) — *Automatic rule sets*), at most
+  10 minutes; then it is pushed from where it is: a filter that moved it into a chosen folder
+  notifies from there, one that moved it elsewhere (or deleted it) notifies nothing, and nothing
+  waits without such a rule set on the folder, or with the account's *Run filters* off. Moved
+  mail is found again by its `Message-ID`; of several copies (mail sent to oneself keeps one in
+  Sent too) the one the runs moved counts, else an unread one.
+- **Not pushed**: mail read by then (marked read by a rule set or a [muted
+  thread](filters.md#muted-threads), read in another client); a muted conversation's, even with
+  *Run filters* off; mail older than a day on its server (imported, or moved in from elsewhere);
+  what the first sync of a folder or a rebuild finds; mail moved by the user or an agent in
+  Mailroom (with or without filters); a filter's copy from another account, nor the original
+  from there once copied. A message is pushed once, whatever moves it
+  later. A [snoozed](#snooze) message brought back is pushed once more, from where it returned.
+  On Gmail, All Mail's new mail stands in the folders of its labels (INBOX for its `\Inbox`).
+- **Which folders**: those the index keeps, where the sync finds new mail (another client's
+  moves and the server's own sorting included); a chosen folder off the index is watched every 5
+  minutes (its new UIDs, the newest 20 fetched; the first look only notes where it stands), and
+  mail a filter moved there is followed. Its sender and subject are fetched when it is pushed.
+- **What it says**: per folder, the newest 3 one by one, the sender as the title and the subject
+  as the body, then one *N new messages* when more came at once, as the desktop notifications
+  do; a click opens the message (the folder, for the summary). A device that *hides content* is
+  told only that mail came. Mail read before its push goes is not pushed.
 
 ## Views
 

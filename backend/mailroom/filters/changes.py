@@ -36,6 +36,7 @@ from mailroom.models import (
     MailIndexMessage,
     RuleSet,
 )
+from mailroom.push.devices import has_live_device
 from mailroom_core.filters import Flag
 from mailroom_core.mail import parse_ref
 
@@ -326,28 +327,31 @@ def wake_in(
 ) -> set[Key]:
     """Wake each runnable ``automatic`` rule set that ``changes`` concern, but ``by``'s own (the
     caller commits), with the ``filters`` feature only, and keep ``changes`` as the app's own
-    (``mailroom.filters.own``) while the accounts have such a rule set. ``echo``: the index's sync
+    (``mailroom.filters.own``) while the accounts have such a rule set or the user a device the
+    new-mail push reaches. ``echo``: the index's sync
     found ``changes`` on the server, made earlier: they are not kept, and a rule set ``by`` woke
     already is not woken again. The folders whose rule sets ``by`` did not wake, its chain having
     reached ``MAX_DEPTH``."""
     from mailroom.filters.own import record
     from mailroom.worker.tasks import concerned_by, runnable_rule_sets, wake
 
-    if not changes or not features_from_env().filters:
+    if not changes:
         return set()
-    accounts = {account for account, _ in (*changes.arrived, *changes.marked)}
-    statement = runnable_rule_sets("automatic").where(
-        RuleSet.user_id == user_id, AccountFilterSettings.account_id.in_(sorted(accounts))
-    )
     runnable: dict[int, list[RuleSet]] = defaultdict(list)
-    for rule_set, account_id in db.execute(statement):
-        runnable[account_id].append(rule_set)
+    if features_from_env().filters:
+        accounts = {account for account, _ in (*changes.arrived, *changes.marked)}
+        statement = runnable_rule_sets("automatic").where(
+            RuleSet.user_id == user_id, AccountFilterSettings.account_id.in_(sorted(accounts))
+        )
+        for rule_set, account_id in db.execute(statement):
+            runnable[account_id].append(rule_set)
+    if not echo and (runnable or (changes.arrived and has_live_device(db, user_id))):
+        # The push tells the app's own arrivals apart too (``mailroom.push.new_mail``).
+        record(db, user_id, changes, by=by)
     if not runnable:
         return set()
     woken: set[tuple[int, int]] = set()
-    if not echo:
-        record(db, user_id, changes, by=by)
-    elif by is not None and by.run_id is not None:
+    if echo and by is not None and by.run_id is not None:
         woken = {
             (rule_set_id, account_id)
             for rule_set_id, account_id in db.execute(
