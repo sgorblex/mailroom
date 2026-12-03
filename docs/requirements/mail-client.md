@@ -2182,7 +2182,9 @@ folder off the index is read live, as before the index.
   server filed it in itself, the draft it sent and what it answers or forwards; by the send's own
   thread, the worker's for a held send), a draft saved or imported (Drafts) or deleted (Drafts,
   and Trash for one written elsewhere), and one an agent's send mode kept in Drafts; a send that
-  failed changed nothing and queues none. A filter run queues, when it ends, the syncs of the
+  failed changed nothing and queues none. Each of these writes also wakes the `automatic` rule
+  sets it concerns, with or without the index ([`filters.md`](filters.md#automatic-rule-sets)). A
+  filter run queues, when it ends, the syncs of the
   folders its actions changed or may have (the folder it ran on, where it moved mail, another
   account's folder and the Trash here included), even one that failed partway, and is never failed
   by it. Each folder whose rows changed or whose sync was queued

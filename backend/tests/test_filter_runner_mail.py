@@ -32,6 +32,7 @@ from tests.test_filter_runner import (
     index_folder,
     queued_run,
     run_out,
+    set_job_status,
     set_run_filters,
     synced_folders,
 )
@@ -505,3 +506,51 @@ def test_a_watch_on_a_missing_folder_ends_with_its_code(
     assert (watch.failure or "").startswith("mailbox_missing: ")
     # The delimiter was looked up; nothing else came.
     assert [event for event in heard.events if event != ("delimiter", "/")] == []
+
+
+def test_two_rule_sets_moving_a_message_back_and_forth_stop(
+    user_client: TestClient,
+    db_session: Session,
+    mailbox: Mailbox,
+    account: int,
+    mailboxes: Mailboxes,
+    user: User,
+) -> None:
+    set_run_filters(user_client, account, on=True)
+    mailbox.append("INBOX", (SHOP, "Autumn sale", False))
+    mailbox.append("Archive")
+    shop = {"type": "from_is", "args": {"addr": "news@shop.example"}}
+    for source, target in (("INBOX", "Archive"), ("Archive", "INBOX")):
+        made = add_rule_set(user_client, account, folder=[source], trigger="automatic")
+        spec = {"criterion": shop, "action": {"type": "move_to", "args": {"folder": [target]}}}
+        add_filter(user_client, made, "Shop", spec)
+
+    def next_run() -> FilterRun | None:
+        db_session.expire_all()
+        waiting = select(FilterRun).where(FilterRun.started_at.is_(None)).order_by(FilterRun.id)
+        return db_session.scalars(waiting.limit(1)).first()
+
+    wake_rule_sets(db_session, user.id, account, ["INBOX"], ARRIVED)
+    db_session.commit()
+    done: list[FilterRun] = []
+    while (run := next_run()) is not None and len(done) < 30:
+        set_job_status(db_session, run.id, "doing")
+        execute_run(db_session, run.id, mailboxes)
+        done.append(run)
+        set_job_status(db_session, run.id, "succeeded")
+    assert len(done) < 30
+    acted = [run for run in done if any(f["matched"] for f in (run.result or {})["filters"])]
+    assert len(acted) == 6
+    assert [run.depth for run in acted] == list(range(6))
+    assert [run.chain_stopped for run in acted] == [False] * 5 + [True]
+    assert mailbox.subjects("INBOX") == ["Autumn sale"]
+
+    # New mail begins a chain of its own, and nothing was put out of the rule sets' reach.
+    mailbox.append("INBOX", (SHOP, "Winter sale", False))
+    wake_rule_sets(db_session, user.id, account, ["INBOX"], ARRIVED)
+    db_session.commit()
+    run = next_run()
+    assert run is not None
+    assert run.depth == 0
+    execute_run(db_session, run.id, mailboxes)
+    assert sorted(mailbox.subjects("Archive")) == ["Autumn sale", "Winter sale"]

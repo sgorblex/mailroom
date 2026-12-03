@@ -13,6 +13,7 @@ from sqlalchemy import (
     Identity,
     Index,
     Integer,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -146,6 +147,14 @@ class FilterRun(Base):
     """The filter engine's folder report, each filter's entry with its ``filter_id``
     (``mailroom.filters.runs.labelled_report``)."""
     error: Mapped[str | None] = mapped_column(Text)
+    woken_by: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("app.filter_run.id", ondelete="SET NULL"), index=True
+    )
+    """The run whose actions woke it."""
+    depth: Mapped[int] = mapped_column(SmallInteger, server_default=text("0"))
+    """How many runs woke one another before it: 0 unless a run woke it."""
+    chain_stopped: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    """Its actions concerned rule sets it did not wake, at ``mailroom.filters.wake.MAX_DEPTH``."""
 
 
 class MutedThread(Base):
@@ -183,3 +192,39 @@ class TransferLedger(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), index=True
     )
+
+
+class OwnChange(Base):
+    """A change Mailroom itself made to mail in one folder, kept ``OWN_CHANGE_TTL`` so that the
+    index's sync, finding it on the server, knows it for its own (``mailroom.filters.own``): the
+    messages that arrived, by UID (COPYUID) or by their Message-ID's hash, or only how many, and the
+    marks set or cleared. ``run_id``, ``rule_set_id`` and ``depth`` name the run that made it; all
+    null for the web or an agent. Ids only: nothing of the mail itself."""
+
+    __tablename__ = "own_change"
+    __table_args__ = (Index("ix_app_own_change_folder", "user_id", "account_id", "folder"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey(User.id, ondelete="CASCADE"))
+    account_id: Mapped[int] = mapped_column(BigInteger)
+    folder: Mapped[str] = mapped_column(Text)
+    """As the server names it (``INBOX`` in capitals)."""
+    run_id: Mapped[int | None] = mapped_column(BigInteger)
+    rule_set_id: Mapped[int | None] = mapped_column(BigInteger)
+    depth: Mapped[int | None] = mapped_column(SmallInteger)
+    uid_validity: Mapped[int | None] = mapped_column(BigInteger)
+    """Of ``uids``."""
+    uids: Mapped[list[int]] = mapped_column(ARRAY(BigInteger), server_default="{}")
+    """Where messages arrived, as COPYUID said."""
+    message_ids: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default="{}")
+    """SHA-256 of the Message-IDs of messages that arrived, where known."""
+    arrivals: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    """How many messages arrived that the sync has not found yet."""
+    marked: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default="{}")
+    """Flags and keywords set, in lower case, and Gmail labels added as ``label:<name>``."""
+    cleared: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default="{}")
+    """As ``marked``, taken off."""
+    marked_uids: Mapped[list[int] | None] = mapped_column(ARRAY(BigInteger))
+    """The messages ``marked`` and ``cleared`` were changed on; null for every message there."""
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)

@@ -24,6 +24,7 @@ from mailroom_core.mail import SNOOZED_FOLDER, MailError
 from mailroom_core.testing import create_folders, mime, raw_client
 from tests.support.mail import mail_servers_ssl_context
 from tests.test_api_compose import MAIL, Composer, add_account, detail
+from tests.test_filter_runner import add_rule_set, runs, set_run_filters
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -118,7 +119,11 @@ def test_a_snoozed_message_waits_in_snoozed_and_comes_back_unread(
         service.snooze(context(mine), user.id, stored.ref, later())
     assert again.value.code == "invalid_argument"
 
+    made = add_rule_set(mine.client, 1, folder=["Work"], trigger="automatic")
+    set_run_filters(mine.client, 1, on=True)
     assert wake_snooze(sessions, mailboxes, int(snoozed.snooze_id)) == "ok"
+    # Back, it is no new mail.
+    assert runs(db_session, made) == []
 
     [back] = mine.contents("Work")
     assert back.subject == "Later please"

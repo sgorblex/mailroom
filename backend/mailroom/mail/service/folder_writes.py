@@ -15,6 +15,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from mailroom.accounts.handled import handled_folder, renamed_handled, store_handled_mark
 from mailroom.audit import WEB, AuditTrail, Origin
 from mailroom.errors import Refusal
+from mailroom.filters import changes
 from mailroom.filters.folders import (
     Rewritten,
     named_to,
@@ -525,8 +526,9 @@ def _marked_read(
     uid_next: int,
 ) -> int:
     """``mark``'s count, the index's rows of the folder marked read as it was; synced again
-    when it failed, maybe partway."""
+    when it failed, maybe partway; the automatic rule sets it concerns are woken."""
     done = False
+    marked = 0
     try:
         marked = mark()
         done = True
@@ -541,3 +543,5 @@ def _marked_read(
             uid_next=uid_next,
             done=done,
         )
+        if marked:
+            changes.wake_after(ctx.session_maker, user_id, changes.marked_read(account_id, folder))

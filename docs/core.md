@@ -820,7 +820,8 @@ or loaded from their data form. Its tests are in `tests/filters`.
   fetch) and did; `run_into` fills it as filters finish, so a failure keeps what was done, and adds to
   the host's `changed` set the folders (account, server path) whose mail the built-in actions changed
   or may have: the folder run on, a move's destination, and for a move to another account the folder
-  there and the Trash here. Mail
+  there and the Trash here; and to the host's `moved` the folders a move did put mail in, each a
+  `Landed`: how many messages, and their refs there where the server said (COPYUID). Mail
   failures are `MailError`s; anything else (a pattern's `MatchTimeoutError`, a bug) leaves the
   session as itself, never as a `server_error`.
 - **Searches**: `IMAPQuery.criteria()` writes a query as core's criteria, an AND flat, an AND

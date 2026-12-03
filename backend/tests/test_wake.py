@@ -11,11 +11,12 @@ from mailroom.accounts.handled import store_handled_mark
 from mailroom.filters.mute import MUTE_SPEC
 from mailroom.filters.wake import _READS, ARRIVED, FolderChange, Marks, concerns
 from mailroom.models import FilterRun, RuleSet
-from mailroom.worker.tasks import wake_rule_sets
+from mailroom.worker.tasks import WAKE_RULE_SET, wake_rule_sets
 from mailroom_core.filters import json_schema
 from mailroom_core.mail import HandledMark, parse_handled
 from tests.test_api_filters import FROM_SHOP, SHOP_SPEC, TO_ARCHIVE, add_filter, rule_set
-from tests.test_filter_runner import add_account, add_rule_set, run_out, runs
+from tests.test_filter_runner import add_account, add_rule_set, run_out
+from tests.test_mail_index_sync import jobs
 from tests.test_mute import mute_rule_set
 
 if TYPE_CHECKING:
@@ -195,12 +196,18 @@ def test_no_mark_concerns_a_mute_rule_set() -> None:
 
 
 def wake(db: Session, user: User, account: int, change: FolderChange, *folder: str) -> list[int]:
-    """The rule sets woken, in order; their runs are then rolled back."""
+    """The rule sets woken, in order: at once for mail arriving, later for marks. Their runs are
+    then rolled back."""
     savepoint = db.begin_nested()
     woken = wake_rule_sets(db, user.id, account, folder or ("INBOX",), change)
     found = [db.get_one(FilterRun, run_id) for run_id in woken]
     assert all((run.trigger, run.account_id) == ("automatic", account) for run in found)
     rule_sets = [run.rule_set_id for run in found]
+    if not change.arrived:
+        assert rule_sets == []
+        later = jobs(db, WAKE_RULE_SET)
+        assert all(job["account_id"] == account for job in later)
+        rule_sets = [job["rule_set_id"] for job in later]
     savepoint.rollback()
     return rule_sets
 
@@ -247,11 +254,6 @@ def test_a_mark_wakes_only_the_runnable_rule_sets_it_concerns(
     # An account whose Run filters is off, and another user's rule sets.
     assert wake(db_session, user, home, HANDLED) == []
     assert wake_rule_sets(db_session, user.id + 1, work, ["INBOX"], HANDLED) == []
-
-    # A run already waiting sees the mark too.
-    [first] = wake_rule_sets(db_session, user.id, work, ["INBOX"], READ)
-    assert wake_rule_sets(db_session, user.id, work, ["INBOX"], READ) == []
-    assert [run.id for run in runs(db_session, reads)][-1] == first
 
 
 def test_an_all_accounts_rule_set_follows_each_accounts_own_handled(

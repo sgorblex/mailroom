@@ -34,7 +34,12 @@ from mailroom.mail.service.compose import (
     _send_key,
     _writable,
 )
-from mailroom.mail.service.send import deliver_admitted, draft_unsettled, settled_folders
+from mailroom.mail.service.send import (
+    deliver_admitted,
+    draft_unsettled,
+    sent_changes,
+    settled_folders,
+)
 from mailroom.models import ApiToken, ScheduledSend
 from mailroom.oauth.models import OAuthClient
 from mailroom_core import mail as core
@@ -47,6 +52,7 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
     from mailroom.context import AppContext
+    from mailroom.filters.changes import Changes
     from mailroom.reach import Reach
     from mailroom_core.config import AccountConfig, TimeZoneName
     from mailroom_core.mail import (
@@ -373,6 +379,7 @@ def send_held(
     by: Authoriser,
     time_zone: TimeZoneName,
     resync: Callable[[Sequence[str]], None],
+    wake: Callable[[Changes], None],
     reach: Reach,
 ) -> str:
     """The worker's send of a held draft at ``ref``, held with ``key``, as ``by``, within
@@ -380,7 +387,7 @@ def send_held(
     ``lease`` gives for the accounts' revision: ``SENT``, or the code it ended with. Once a send of
     ``key`` holds the draft, that send decides and the draft is not read. Once this one is
     delivered, ``resync`` is given the account's folders it changed (``settled_folders``), for the
-    mail index; it must not raise."""
+    mail index, and ``wake`` what it changed for the automatic rule sets; neither may raise."""
     earlier = store.send_state_by_key(key)
     if earlier is not None and earlier.state in SEND_HOLDS_THE_DRAFT:
         return SENT if earlier.state == "sent" else "delivery_unknown"
@@ -394,7 +401,7 @@ def send_held(
             limits=accounts.write_limits,
             time_zone=time_zone,
         )
-        return _through_gate(deps, account, core.parse_ref(ref), key, note, by, resync)
+        return _through_gate(deps, account, core.parse_ref(ref), key, note, by, resync, wake)
 
 
 def _through_gate(
@@ -405,6 +412,7 @@ def _through_gate(
     note: Note,
     by: Authoriser,
     resync: Callable[[Sequence[str]], None],
+    wake: Callable[[Changes], None],
 ) -> str:
     try:
         ready = gate.prepare_draft(deps.connections, account, ref, deps.limits)
@@ -442,4 +450,5 @@ def _through_gate(
     draft = ready.draft
     sent_in = _special_path(deps.connections, account.id, "sent")
     resync(settled_folders(account.id, sent_in, (draft.ref, draft.answers, draft.forwards)))
+    wake(sent_changes(account.id, sent_in, draft.answers, delivered))
     return SENT

@@ -917,3 +917,102 @@ def test_a_send_that_fails_leaves_the_index_alone(
     assert announced == []
     assert len(composer.contents("Drafts")) == 1
     assert queued(db_session) == [rows["Drafts"]]
+
+
+# The automatic rule sets a call wakes, with the folders off the index.
+
+
+def waking(client: TestClient, account: int, folder: str, *criteria: str) -> int:
+    from tests.test_filter_runner import add_rule_set, set_run_filters
+
+    set_run_filters(client, account, on=True)
+    made = add_rule_set(client, account, folder=[folder], trigger="automatic")
+    for name in criteria or ("anything",):
+        spec = {"criterion": {"type": name}, "action": {"type": "no_op"}}
+        body = {"name": name, "spec": spec}
+        added = client.post(f"/api/v1/rule-sets/{made}/filters", json=body)
+        assert added.status_code == 201, added.text
+    return made
+
+
+def woken(db: Session) -> tuple[set[int], set[int]]:
+    """The rule sets with a run queued, and those with one waiting for a mark; both then gone."""
+    from sqlalchemy import delete
+
+    from mailroom.models import FilterRun
+
+    runs = {run.rule_set_id for run in db.scalars(select(FilterRun))}
+    later = {job["rule_set_id"] for job in jobs(db, tasks.WAKE_RULE_SET)}
+    db.execute(delete(FilterRun))
+    with tasks.procrastinate_sql(db):
+        db.execute(text(f"DELETE FROM {PROCRASTINATE_SCHEMA}.procrastinate_jobs"))
+    db.commit()
+    return runs, later
+
+
+def test_the_apis_writes_wake_the_rule_sets_they_concern(
+    user_client: TestClient,
+    db_session: Session,
+    imap_server: ImapTestServer,
+    login: str,
+    mail_account: int,
+) -> None:
+    with raw_client(imap_server, login) as client:
+        client.create_folder("Done")
+        validity = client.select_folder("INBOX")[b"UIDVALIDITY"]
+    first, second, _ = (seed(imap_server, login, "INBOX", mime(s)) for s in ("a", "b", "c"))
+    refs = [ref(mail_account, "INBOX", uid, validity) for uid in (first, second)]
+    inbox = waking(user_client, mail_account, "INBOX", "is_starred", "is_read")
+    done = waking(user_client, mail_account, "Done")
+    mail = "/api/v1/mail"
+
+    flag = {"refs": refs, "flagged": True}
+    assert user_client.post(f"{mail}/messages/flag", json=flag).status_code == 200
+    assert woken(db_session) == (set(), {inbox})
+    flag = {"refs": refs, "flagged": False}
+    assert user_client.post(f"{mail}/messages/flag", json=flag).status_code == 200
+    assert woken(db_session) == (set(), set())
+
+    stale = {"refs": [ref(mail_account, "INBOX", first, validity + 1)], "folder": "Done"}
+    assert user_client.post(f"{mail}/messages/move", json=stale).status_code == 409
+    assert woken(db_session) == (set(), set())
+    move = {"refs": refs, "folder": "Done"}
+    assert user_client.post(f"{mail}/messages/move", json=move).status_code == 200
+    assert woken(db_session) == ({done}, set())
+
+    bulk = {
+        "account": mail_account,
+        "folder": "INBOX",
+        "action": {"kind": "move", "folder": "Done"},
+        "expected": 1,
+    }
+    assert user_client.post(f"{mail}/messages/bulk", json=bulk).status_code == 200
+    assert woken(db_session) == ({done}, set())
+
+    read = waking(user_client, mail_account, "Done", "is_read")
+    listed = user_client.get(f"{mail}/accounts/{mail_account}/folders").json()
+    box = next(f for f in listed["folders"] if f["path"] == "Done")
+    body = {"folder": "Done", "uid_validity": box["uid_validity"], "uid_next": box["uid_next"]}
+    path = f"{mail}/accounts/{mail_account}/folders/mark-read"
+    assert user_client.post(path, json=body).json()["marked"] == 3
+    assert woken(db_session) == (set(), {read})
+    # Nothing left to mark.
+    assert user_client.post(path, json=body).json()["marked"] == 0
+    assert woken(db_session) == (set(), set())
+
+
+def test_a_send_wakes_sent_s_rule_sets_and_a_draft_none(
+    composer: Composer, db_session: Session
+) -> None:
+    waking(composer.client, 1, "Drafts")
+    sent = waking(composer.client, 1, "Sent")
+    inbox = waking(composer.client, 1, "INBOX", "is_answered")
+    waking(composer.client, 1, "Trash")
+    original = composer.seed(mime("Question", message_id="<q@example.org>"))
+
+    saved = composer.save(
+        to=[address("d@example.org")], subject="Re: Question", text="Hi", answers=original
+    )
+    assert woken(db_session) == (set(), set())
+    assert composer.sent(saved["ref"])["state"] == "sent"
+    assert woken(db_session) == ({sent}, {inbox})

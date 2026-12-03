@@ -27,6 +27,7 @@ from mailroom_core.filters.filter import Filter
 from mailroom_core.filters.path import Path
 from mailroom_core.filters.pattern import MatchTimeoutError
 from mailroom_core.filters.report import summaries
+from mailroom_core.filters.selected import Landed
 from mailroom_core.filters.spec import load_action
 from mailroom_core.mail import (
     MAX_REFS,
@@ -724,6 +725,24 @@ class TestMoveToAccount:
                 changed=noted,
             )
         assert noted == changed
+
+    def test_what_it_moved_is_counted_in_both_accounts(self, mine: Account, calls: Calls) -> None:
+        calls.searches = [[1, 2]]
+        inbox = mine / "INBOX"
+        landed: dict[tuple[int, str], Landed] = {}
+
+        def move(_conns: object, refs: Sequence[str], *_args: object, **_kwargs: object) -> Any:
+            done = moved(refs)
+            return replace(done, groups=(replace(done.groups[0], new_refs=None),))
+
+        with patch(TRANSFER, side_effect=move):
+            inbox.run_into(
+                inbox.new_report(dry_run=False),
+                Filter(Anything(), MoveToAccount(2, Path("X"), accounts=Target())),
+                dry_run=False,
+                moved=landed,
+            )
+        assert landed == {(2, "Lists/Nerds"): Landed(2), (1, "Trash"): Landed(2)}
 
     def test_a_dry_run_changes_no_folder(self, mine: Account, calls: Calls) -> None:
         calls.searches = [[1]]

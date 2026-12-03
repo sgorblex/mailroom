@@ -10,8 +10,9 @@ in the browser, tried with a dry run, and run by the worker. Product scope:
   nothing for that account: no trigger fires and *Run now* is refused. Editing, enabling a rule
   set and dry runs work either way.
 - A **rule set** belongs to one account and one folder, and has a **trigger**:
-  - `automatic` — runs when something concerning it happens in the folder: for now, when the
-    folder gets new mail (IMAP IDLE). [*Automatic rule sets*](#automatic-rule-sets);
+  - `automatic` — runs when something concerning it happens in the folder: new mail (IMAP IDLE),
+    or what Mailroom itself did there, from the web, an agent or another rule set's run.
+    [*Automatic rule sets*](#automatic-rule-sets);
   - `scheduled` — runs every `interval_minutes`;
   - `manual` — runs only on *Run now*.
 
@@ -149,8 +150,45 @@ a muted threads' one. The marks are read (`\Seen`), the star, answered, the To s
 Handled; Handled is what the account the change happened on keeps it as, for a rule set for all
 accounts too, so there a star may be both.
 
-Only the IDLE watches call it so far, with mail arriving. A run so queued is a run as any other:
-it looks at the whole folder, and one already waiting is not queued again.
+A run so queued is a run as any other: it looks at the whole folder, and one already waiting is
+not queued again. Mail arriving queues it at once. **A mark waits 10 seconds**, so that it can be
+undone: one wait per rule set and account, which a further mark keeps as it is (never later),
+mail arriving ends with a run at once, and a run already waiting makes unneeded. Undone within
+the wait, a mark leaves a run that finds nothing to do.
+
+What calls it:
+
+- **IMAP IDLE**, with mail arriving.
+- **The app's own actions**, once the server confirmed them (`mailroom.filters.changes`), from
+  the web or an agent alike, in bulk too (one wake per folder): a move, archive, report as spam
+  or trash is mail arriving in its destination (another account's for a move to it, and the
+  Trash its originals went to); a flag change or Handled set or cleared is a mark there; a folder
+  marked read is a mark; a send delivered is mail arriving in Sent, once filed there, and a mark
+  (`\Answered`) on what it answers. A change refused, failed or whose outcome is unknown (a
+  timeout) wakes nothing: the next sync finds what happened. Neither the mail index nor a
+  connection to the server is needed: a folder's path is the rule set's segments joined by one
+  character (any delimiter). On Gmail a mark on a message is one in the folders of all its
+  labels, INBOX included: on All Mail's messages, those their rows on the index carry; on another
+  folder's (INBOX's too), whose UIDs the index cannot place, any label's folder. Handled set where
+  it is kept as a label is mail arriving in that label's folder. A draft saved or removed, a snoozed message
+  brought back (it is [no new mail](mail-client.md#snooze)) and a vacation reply wake nothing. A
+  wake that fails is logged (`rule_set_wake_failed`, its type only) and the action stands.
+- **A filter run**, real ones only (*Run now*, scheduled and automatic; never a dry run), whatever
+  became of it: the folders its moves put mail in, another account's included, and the marks its
+  finished filters left on messages still in its folder (its marker, cleared, included). Never its
+  own rule set: what a run did to its folder does not run it again.
+
+**Chains.** A run woken by another's actions records it (`woken_by`) and its place in the chain
+(`depth`, 0 for anything else); a waiting run another asks for takes the deeper place. A run at
+depth 5 wakes nothing: it records `chain_stopped` when its actions concerned a rule set, logged
+as `run_chain_stopped` (ids only): two rule sets moving mail back and forth stop.
+
+**The app's own changes.** What woke rule sets above is also kept 15 minutes as Mailroom's own
+(`own_change`, one row per folder, ids only): the messages that arrived, by UID where the server
+said (COPYUID), else by their Message-ID's SHA-256, and how many; the marks set and cleared, on
+which UIDs; and for a run, its id, its rule set and its depth. Kept only while the account has a
+runnable `automatic` rule set; it goes with the user or the account. It lets the index's sync tell
+what it finds on the server from another client's changes.
 
 `automatic` was called `new_mail`: the API and MCP still take that name for it, and answer
 `automatic`, as the export does. A past run keeps the trigger it recorded.
@@ -388,7 +426,8 @@ Schema `app`; every row belongs to the user who owns the account.
 | `filter` | `id`, `rule_set_id`, `position`, `name`, `enabled`, `spec` (`jsonb`, a filter spec), timestamps |
 | `transfer_ledger` | `user_id`, `account_id`, `folder` (as the server names it), `uid_validity`, `uid` (the key), `created_at`: a copy a `move_to_account` made |
 | `muted_thread` | `id`, `user_id`, `account_id`, `message_ids` (`jsonb`, at most 200), `gm_thrid` (Gmail's thread id, or null), `created_at` |
-| `filter_run` | `id`, `rule_set_id`, `account_id` (the account it ran on), `trigger`, `created_at`, `started_at` (null while queued), `finished_at`, `dry_run`, `result` (`jsonb`, the filter engine's run report), `error` |
+| `filter_run` | `id`, `rule_set_id`, `account_id` (the account it ran on), `trigger`, `created_at`, `started_at` (null while queued), `finished_at`, `dry_run`, `result` (`jsonb`, the filter engine's run report), `error`, `woken_by` (the run whose actions woke it; null once that is gone), `depth`, `chain_stopped` |
+| `own_change` | `user_id`, `account_id`, `folder`, `run_id`, `rule_set_id`, `depth` (null but for a run's), `uid_validity`, `uids`, `message_ids` (SHA-256), `arrivals`, `marked`, `cleared`, `marked_uids` (null: every message), `created_at`, `expires_at`: a change of Mailroom's own, [kept 15 minutes](#automatic-rule-sets) |
 
 What an account keeps [Handled](#handled) as is `account_handled(user_id, account_id, mark)`, no row
 for the star; it goes with the account or the user. The per-account toggle is `account_filter_settings(user_id, account_id, run_filters bool default

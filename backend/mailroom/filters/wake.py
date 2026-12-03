@@ -12,6 +12,7 @@ Specification: ``docs/requirements/filters.md`` (*Automatic rule sets*).
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import TYPE_CHECKING, Any, Final
 
 from mailroom_core.filters import Flag
@@ -51,6 +52,23 @@ class FolderChange:
 
 
 ARRIVED: Final = FolderChange(arrived=True)
+
+
+@dataclass(frozen=True, slots=True)
+class Cause:
+    """The run whose actions made a change."""
+
+    run_id: int | None
+    """None when its row is gone."""
+    rule_set_id: int
+    """Never woken by it."""
+    depth: int
+
+
+MAX_DEPTH: Final = 5
+"""The depth of the last run a chain of runs waking one another reaches: it wakes none."""
+MARK_WAIT: Final = timedelta(seconds=10)
+"""How long a mark waits before it starts a run, so that it can be undone."""
 
 _SEEN: Final = "SEEN"
 _FLAGGED: Final = "FLAGGED"

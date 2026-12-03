@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING, Final, cast
 from mailroom.accounts.store import AccountNotFound, account_password, load_accounts
 from mailroom.audit import WEB, AuditTrail, Origin
 from mailroom.errors import Refusal, mail_refusal
+from mailroom.filters import changes
 from mailroom.mail import signatures
 from mailroom.mail.index import writes as index_writes
 from mailroom.mail.service._shared import (
@@ -104,6 +105,8 @@ class _Outgoing:
     """The notes for when ``after`` did not run at all, given the same."""
     changes: tuple[MessageRef | None, ...] = ()
     """What ``after`` changes: the draft it removes, what it answers or forwards."""
+    answers: MessageRef | None = None
+    """What ``after`` marks answered."""
 
 
 def _sending(ctx: AppContext, user_id: int, origin: Origin) -> AuditTrail:
@@ -160,6 +163,8 @@ class Delivery:
     code: str
     filed: bool | None = None
     rejected: int = 0
+    notes: tuple[gate.SendNote, ...] = ()
+    """What failed in settling it."""
 
 
 def settled_folders(
@@ -170,6 +175,17 @@ def settled_folders(
     (the draft sent, what it answers or forwards)."""
     folders = {ref.folder for ref in changed if ref is not None and ref.account == account_id}
     return sorted(folders | ({sent_in} if sent_in is not None else set()))
+
+
+def sent_changes(
+    account_id: int, sent_in: str | None, answers: MessageRef | None, delivered: Delivery
+) -> changes.Changes:
+    """What a delivered send changed for the automatic rule sets: its copy in Sent, once filed,
+    and the mark on what it ``answers``, unless that failed."""
+    marked = gate.ORIGINAL_NOT_MARKED not in delivered.notes
+    return changes.sent(
+        account_id, sent_in if delivered.filed else None, answers if marked else None
+    )
 
 
 def deliver_admitted(
@@ -203,7 +219,7 @@ def deliver_admitted(
             "mail_send_result_lost",
             extra={"event": "mail_send_result_lost", "error_type": type(error).__name__},
         )
-    return Delivery("sent", "ok", filed=filed, rejected=len(sent.rejected))
+    return Delivery("sent", "ok", filed=filed, rejected=len(sent.rejected), notes=tuple(notes))
 
 
 def _after_delivery[T](
@@ -245,7 +261,8 @@ def _run_send(
     transfer: Transfer,
 ) -> None:
     """A send's thread: ``deliver_admitted``, filing and settling each as its own call, then the
-    mail index brought in step with what they changed."""
+    mail index brought in step with what they changed, and the automatic rule sets it concerns woken
+    (``mailroom.filters.changes``)."""
     started = time.monotonic()
     account_id = admitted.account.id
     trail = _sending(ctx, user_id, origin)
@@ -279,6 +296,8 @@ def _run_send(
         sent_in = _find_special_path(ctx, user_id, accounts, account_id, "sent")
         folders = settled_folders(account_id, sent_in, outgoing.changes)
         index_writes.resync(ctx.session_maker, user_id, account_id, folders)
+        changed = sent_changes(account_id, sent_in, outgoing.answers, delivered)
+        changes.wake_after(ctx.session_maker, user_id, changed)
     logger.info(
         "mail_send_finished",
         extra={
@@ -430,6 +449,7 @@ def send_draft(
             ),
             partial(draft_unsettled, ready.draft),
             (ready.draft.ref, ready.draft.answers, ready.draft.forwards),
+            ready.draft.answers,
         )
 
     try:
@@ -732,7 +752,13 @@ def send_reply(
             return () if note is None else (note,)
 
         return _Outgoing(
-            message, None, None, mark, lambda _filed: (gate.ORIGINAL_NOT_MARKED,), (original_ref,)
+            message,
+            None,
+            None,
+            mark,
+            lambda _filed: (gate.ORIGINAL_NOT_MARKED,),
+            (original_ref,),
+            original_ref,
         )
 
     return _dispatch(ctx, user_id, accounts, account, origin, build, on=used)

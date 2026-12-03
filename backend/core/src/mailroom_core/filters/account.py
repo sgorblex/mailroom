@@ -18,7 +18,7 @@ from mailroom_core.filters.message import Message
 from mailroom_core.filters.path import Path
 from mailroom_core.filters.pattern import MatchTimeoutError
 from mailroom_core.filters.report import summaries
-from mailroom_core.filters.selected import Selected
+from mailroom_core.filters.selected import Landed, Selected
 from mailroom_core.filters.spec.nodes import NotSerializableError
 from mailroom_core.mail import (
     MailError,
@@ -172,12 +172,14 @@ class Folder:
         time_zone: TimeZoneName | None = None,
         skip: SkipUids | None = None,
         changed: set[tuple[int, str]] | None = None,
+        moved: dict[tuple[int, str], Landed] | None = None,
     ) -> None:
         """Like run(), appending each filter's report to report as soon as it finishes.
 
         For callers that need the partial report when the run raises. ``changed`` takes, as the
         run goes, the folders whose mail the built-in actions changed or may have (a failed one
-        included), each as its account and its path on the server.
+        included), each as its account and its path on the server; ``moved`` those that got the
+        messages moved, how many, with their refs there where the server said.
         """
         if newest is not None and newest < 1:
             msg = f"newest must be at least 1, not {newest}"
@@ -203,7 +205,7 @@ class Folder:
             report.pop("limited_to_newest", None)
             deferred.clear()
             try:
-                selected = Selected(context, delimiter, changed)
+                selected = Selected(context, delimiter, changed, moved)
 
                 def skipped() -> None:
                     if skip is not None:

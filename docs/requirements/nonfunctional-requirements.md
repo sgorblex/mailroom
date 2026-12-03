@@ -1013,7 +1013,9 @@ What they do and the route list: [`filters.md`](filters.md). How:
   rule set, a partial unique index), `rule_set.disabled_reason` (why the app turned it off),
   `transfer_ledger` (the copies a filter's move to another account made, and the messages a
   snooze brought back, keyed by user, account, folder, UIDVALIDITY and UID: the loop guard; 90 days, a folder's entries dropped when its
-  UIDVALIDITY changes). Removing an account removes its rule sets, muted threads and ledger entries,
+  UIDVALIDITY changes), `own_change` (what Mailroom itself changed in a folder, by ids and
+  Message-ID hashes only, for the index's sync; 15 minutes, pruned by `dispatch_scheduled`).
+  Removing an account removes its rule sets, muted threads, ledger entries and own changes,
   and the runs on it of the rule sets for all accounts, and turns off the user's other rule sets
   moving to it; a rule set's removal removes its filters and runs; removing a user removes all of
   theirs, with their accounts. Each rule set keeps its newest 100 runs, and every run still queued
@@ -1071,9 +1073,14 @@ What they do and the route list: [`filters.md`](filters.md). How:
     A run removed meanwhile (with its rule set or account) is left alone. A run whose job is
     neither waiting nor running when the worker starts (its worker stopped during it) is closed
     with the error `interrupted`.
+  - A mark that wakes an `automatic` rule set ([`filters.md`](filters.md#automatic-rule-sets))
+    defers `wake_rule_set(rule_set_id, account_id, woken_by, depth)` 10 s later, without the
+    mailbox's `lock` (waiting, it would hold back every later job of the mailbox) and with the
+    `queueing_lock` `wake_rule_set:<id>:<account id>`; it queues the run if the rule set still
+    runs there. Mail arriving deletes the waiting one, in the transaction queueing the run.
   - `dispatch_scheduled`, a procrastinate periodic task every minute, queues each runnable
     `scheduled` rule set whose last scheduled run was queued at least `interval_minutes` ago
-    (30 s early, for the minute's start), or never.
+    (30 s early, for the minute's start), or never, and deletes the expired `own_change` rows.
   - The **IDLE supervisor**, a thread of the worker process, keeps one mailroom-core `IdleWatch`
     per (user, account, folder) it wants: with `filters` each folder of the runnable `automatic`
     rule sets; with `mail` the index's, at most 2 per account: INBOX when it is on the index (on
@@ -1149,8 +1156,9 @@ What they do and the route list: [`filters.md`](filters.md). How:
   `fetched`, `removed`, `flags_changed` and `more`), `mail_index_sync_failed` (with `error`, the code),
   `mail_index_listing_failed` and `mail_index_folders_gone` (never a folder's path), `run_queued` and
   `rule_set_run` (with `account_id`, `trigger` and `outcome`: `ok`, the error's code, or `gone`) and
-  `match_count_failed`, `thread_join_failed` and `ledger_write_failed` (with `error`, the
-  exception's type), `rule_set_turned_off` (with `reason`, its code);
+  `match_count_failed`, `thread_join_failed`, `ledger_write_failed` and `rule_set_wake_failed`
+  (with `error`, the exception's type), `rule_set_turned_off` (with `reason`, its code),
+  `run_chain_stopped` (with `depth`; `run_queued` has `woken_by` and `depth` too);
   `thread_muted` and `thread_unmuted` (with `account_id` and `muted_thread_id`, never an id of
   the message); with `user_id`
   and `rule_set_id`, `filter_id` or `run_id`, and from the API `via` as for accounts; never a spec

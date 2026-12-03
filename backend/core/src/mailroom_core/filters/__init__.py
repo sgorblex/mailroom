@@ -87,7 +87,7 @@ from mailroom_core.filters.runner import (
     monitor,
     run_rules,
 )
-from mailroom_core.filters.selected import Selected
+from mailroom_core.filters.selected import Landed, Selected
 from mailroom_core.filters.spec import (
     NotSerializableError,
     SpecError,
@@ -142,6 +142,7 @@ __all__ = [
     "IsUnstarred",
     "Junk",
     "LacksFlag",
+    "Landed",
     "ListIs",
     "MarkAsAnswered",
     "MarkAsRead",
