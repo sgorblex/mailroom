@@ -124,6 +124,13 @@ describe('the views in the sidebar', () => {
     renderMailApp('/mail?view=6')
 
     const list = await screen.findByRole('list', { name: 'Messages' })
+    // Each row names the folder it was listed under, as the sidebar names it, not All Mail.
+    const inInbox = await within(list).findByRole('link', { name: /In the inbox/ })
+    await waitFor(() => {
+      expect(inInbox).toHaveTextContent('work·Inbox')
+    })
+    expect(within(list).getByRole('link', { name: /Labelled Work/ })).toHaveTextContent('work·Work')
+    expect(list).not.toHaveTextContent(ALL_MAIL)
     await userEvent.click(await within(list).findByRole('checkbox', { name: 'Select Labelled Work' }))
     await userEvent.click(within(list).getByRole('checkbox', { name: 'Select In the inbox' }))
     await userEvent.keyboard('#')

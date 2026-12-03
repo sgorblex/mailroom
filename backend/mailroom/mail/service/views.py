@@ -168,18 +168,24 @@ def view_sources(
 
 def _merged(found: Sequence[IndexSource]) -> list[IndexSource]:
     """One source per indexed folder: on Gmail, the labels of each folder read from All Mail
-    together, so that a message carrying two of them comes once."""
+    together, so that a message carrying two of them comes once, listed under the first the
+    view names that it carries (``IndexSource.listed``); with All Mail itself, every row, listed
+    under none."""
     out: dict[int, IndexSource] = {}
     for source in found:
         held = out.get(source.folder_id)
         if held is None:
             out[source.folder_id] = source
             continue
-        labels = (
-            None
-            if held.labels is None or source.labels is None
-            else tuple(sorted({*held.labels, *source.labels}))
-        )
         live = tuple(dict.fromkeys((*held.live, *source.live)))
-        out[source.folder_id] = replace(held, labels=labels, live=live)
+        if held.labels is None or source.labels is None:
+            out[source.folder_id] = replace(held, labels=None, live=live, listed=())
+            continue
+        labels = tuple(sorted({*held.labels, *source.labels}))
+        listed = dict(held.listed)
+        for label, path in source.listed:
+            listed.setdefault(label, path)
+        out[source.folder_id] = replace(
+            held, labels=labels, live=live, listed=tuple(listed.items())
+        )
     return list(out.values())

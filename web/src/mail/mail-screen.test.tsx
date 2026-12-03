@@ -475,7 +475,7 @@ describe('MailScreen', () => {
 
     const list = await screen.findByRole('list', { name: 'Messages' })
     expect(await within(list).findByRole('link', { name: /Release notes/ })).toHaveTextContent('INBOX/Lists')
-    expect(within(list).getByRole('link', { name: /Hello/ })).toHaveTextContent(/INBOX$/)
+    expect(within(list).getByRole('link', { name: /Hello/ })).toHaveTextContent(/Inbox$/)
     expect(history.location.search).toContain('sub=true')
     expect(queriesTo(fetchMock, '/api/v1/mail/accounts/1/messages').map((query) => query.get('subfolders'))).toEqual([null, 'true'])
     // Its count is what the list reads: Trash under it is left out.
