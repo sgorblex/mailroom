@@ -99,8 +99,14 @@ export function MessageView({
     // Decided on the first load only: marked unread while open, it stays so.
     const unread = !view.flags.draft && !flagsOf(target).seen
     marked.current = { whole: target === conversation, ran: unread }
-    const drafts = roleFolder(loadedFolders(accountFolders), 'drafts')
-    if (drafts !== undefined && isSameFolder(drafts.path, view.folder) && canCompose(view.account_id)) {
+    const folders = loadedFolders(accountFolders)
+    const drafts = roleFolder(folders, 'drafts')
+    // Gmail lists its drafts by their All Mail copy, which the server finds again in Drafts.
+    const allMail = roleFolder(folders, 'all')
+    const draft =
+      (drafts !== undefined && isSameFolder(drafts.path, view.folder)) ||
+      (view.flags.draft && allMail !== undefined && isSameFolder(allMail.path, view.folder))
+    if (draft && canCompose(view.account_id)) {
       void navigate({
         to: '/mail',
         search: (previous) => ({ ...previous, message: undefined, thread: undefined, compose: view.ref }),

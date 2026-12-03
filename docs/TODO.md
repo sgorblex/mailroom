@@ -454,8 +454,9 @@ After this milestone, to design first:
 - [ ] **Sending address from any account** — the composer's From lists every account's identities,
       defaulting to the one the replied message was sent to, else the selected account's.
 - [ ] **Rename an attachment** — in the composer, without uploading it again.
-- [ ] **Draft from the Drafts folder** — reported not opening in the composer on a desktop;
+- [x] **Draft from the Drafts folder** — reported not opening in the composer on a desktop;
       opening a draft there should open the composer: check on staging, fix if it still fails.
+      Gmail's drafts listed by their All Mail copy opened read-only; they open in the composer now.
 - [ ] **ChatGPT as an MCP client** — its connector's sign-in differs from Claude's and fails today.
 - [ ] **Views over MCP** — agents list *All inboxes*, views by role and saved views, as users often
       name no account.

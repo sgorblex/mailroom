@@ -732,6 +732,19 @@ describe('drafts', () => {
     expect(bodiesTo(fetchMock, '/api/v1/mail/messages/flag')).toEqual([])
   })
 
+  it('open in the composer from All Mail, as Gmail lists them', async () => {
+    const user = userEvent.setup()
+    const inAllMail = { ...item, folder: '[Gmail]/All Mail' }
+    const fake = withDraft()
+    fake.folders[WORK] = [...(fake.folders[WORK] ?? []), { path: '[Gmail]/All Mail', role: 'all', unread: 0, total: 1 }]
+    fake.messages['1/[Gmail]/All Mail'] = [inAllMail]
+    fake.views = { [item.ref]: messageView(inAllMail) }
+    stubMailApi(fake)
+    renderMailApp('/mail?folder=%5BGmail%5D%2FAll%20Mail')
+    await user.click(await screen.findByRole('link', { name: /Half written/ }))
+    expect(field(await composer('Draft'), 'Subject')).toHaveValue('Half written')
+  })
+
   it('show as a message on an account in send mode off', async () => {
     const fake = withDraft()
     fake.sendModes = { [WORK]: 'off' }

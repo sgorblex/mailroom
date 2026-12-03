@@ -1247,6 +1247,8 @@ composer to server.
   Message-ID, so the real send keeps its own thread. *Replace* imports a file again over the
   draft, under the From, recipients and subject the composer holds.
 - **Opening** a message in the Drafts folder opens it in the composer, and does not mark it read.
+  Gmail lists its drafts by their All Mail copy: a draft opened there opens in the composer too,
+  as `GET /drafts/{ref}` finds the same message in Drafts by its Gmail id and answers that ref.
   An account in send mode `off` cannot save one, so there it reads as any other message.
 - **One composer** is open at a time, above the panes: sidebar and list links leave it alone, and
   opening a message puts it behind that message until the user goes back to the draft. The URL's
