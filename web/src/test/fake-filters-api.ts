@@ -26,6 +26,8 @@ export interface FakeRuleSet {
   interval_minutes: number | null
   marker: 'none' | 'starred' | 'handled'
   enabled: boolean
+  /** Whether Automatic would miss marks it reads; not unless it says otherwise. */
+  automatic_misses_marks?: boolean
 }
 
 export interface FakeFilter {
@@ -54,6 +56,10 @@ export interface FakeRun {
   /** Its rule set's account unless it says otherwise. */
   account_id?: number
   trigger: string
+  cause?: string | null
+  woken_by_rule_set?: { id: number; name: string } | null
+  depth?: number
+  chain_stopped?: boolean
   dry_run: boolean
   created_at: string
   started_at: string | null
@@ -141,6 +147,7 @@ export function stubFiltersApi(state: FakeState): Mock {
     const body: unknown = init?.body == null ? undefined : JSON.parse(init.body as string)
     const fields = (body ?? {}) as Body
     const withFilters = (ruleSet: FakeRuleSet): Body => ({
+      automatic_misses_marks: false,
       ...ruleSet,
       filters: state.filters
         .filter((filter) => filter.rule_set_id === ruleSet.id)
@@ -205,7 +212,29 @@ export function stubFiltersApi(state: FakeState): Mock {
         return Promise.resolve(json(200, withFilters(ruleSet)))
       }
       if (rest === '' && method === 'PATCH') {
+        const wasRunning = ruleSet.trigger === 'automatic' && ruleSet.enabled
         Object.assign(ruleSet, fields)
+        // As the server: an automatic rule set turned on, or switched to it while on, runs once.
+        if (!wasRunning && ruleSet.trigger === 'automatic' && ruleSet.enabled) {
+          const running = state.accounts
+            .filter((item) => item.run_filters && (ruleSet.account_id === 'all' || item.id === ruleSet.account_id))
+            .map(
+              (accountId): FakeRun => ({
+                id: (nextId += 1),
+                rule_set_id: ruleSet.id,
+                account_id: accountId.id,
+                trigger: 'manual',
+                cause: 'user',
+                dry_run: false,
+                created_at: '2026-10-20T11:00:00Z',
+                started_at: null,
+                finished_at: null,
+                result: null,
+                error: null,
+              }),
+            )
+          state.runs.unshift(...running)
+        }
         return Promise.resolve(json(200, ruleSet))
       }
       if (rest === '' && method === 'DELETE') {
@@ -258,6 +287,7 @@ export function stubFiltersApi(state: FakeState): Mock {
           rule_set_id: ruleSet.id,
           account_id: runAccount,
           trigger: 'manual',
+          cause: 'user',
           dry_run: true,
           created_at: '2026-10-20T10:00:00Z',
           started_at: '2026-10-20T10:00:00Z',
@@ -283,6 +313,7 @@ export function stubFiltersApi(state: FakeState): Mock {
             rule_set_id: ruleSet.id,
             account_id: accountId,
             trigger: 'manual',
+            cause: 'user',
             dry_run: false,
             created_at: '2026-10-20T11:00:00Z',
             started_at: null,

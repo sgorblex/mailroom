@@ -13,15 +13,18 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Annotated, Any, Final, Literal
 
 from pydantic import BaseModel, BeforeValidator, Field, field_validator
-from sqlalchemy import func, or_, select
+from sqlalchemy import exists, func, or_, select
 
 from mailroom.accounts import app_data
 from mailroom.accounts.handled import handled_mark
 from mailroom.accounts.service import Via, require_account
+from mailroom.config.features import features_from_env
 from mailroom.errors import Refusal, mail_refusal
+from mailroom.filters.changes import names
 from mailroom.filters.providers import covers_public_provider, names_public_provider
 from mailroom.filters.runs import (
     DryRunBusy,
+    RunCause,
     RunRefused,
     dry_run_result,
     dry_run_slot,
@@ -32,10 +35,16 @@ from mailroom.filters.runs import (
     runs_of,
 )
 from mailroom.filters.spec import InvalidSpecError, hidden_criterion, normalized_spec
-from mailroom.filters.transfers import check_rule_set_targets, check_targets, moving_beyond
+from mailroom.filters.transfers import (
+    check_rule_set_targets,
+    check_targets,
+    inbox_folded,
+    moving_beyond,
+)
+from mailroom.filters.wake import SOME_MARK, concerns
 from mailroom.mail import service as mail_service
-from mailroom.models import Filter, FilterRun, RuleSet
-from mailroom.worker.tasks import queue_run
+from mailroom.models import Filter, FilterRun, MailIndexFolder, RuleFolderStatus, RuleSet
+from mailroom.worker.tasks import queue_rule_folder_check, queue_run
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -101,6 +110,8 @@ class RuleSetPatch(BaseModel):
     interval_minutes: IntervalMinutes | None = None
     marker: Marker | None = None
     enabled: bool | None = None
+    schedule_kept: bool | None = None
+    """Declining (or taking back) the web's offer to switch a scheduled rule set to automatic."""
 
 
 class FilterRowOut(BaseModel):
@@ -134,6 +145,8 @@ class RuleSetOut(BaseModel):
     disabled_reason: str | None
     """Why the app turned it off (``<code>: <message>``: ``copied_not_removed``,
     ``in_both_accounts``, ``move_target_removed``), until the user turns it on."""
+    schedule_kept: bool
+    """The user chose to keep its schedule: no offer to switch it to ``automatic``."""
     created_at: datetime
     updated_at: datetime
 
@@ -146,6 +159,11 @@ class RuleSetOut(BaseModel):
 class RuleSetDetail(RuleSetOut):
     filters: list[FilterOut]
     """In order, disabled ones too."""
+    automatic_misses_marks: bool
+    """Whether, ``automatic``, it would miss marks other apps set that it reads (its marker, or a
+    filter's criterion, disabled ones included): on a folder but INBOX that the mail index does
+    not keep, of an account whose server is not known to offer CONDSTORE (no HIGHESTMODSEQ read of
+    any of its folders yet), only new mail there is seen. Whatever its trigger."""
 
 
 class FilterFields(BaseModel):
@@ -162,12 +180,28 @@ class FilterPatch(BaseModel):
     spec: Spec | None = None
 
 
+class WokenBy(BaseModel):
+    """The rule set whose run's actions woke a run."""
+
+    id: int
+    name: str
+
+
 class RunOut(BaseModel):
     id: int
     rule_set_id: int
     account_id: int
     """The account it ran on: its rule set's, or one of an all-accounts rule set's."""
     trigger: RunTrigger
+    cause: RunCause | None
+    """What queued it (``FilterRun.cause``); null for a Run now or dry run older than it."""
+    woken_by_rule_set: WokenBy | None = None
+    """For ``cause`` ``rule_set``: the rule set whose run woke it, while that run is kept and the
+    rule set is the caller's to see."""
+    depth: int
+    """Its place in a chain of runs waking one another: 0 unless a run woke it."""
+    chain_stopped: bool
+    """Its actions concerned rule sets it did not wake, its chain having reached the limit (5)."""
     dry_run: bool
     created_at: datetime
     started_at: datetime | None
@@ -196,13 +230,56 @@ def _filter_out(db: Session, row: Filter) -> FilterOut:
     return _filters_out(db, [row])[0]
 
 
-def _run_out(run: FilterRun) -> RunOut:
-    return RunOut.model_validate(run, from_attributes=True)
+def _run_out(run: FilterRun, woken_by: WokenBy | None = None) -> RunOut:
+    out = RunOut.model_validate(run, from_attributes=True)
+    out.woken_by_rule_set = woken_by
+    return out
+
+
+def _cause(via: Via) -> RunCause:
+    """Who asked for a Run now or a dry run."""
+    return "user" if via == "web" else "agent"
 
 
 def _detail(db: Session, rule_set: RuleSet) -> RuleSetDetail:
-    filters = _filters_out(db, _filters_of(db, rule_set.id))
-    return RuleSetDetail(**_rule_set_out(rule_set).model_dump(), filters=filters)
+    rows = _filters_of(db, rule_set.id)
+    return RuleSetDetail(
+        **_rule_set_out(rule_set).model_dump(),
+        filters=_filters_out(db, rows),
+        automatic_misses_marks=_misses_marks(db, rule_set, [row.spec for row in rows]),
+    )
+
+
+def _misses_marks(db: Session, rule_set: RuleSet, specs: Sequence[dict[str, Any]]) -> bool:
+    """``RuleSetDetail.automatic_misses_marks``: the folder's marks are seen by the index's sync
+    (its rows' flags), by INBOX's watch, or by the status check's HIGHESTMODSEQ, else not at all."""
+    account_id, folder = rule_set.account_id, list(rule_set.folder)
+    if account_id is None or (len(folder) == 1 and folder[0].upper() == "INBOX"):
+        return False
+    if not concerns(SOME_MARK, rule_set, specs, handled_mark(db, rule_set.user_id, account_id)):
+        return False
+    of_account = (
+        MailIndexFolder.user_id == rule_set.user_id,
+        MailIndexFolder.account_id == account_id,
+    )
+    if features_from_env().mail:
+        enabled = select(MailIndexFolder.path).where(*of_account, MailIndexFolder.enabled)
+        indexed = db.scalars(enabled)
+        if any(names(inbox_folded(path), folder) for path in indexed):
+            return False
+    checked = (
+        RuleFolderStatus.user_id == rule_set.user_id,
+        RuleFolderStatus.account_id == account_id,
+    )
+    condstore = db.scalar(
+        select(
+            or_(
+                exists().where(*of_account, MailIndexFolder.highest_modseq.is_not(None)),
+                exists().where(*checked, RuleFolderStatus.highest_modseq.is_not(None)),
+            )
+        )
+    )
+    return not condstore
 
 
 def _log(event: str, user_id: int, via: Via, **extra: object) -> None:
@@ -551,7 +628,7 @@ def add_rule_set(
     db.commit()
     db.refresh(rule_set)
     _log("rule_set_added", user_id, via, account_id=account_id, rule_set_id=rule_set.id)
-    return RuleSetDetail(**_rule_set_out(rule_set).model_dump(), filters=[])
+    return _detail(db, rule_set)
 
 
 def rule_set_detail(ctx: AppContext, db: Session, user_id: int, rule_set_id: int) -> RuleSetDetail:
@@ -573,7 +650,8 @@ def change_rule_set(
     ``disabled_only``: refuse an enabled rule set (``refuse_enabled``). A marker changed to
     ``handled``, and an all-accounts rule set's folder, are checked as a new rule set's are;
     turning it on checks its filters' moves to another account again (``check_targets``) and
-    clears its ``disabled_reason``."""
+    clears its ``disabled_reason``. An ``automatic`` one turned on, or switched to it while on,
+    runs once at once (``_run_once``)."""
     if patch.marker == "handled":
         current = _owned_for_change(ctx, db, user_id, rule_set_id, disabled_only=disabled_only)
         account_id, marker = current.account_id, current.marker
@@ -581,7 +659,7 @@ def change_rule_set(
             check_handled_kept(ctx, db, user_id, account_id, via)
     rule_set = _owned_for_change(ctx, db, user_id, rule_set_id, disabled_only=disabled_only)
     changes = patch.model_dump(exclude_unset=True)
-    for field in ("name", "folder", "trigger", "marker", "enabled"):
+    for field in ("name", "folder", "trigger", "marker", "enabled", "schedule_kept"):
         if changes.get(field, None) is None:
             changes.pop(field, None)
     if rule_set.account_id is None and "folder" in changes:
@@ -593,8 +671,11 @@ def change_rule_set(
     if trigger != "scheduled" and "interval_minutes" not in changes:
         changes["interval_minutes"] = None
     check_schedule(trigger, changes.get("interval_minutes", rule_set.interval_minutes))
+    woken = rule_set.trigger != "automatic" or not rule_set.enabled
     for field, value in changes.items():
         setattr(rule_set, field, value)
+    if woken and rule_set.trigger == "automatic" and rule_set.enabled:
+        _run_once(db, user_id, rule_set, via)
     db.commit()
     db.refresh(rule_set)
     _log(
@@ -605,6 +686,24 @@ def change_rule_set(
         rule_set_id=rule_set.id,
     )
     return _rule_set_out(rule_set)
+
+
+def _run_once(db: Session, user_id: int, rule_set: RuleSet, via: Via) -> None:
+    """Queue a run of the ``automatic`` rule set just turned on or switched to it, as a Run now (on
+    each account whose Run filters is on, for all accounts): it wakes for what changes from now on,
+    and the mail already in its folder, arrived while it was off say, would otherwise wait for
+    that. None where one waits already. The account's folder check is queued first: its first look
+    at a folder off the index wakes the folder's rule sets as mail arriving, and done before the
+    run, that wake finds the run waiting and joins it instead of running the rule set again."""
+    if rule_set.account_id is None:
+        accounts = running_accounts(db, user_id)
+    elif run_filters_on(db, user_id, rule_set.account_id):
+        accounts = [rule_set.account_id]
+    else:
+        accounts = []
+    for account_id in accounts:
+        queue_rule_folder_check(db, user_id, account_id)
+        queue_run(db, rule_set, account_id, "manual", cause=_cause(via))
 
 
 def remove_rule_set(
@@ -823,6 +922,7 @@ def _dry_run(
         rule_set_id=rule_set.id,
         account_id=account_id,
         trigger="manual",
+        cause=_cause(via),
         dry_run=True,
         created_at=started,
         started_at=started,
@@ -876,7 +976,7 @@ def run_now(
         accounts = [target]
     if not rule_set.enabled:
         raise Refusal("invalid", "rule_set_disabled", "Enable the rule set to run it.")
-    queued = [queue_run(db, rule_set, account, "manual") for account in accounts]
+    queued = [queue_run(db, rule_set, account, "manual", cause=_cause(via)) for account in accounts]
     run_ids = [run_id for run_id in queued if run_id is not None]
     if not run_ids:
         raise Refusal("conflict", "run_pending", "A run of this rule set is already waiting.")
@@ -898,4 +998,31 @@ def run_now(
 def runs(ctx: AppContext, db: Session, user_id: int, rule_set_id: int, limit: int) -> list[RunOut]:
     """The rule set's newest ``limit`` runs, newest first."""
     rule_set = owned_rule_set(ctx, db, user_id, rule_set_id)
-    return [_run_out(run) for run in runs_of(db, rule_set.id, limit)]
+    listed = runs_of(db, rule_set.id, limit)
+    wakers = _wakers(ctx, db, user_id, [run.woken_by for run in listed if run.woken_by is not None])
+    return [_run_out(run, wakers.get(run.woken_by)) for run in listed]
+
+
+def _wakers(
+    ctx: AppContext, db: Session, user_id: int, run_ids: Sequence[int]
+) -> dict[int | None, WokenBy]:
+    """The rule sets of the runs ``run_ids``, by run, those the caller may see only (as
+    ``owned_rule_set``)."""
+    if not run_ids:
+        return {}
+    rows = db.execute(
+        select(FilterRun.id, RuleSet.id, RuleSet.name)
+        .join(RuleSet, RuleSet.id == FilterRun.rule_set_id)
+        .where(
+            FilterRun.id.in_(set(run_ids)),
+            RuleSet.user_id == user_id,
+            RuleSet.kind == "user",
+            ctx.reach.covers(RuleSet.account_id),
+        )
+    ).all()
+    hidden = moving_beyond(db, ctx.reach, [rule_set_id for _, rule_set_id, _ in rows])
+    return {
+        run_id: WokenBy(id=rule_set_id, name=name)
+        for run_id, rule_set_id, name in rows
+        if rule_set_id not in hidden
+    }

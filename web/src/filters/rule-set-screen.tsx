@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type ReactElement } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { ArrowLeft } from 'lucide-react'
@@ -22,13 +22,14 @@ import { ConfirmRemoval } from '@/components/confirm-removal.tsx'
 import { Button } from '@/components/ui/button.tsx'
 import { useLoad } from '@/lib/use-load.ts'
 
-import { folderLabel, triggerSummary } from './describe.ts'
+import { folderLabel, isInbox, triggerSummary } from './describe.ts'
 import { FilterList } from './filter-list.tsx'
 import { useFolders, type FoldersState } from './folders.ts'
 import { filterErrorMessage } from './messages.ts'
 import { RuleSetForm } from './rule-set-form.tsx'
 import { RunHistory } from './run-history.tsx'
 import { RunPanel } from './run-panel.tsx'
+import { readsAge } from './spec.ts'
 import { readVocabulary, VocabularyError, type Vocabulary } from './vocabulary.ts'
 import { FILTERS_NS } from './i18n.ts'
 
@@ -120,10 +121,30 @@ function RuleSetEditor({ ruleSet: initial, account, accounts, vocabulary }: Load
   const refreshHistory = useCallback(() => {
     setHistoryVersion((value) => value + 1)
   }, [])
+  // Turned on as Automatic, or switched to it, the server queues a run: the history shows it.
+  const settingsChanged = useCallback(
+    (changed: RuleSet) => {
+      setRuleSet(changed)
+      refreshHistory()
+    },
+    [refreshHistory],
+  )
+  const missesMarks = useMissesMarks(ruleSet, filters, initial.automatic_misses_marks)
 
   return (
     <AccountsContext value={accounts}>
-      <RuleSetHeader ruleSet={ruleSet} account={account} folders={folders} onChanged={setRuleSet} />
+      <RuleSetHeader
+        ruleSet={ruleSet}
+        account={account}
+        folders={folders}
+        missesMarks={missesMarks}
+        onChanged={settingsChanged}
+      />
+      {ruleSet.trigger === 'scheduled' &&
+        !ruleSet.schedule_kept &&
+        filters.length > 0 &&
+        !missesMarks &&
+        !filters.some((filter) => readsAge(filter.spec)) && <AutomaticOffer ruleSet={ruleSet} onChanged={settingsChanged} />}
       <FilterList
         ruleSet={ruleSet}
         filters={filters}
@@ -152,16 +173,97 @@ function RuleSetEditor({ ruleSet: initial, account, accounts, vocabulary }: Load
   )
 }
 
+/**
+ * The server's `automatic_misses_marks` for the rule set as it stands: asked again once its
+ * settings or filters changed since the server last said.
+ */
+function useMissesMarks(ruleSet: RuleSet, filters: Filter[], initial: boolean): boolean {
+  const basis = JSON.stringify([ruleSet.account_id, ruleSet.folder, ruleSet.marker, filters.map((f) => f.spec)])
+  const [known, setKnown] = useState({ basis, value: initial })
+  useEffect(() => {
+    if (known.basis === basis) {
+      return
+    }
+    const controller = new AbortController()
+    getRuleSet(ruleSet.id, controller.signal).then(
+      (fresh) => {
+        setKnown({ basis, value: fresh.automatic_misses_marks })
+      },
+      () => {
+        // Kept as last said: the offer stays as it was.
+      },
+    )
+    return () => {
+      controller.abort()
+    }
+  }, [ruleSet.id, basis, known.basis])
+  return known.value
+}
+
+/**
+ * Offered on a scheduled rule set none of whose filters reads a message's age, and where
+ * Automatic sees every change it reads (`automatic_misses_marks`): such a rule set needs no
+ * schedule. Switched only on the button; the server then runs it once, for the mail already there.
+ * *Keep the schedule* declines it for good (`schedule_kept`).
+ */
+function AutomaticOffer({
+  ruleSet,
+  onChanged,
+}: {
+  ruleSet: RuleSet
+  onChanged: (ruleSet: RuleSet) => void
+}): ReactElement {
+  const { t } = useTranslation(FILTERS_NS)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function apply(fields: { trigger: 'automatic' } | { schedule_kept: true }): Promise<void> {
+    setPending(true)
+    setError(null)
+    try {
+      onChanged(await changeRuleSet(ruleSet.id, fields))
+    } catch (failure) {
+      setError(filterErrorMessage(t, failure, t('filters.actionFailed')))
+      setPending(false)
+    }
+  }
+
+  return (
+    <section
+      aria-label={t('filters.scheduleOffer.switch')}
+      className="flex flex-col items-start gap-3 rounded-lg border bg-muted/30 p-4 text-sm"
+    >
+      <p>{t('filters.scheduleOffer.text')}</p>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" size="sm" disabled={pending} onClick={() => void apply({ trigger: 'automatic' })}>
+          {t('filters.scheduleOffer.switch')}
+        </Button>
+        <Button variant="ghost" size="sm" disabled={pending} onClick={() => void apply({ schedule_kept: true })}>
+          {t('filters.scheduleOffer.keep')}
+        </Button>
+      </div>
+      {error !== null && (
+        <p role="alert" className="text-destructive">
+          {error}
+        </p>
+      )}
+    </section>
+  )
+}
+
 function RuleSetHeader({
   ruleSet,
   account,
   folders,
+  missesMarks,
   onChanged,
 }: {
   ruleSet: RuleSet
   /** `undefined` for all accounts, or when the account is gone: then a removed account, never its id. */
   account: Account | undefined
   folders: FoldersState
+  /** Automatic misses the marks other apps set that it reads (`automatic_misses_marks`). */
+  missesMarks: boolean
   onChanged: (ruleSet: RuleSet) => void
 }): ReactElement {
   const { t } = useTranslation(FILTERS_NS)
@@ -196,6 +298,7 @@ function RuleSetHeader({
         folders={folders}
         handledUnsupported={account !== undefined && cannotKeepHandled(account, keywordsOf(account.id))}
         ruleSet={ruleSet}
+        missesMarks={missesMarks}
         save={async (fields) => {
           onChanged(await changeRuleSet(ruleSet.id, fields))
           backToIdle()
@@ -221,6 +324,13 @@ function RuleSetHeader({
               ruleSet.enabled ? t('filters.ruleSet.isEnabled') : t('filters.ruleSet.isDisabled'),
             ].join(' · ')}
           </p>
+          {ruleSet.trigger === 'automatic' && (
+            <p className="text-sm text-muted-foreground">
+              {t('filters.triggerHints.automatic')}
+              {!isInbox(ruleSet.folder) && ` ${t('filters.triggerHints.notInbox')}`}
+              {!isInbox(ruleSet.folder) && missesMarks && ` ${t('filters.triggerHints.marksMissed')}`}
+            </p>
+          )}
         </div>
         {mode === 'idle' && (
           <span className="ml-auto flex gap-2">

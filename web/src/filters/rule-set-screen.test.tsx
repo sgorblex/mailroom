@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { cleanup, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -70,7 +70,7 @@ describe('RuleSetScreen', () => {
     renderFiltersApp('/filters/1')
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Inbox sorting' })).toBeInTheDocument()
-    expect(screen.getByText('work · INBOX · on new mail · enabled')).toBeInTheDocument()
+    expect(screen.getByText('work · INBOX · automatic · enabled')).toBeInTheDocument()
     const items = within(await filterList()).getAllByRole('listitem')
     expect(items.map((item) => within(item).getByText(/^If/).textContent)).toEqual([
       'If the sender contains “news@”, move to Archive',
@@ -269,7 +269,7 @@ describe('RuleSetScreen', () => {
       'Run filters is off for Work mail: turn it on in Accounts to run this rule set.',
     )
     expect(await screen.findByText('No runs yet.')).toBeInTheDocument()
-    expect(screen.getByText('Work mail · INBOX · on new mail · enabled')).toBeInTheDocument()
+    expect(screen.getByText('Work mail · INBOX · automatic · enabled')).toBeInTheDocument()
     expect(fetchMock.mock.calls.some(([path]) => path === '/api/v1/rule-sets/1/run')).toBe(false)
   })
 
@@ -280,7 +280,7 @@ describe('RuleSetScreen', () => {
     const run = await screen.findByRole('button', { name: 'Run now' })
     expect(run).toBeDisabled()
     expect(run).toHaveAccessibleDescription("This rule set's account was removed: it cannot run.")
-    expect(screen.getByText('Removed account · INBOX · on new mail · enabled')).toBeInTheDocument()
+    expect(screen.getByText('Removed account · INBOX · automatic · enabled')).toBeInTheDocument()
     expect(screen.queryByText(/\bwork\b/)).not.toBeInTheDocument()
   })
 
@@ -305,6 +305,7 @@ describe('RuleSetScreen', () => {
             id: 50,
             rule_set_id: 1,
             trigger: 'automatic',
+            cause: 'arrival',
             created_at: '2026-10-19T09:00:00Z',
             started_at: '2026-10-19T09:00:00Z',
             finished_at: '2026-10-19T09:00:02Z',
@@ -338,6 +339,7 @@ describe('RuleSetScreen', () => {
             id: 49,
             rule_set_id: 1,
             trigger: 'scheduled',
+            cause: 'schedule',
             created_at: '2026-10-19T08:00:00Z',
             started_at: '2026-10-19T08:00:00Z',
             finished_at: '2026-10-19T08:00:01Z',
@@ -438,7 +440,7 @@ describe('RuleSetScreen', () => {
     const fetchMock = stubFiltersApi(fake)
     renderFiltersApp('/filters/1')
 
-    expect(await screen.findByText('work · INBOX · on new mail · Handled only · enabled')).toBeInTheDocument()
+    expect(await screen.findByText('work · INBOX · automatic · Handled only · enabled')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Edit settings' }))
     const form = screen.getByRole('form', { name: 'Edit Inbox sorting' })
     expect(within(form).getByLabelText('Only marked messages')).toBeChecked()
@@ -446,7 +448,7 @@ describe('RuleSetScreen', () => {
     await userEvent.click(within(form).getByLabelText('Star'))
     await userEvent.click(within(form).getByRole('button', { name: 'Save' }))
 
-    expect(await screen.findByText('work · INBOX · on new mail · starred only · enabled')).toBeInTheDocument()
+    expect(await screen.findByText('work · INBOX · automatic · starred only · enabled')).toBeInTheDocument()
     expect(sentBody(fetchMock, 'PATCH', '/api/v1/rule-sets/1')).toMatchObject({ marker: 'starred' })
   })
 
@@ -766,5 +768,187 @@ describe('RuleSetScreen', () => {
     stubFiltersApi(state())
     renderFiltersApp('/filters/abc')
     expect(await screen.findByRole('alert')).toHaveTextContent('There is no such rule set')
+  })
+})
+
+describe('when a rule set runs', () => {
+  const scheduled = (spec: Record<string, unknown>): FakeState =>
+    state({
+      ruleSets: [
+        {
+          id: 1,
+          account_id: WORK,
+          folder: ['Archive'],
+          name: 'Archive sorting',
+          trigger: 'scheduled',
+          interval_minutes: 30,
+          marker: 'none',
+          enabled: true,
+        },
+      ],
+      filters: [{ id: 10, rule_set_id: 1, position: 0, name: 'One', enabled: true, spec }],
+    })
+  const OFFER = /needs no schedule/
+
+  it("says what Automatic means, and when other apps' changes are found outside INBOX", async () => {
+    const fake = state()
+    stubFiltersApi(fake)
+    renderFiltersApp('/filters/1')
+
+    expect(
+      await screen.findByText(
+        "Runs when something in the folder concerns it: new mail at once, a mark its filters read after a few seconds, another rule set's changes.",
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/within 5 minutes/)).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Edit settings' }))
+    const automatic = screen.getByRole('radio', { name: 'Automatic' })
+    expect(automatic).toBeChecked()
+    expect(automatic).toHaveAccessibleDescription(/^Runs when something in the folder concerns it/)
+    expect(automatic).not.toHaveAccessibleDescription(/within 5 minutes/)
+    const folder = screen.getByLabelText('Folder')
+    await vi.waitFor(() => {
+      expect(folder).toBeEnabled()
+    })
+    await userEvent.selectOptions(folder, 'Archive')
+    expect(automatic).toHaveAccessibleDescription(
+      /Outside INBOX, changes made by other apps or by the server are found within 5 minutes\.$/,
+    )
+  })
+
+  it('offers Automatic to a scheduled rule set none of whose filters reads an age, and switches only on the button', async () => {
+    const fake = scheduled(NEWS_SPEC)
+    const fetchMock = stubFiltersApi(fake)
+    renderFiltersApp('/filters/1')
+
+    expect(await screen.findByText(OFFER)).toBeInTheDocument()
+    expect(screen.getByText('work · Archive · every 30 minutes · enabled')).toBeInTheDocument()
+    await expectNoAxeViolations()
+    expect(fetchMock.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === 'PATCH')).toBe(false)
+    expect(fake.ruleSets[0]?.trigger).toBe('scheduled')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Switch to Automatic' }))
+    expect(sentBody(fetchMock, 'PATCH', '/api/v1/rule-sets/1')).toEqual({ trigger: 'automatic' })
+    expect(await screen.findByText('work · Archive · automatic · enabled')).toBeInTheDocument()
+    expect(screen.queryByText(OFFER)).not.toBeInTheDocument()
+    expect(screen.getByText(/found within 5 minutes/)).toBeInTheDocument()
+    // The run the server queued for the mail already there shows at once.
+    const history = screen.getByRole('region', { name: 'Run history' })
+    expect(await within(history).findByText('Queued')).toBeInTheDocument()
+    expect(within(history).getByText('Run now')).toBeInTheDocument()
+  })
+
+  it('stops offering Automatic once the schedule is kept', async () => {
+    const fake = scheduled(NEWS_SPEC)
+    const fetchMock = stubFiltersApi(fake)
+    renderFiltersApp('/filters/1')
+
+    expect(await screen.findByText(OFFER)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Keep the schedule' }))
+    expect(sentBody(fetchMock, 'PATCH', '/api/v1/rule-sets/1')).toEqual({ schedule_kept: true })
+    await vi.waitFor(() => {
+      expect(screen.queryByText(OFFER)).not.toBeInTheDocument()
+    })
+    expect(screen.getByText('work · Archive · every 30 minutes · enabled')).toBeInTheDocument()
+    cleanup()
+
+    renderFiltersApp('/filters/1')
+    expect(await screen.findByText('work · Archive · every 30 minutes · enabled')).toBeInTheDocument()
+    expect(screen.queryByText(OFFER)).not.toBeInTheDocument()
+  })
+
+  it('offers nothing to a rule set reading an age, nor to one without filters', async () => {
+    stubFiltersApi(scheduled(OLD_SPEC))
+    renderFiltersApp('/filters/1')
+    expect(await screen.findByText('work · Archive · every 30 minutes · enabled')).toBeInTheDocument()
+    expect(screen.queryByText(OFFER)).not.toBeInTheDocument()
+    cleanup()
+
+    stubFiltersApi({ ...scheduled(NEWS_SPEC), filters: [] })
+    renderFiltersApp('/filters/1')
+    expect(await screen.findByText('work · Archive · every 30 minutes · enabled')).toBeInTheDocument()
+    expect(screen.queryByText(OFFER)).not.toBeInTheDocument()
+  })
+
+  it('offers nothing where Automatic would miss the marks it reads, and says so once it is automatic', async () => {
+    const fake = scheduled(NEWS_SPEC)
+    const [ruleSet] = fake.ruleSets
+    if (ruleSet === undefined) {
+      throw new Error('no rule set')
+    }
+    ruleSet.automatic_misses_marks = true
+    stubFiltersApi(fake)
+    renderFiltersApp('/filters/1')
+    expect(await screen.findByText('work · Archive · every 30 minutes · enabled')).toBeInTheDocument()
+    expect(screen.queryByText(OFFER)).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Edit settings' }))
+    expect(screen.getByRole('radio', { name: 'Automatic' })).toHaveAccessibleDescription(
+      /marks set by other apps are not seen outside INBOX/,
+    )
+    cleanup()
+
+    ruleSet.trigger = 'automatic'
+    ruleSet.interval_minutes = null
+    stubFiltersApi(fake)
+    renderFiltersApp('/filters/1')
+    expect(
+      await screen.findByText(
+        /found within 5 minutes\. On this account, marks set by other apps are not seen outside INBOX: here it runs only for new mail\.$/,
+      ),
+    ).toBeInTheDocument()
+    cleanup()
+
+    ruleSet.automatic_misses_marks = false
+    stubFiltersApi(fake)
+    renderFiltersApp('/filters/1')
+    expect(await screen.findByText(/found within 5 minutes\.$/)).toBeInTheDocument()
+    expect(screen.queryByText(/not seen outside INBOX/)).not.toBeInTheDocument()
+  })
+
+  it('names what started each run', async () => {
+    const run = (id: number, more: Record<string, unknown>): FakeState['runs'][number] => ({
+      id,
+      rule_set_id: 1,
+      trigger: 'automatic',
+      created_at: `2026-10-19T09:${String(id).padStart(2, '0')}:00Z`,
+      started_at: `2026-10-19T09:${String(id).padStart(2, '0')}:00Z`,
+      finished_at: `2026-10-19T09:${String(id).padStart(2, '0')}:01Z`,
+      dry_run: false,
+      result: null,
+      error: null,
+      ...more,
+    })
+    stubFiltersApi(
+      state({
+        runs: [
+          run(19, { cause: 'arrival' }),
+          run(18, { cause: 'mark' }),
+          run(17, { cause: 'rule_set', woken_by_rule_set: { id: 2, name: 'Lists' }, depth: 2 }),
+          run(16, { cause: 'rule_set', woken_by_rule_set: null, depth: 5, chain_stopped: true }),
+          run(15, { trigger: 'scheduled', cause: 'schedule' }),
+          run(14, { trigger: 'manual', cause: 'user' }),
+          run(13, { trigger: 'manual', cause: 'agent' }),
+          run(12, { trigger: 'manual', cause: 'agent', dry_run: true }),
+          run(11, { trigger: 'manual', cause: null }),
+        ],
+      }),
+    )
+    renderFiltersApp('/filters/1')
+
+    const history = await screen.findByRole('list', { name: 'Run history' })
+    const rows = within(history)
+      .getAllByRole('listitem')
+      .map((item) => within(item).getByText(/Oct/).parentElement?.textContent)
+    expect(rows.map((row) => row?.replace(/^.*?\d{1,2}:\d{2}(:\d{2})?\s*(AM|PM)?/, ''))).toEqual([
+      'New mail0 messages matched',
+      'A mark0 messages matched',
+      'After “Lists”, step 20 messages matched',
+      'After another rule set, step 5Stopped after 5 steps0 messages matched',
+      'Scheduled0 messages matched',
+      'Run now0 messages matched',
+      'Run now by a connected app0 messages matched',
+      'Dry run by a connected app0 messages matched',
+      'Run now0 messages matched',
+    ])
   })
 })

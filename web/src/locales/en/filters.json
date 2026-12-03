@@ -1,7 +1,7 @@
 {
   "filters": {
     "title": "Filters",
-    "intro": "Rule sets sort one folder of an account: their filters run in order, on new mail, on a schedule or when you say so. Try them with a dry run before letting them act.",
+    "intro": "Rule sets sort one folder of an account: their filters run in order, automatically, on a schedule or when you say so. Try them with a dry run before letting them act.",
     "noAccounts": "Add a mail account first.",
     "goToAccounts": "Go to Accounts",
     "runFiltersOn": "Run filters is on: enabled rule sets run.",
@@ -61,17 +61,19 @@
     "folderTyped": "e.g. Archive/2026",
     "folderDefault": "The account's default",
     "triggers": {
-      "automatic": "On new mail",
+      "automatic": "Automatic",
       "scheduled": "On a schedule",
       "manual": "Only on Run now"
     },
     "triggerHints": {
-      "automatic": "Runs as soon as mail arrives in the folder.",
+      "automatic": "Runs when something in the folder concerns it: new mail at once, a mark its filters read after a few seconds, another rule set's changes.",
       "scheduled": "Runs every so many minutes.",
-      "manual": "Runs only when you press Run now."
+      "manual": "Runs only when you press Run now.",
+      "notInbox": "Outside INBOX, changes made by other apps or by the server are found within 5 minutes.",
+      "marksMissed": "On this account, marks set by other apps are not seen outside INBOX: here it runs only for new mail."
     },
     "triggerSummary": {
-      "automatic": "on new mail",
+      "automatic": "automatic",
       "scheduled_one": "every minute",
       "scheduled_other": "every {{count}} minutes",
       "manual": "only on Run now"
@@ -238,11 +240,22 @@
       "failed": "Failed",
       "dryRun": "Dry run",
       "triggers": {
-        "automatic": "New mail",
+        "automatic": "Automatic",
         "new_mail": "New mail",
         "scheduled": "Scheduled",
         "manual": "Run now"
-      }
+      },
+      "causes": {
+        "arrival": "New mail",
+        "mark": "A mark",
+        "ruleSet": "After “{{name}}”, step {{depth}}",
+        "ruleSetGone": "After another rule set, step {{depth}}",
+        "schedule": "Scheduled",
+        "user": "Run now",
+        "agent": "Run now by a connected app"
+      },
+      "dryRunAgent": "Dry run by a connected app",
+      "chainStopped": "Stopped after 5 steps"
     },
     "draft": {
       "fromMessage": "Filter messages like this",
@@ -274,6 +287,11 @@
       "startsOff": "A new rule set starts disabled: try it with a dry run, then enable it.",
       "ruleSetOff": "This rule set is disabled: the filter runs once you enable it.",
       "actsAtOnce": "This rule set is enabled: the filter acts on new mail as soon as you add it."
+    },
+    "scheduleOffer": {
+      "text": "None of these filters looks at how old a message is, so this rule set needs no schedule: Automatic runs it as soon as something in the folder concerns it.",
+      "switch": "Switch to Automatic",
+      "keep": "Keep the schedule"
     }
   },
   "filterTypes": {

@@ -13,7 +13,7 @@ import logging
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from functools import partial
-from typing import TYPE_CHECKING, Any, Final, cast
+from typing import TYPE_CHECKING, Any, Final, Literal, cast
 
 from sqlalchemy import delete, func, literal, select, text
 from sqlalchemy.dialects.postgresql import insert
@@ -45,6 +45,9 @@ if TYPE_CHECKING:
     from mailroom_core.mail import MailConnections
 
 logger = logging.getLogger(__name__)
+
+type RunCause = Literal["arrival", "mark", "rule_set", "schedule", "user", "agent"]
+"""What queued a run (``FilterRun.cause``)."""
 
 DRY_RUN_MAX_MESSAGES: Final = 500
 """A dry run looks at the folder's newest messages only, this many at most."""

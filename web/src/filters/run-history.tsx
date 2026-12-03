@@ -33,6 +33,27 @@ function runStatus(t: TFunction, run: Run): string {
   return t('filters.report.matched', { count: matched })
 }
 
+/** What started a run, for people. */
+function runCause(t: TFunction, run: Run): string {
+  if (run.dry_run) {
+    return run.cause === 'agent' ? t('filters.history.dryRunAgent') : t('filters.history.dryRun')
+  }
+  switch (run.cause) {
+    case 'rule_set':
+      return run.woken_by_rule_set === null
+        ? t('filters.history.causes.ruleSetGone', { depth: run.depth })
+        : t('filters.history.causes.ruleSet', { name: run.woken_by_rule_set.name, depth: run.depth })
+    case 'arrival':
+    case 'mark':
+    case 'schedule':
+    case 'user':
+    case 'agent':
+      return t(`filters.history.causes.${run.cause}`)
+    default:
+      return t(`filters.history.triggers.${run.trigger}`, { defaultValue: run.trigger })
+  }
+}
+
 /** How often the history reloads while a run is queued or running, in milliseconds. */
 const POLL_MS = 2000
 
@@ -120,11 +141,8 @@ export function RunHistory({
                   <span className="font-medium tabular-nums">
                     {formatDateTime(i18n.language, run.started_at ?? run.created_at, timeZone)}
                   </span>
-                  <span className="text-muted-foreground">
-                    {run.dry_run
-                      ? t('filters.history.dryRun')
-                      : t(`filters.history.triggers.${run.trigger}`, { defaultValue: run.trigger })}
-                  </span>
+                  <span className="text-muted-foreground">{runCause(t, run)}</span>
+                  {run.chain_stopped && <span className="text-muted-foreground">{t('filters.history.chainStopped')}</span>}
                   {accounts !== undefined && (
                     <AccountName account={accountOf(run)} className="text-muted-foreground" />
                   )}

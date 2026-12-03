@@ -33,19 +33,19 @@ from __future__ import annotations
 import logging
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Any, Final, Literal
 
 from procrastinate import SyncPsycopgConnector
 from procrastinate.exceptions import AlreadyEnqueued
 from procrastinate.manager import JobManager
 from procrastinate.tasks import configure_task
-from sqlalchemy import and_, bindparam, func, or_, select, text, update
+from sqlalchemy import and_, bindparam, case, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import JSONB
 
 from mailroom.accounts.handled import handled_mark
 from mailroom.config.features import features_from_env
 from mailroom.filters.own import prune as prune_own
-from mailroom.filters.runs import prune_runs
+from mailroom.filters.runs import RunCause, prune_runs
 from mailroom.filters.wake import MARK_WAIT, MAX_DEPTH, concerns
 from mailroom.models import AccountFilterSettings, Filter, FilterRun, RuleSet, ScheduledSend, Snooze
 from mailroom.worker.app import PROCRASTINATE_SCHEMA, app
@@ -705,17 +705,19 @@ def queue_run(
     account_id: int,
     trigger: str,
     *,
+    cause: RunCause,
     woken_by: int | None = None,
     depth: int = 0,
 ) -> int | None:
     """Queue a run of ``rule_set`` on ``account_id`` (its own, or one of an all-accounts rule
     set's) in ``db``'s transaction (the caller commits) and prune that account's history of it;
-    ``woken_by`` and ``depth`` as the run keeps them.
+    ``cause``, ``woken_by`` and ``depth`` as the run keeps them (``FilterRun``).
     Returns the run's id, or None when a run of it on the account is already waiting."""
     run = FilterRun(
         rule_set_id=rule_set.id,
         account_id=account_id,
         trigger=trigger,
+        cause=cause,
         dry_run=False,
         woken_by=woken_by,
         depth=depth,
@@ -743,6 +745,7 @@ def queue_run(
             "account_id": account_id,
             "run_id": run.id,
             "trigger": trigger,
+            "cause": cause,
             "woken_by": woken_by,
             "depth": depth,
         },
@@ -795,7 +798,7 @@ def queue_scheduled_runs(db: Session, now: datetime) -> list[int]:
     """Queue a run of each scheduled rule set due at ``now`` on each of its accounts (the caller
     commits); one with a run already waiting there is skipped. Returns the queued runs' ids."""
     queued = (
-        queue_run(db, rule_set, account_id, "scheduled")
+        queue_run(db, rule_set, account_id, "scheduled", cause="schedule")
         for rule_set, account_id in due_rule_sets(db, now)
     )
     return [run_id for run_id in queued if run_id is not None]
@@ -873,7 +876,7 @@ def wake(
     # One the worker takes meanwhile queues a run that has nothing left to do.
     if waiting is not None and cancel_job(db, waiting.id) and waiting.args["depth"] > depth:
         woken_by, depth = waiting.args["woken_by"], waiting.args["depth"]
-    return _queue_woken(db, rule_set, account_id, woken_by, depth)
+    return _queue_woken(db, rule_set, account_id, woken_by, depth, "arrival")
 
 
 def queue_woken_run(
@@ -888,14 +891,24 @@ def queue_woken_run(
     ).one_or_none()
     if row is None:
         return None
-    return _queue_woken(db, row[0], account_id, woken_by, depth)
+    return _queue_woken(db, row[0], account_id, woken_by, depth, "mark")
 
 
 def _queue_woken(
-    db: Session, rule_set: RuleSet, account_id: int, woken_by: int | None, depth: int
+    db: Session,
+    rule_set: RuleSet,
+    account_id: int,
+    woken_by: int | None,
+    depth: int,
+    change: Literal["arrival", "mark"],
 ) -> int | None:
+    """Queue the run of ``rule_set`` that ``change`` asked for, or that a run did (``depth`` past
+    0: its cause is ``rule_set``)."""
     woken_by = _locked_run(db, woken_by)
-    run_id = queue_run(db, rule_set, account_id, "automatic", woken_by=woken_by, depth=depth)
+    cause: RunCause = "rule_set" if depth > 0 else change
+    run_id = queue_run(
+        db, rule_set, account_id, "automatic", cause=cause, woken_by=woken_by, depth=depth
+    )
     if run_id is None:
         _deepen_run(db, rule_set.id, account_id, woken_by, depth)
     return run_id
@@ -966,7 +979,8 @@ def _deepen_run(
     db: Session, rule_set_id: int, account_id: int, woken_by: int | None, depth: int
 ) -> None:
     """The run of the rule set waiting on the account takes ``depth`` when that is deeper: it also
-    does what ``woken_by`` asked for, so a chain through it ends all the same."""
+    does what ``woken_by`` asked for, so a chain through it ends all the same; an automatic one
+    then names that run as its cause, a scheduled one or a Run now keeps its own."""
     if depth == 0:
         return
     woken_by = _locked_run(db, woken_by)
@@ -978,5 +992,11 @@ def _deepen_run(
     db.execute(
         update(FilterRun)
         .where(FilterRun.id == run_id, FilterRun.depth < depth)
-        .values(depth=depth, woken_by=woken_by)
+        .values(
+            depth=depth,
+            woken_by=woken_by,
+            cause=case(
+                (FilterRun.cause.in_(("arrival", "mark")), "rule_set"), else_=FilterRun.cause
+            ),
+        )
     )

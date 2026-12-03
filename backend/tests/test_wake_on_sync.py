@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from sqlalchemy import select, text, update
+from sqlalchemy import func, select, text, update
 
 from mailroom.accounts.handled import store_handled_mark
 from mailroom.accounts.store import AccountNotFound
@@ -528,7 +528,8 @@ def test_a_rule_set_folder_no_longer_wanted_is_forgotten(
 def test_a_rule_set_enabled_again_wakes_for_what_came_meanwhile(
     user_client: TestClient, db_session: Session, mailboxes: Mailboxes, user: User, account: int
 ) -> None:
-    """Disabled to be edited, its folder's record goes: the first check after wakes it."""
+    """Disabled to be edited, its folder's record goes: the first check after wakes it, joining
+    the run that turning it on queued, which waits behind that check: one run, not two."""
     made = automatic(user_client, account, folder=["Lists"])
     fake = StatusServer()
     fake.folders = {"Lists": (None, 5, VALIDITY, None)}
@@ -544,6 +545,13 @@ def test_a_rule_set_enabled_again_wakes_for_what_came_meanwhile(
     assert user_client.patch(path, json={"enabled": True}).status_code == 200
     check_rule_folders(db_session, status, user.id, account)
     assert waiting(db_session) == [(made, account, 0)]
+    [run] = runs(db_session, made)
+    assert (run.trigger, run.cause) == ("manual", "user")
+    # Its run done, the next check finds nothing new: no second run.
+    finish_jobs(db_session)
+    db_session.execute(update(FilterRun).values(started_at=func.now(), finished_at=func.now()))
+    check_rule_folders(db_session, status, user.id, account)
+    assert len(runs(db_session, made)) == 1
 
 
 def test_a_uidvalidity_changed_wakes_as_mail_arriving_and_rebases(
@@ -708,3 +716,45 @@ def test_on_gmail_a_snoozed_message_s_label_back_is_no_new_mail(
     server.labels = {1: ("\\Inbox",), 2: ("\\Inbox",)}
     run(db_session, server, user, account, folder_id)
     assert waiting(db_session) == [(inbox, account, 0)]
+
+
+def test_the_detail_says_where_automatic_misses_the_marks_a_rule_set_reads(
+    user_client: TestClient, db_session: Session, user: User, account: int
+) -> None:
+    """Off the index and INBOX, marks are seen by HIGHESTMODSEQ only: not known, not seen."""
+
+    def misses(made: int) -> bool:
+        answer: bool = user_client.get(f"/api/v1/rule-sets/{made}").json()["automatic_misses_marks"]
+        return answer
+
+    read = automatic(user_client, account, IF_READ, folder=["Lists"])
+    assert misses(read)
+    assert misses(automatic(user_client, account, folder=["Lists"], marker="starred"))
+    assert not misses(automatic(user_client, account, folder=["Lists"]))
+    assert not misses(automatic(user_client, account, IF_READ))
+    assert not misses(add_rule_set_for_all(user_client))
+    # The index keeps its folder: the sync compares the rows' flags.
+    lists = index_folder(db_session, user, account, "Lists")
+    db_session.commit()
+    assert not misses(read)
+    db_session.execute(text(f"DELETE FROM app.mail_index_folder WHERE id = {lists}"))
+    db_session.commit()
+    assert misses(read)
+    # A HIGHESTMODSEQ read of one of the account's folders: its server offers CONDSTORE.
+    db_session.add(
+        RuleFolderStatus(
+            user_id=user.id,
+            account_id=account,
+            folder="Other",
+            uid_validity=VALIDITY,
+            uid_next=3,
+            highest_modseq=9,
+            checked_at=datetime.now(UTC),
+        )
+    )
+    db_session.commit()
+    assert not misses(read)
+
+
+def add_rule_set_for_all(client: TestClient) -> int:
+    return automatic(client, "all", IF_READ)

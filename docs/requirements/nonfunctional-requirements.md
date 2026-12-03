@@ -1182,7 +1182,7 @@ What they do and the route list: [`filters.md`](filters.md). How:
   `rule_set_run` (with `account_id`, `trigger` and `outcome`: `ok`, the error's code, or `gone`) and
   `match_count_failed`, `thread_join_failed`, `ledger_write_failed` and `rule_set_wake_failed`
   (with `error`, the exception's type), `rule_set_turned_off` (with `reason`, its code),
-  `run_chain_stopped` (with `depth`; `run_queued` has `woken_by` and `depth` too),
+  `run_chain_stopped` (with `depth`; `run_queued` has `cause`, `woken_by` and `depth` too),
   `rule_folders_check_failed` (with `error`);
   `thread_muted` and `thread_unmuted` (with `account_id` and `muted_thread_id`, never an id of
   the message); with `user_id`

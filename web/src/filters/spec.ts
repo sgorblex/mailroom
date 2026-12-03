@@ -262,3 +262,27 @@ export function missingArgs(model: SpecModel, vocabulary: Vocabulary): boolean {
   }
   return criterionMissing(model.criterion) || model.actions.some((action) => leafMissing(vocabulary.actions, action))
 }
+
+/** The criteria whose match changes with time alone: a rule set using one needs a schedule. */
+export const AGE_CRITERIA: readonly string[] = ['older_than', 'older_than_days']
+
+/** Whether a stored spec's criterion reads a message's age; one it cannot read counts as reading it. */
+export function readsAge(spec: unknown): boolean {
+  return isObject(spec) ? criterionReadsAge(spec['criterion']) : true
+}
+
+function criterionReadsAge(node: unknown): boolean {
+  if (!isObject(node)) {
+    return true
+  }
+  for (const kind of ['and', 'or'] as const) {
+    if (kind in node) {
+      const children = node[kind]
+      return !Array.isArray(children) || children.some(criterionReadsAge)
+    }
+  }
+  if ('not' in node) {
+    return criterionReadsAge(node['not'])
+  }
+  return typeof node['type'] !== 'string' || AGE_CRITERIA.includes(node['type'])
+}

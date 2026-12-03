@@ -66,7 +66,7 @@ describe('rule sets for all accounts on the Filters screen', () => {
 
     const all = await screen.findByRole('list', { name: 'Rule sets for all accounts' })
     expect(within(all).getByRole('link', { name: 'Everywhere' })).toHaveAttribute('href', '/filters/2')
-    expect(within(all).getByText('INBOX · on new mail')).toBeInTheDocument()
+    expect(within(all).getByText('INBOX · automatic')).toBeInTheDocument()
     const work = await screen.findByRole('list', { name: 'Rule sets of Work mail' })
     expect(within(work).queryByText('Everywhere')).not.toBeInTheDocument()
     const region = screen.getByRole('region', { name: 'All accounts' })
@@ -117,7 +117,7 @@ describe('the editor of a rule set for all accounts', () => {
     renderFiltersApp('/filters/2')
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Everywhere' })).toBeInTheDocument()
-    expect(screen.getByText('All accounts · INBOX · on new mail · enabled')).toBeInTheDocument()
+    expect(screen.getByText('All accounts · INBOX · automatic · enabled')).toBeInTheDocument()
   })
 
   it('takes a move’s folder as a path, warning that an account without it fails', async () => {

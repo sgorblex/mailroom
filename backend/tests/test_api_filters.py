@@ -207,7 +207,9 @@ def test_a_user_adds_edits_and_removes_a_rule_set(
         "marker": "none",
         "enabled": False,
         "disabled_reason": None,
+        "schedule_kept": False,
         "filters": [],
+        "automatic_misses_marks": False,
     }
     listed = user_client.get(rule_sets).json()
     assert [entry["id"] for entry in listed] == [added["id"]]
@@ -510,6 +512,22 @@ def test_a_change_keeps_the_interval_with_the_schedule(
     response = user_client.patch(f"/api/v1/rule-sets/{rule_set_id}", json=change)
     assert response.status_code == 400
     assert response.json()["detail"]["code"] == "invalid_rule_set"
+
+
+def test_keeping_the_schedule_is_remembered_and_can_be_taken_back(
+    user_client: TestClient, rule_set_id: int
+) -> None:
+    url = f"/api/v1/rule-sets/{rule_set_id}"
+    assert user_client.get(url).json()["schedule_kept"] is False
+    response = user_client.patch(url, json={"schedule_kept": True})
+    assert response.status_code == 200
+    assert response.json()["schedule_kept"] is True
+    assert user_client.get(url).json()["schedule_kept"] is True
+    # A change of something else, or a null, leaves it.
+    assert user_client.patch(url, json={"name": "Renamed", "schedule_kept": None}).json()[
+        "schedule_kept"
+    ]
+    assert user_client.patch(url, json={"schedule_kept": False}).json()["schedule_kept"] is False
 
 
 def test_a_rule_set_needs_one_of_the_users_accounts(user_client: TestClient) -> None:
@@ -876,6 +894,7 @@ def test_run_now_queues_a_run_for_the_worker(
     assert response.json()["detail"]["code"] == "run_pending"
     assert [r["id"] for r in user_client.get(f"{path}/runs").json()] == [queued["id"]]
     assert len(jobs(db_session)) == 1
+    assert (queued["cause"], queued["woken_by_rule_set"]) == ("user", None)
 
 
 def test_a_dry_run_says_a_certificate_did_not_verify(user_client: TestClient) -> None:
