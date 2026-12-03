@@ -5,10 +5,11 @@ import { useQueryClient } from '@tanstack/react-query'
 import { accountHandled, saveHandled, type Account, type HandledSetting } from '@/api/accounts.ts'
 import { ApiRequestError } from '@/api/http.ts'
 import { accountErrorMessage } from '@/accounts/messages.ts'
-import { HANDLED_KINDS, HANDLED_NAMES, readHandled, writeHandled, type HandledKind } from '@/accounts/handled.ts'
+import { DEFAULT_HANDLED, HANDLED_KINDS, HANDLED_NAMES, readHandled, writeHandled, type HandledKind } from '@/accounts/handled.ts'
 import { useFeature } from '@/auth/auth-context.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
+import { DefaultHint } from '@/settings/setting-parts.tsx'
 import { ROW_BUTTON, SettingRow } from '@/settings/setting-row.tsx'
 
 /** What the account keeps the Handled mark as, and the form that changes it. */
@@ -28,7 +29,12 @@ export function AccountHandled({ account, onChange }: { account: Account; onChan
     <SettingRow
       titleId={`account-handled-${String(account.id)}-title`}
       title={t('settings.sections.account-handled.title')}
-      description={<p>{t(`accounts.handled.summary.${mark.kind}`, { name: mark.name })}</p>}
+      description={
+        <>
+          <p>{t(`accounts.handled.summary.${mark.kind}`, { name: mark.name })}</p>
+          <DefaultHint value={t(`accounts.handled.kinds.${DEFAULT_HANDLED.kind}`)} />
+        </>
+      }
       control={
         <Button
           ref={trigger}

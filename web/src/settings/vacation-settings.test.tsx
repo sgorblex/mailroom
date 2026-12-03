@@ -42,6 +42,7 @@ describe("An account's vacation reply", () => {
     const fetchMock = stub()
     const work = await openVacation()
     const body = await within(work).findByRole('textbox', { name: 'Reply' }, { timeout: 10_000 })
+    expect(within(work).getByRole('checkbox', { name: 'Reply automatically' })).toHaveAccessibleDescription('Default: off')
     expect(within(work).getByText('Off')).toBeInTheDocument()
     // Its account's page: no account to pick.
     expect(screen.queryByRole('combobox', { name: /^Account for/ })).not.toBeInTheDocument()

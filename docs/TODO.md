@@ -388,9 +388,10 @@ To discuss before this milestone starts; none of it is decided.
 - [ ] **Find a filter** — rule sets searchable, and easier to navigate when there are many.
 - [x] **Read as text, per sender** — switching a message to text switches it alone and offers to
       remember it for the sender; HTML on a remembered sender's message offers to forget it.
-- [ ] **Defaults shown in settings** — each setting's default in its help text or as the empty
+- [x] **Defaults shown in settings** — each setting's default in its help text or as the empty
       field's placeholder.
-- [ ] **Folder lists folded in settings** — collapsible, so the settings need less scrolling.
+- [x] **Folder lists folded in settings** — collapsible, so the settings need less scrolling; and
+      the folders that notify, chosen across accounts, one account at a time.
 - [x] **Settings by category** — per-account settings apart, after choosing an account, and
       unified where that makes sense; categories for the rest (`/settings/<category>`, the old
       Profile, Accounts and the instance settings moved in), each a panel of rows as the mockup.

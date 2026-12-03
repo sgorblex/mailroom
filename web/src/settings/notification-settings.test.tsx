@@ -41,7 +41,23 @@ function state(fields: Partial<FakeMailState> = {}): FakeMailState {
   }
 }
 
-const folderList = (name: string): Promise<HTMLElement> => screen.findByRole('list', { name: `Folders of ${name} that notify` })
+const PICKER = 'Account for folders that notify'
+
+/** Opens the row of the folders that notify, while it is folded. */
+async function openFolders(): Promise<void> {
+  const row = await screen.findByRole('region', { name: 'Folders that notify' })
+  const [fold] = within(row).queryAllByRole('button', { expanded: false })
+  if (fold !== undefined) {
+    await userEvent.click(fold)
+  }
+}
+
+/** The account's folders, shown: the row opened and the account picked. */
+async function folderList(name: string): Promise<HTMLElement> {
+  await openFolders()
+  await userEvent.selectOptions(await screen.findByRole('combobox', { name: PICKER }), name)
+  return screen.findByRole('list', { name: `Folders of ${name} that notify` })
+}
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -97,6 +113,35 @@ describe('NotificationSettings', () => {
     // On Gmail only INBOX's new mail is told apart, read from All Mail.
     const home = await folderList('home')
     expect(within(home).getAllByRole('checkbox').map((box) => box.closest('li')?.textContent)).toEqual(['INBOX'])
+  })
+
+  it('folds the folders behind how many notify, INBOX by default, one account at a time', async () => {
+    stubNotification('granted')
+    stubMailApi(
+      state({
+        notifications: { [WORK]: ['INBOX', 'Archive', 'All'] },
+      }),
+    )
+    renderSignedIn(<NotificationSettings />, ALICE)
+
+    const row = await screen.findByRole('region', { name: 'Folders that notify' })
+    expect(within(row).getByText('Default: INBOX')).toBeInTheDocument()
+    // Work's three and home's INBOX, each named once.
+    const fold = await within(row).findByRole('button', { name: '4 folders, change' })
+    expect(fold).toHaveAttribute('aria-expanded', 'false')
+    expect(within(row).getByText('INBOX, Archive, All')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'work' })).not.toBeInTheDocument()
+
+    await userEvent.click(fold)
+    expect(fold).toHaveAttribute('aria-expanded', 'true')
+    const work = await screen.findByRole('region', { name: 'work' })
+    expect(await within(work).findByText('Notifying: 3 of 3 folders: INBOX, Archive, All')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'home' })).not.toBeInTheDocument()
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: PICKER }), 'home')
+    const home = await screen.findByRole('region', { name: 'home' })
+    expect(await within(home).findByText('Notifying: 1 of 1 folders: INBOX')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'work' })).not.toBeInTheDocument()
   })
 
   it("names a folder under Gmail's system container without it, saving its path", async () => {

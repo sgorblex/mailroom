@@ -522,7 +522,9 @@ bounded to one minor because the server relies on its handlers.
   carries only the settings to change, so that a form left open undoes no other admin's change;
   anything else (null included) is a 422. Only the settings it changes get a row, with who changed it
   and when (null once that admin is removed), so the others keep following their defaults; a stored
-  value that is no longer an option reads as its default. Read through a 5-second cache in each
+  value that is no longer an option reads as its default; `GET /api/v1/admin/settings/defaults`
+  answers the defaults (the environment's retention included), which the web shows beside each
+  setting. Read through a 5-second cache in each
   process, which a change there drops (`mailroom.config.instance_settings`). The web's form is
   *Settings › Instance*.
 - **External sign-in only** (`mailroom.auth.password_sign_in`): while `external_sign_in_only` is
@@ -767,7 +769,8 @@ Code: `mailroom.auth.api_tokens`, `mailroom.api.deps`, `mailroom.api.token_acces
   it, keeps the stored one), checked by mailroom-core's models plus the 25 MB attachment cap and
   the 50 MB move cap, every field at fault named at once; a refusal is 400 `invalid_limits`
   with `issues`, a save at the same moment 409 `settings_changed` or 503 `settings_busy`. A stored attachment or move limit above its
-  cap reads as the cap. Logged as `limits_changed`.
+  cap reads as the cap. Logged as `limits_changed`. `GET /api/v1/me/limits/defaults` answers
+  mailroom-core's defaults, which the web shows beside each limit.
 - **IMAP:** everything goes through mailroom-core's connections, implicit TLS or STARTTLS as the
   account says. An account's login test (mailroom-core's `test_login`: a login and logout on a
   connection of its own, each reply bounded by its 10 s probe timeout), the folder picker's

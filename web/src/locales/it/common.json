@@ -286,7 +286,9 @@
     "externalOverridden": "Ora non ha effetto: l'ambiente del server mantiene attive le password (MAILROOM_PASSWORD_SIGN_IN=on).",
     "save": "Salva impostazioni",
     "saved": "Salvato.",
-    "saveFailed": "Impossibile salvare le impostazioni dell'istanza."
+    "saveFailed": "Impossibile salvare le impostazioni dell'istanza.",
+    "days_one": "{{count}} giorno",
+    "days_other": "{{count}} giorni"
   },
   "accounts": {
     "title": "Account di posta",
@@ -459,7 +461,8 @@
     "label": "Fuso orario",
     "save": "Salva il fuso orario",
     "saved": "Fuso orario salvato.",
-    "saveFailed": "Impossibile salvare il fuso orario."
+    "saveFailed": "Impossibile salvare il fuso orario.",
+    "default": "il fuso orario del browser con cui hai fatto il primo accesso (UTC fino ad allora)"
   },
   "markRead": {
     "title": "Segna tutti come letti",
@@ -543,7 +546,8 @@
       "mute": "Silenzia conversazione"
     },
     "saved": "Salvato.",
-    "saveFailed": "Impossibile salvare questa scelta."
+    "saveFailed": "Impossibile salvare questa scelta.",
+    "swipeDefault": "{{left}} verso sinistra, {{right}} verso destra"
   },
   "conversations": {
     "title": "Conversazioni",
@@ -583,7 +587,7 @@
   },
   "mailIndex": {
     "maxAge": "Giorni di posta da indicizzare",
-    "maxAgeHint": "I messaggi più vecchi non vengono indicizzati e restano leggibili dal server. Lascia vuoto per nessun limite.",
+    "maxAgeHint": "I messaggi più vecchi non vengono indicizzati e restano leggibili dal server. Lascia vuoto per nessun limite tuo.",
     "save": "Salva",
     "saved": "Salvato.",
     "saveFailed": "Impossibile salvare questo limite.",
@@ -622,13 +626,29 @@
     "ready_one": "{{count}} messaggio indicizzato, {{unread}} non letti",
     "ready_other": "{{count}} messaggi indicizzati, {{unread}} non letti",
     "since": "dal {{day}}",
-    "synced": "aggiornata {{when}}"
+    "synced": "aggiornata {{when}}",
+    "noLimit": "Nessun limite",
+    "noLimitDefault": "nessun limite",
+    "noOwnLimit": "Nessuno tuo",
+    "noOwnLimitDefault": "nessuno tuo (vale il limite del server, se c'è)",
+    "capPlaceholder_one": "Limite del server: un giorno",
+    "capPlaceholder_other": "Limite del server: {{count}} giorni",
+    "capDefault_one": "nessuno tuo: il limite del server di un giorno",
+    "capDefault_other": "nessuno tuo: il limite del server di {{count}} giorni",
+    "foldersDefault": "tutte le cartelle tranne la Posta indesiderata; su Gmail resta fuori anche il Cestino, altrove Tutti i messaggi e Speciali",
+    "foldedSummary": "Indicizzate: {{count}} di {{total}} cartelle",
+    "showFolders": "Mostra le cartelle",
+    "foldersButton_one": "{{count}} cartella",
+    "foldersButton_other": "{{count}} cartelle"
   },
   "notificationSettings": {
     "title": "Notifiche",
     "intro": "La nuova posta nelle cartelle scelte qui sotto viene notificata: con le notifiche push sui dispositivi dove le attivi, anche con Mailroom chiuso, e altrimenti da una scheda di Mailroom aperta.",
     "foldersTitle": "Cartelle che notificano",
-    "foldersIntro": "Queste cartelle valgono ovunque: per le notifiche push su ogni dispositivo e per una scheda aperta."
+    "foldersIntro": "Queste cartelle valgono ovunque: per le notifiche push su ogni dispositivo e per una scheda aperta.",
+    "foldedSummary": "Notificano: {{count}} di {{total}} cartelle",
+    "foldersButton_one": "{{count}} cartella, cambia",
+    "foldersButton_other": "{{count}} cartelle, cambia"
   },
   "desktopNotifications": {
     "title": "Con Mailroom aperto",
@@ -1084,6 +1104,15 @@
         "title": "Giorni di posta da indicizzare",
         "keywords": "indice ricerca quanto indietro giorni limite"
       }
+    },
+    "default": "Predefinito: {{value}}",
+    "on": "attivo",
+    "off": "disattivato",
+    "accountFor": {
+      "notifications": "Account per le cartelle che notificano"
+    },
+    "folded": {
+      "more": "{{names}} e altre {{count}}"
     },
     "edit": "Modifica",
     "change": "Cambia",

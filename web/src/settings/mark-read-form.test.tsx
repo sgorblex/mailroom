@@ -47,6 +47,14 @@ describe('MarkReadForm', () => {
     expect(screen.getByRole('radio', { name: 'The folder only' })).toBeChecked()
   })
 
+  it('shows its default', () => {
+    stubApi(200)
+    renderSignedIn(<MarkReadForm />, { ...ALICE, mark_read_subfolders: false })
+    expect(screen.getByRole('group', { name: 'Mark all as read' })).toHaveAccessibleDescription(
+      /Default: The folder and its subfolders$/,
+    )
+  })
+
   it('says when the choice could not be saved', async () => {
     stubApi(500)
     renderSignedIn(<MarkReadForm />, ALICE)

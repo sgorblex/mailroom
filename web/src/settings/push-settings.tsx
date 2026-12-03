@@ -26,6 +26,8 @@ import {
   unsubscribe,
 } from '@/push/push.ts'
 import { runPushTest, type PushTestResult } from '@/push/push-test.ts'
+import { SETTING_DEFAULTS } from '@/settings/defaults.ts'
+import { DefaultHint } from '@/settings/setting-parts.tsx'
 import { EditorRow, ROW_BUTTON, SettingRow } from '@/settings/setting-row.tsx'
 
 const PUSH_KEY = ['push'] as const
@@ -226,11 +228,16 @@ export function PushSettings({
           level={4}
           titleId={`${hideId}-title`}
           title={<label htmlFor={hideId}>{t('pushSettings.hideContent')}</label>}
-          description={<p id={`${hideId}-hint`}>{t('pushSettings.hideContentHint')}</p>}
+          description={
+            <>
+              <p id={`${hideId}-hint`}>{t('pushSettings.hideContentHint')}</p>
+              <DefaultHint id={`${hideId}-default`} value={SETTING_DEFAULTS.hide_content ? t('settings.on') : t('settings.off')} />
+            </>
+          }
           control={
             <Switch
               id={hideId}
-              aria-describedby={`${hideId}-hint`}
+              aria-describedby={`${hideId}-hint ${hideId}-default`}
               checked={current.hide_content}
               disabled={busy}
               onCheckedChange={(checked) => void hideContent(checked)}

@@ -230,6 +230,7 @@ describe('PushSettings', () => {
     await openRow('Devices with push')
     const hide = await screen.findByRole('switch', { name: 'Hide sender and subject' })
     expect(hide).toHaveAttribute('aria-checked', 'false')
+    expect(hide).toHaveAccessibleDescription(/Default: off$/)
     await userEvent.click(hide)
     await waitFor(() => {
       expect(hide).toHaveAttribute('aria-checked', 'true')

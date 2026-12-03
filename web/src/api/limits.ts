@@ -25,6 +25,11 @@ export function getLimits(signal?: AbortSignal): Promise<Limits> {
   return apiGetJson(path, { init: { signal }, schema: limitsSchema })
 }
 
+/** The limits a user has until they change one (mailroom-core's). */
+export function getLimitDefaults(signal?: AbortSignal): Promise<Limits> {
+  return apiGetJson(`${path}/defaults`, { init: { signal }, schema: limitsSchema })
+}
+
 export function changeLimits(limits: Limits): Promise<Limits> {
   return apiPutJson(path, limits, { schema: limitsSchema })
 }

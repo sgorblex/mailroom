@@ -31,7 +31,9 @@ describe('TimeZoneForm', () => {
     renderSignedIn(<TimeZoneForm />, { username: 'alice', is_admin: false, time_zone: 'Europe/Rome', mark_read_subfolders: true, index_max_age_days: null, conversations: true, undo_send_seconds: 10 })
     const picker = screen.getByRole('combobox', { name: 'Time zone' })
     expect(picker).toHaveValue('Europe/Rome')
-    expect(picker).toHaveAccessibleDescription('Mailroom writes your dates in this time zone.')
+    expect(picker).toHaveAccessibleDescription(
+      "Mailroom writes your dates in this time zone. Default: the time zone of the browser you first signed in with (UTC until then)",
+    )
     expect(screen.getByRole('option', { name: 'America/New York' })).toHaveValue('America/New_York')
 
     await userEvent.selectOptions(picker, 'Asia/Tokyo')

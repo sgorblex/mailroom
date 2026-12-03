@@ -11,7 +11,9 @@ import { useMailLayer } from '@/auth/auth-context.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Switch } from '@/components/ui/switch.tsx'
 import { READ_ON_MOUNT, signaturesKey } from '@/mail/queries.ts'
+import { SETTING_DEFAULTS } from '@/settings/defaults.ts'
 import type { AccountSectionProps } from '@/settings/registry.ts'
+import { DefaultHint } from '@/settings/setting-parts.tsx'
 import { EditorRow, ROW_BUTTON, SettingRow } from '@/settings/setting-row.tsx'
 
 /**
@@ -228,6 +230,7 @@ export function AccountRunFilters({ account }: AccountSectionProps): ReactElemen
   const [error, setError] = useState<string | null>(null)
   const [runFilters, setRunFiltersState] = useState(account.run_filters === true)
   const hintId = `account-${String(account.id)}-run-filters-hint`
+  const defaultId = `account-${String(account.id)}-run-filters-default`
 
   async function toggle(): Promise<void> {
     setPending(true)
@@ -245,12 +248,17 @@ export function AccountRunFilters({ account }: AccountSectionProps): ReactElemen
     <SettingRow
       titleId={`account-run-filters-${String(account.id)}-title`}
       title={t('accounts.runFilters')}
-      description={<p id={hintId}>{runFilters ? t('accounts.runFiltersOnHint') : t('accounts.runFiltersOffHint')}</p>}
+      description={
+        <>
+          <p id={hintId}>{runFilters ? t('accounts.runFiltersOnHint') : t('accounts.runFiltersOffHint')}</p>
+          <DefaultHint id={defaultId} value={SETTING_DEFAULTS.run_filters ? t('settings.on') : t('settings.off')} />
+        </>
+      }
       control={
         <Switch
           checked={runFilters}
           aria-label={t('accounts.runFiltersOn', { account: account.display_name })}
-          aria-describedby={hintId}
+          aria-describedby={`${hintId} ${defaultId}`}
           disabled={pending}
           onCheckedChange={() => void toggle()}
         />

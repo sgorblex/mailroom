@@ -9,6 +9,8 @@ import { Input } from '@/components/ui/input.tsx'
 import { formatDay } from '@/lib/format.ts'
 import { ACCOUNT_NOT_FOUND, mailErrorMessage } from '@/mail/messages.ts'
 import { READ_ON_MOUNT, vacationKey } from '@/mail/queries.ts'
+import { SETTING_DEFAULTS } from '@/settings/defaults.ts'
+import { DefaultHint } from '@/settings/setting-parts.tsx'
 import { EditorRow, SELECT } from '@/settings/setting-row.tsx'
 
 // TipTap is most of the editor's weight: the profile loads without it.
@@ -126,6 +128,7 @@ function VacationForm({ account, saved }: { account: Account; saved: VacationRep
         <input
           type="checkbox"
           className="mt-0.5"
+          aria-describedby={`${id}-default`}
           checked={enabled}
           onChange={(event) => {
             setEnabled(event.target.checked)
@@ -134,6 +137,7 @@ function VacationForm({ account, saved }: { account: Account; saved: VacationRep
         />
         {t('vacation.enabled')}
       </label>
+      <DefaultHint id={`${id}-default`} value={SETTING_DEFAULTS.vacation_reply ? t('settings.on') : t('settings.off')} />
       <div className="flex flex-wrap gap-3">
         <label className="flex flex-col gap-1 text-sm">
           {t('vacation.startsOn')}

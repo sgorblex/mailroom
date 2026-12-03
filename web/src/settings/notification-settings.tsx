@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -12,26 +13,42 @@ import {
   type IndexFolder,
 } from '@/api/mail.ts'
 import { Button } from '@/components/ui/button.tsx'
-import { notificationAccess, notifies, type NotificationAccess } from '@/mail/notification-choice.ts'
+import { DEFAULT_NOTIFYING, notificationAccess, notifies, notifyingFolders, type NotificationAccess } from '@/mail/notification-choice.ts'
 import { ACCOUNT_NOT_FOUND, mailErrorMessage } from '@/mail/messages.ts'
 import { ACCOUNTS_KEY, indexStatusKey, NOTIFICATIONS_KEY, READ_ON_MOUNT } from '@/mail/queries.ts'
 import { shownPath } from '@/mail/folder-tree.ts'
 import { isSameFolder } from '@/mail/triage-context.ts'
 import { indexContainers } from '@/settings/index-tree.ts'
 import { PushSettings } from '@/settings/push-settings.tsx'
-import { ROW_BUTTON, RowNote, SettingRow, SettingRows } from '@/settings/setting-row.tsx'
+import { DefaultHint, EachAccount } from '@/settings/setting-parts.tsx'
+import { EditorRow, ROW_BUTTON, RowNote, SettingRow, SettingRows } from '@/settings/setting-row.tsx'
 
 /**
  * Notifications: push on this device and the user's devices (`PushSettings`); an open tab's own
  * notifications, which push replaces on a device where it is on, with the browser's permission
- * asked only from its button here; and per account the folders whose new mail notifies (INBOX
- * until the user chooses), for push and an open tab alike. Each a row of the Notifications page.
+ * asked only from its button here; and per account, one at a time, the folders whose new mail
+ * notifies (INBOX until the user chooses), for push and an open tab alike, folded behind their
+ * count. Each a row of the Notifications page.
  */
+
+const FEW = 3
+
+/** The first few of `names` and how many more there are, in a line. */
+function fewNames(t: TFunction, names: readonly string[]): string {
+  const few = names.slice(0, FEW).join(', ')
+  return names.length > FEW ? t('settings.folded.more', { names: few, count: names.length - FEW }) : few
+}
+
 export function NotificationSettings(): ReactElement {
   const { t } = useTranslation()
   const [access, setAccess] = useState<NotificationAccess>(notificationAccess)
   const accounts = useQuery({ queryKey: ACCOUNTS_KEY, queryFn: ({ signal }) => listAccounts(signal), ...READ_ON_MOUNT })
   const chosen = useQuery({ queryKey: NOTIFICATIONS_KEY, queryFn: ({ signal }) => readNotificationFolders(signal), ...READ_ON_MOUNT })
+  // What notifies across the accounts, as chosen (INBOX for an account with no choice of its own).
+  const notifyingNames =
+    chosen.data === undefined || accounts.data === undefined
+      ? null
+      : accounts.data.flatMap((account) => notifyingFolders(chosen.data, account.id))
 
   async function allow(): Promise<void> {
     setAccess(await Notification.requestPermission())
@@ -68,13 +85,15 @@ export function NotificationSettings(): ReactElement {
             )
           }
         />
-        <SettingRow
+        <EditorRow
           level={4}
           titleId="notification-folders"
           title={t('notificationSettings.foldersTitle')}
           description={
             <>
               <p>{t('notificationSettings.foldersIntro')}</p>
+              {notifyingNames !== null && notifyingNames.length > 0 && <p className="truncate">{fewNames(t, [...new Set(notifyingNames)])}</p>}
+              <DefaultHint value={DEFAULT_NOTIFYING.join(', ')} />
               {(accounts.isError || chosen.isError) && (
                 <p role="alert" className="text-destructive">
                   {apiErrorMessage(accounts.error ?? chosen.error, t('desktopNotifications.loadFailed'))}
@@ -82,10 +101,24 @@ export function NotificationSettings(): ReactElement {
               )}
             </>
           }
+          open={
+            notifyingNames === null
+              ? t('settings.show')
+              : t('notificationSettings.foldersButton', { count: notifyingNames.length })
+          }
         >
-          {chosen.data !== undefined &&
-            accounts.data?.map((account) => <AccountFolders key={account.id} account={account} chosen={chosen.data} />)}
-        </SettingRow>
+          {() =>
+            chosen.data !== undefined &&
+            accounts.data !== undefined && (
+              <div className="flex flex-col gap-3">
+                <EachAccount accounts={accounts.data} label={t('settings.accountFor.notifications')}>
+                  {(account) => <AccountFolders account={account} chosen={chosen.data} />}
+                </EachAccount>
+                <p className="text-xs text-muted-foreground">{t('desktopNotifications.indexedOnly')}</p>
+              </div>
+            )
+          }
+        </EditorRow>
       </SettingRows>
     </section>
   )
@@ -112,7 +145,7 @@ function AccountFolders({ account, chosen }: { account: Account; chosen: Account
   })
   const [saving, setSaving] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
-  const current = chosen.find((each) => each.account_id === account.id)?.folders ?? ['INBOX']
+  const current = notifyingFolders(chosen, account.id)
 
   async function toggle(path: string, on: boolean): Promise<void> {
     setSaving(true)
@@ -135,6 +168,7 @@ function AccountFolders({ account, chosen }: { account: Account; chosen: Account
   const gmail = status.data?.gmail === true
   const folders = status.data?.folders.filter((folder) => notifying(folder, gmail))
   const containers = indexContainers(status.data?.folders ?? [], gmail)
+  const chosenHere = folders?.filter((folder) => notifies(chosen, account.id, folder.path)) ?? []
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
       <h5 id={headingId} className="text-sm">
@@ -149,6 +183,10 @@ function AccountFolders({ account, chosen }: { account: Account; chosen: Account
       {folders?.length === 0 && <p className="text-sm text-muted-foreground">{t('desktopNotifications.noFolders')}</p>}
       {folders !== undefined && folders.length > 0 && (
         <>
+          <p className="text-sm text-muted-foreground">
+            {t('notificationSettings.foldedSummary', { count: chosenHere.length, total: folders.length })}
+            {chosenHere.length > 0 && `: ${fewNames(t, chosenHere.map((folder) => shownPath(folder.path, folder.delimiter, containers)))}`}
+          </p>
           <ul
             aria-label={t('desktopNotifications.folders', { account: account.display_name })}
             className="flex flex-col divide-y rounded-lg border"
@@ -171,7 +209,6 @@ function AccountFolders({ account, chosen }: { account: Account; chosen: Account
               )
             })}
           </ul>
-          <p className="text-xs text-muted-foreground">{t('desktopNotifications.indexedOnly')}</p>
         </>
       )}
       {failure !== null && (

@@ -3,7 +3,7 @@ import { useId, useMemo, useState, type ReactElement, type SubmitEvent } from 'r
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 
-import type { Account } from '@/api/accounts.ts'
+import { listAccounts, type Account } from '@/api/accounts.ts'
 import { apiErrorMessage } from '@/api/http.ts'
 import { INDEX_MAX_AGE_DAYS, readIndexStatus, setIndexFolder, type IndexFolder, type IndexStatus } from '@/api/mail.ts'
 import { useAuth, useTimeZone } from '@/auth/auth-context.ts'
@@ -11,9 +11,10 @@ import { ConfirmRemoval } from '@/components/confirm-removal.tsx'
 import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
 import { formatDateTime, formatDay } from '@/lib/format.ts'
-import { INDEX_KEY, INDEXING_POLL_MS, indexStatusKey, READ_ON_MOUNT } from '@/mail/queries.ts'
+import { ACCOUNTS_KEY, INDEX_KEY, INDEXING_POLL_MS, indexStatusKey, READ_ON_MOUNT } from '@/mail/queries.ts'
 import { ACCOUNT_NOT_FOUND, mailCodeMessage, mailErrorMessage } from '@/mail/messages.ts'
-import { ROW_BUTTON, SettingRow } from '@/settings/setting-row.tsx'
+import { DefaultHint } from '@/settings/setting-parts.tsx'
+import { EditorRow, ROW_BUTTON, SettingRow } from '@/settings/setting-row.tsx'
 
 import { filterTree, indexTree, isSwitchable, matchingSwitchable, switchableUnder, tickState, type IndexNode } from './index-tree.ts'
 
@@ -21,17 +22,24 @@ type Outcome = { kind: 'idle' } | { kind: 'saved' } | { kind: 'failed'; message:
 
 /**
  * How far back the mail index keeps mail, the user's own limit for every account: a row of the
- * accounts' page. Which folders it keeps is each account's (`IndexedFolders`).
+ * accounts' page. Which folders it keeps is each account's (`IndexedFolders`). Its cap is the
+ * instance's, which an account's index status says.
  */
 export function IndexAgeLimit(): ReactElement {
-  return <AgeLimitForm />
+  const accounts = useQuery({ queryKey: ACCOUNTS_KEY, queryFn: ({ signal }) => listAccounts(signal), ...READ_ON_MOUNT })
+  const cap = useIndexStatus(accounts.data?.[0]?.id).data?.max_age_cap_days
+  return <AgeLimitForm cap={cap} />
 }
 
-/** An account's index status, read again while a folder waits to be indexed. */
-function useIndexStatus(accountId: Account['id']): UseQueryResult<IndexStatus> {
+/**
+ * An account's index status, read again while a folder waits to be indexed; nothing without an
+ * account. Its cap is the instance's, the same for every account.
+ */
+function useIndexStatus(accountId: Account['id'] | undefined): UseQueryResult<IndexStatus> {
   return useQuery({
-    queryKey: indexStatusKey(accountId),
-    queryFn: ({ signal }) => readIndexStatus(accountId, signal),
+    queryKey: indexStatusKey(accountId ?? 0),
+    queryFn: ({ signal }) => readIndexStatus(accountId ?? 0, signal),
+    enabled: accountId !== undefined,
     ...READ_ON_MOUNT,
     refetchInterval: (query) =>
       query.state.data?.folders.some((folder) => folder.state === 'pending' || folder.state === 'syncing') === true
@@ -40,8 +48,11 @@ function useIndexStatus(accountId: Account['id']): UseQueryResult<IndexStatus> {
   })
 }
 
-/** The user's own age limit; empty, none. */
-function AgeLimitForm(): ReactElement {
+/**
+ * The user's own age limit; empty, the instance's cap (`cap`, `null` for none, unknown while no
+ * account's status says it) is the only one.
+ */
+function AgeLimitForm({ cap }: { cap: number | null | undefined }): ReactElement {
   const { t } = useTranslation()
   const auth = useAuth()
   const queryClient = useQueryClient()
@@ -70,7 +81,21 @@ function AgeLimitForm(): ReactElement {
       <SettingRow
         titleId="mail-index-days-title"
         title={<label htmlFor="mail-index-days">{t('mailIndex.maxAge')}</label>}
-        description={<p id="mail-index-days-hint">{t('mailIndex.maxAgeHint')}</p>}
+        description={
+          <>
+            <p id="mail-index-days-hint">{t('mailIndex.maxAgeHint')}</p>
+            <DefaultHint
+              id="mail-index-days-default"
+              value={
+                cap === undefined
+                  ? t('mailIndex.noOwnLimitDefault')
+                  : cap === null
+                    ? t('mailIndex.noLimitDefault')
+                    : t('mailIndex.capDefault', { count: cap })
+              }
+            />
+          </>
+        }
         control={
           <>
             <Input
@@ -82,8 +107,15 @@ function AgeLimitForm(): ReactElement {
               step={1}
               className="w-56 max-w-full pointer-coarse:h-11"
               value={days}
+              placeholder={
+                cap === undefined ? t('mailIndex.noOwnLimit') : cap === null ? t('mailIndex.noLimit') : t('mailIndex.capPlaceholder', { count: cap })
+              }
               aria-invalid={outcome.kind === 'failed'}
-              aria-describedby={outcome.kind === 'failed' ? 'mail-index-days-hint mail-index-error' : 'mail-index-days-hint'}
+              aria-describedby={
+                outcome.kind === 'failed'
+                  ? 'mail-index-days-hint mail-index-days-default mail-index-error'
+                  : 'mail-index-days-hint mail-index-days-default'
+              }
               onChange={(event) => {
                 setDays(event.target.value)
                 setOutcome({ kind: 'idle' })
@@ -146,16 +178,16 @@ function folderState(t: TFunction, language: string, timeZone: string | undefine
 }
 
 /**
- * One account's indexed folders, a row of its page: how far back the index goes, and below it the
- * folders as a tree with each folder's sync state and counts, narrowed by a filter. A folder off
- * the index is read live.
+ * One account's indexed folders, a row of its page: how much the index keeps of it and how many
+ * folders, the folders themselves folded behind their count: a tree with each folder's sync state
+ * and counts, narrowed by a filter. A folder off the index is read live.
  */
 export function IndexedFolders({ account }: { account: Account }): ReactElement {
   const { t } = useTranslation()
   const status = useIndexStatus(account.id)
   const data = status.data
   return (
-    <SettingRow
+    <EditorRow
       titleId={`mail-index-${String(account.id)}-title`}
       title={t('settings.sections.index.title')}
       description={
@@ -167,17 +199,28 @@ export function IndexedFolders({ account }: { account: Account }): ReactElement 
             </p>
           )}
           {data !== undefined && (
-            <p>
-              {data.max_age_days === null ? t('mailIndex.everyMessage') : t('mailIndex.lastDays', { count: data.max_age_days })}
-              {data.max_age_cap_days !== null && ` ${t('mailIndex.cap', { count: data.max_age_cap_days })}`}
-              {data.gmail && ` ${t('mailIndex.gmail')}`}
-            </p>
+            <>
+              <p>
+                {t('mailIndex.foldedSummary', {
+                  count: data.folders.filter((folder) => folder.enabled).length,
+                  total: data.folders.length,
+                })}
+              </p>
+              <p>
+                {data.max_age_days === null ? t('mailIndex.everyMessage') : t('mailIndex.lastDays', { count: data.max_age_days })}
+                {data.max_age_cap_days !== null && ` ${t('mailIndex.cap', { count: data.max_age_cap_days })}`}
+                {data.gmail && ` ${t('mailIndex.gmail')}`}
+              </p>
+            </>
           )}
+          {/* Which folders it keeps when the user has chosen none. */}
+          <DefaultHint value={t('mailIndex.foldersDefault')} />
         </>
       }
+      open={data === undefined ? t('mailIndex.showFolders') : t('mailIndex.foldersButton', { count: data.folders.length })}
     >
-      {data !== undefined && <IndexTree account={account} status={data} />}
-    </SettingRow>
+      {() => data !== undefined && <IndexTree account={account} status={data} />}
+    </EditorRow>
   )
 }
 

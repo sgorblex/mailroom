@@ -22,7 +22,10 @@ function stubApi(refusal?: Response, held: Record<string, unknown> = {}): Return
     password_sign_in_forced: false,
     ...held,
   }
-  const fetchMock = vi.fn((_path: string, init?: RequestInit) => {
+  const fetchMock = vi.fn((path: string, init?: RequestInit) => {
+    if (path === `${PATH}/defaults`) {
+      return Promise.resolve(json(200, { audit_retention_days: 90, session_ip: 'partial', external_sign_in_only: false }))
+    }
     if (init?.method === 'PUT') {
       if (refusal !== undefined) {
         return Promise.resolve(refusal)
@@ -92,7 +95,17 @@ describe('InstanceSettingsForm', () => {
     await userEvent.type(days, '3651')
     await userEvent.click(screen.getByRole('button', { name: 'Save settings' }))
     expect(days).toBeInvalid()
-    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === 'PUT')).toHaveLength(0)
+  })
+
+  it("shows each setting's default, from the API", async () => {
+    stubApi(undefined, { audit_retention_days: 30, session_ip: 'full', external_sign_in_only: true })
+    render(<InstanceSettingsForm />)
+    expect(await screen.findByLabelText('Days the activity is kept')).toHaveAccessibleDescription(/Default: 90 days$/)
+    expect(screen.getByLabelText('IP address of a signed-in session')).toHaveAccessibleDescription(
+      /Default: Partial: the last part hidden$/,
+    )
+    expect(screen.getByRole('checkbox', { name: 'External sign-in only' })).toHaveAccessibleDescription(/Default: off$/)
   })
 
   it('says a save was refused and keeps what was typed', async () => {

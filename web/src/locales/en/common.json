@@ -286,7 +286,9 @@
     "externalOverridden": "It has no effect now: the server's environment keeps passwords working (MAILROOM_PASSWORD_SIGN_IN=on).",
     "save": "Save settings",
     "saved": "Saved.",
-    "saveFailed": "Could not save the instance settings."
+    "saveFailed": "Could not save the instance settings.",
+    "days_one": "{{count}} day",
+    "days_other": "{{count}} days"
   },
   "accounts": {
     "title": "Mail accounts",
@@ -459,7 +461,8 @@
     "label": "Time zone",
     "save": "Save time zone",
     "saved": "Time zone saved.",
-    "saveFailed": "Could not save the time zone."
+    "saveFailed": "Could not save the time zone.",
+    "default": "the time zone of the browser you first signed in with (UTC until then)"
   },
   "markRead": {
     "title": "Mark all as read",
@@ -543,7 +546,8 @@
       "mute": "Mute conversation"
     },
     "saved": "Saved.",
-    "saveFailed": "Could not save this choice."
+    "saveFailed": "Could not save this choice.",
+    "swipeDefault": "{{left}} to the left, {{right}} to the right"
   },
   "conversations": {
     "title": "Conversations",
@@ -583,7 +587,7 @@
   },
   "mailIndex": {
     "maxAge": "Days of mail to index",
-    "maxAgeHint": "Older messages are not indexed and stay readable from the server. Leave it empty for no limit.",
+    "maxAgeHint": "Older messages are not indexed and stay readable from the server. Leave it empty for no limit of your own.",
     "save": "Save",
     "saved": "Saved.",
     "saveFailed": "Could not save this limit.",
@@ -622,13 +626,29 @@
     "ready_one": "{{count}} message indexed, {{unread}} unread",
     "ready_other": "{{count}} messages indexed, {{unread}} unread",
     "since": "since {{day}}",
-    "synced": "updated {{when}}"
+    "synced": "updated {{when}}",
+    "noLimit": "No limit",
+    "noLimitDefault": "no limit",
+    "noOwnLimit": "None of your own",
+    "noOwnLimitDefault": "none of your own (the server's cap, if any, applies)",
+    "capPlaceholder_one": "The server's cap: a day",
+    "capPlaceholder_other": "The server's cap: {{count}} days",
+    "capDefault_one": "none of your own: the server's cap of a day",
+    "capDefault_other": "none of your own: the server's cap of {{count}} days",
+    "foldersDefault": "every folder but Junk; on Gmail Trash too is left out, elsewhere All Mail and Flagged",
+    "foldedSummary": "Indexed: {{count}} of {{total}} folders",
+    "showFolders": "Show folders",
+    "foldersButton_one": "{{count}} folder",
+    "foldersButton_other": "{{count}} folders"
   },
   "notificationSettings": {
     "title": "Notifications",
     "intro": "New mail in the folders chosen below is notified: by push on the devices where you turn it on, even with Mailroom closed, and otherwise by an open Mailroom tab.",
     "foldersTitle": "Folders that notify",
-    "foldersIntro": "These folders apply everywhere: to push on every device and to an open tab."
+    "foldersIntro": "These folders apply everywhere: to push on every device and to an open tab.",
+    "foldedSummary": "Notifying: {{count}} of {{total}} folders",
+    "foldersButton_one": "{{count}} folder, change",
+    "foldersButton_other": "{{count}} folders, change"
   },
   "desktopNotifications": {
     "title": "While Mailroom is open",
@@ -1084,6 +1104,15 @@
         "title": "Days of mail to index",
         "keywords": "index search how far back days age limit"
       }
+    },
+    "default": "Default: {{value}}",
+    "on": "on",
+    "off": "off",
+    "accountFor": {
+      "notifications": "Account for folders that notify"
+    },
+    "folded": {
+      "more": "{{names}} and {{count}} more"
     },
     "edit": "Edit",
     "change": "Change",
