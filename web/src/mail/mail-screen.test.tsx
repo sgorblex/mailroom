@@ -762,45 +762,120 @@ describe('MailScreen', () => {
     })
   })
 
-  it('opens HTML mail as HTML, and remembers a switch for its sender', async () => {
+  it('reads one message as text, and remembers the sender only when the offer is accepted', async () => {
     const fake = state()
     const later = inbox[5] ?? messageItem(WORK, 'INBOX', 0)
     fake.views[html.ref] = messageView(html, { has_html: true })
     fake.views[later.ref] = messageView(later, { from: html.from, has_html: true })
     const fetchMock = stubMailApi(fake)
     renderMailApp(`/mail?message=${html.ref}`)
+    const sender = html.from.address
 
     expect(await screen.findByTitle(`HTML version of ${html.subject}`)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'HTML' })).toHaveAttribute('aria-pressed', 'true')
     await userEvent.click(screen.getByRole('button', { name: 'Text' }))
     expect(await screen.findByText(`Body of ${html.subject}`)).toBeInTheDocument()
-    await waitFor(() => {
-      expect(bodiesTo(fetchMock, '/api/v1/mail/sender-views')).toEqual([{ ref: html.ref, view: 'text' }])
-    })
+    // This message only: nothing is remembered, and the offer is announced.
+    const status = screen.getByText('Shown as text for this message only.').closest('[role="status"]')
+    expect(status).not.toBeNull()
+    expect(bodiesTo(fetchMock, '/api/v1/mail/sender-views')).toEqual([])
 
-    // Another message from the same sender opens as text; HTML there forgets the sender.
+    await userEvent.click(screen.getByRole('button', { name: `Always read mail from ${sender} as text` }))
+    expect(await screen.findByText(`Mail from ${sender} opens as text from now on.`)).toBeInTheDocument()
+    expect(bodiesTo(fetchMock, '/api/v1/mail/sender-views')).toEqual([{ ref: html.ref, view: 'text' }])
+
+    // Another message from the same sender opens as text, with no offer.
     await userEvent.click(within(await messagesList()).getByRole('link', { name: new RegExp(later.subject) }))
     expect(await screen.findByText(`Body of ${later.subject}`)).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'HTML' }))
-    expect(await screen.findByTitle(`HTML version of ${later.subject}`)).toBeInTheDocument()
-    await waitFor(() => {
-      expect(bodiesTo(fetchMock, '/api/v1/mail/sender-views')).toEqual([
-        { ref: html.ref, view: 'text' },
-        { ref: later.ref, view: 'html' },
-      ])
-    })
+    expect(screen.queryByRole('button', { name: /Always read mail from/ })).not.toBeInTheDocument()
   })
 
-  it('says when a switch could not be remembered, and keeps it for this message', async () => {
+  it('switches a remembered sender\'s message to HTML alone, and forgets the sender only when the offer is accepted', async () => {
+    const fake = state()
+    fake.views[html.ref] = messageView(html, { has_html: true, preferred_view: 'text' })
+    const fetchMock = stubMailApi(fake)
+    renderMailApp(`/mail?message=${html.ref}`)
+    const sender = html.from.address
+
+    expect(await screen.findByText(`Body of ${html.subject}`)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'HTML' }))
+    expect(await screen.findByTitle(`HTML version of ${html.subject}`)).toBeInTheDocument()
+    expect(screen.getByText('Shown as HTML for this message only.')).toBeInTheDocument()
+    expect(bodiesTo(fetchMock, '/api/v1/mail/sender-views')).toEqual([])
+
+    await userEvent.click(screen.getByRole('button', { name: `Stop reading mail from ${sender} as text` }))
+    expect(await screen.findByText(`Mail from ${sender} opens as HTML again.`)).toBeInTheDocument()
+    expect(bodiesTo(fetchMock, '/api/v1/mail/sender-views')).toEqual([{ ref: html.ref, view: 'html' }])
+    expect(fake.views[html.ref]?.preferred_view).toBe('html')
+  })
+
+  it('dismisses the offer without remembering anything, and offers again on the next switch', async () => {
+    const fake = state()
+    fake.views[html.ref] = messageView(html, { has_html: true })
+    const fetchMock = stubMailApi(fake)
+    renderMailApp(`/mail?message=${html.ref}`)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Text' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Not now' }))
+    expect(screen.queryByText('Shown as text for this message only.')).not.toBeInTheDocument()
+    expect(screen.getByText(`Body of ${html.subject}`)).toBeInTheDocument()
+
+    // Back to HTML: nothing to forget, so no offer; Text again offers again.
+    await userEvent.click(screen.getByRole('button', { name: 'HTML' }))
+    expect(screen.queryByRole('button', { name: 'Not now' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Text' }))
+    expect(screen.getByText('Shown as text for this message only.')).toBeInTheDocument()
+    expect(bodiesTo(fetchMock, '/api/v1/mail/sender-views')).toEqual([])
+  })
+
+  it('says nothing of an answer that lands after the view was switched again', async () => {
+    let answer = (): void => undefined
+    const held = new Promise<void>((done) => {
+      answer = done
+    })
+    const fake = state({ hold: (request) => (request === 'POST /api/v1/mail/sender-views' ? held : undefined) })
+    fake.views[html.ref] = messageView(html, { has_html: true })
+    stubMailApi(fake)
+    renderMailApp(`/mail?message=${html.ref}`)
+    const sender = html.from.address
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Text' }))
+    await userEvent.click(screen.getByRole('button', { name: `Always read mail from ${sender} as text` }))
+    // Back to HTML while the sender's view is being saved.
+    await userEvent.click(screen.getByRole('button', { name: 'HTML' }))
+    await act(async () => {
+      answer()
+      await held
+    })
+    expect(await screen.findByTitle(`HTML version of ${html.subject}`)).toBeInTheDocument()
+    expect(screen.queryByText(`Mail from ${sender} opens as text from now on.`)).not.toBeInTheDocument()
+  })
+
+  it("offers nothing on the user's own message: its sender is the user", async () => {
+    const sent = messageItem(WORK, 'Sent Messages', 40, { subject: 'Mine' })
+    const fake = state()
+    fake.messages['1/Sent Messages'] = [sent]
+    fake.views[sent.ref] = messageView(sent, { has_html: true })
+    stubMailApi(fake)
+    renderMailApp(`/mail?account=1&folder=Sent%20Messages&message=${sent.ref}`)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Text' }))
+    expect(await screen.findByText(`Body of ${sent.subject}`)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Always read mail from/ })).not.toBeInTheDocument()
+    expect(screen.queryByText('Shown as text for this message only.')).not.toBeInTheDocument()
+  })
+
+  it('says when the sender could not be remembered, and keeps the switch for this message', async () => {
     const fake = state({ refuse: { 'POST /api/v1/mail/sender-views': refusal(502, 'unavailable') } })
     fake.views[html.ref] = messageView(html, { has_html: true })
     stubMailApi(fake)
     renderMailApp(`/mail?message=${html.ref}`)
 
     await userEvent.click(await screen.findByRole('button', { name: 'Text' }))
-    expect(await screen.findByText(`Body of ${html.subject}`)).toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('button', { name: /Always read mail from/ }))
     const article = screen.getByRole('heading', { name: html.subject }).closest('article')
     expect(await within(article ?? document.body).findByRole('alert')).toHaveTextContent(/\S/)
+    expect(screen.getByText(`Body of ${html.subject}`)).toBeInTheDocument()
   })
 
   it('shows HTML only in an iframe of the HTML document, sandboxed without scripts or same origin', async () => {

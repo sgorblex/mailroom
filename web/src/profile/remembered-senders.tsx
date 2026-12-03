@@ -38,7 +38,7 @@ export function RemoteSenders(): ReactElement {
 
 /**
  * The senders whose mail opens as text rather than HTML, each removable. They are added from a
- * message, by choosing Text, and removed by choosing HTML there too.
+ * message, by accepting the offer that choosing Text makes, and removed by the one HTML makes there.
  */
 export function TextSenders(): ReactElement {
   const { t } = useTranslation()

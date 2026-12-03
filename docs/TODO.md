@@ -386,8 +386,8 @@ To discuss before this milestone starts; none of it is decided.
 - [ ] **Preload cold screens** — a screen never opened yet (Filters, say) has its code and data
       fetched in the background.
 - [ ] **Find a filter** — rule sets searchable, and easier to navigate when there are many.
-- [ ] **Read as text, per sender** (proposal) — switching a message to text offers to remember it
-      for the sender, as *Show remote images* does, instead of remembering it at once.
+- [x] **Read as text, per sender** — switching a message to text switches it alone and offers to
+      remember it for the sender; HTML on a remembered sender's message offers to forget it.
 - [ ] **Defaults shown in settings** — each setting's default in its help text or as the empty
       field's placeholder.
 - [ ] **Folder lists folded in settings** — collapsible, so the Profile needs less scrolling.

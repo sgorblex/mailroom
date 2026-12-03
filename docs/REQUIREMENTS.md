@@ -53,10 +53,11 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
 - **Remote images.** Each user lists on their *Profile* page the senders whose remote images
   they always show, and removes them there; a sender is added only from a message whose DMARC
   passed ([`requirements/mail-client.md`](requirements/mail-client.md) — *Remote content*).
-- **Read as text.** A message with HTML opens in it; choosing Text on one remembers its sender,
-  whose mail then opens as text, and choosing HTML forgets it. Each user lists those senders on
-  their *Profile* page and removes them there
-  ([`requirements/mail-client.md`](requirements/mail-client.md) — *Sender views*).
+- **Read as text.** A message with HTML opens in it; choosing Text switches that message alone
+  and offers to remember its sender (not on the user's own mail), whose mail then opens as text;
+  choosing HTML there offers to forget it. Each user lists those senders on their *Profile* page
+  and removes them there ([`requirements/mail-client.md`](requirements/mail-client.md) —
+  *Sender views*).
 - **Appearance.** Each user picks on their *Profile* page the web's theme (light, dark, or as the
   device), its accent colour (teal by default, blue, violet, green, terracotta or rose), its text
   size (small, default, large), the page the web opens on (Home, or Mail, Filters, Accounts or

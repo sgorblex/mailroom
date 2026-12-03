@@ -213,8 +213,8 @@ export function setCachedReadFlags(
 
 /**
  * What the server remembers of the sender of the message `ref` changed (its remote images shown,
- * the view it opens in): that message's cached reads take `fields`, and the sender's other
- * messages are read again when they open.
+ * the view it opens in): that message's cached reads take `fields`, the sender's other messages
+ * open now take a changed view, and the others of the sender are read again when they open.
  */
 export function senderChanged(
   queryClient: QueryClient,
@@ -229,6 +229,10 @@ export function senderChanged(
     const data = query.state.data as OpenedMessage | undefined
     if (query.queryKey[2] === 0 && data?.view.ref === ref) {
       queryClient.setQueryData<OpenedMessage>(query.queryKey, { ...data, view: { ...data.view, ...fields } })
+    } else if (fields.preferred_view !== undefined && query.isActive() && data?.view !== undefined && fromSender(data.view)) {
+      // The sender's other messages open now (a conversation's) offer what fits the new view; their
+      // remote images, read without, wait for a fresh read.
+      queryClient.setQueryData<OpenedMessage>(query.queryKey, { ...data, view: { ...data.view, preferred_view: fields.preferred_view } })
     }
   }
   queryClient.removeQueries({

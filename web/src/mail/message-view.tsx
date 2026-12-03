@@ -199,30 +199,48 @@ function LoadedMessage({
   const timeZone = useTimeZone()
   // HTML first, unless the user reads its sender as text; an empty text body opens on the HTML.
   const [html, setHtml] = useState(view.has_html && (view.preferred_view === 'html' || view.text.content === ''))
+  const [offer, setOffer] = useState<SenderNotice | null>(null)
+  const [answering, setAnswering] = useState(false)
   const [viewFailure, setViewFailure] = useState<string | null>(null)
-  const lastChoice = useRef<Promise<void>>(Promise.resolve())
   const queryClient = useQueryClient()
+  const sender = view.from?.address
+  const remembered = view.preferred_view === 'text'
+  // Each switch or dismissal: an answer landing after one is about an offer no longer shown.
+  const shownOffer = useRef(0)
 
-  // A switch is remembered for the sender: Text from now on, or HTML again.
+  // A switch is for this message only: it offers to remember Text for the sender, or to forget it
+  // when the sender is remembered and HTML is chosen; the offer goes with the next switch.
   function choose(showHtml: boolean): void {
     if (showHtml === html) {
       return
     }
     setHtml(showHtml)
     setViewFailure(null)
-    if (view.from === null) {
-      return
-    }
-    // One after another, so the server keeps the last choice whatever order requests land in.
-    const chosen = showHtml ? 'html' : 'text'
-    const address = view.from.address
-    lastChoice.current = lastChoice.current
-      .then(() => chooseSenderView(view.ref, chosen))
+    shownOffer.current += 1
+    // Not for the user's own messages (Sent, Drafts): their sender is the user.
+    setOffer(sender === undefined || own || showHtml !== remembered ? null : showHtml ? 'forget' : 'remember')
+  }
+
+  // Accepted, the offer becomes the sender's view (the existing sender views API), and says so.
+  function accept(chosen: SenderOffer): void {
+    setAnswering(true)
+    setViewFailure(null)
+    const preferred = chosen === 'remember' ? 'text' : 'html'
+    const asked = shownOffer.current
+    chooseSenderView(view.ref, preferred)
       .then(() => {
-        senderChanged(queryClient, view.ref, address, { preferred_view: chosen })
+        senderChanged(queryClient, view.ref, sender, { preferred_view: preferred })
+        if (asked === shownOffer.current) {
+          setOffer(chosen === 'remember' ? 'remembered' : 'forgotten')
+        }
       })
       .catch((error: unknown) => {
-        setViewFailure(mailErrorMessage(t, error, t('message.senderViewFailed')))
+        if (asked === shownOffer.current) {
+          setViewFailure(mailErrorMessage(t, error, t('message.senderViewFailed')))
+        }
+      })
+      .finally(() => {
+        setAnswering(false)
       })
   }
 
@@ -293,6 +311,24 @@ function LoadedMessage({
           </Button>
         </div>
       )}
+      {view.has_html && sender !== undefined && (
+        // Always there, and in the accessibility tree while empty (not `display: none`), so what comes into it is announced.
+        <div role="status" className="empty:sr-only">
+          {offer !== null && (
+            <SenderViewOffer
+              offer={offer}
+              sender={sender}
+              answering={answering}
+              onAccept={accept}
+              onDismiss={() => {
+                shownOffer.current += 1
+                setOffer(null)
+                setViewFailure(null)
+              }}
+            />
+          )}
+        </div>
+      )}
       {viewFailure !== null && (
         <p role="alert" className="text-sm text-destructive">
           {viewFailure}
@@ -323,6 +359,61 @@ function LoadedMessage({
         <Attachments messageRef={view.ref} attachments={view.attachments} calendar={view.calendar} />
       )}
     </>
+  )
+}
+
+/** What the notice beside the switch says: an offer for the sender, or that it was taken. */
+type SenderOffer = 'remember' | 'forget'
+type SenderNotice = SenderOffer | 'remembered' | 'forgotten'
+
+/**
+ * After a switch, the offer to make it the sender's view (`remember` Text, `forget` it for HTML
+ * again), with a dismiss; once accepted, what it did. Laid out as the remote images notice.
+ */
+function SenderViewOffer({
+  offer,
+  sender,
+  answering,
+  onAccept,
+  onDismiss,
+}: {
+  offer: SenderNotice
+  sender: string
+  answering: boolean
+  onAccept: (offer: SenderOffer) => void
+  onDismiss: () => void
+}): ReactElement {
+  const { t } = useTranslation(MAIL_NS)
+  if (offer === 'remembered' || offer === 'forgotten') {
+    return (
+      <p className="text-xs text-muted-foreground">
+        {t(offer === 'remembered' ? 'message.senderTextRemembered' : 'message.senderTextForgotten', { sender })}
+      </p>
+    )
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-md border p-3 text-sm">
+      <p className="mr-auto text-muted-foreground">
+        {t(offer === 'remember' ? 'message.textThisMessage' : 'message.htmlThisMessage')}
+      </p>
+      <Button
+        variant="outline"
+        size="sm"
+        // A long address wraps inside the card rather than reaching its edge.
+        className="h-auto min-h-8 max-w-full py-1.5 text-left whitespace-normal [overflow-wrap:anywhere] aria-disabled:opacity-50"
+        aria-disabled={answering}
+        onClick={() => {
+          if (!answering) {
+            onAccept(offer)
+          }
+        }}
+      >
+        {t(offer === 'remember' ? 'message.rememberSenderText' : 'message.forgetSenderText', { sender })}
+      </Button>
+      <Button variant="ghost" size="sm" onClick={onDismiss}>
+        {t('message.dismissSenderOffer')}
+      </Button>
+    </div>
   )
 }
 

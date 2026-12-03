@@ -571,8 +571,8 @@
   },
   "textSenders": {
     "title": "Letti come testo",
-    "intro": "I mittenti la cui posta si apre come testo invece che in HTML. Scegliere HTML su uno dei loro messaggi li toglie anche da questa lista.",
-    "none": "Ancora nessun mittente: scegli “Testo” su un messaggio in HTML per leggere come testo la posta del suo mittente."
+    "intro": "I mittenti la cui posta si apre come testo invece che in HTML. Scegliere HTML su uno dei loro messaggi propone di toglierli da questa lista.",
+    "none": "Ancora nessun mittente: scegli “Testo” su un messaggio in HTML, poi “Leggi sempre come testo la posta di …”."
   },
   "rememberedSenders": {
     "since": "Dal {{when}}",
