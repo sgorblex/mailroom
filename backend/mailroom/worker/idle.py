@@ -4,26 +4,26 @@ checks the account's folders of those rule sets (``mailroom.worker.rule_folders`
 them.
 
 ``IdleSupervisor`` runs on a thread of the worker process. It works out which folders to watch
-(``wanted_folders``): with filters, each folder the runnable ``automatic`` rule sets run on
-(``mailroom.worker.tasks.runnable_rule_sets``: enabled, on an account whose Run filters is on);
-with the mail client, at most ``INDEX_WATCHES_PER_ACCOUNT`` indexed folders per account: INBOX
-when it is on the index (on Gmail, where All Mail is the account's only row, All Mail), and the
-indexed folder a browser viewed last (``app.mail_view_interest``, until its expiry). A folder
-wanted for both gets one watch, which does both. It reconciles every ``RECONCILE_SECONDS``, and at
-once when the API announces a viewing interest on ``INTEREST_CHANNEL`` (a connection of its own
-LISTENs): it starts, stops or restarts one watch per (user, account, folder) to match. A watch
-whose account changed (server, port, TLS mode, login, password) is restarted, and one that died
-(its mailbox unreachable) is started again, backing off up to ``MAX_RETRY_SECONDS`` while it
-keeps failing.
+(``wanted_folders``), at most ``WATCHES_PER_ACCOUNT`` per account: INBOX, when the index keeps it
+(on Gmail, where All Mail is the account's only row, All Mail) or a runnable ``automatic`` rule set
+runs on it (``mailroom.worker.tasks.runnable_rule_sets``: enabled, on an account whose Run filters
+is on, an all-accounts one's included), and the indexed folder a browser viewed last
+(``app.mail_view_interest``, until its expiry). The rule sets on other folders get no watch: the
+check every 5 minutes, or the index's turn, finds their changes. INBOX wanted for both gets one
+watch, which does both; on Gmail with All Mail indexed, All Mail's watch stands for INBOX. It
+reconciles every ``RECONCILE_SECONDS``, and at once when the API announces a viewing interest on
+``INTEREST_CHANNEL`` (a connection of its own LISTENs): it starts, stops or restarts one watch per
+(user, account, folder) to match. A watch whose account changed (server, port, TLS mode, login,
+password) is restarted, and one that died (its mailbox unreachable) is started again, backing off
+up to ``MAX_RETRY_SECONDS`` while it keeps failing.
 
 Each watch is mailroom-core's ``IdleWatch`` on the user's connections from the worker's pool
-(``Mailboxes.lease``, held only to look the server's delimiter up and build the watch), on a
-connection of its own outside the pool's, implicit TLS or STARTTLS. A rule set names its folder by
-segments: the supervisor learns each account's delimiter from its watches, so a folder of several
-segments shares the index's watch once it is known. The IDLE connection never acts: a change
-queues a ``sync_folder`` job (one waiting per folder) or a ``check_rule_folders`` one (one waiting
-per account), which run one at a time per mailbox. So does every (re)connection of a watch, for
-what changed while the folder was not watched. Either tells the app's own changes from others'
+(``Mailboxes.lease``, held only to look the server's delimiter up, which proves the login, and
+build the watch), on a connection of its own outside the pool's, implicit TLS or STARTTLS. The IDLE
+connection never acts: a change queues a ``sync_folder`` job (one waiting per folder) or a
+``check_rule_folders`` one (one waiting per account, told when the change was a FETCH, for servers
+without CONDSTORE), which run one at a time per mailbox. So does every (re)connection of a watch,
+for what changed while the folder was not watched. Either tells the app's own changes from others'
 (``mailroom.filters.own``), so a chain of runs stops at its depth through what IDLE sees too.
 """
 
@@ -74,12 +74,14 @@ STOP_SECONDS: Final = 10.0
 """How long the supervisor waits, in all, for the watches it stops at once. A watch stops within
 about a second of idling, and logs out within 5; one still opening its connection (bounded by
 the connect and read timeouts) is left to end on its own: it acts on nothing once stopped."""
-INDEX_WATCHES_PER_ACCOUNT: Final = 2
-"""The index's watches on one account: its INBOX (or Gmail's All Mail) and the folder viewed last.
-Each is a connection of its own, besides the worker's pool and the rule sets' watches."""
+WATCHES_PER_ACCOUNT: Final = 2
+"""The watches on one account: its INBOX (or Gmail's All Mail) and the folder viewed last. Each
+is a connection of its own, besides the worker's pool."""
 LISTEN_POLL: Final = 1.0
 """Seconds between the interest listener's checks of the stop request, and the supervisor's
 while it waits."""
+INBOX: Final = "INBOX"
+_RECENT: Final = frozenset({"\\Recent"})
 
 
 @dataclass(frozen=True, slots=True, order=True)
@@ -89,23 +91,16 @@ class WatchedFolder:
     user_id: int
     account_id: int
     path: str
-    """As the server names it; empty while ``segments`` waits for the account's delimiter."""
-    segments: tuple[str, ...] = ()
-    """A rule set's folder of several segments, on an account whose delimiter the supervisor has
-    not learnt yet: the watch joins them with the one the server reports."""
-
-    @property
-    def name(self) -> str:
-        return self.path or "/".join(self.segments)
+    """As the server names it."""
 
 
 @dataclass(frozen=True, slots=True)
 class Reactions:
     """What a watched folder's events do."""
 
-    rule_folder: tuple[str, ...] | None = None
-    """The folder of runnable ``automatic`` rule sets, as they name it: off the index, any change
-    queues the check of the account's folders of those rule sets."""
+    rules: bool = False
+    """INBOX of runnable ``automatic`` rule sets: off the index, any change queues the check of
+    the account's folders of those rule sets."""
     index_folder: int | None = None
     """The indexed folder's id (``app.mail_index_folder``): any change queues its sync, which
     wakes the rule sets too."""
@@ -117,54 +112,51 @@ type _Account = tuple[int, int]
 
 @dataclass(frozen=True, slots=True)
 class Wanted:
-    """The folders to watch, before a rule set's folder is named as the server names it."""
+    """The folders to watch."""
 
-    rules: frozenset[tuple[int, int, tuple[str, ...]]] = frozenset()
-    """(user, account, segments) of the runnable ``automatic`` rule sets."""
+    rules: frozenset[_Account] = frozenset()
+    """The accounts whose INBOX runnable ``automatic`` rule sets run on."""
     index: Mapping[tuple[int, int, str], int] = field(default_factory=dict)
     """(user, account, path) of the indexed folders to watch, with their ids."""
+    inbox: Mapping[_Account, str] = field(default_factory=dict)
+    """The indexed folder that stands for INBOX where it is not INBOX: Gmail's All Mail."""
 
     def accounts(self) -> set[_Account]:
-        return {(user, account) for user, account, _ in self.rules} | {
-            (user, account) for user, account, _ in self.index
-        }
+        return set(self.rules) | {(user, account) for user, account, _ in self.index}
 
-    def folders(self, delimiters: Mapping[_Account, str | None]) -> dict[WatchedFolder, Reactions]:
-        """One entry per watch, a rule set's folder named with its account's delimiter when
-        ``delimiters`` has it (a folder of one segment needs none): the same folder wanted by the
-        index and a rule set is one watch, doing both."""
+    def folders(self) -> dict[WatchedFolder, Reactions]:
+        """One entry per watch: INBOX wanted by the index and a rule set is one watch, doing
+        both."""
         wanted = {
             WatchedFolder(user, account, path): Reactions(index_folder=folder_id)
             for (user, account, path), folder_id in self.index.items()
         }
-        for user, account, segments in sorted(self.rules):
-            if len(segments) == 1:
-                folder = WatchedFolder(user, account, segments[0])
-            elif (user, account) in delimiters:
-                path = folder_path(segments, delimiters[user, account])
-                folder = WatchedFolder(user, account, path)
-            else:
-                folder = WatchedFolder(user, account, "", segments)
-            wanted[folder] = replace(wanted.get(folder, Reactions()), rule_folder=segments)
+        for user, account in sorted(self.rules):
+            folder = WatchedFolder(user, account, self.inbox.get((user, account), INBOX))
+            wanted[folder] = replace(wanted.get(folder, Reactions()), rules=True)
         return wanted
 
 
-def rule_set_folders(db: Session) -> frozenset[tuple[int, int, tuple[str, ...]]]:
-    """The folders the runnable ``automatic`` rule sets run on, an all-accounts one's INBOX on each
-    account it runs on: (user, account, segments)."""
+def inbox_rule_sets(db: Session) -> frozenset[_Account]:
+    """The accounts whose INBOX runnable ``automatic`` rule sets run on, an all-accounts one's on
+    each account it runs on: (user, account)."""
     rows = db.execute(
         runnable_rule_sets("automatic")
-        .with_only_columns(RuleSet.user_id, AccountFilterSettings.account_id, RuleSet.folder)
+        .with_only_columns(RuleSet.user_id, AccountFilterSettings.account_id)
+        .where(RuleSet.folder == [INBOX])
         .distinct()
     )
-    return frozenset((user, account, tuple(folder)) for user, account, folder in rows)
+    return frozenset((user, account) for user, account in rows)
 
 
-def index_folders(db: Session, now: datetime) -> dict[tuple[int, int, str], int]:
-    """The indexed folders to watch, at most ``INDEX_WATCHES_PER_ACCOUNT`` per account, with their
-    ids: INBOX when it is on the index (an account with no INBOX row is Gmail's, whose only row is
-    All Mail: that one), and the indexed folder a browser viewed last whose interest lasts past
-    ``now`` (a Gmail label's is All Mail's; a folder off the index has nothing to keep fresh)."""
+def index_folders(
+    db: Session, now: datetime
+) -> tuple[dict[tuple[int, int, str], int], dict[_Account, str]]:
+    """The indexed folders to watch, at most ``WATCHES_PER_ACCOUNT`` per account, with their ids:
+    INBOX when it is on the index (an account with no INBOX row is Gmail's, whose only row is All
+    Mail: that one), and the indexed folder a browser viewed last whose interest lasts past ``now``
+    (a Gmail label's is All Mail's; a folder off the index has nothing to keep fresh). Then the
+    accounts where All Mail stands for INBOX, with its path."""
     rows: dict[_Account, list[tuple[str, int, bool]]] = defaultdict(list)
     query = select(
         MailIndexFolder.user_id,
@@ -176,12 +168,15 @@ def index_folders(db: Session, now: datetime) -> dict[tuple[int, int, str], int]
     for user, account, path, folder_id, enabled in db.execute(query):
         rows[user, account].append((path, folder_id, enabled))
     wanted: dict[tuple[int, int, str], int] = {}
+    inbox: dict[_Account, str] = {}
     for (user, account), folders in rows.items():
-        inbox = [folder for folder in folders if folder[0] == "INBOX"]
-        main = inbox or (folders if len(folders) == 1 else [])
+        main = [folder for folder in folders if folder[0] == INBOX]
+        main = main or (folders if len(folders) == 1 else [])
         for path, folder_id, enabled in main:
             if enabled:
                 wanted[user, account, path] = folder_id
+                if path != INBOX:
+                    inbox[user, account] = path
     viewed = db.execute(
         select(
             MailIndexFolder.user_id,
@@ -206,15 +201,17 @@ def index_folders(db: Session, now: datetime) -> dict[tuple[int, int, str], int]
             continue
         added.add((user, account))
         wanted[user, account, path] = folder_id
-    return wanted
+    return wanted, inbox
 
 
 def wanted_folders(db: Session, now: datetime, *, rules: bool, index: bool) -> Wanted:
-    """What to watch at ``now``: the rule sets' folders with ``rules`` (filters), the index's with
-    ``index`` (the mail client)."""
+    """What to watch at ``now``: INBOX of the rule sets on it with ``rules`` (filters), the
+    index's folders with ``index`` (the mail client)."""
+    indexed, inbox = index_folders(db, now) if index else ({}, {})
     return Wanted(
-        rules=rule_set_folders(db) if rules else frozenset(),
-        index=index_folders(db, now) if index else {},
+        rules=inbox_rule_sets(db) if rules else frozenset(),
+        index=indexed,
+        inbox=inbox,
     )
 
 
@@ -249,9 +246,6 @@ class Reactor(Protocol):
     def changed(self, change: IdleChange) -> None:
         """The server announced something about the folder."""
 
-    def delimiter(self, delimiter: str | None) -> None:
-        """The account's hierarchy delimiter, as the watch looked it up."""
-
 
 def account_fingerprint(account: AccountConfig, password: str) -> str:
     """Changes when the account's IMAP server (host, port, TLS mode), login or password does: its
@@ -282,23 +276,17 @@ def watch_changes(
     return Changes(stop=stop, start=start)
 
 
-def folder_path(segments: Sequence[str], delimiter: str | None) -> str:
-    """A rule set's folder (path segments) as the server names it: joined with its hierarchy
-    delimiter, or with ``.`` (the filter engine's default) when it reports none."""
-    return (delimiter or ".").join(segments)
-
-
 def _failure_text(error: MailError) -> str:
     return f"{error.code}: {error.message}"
 
 
 class FolderWatch:
     """One folder's ``IdleWatch``, on the user's connections from the worker's pool. Its thread
-    leases them only to look the server's delimiter up (on a connection of the pool) and build the
-    ``IdleWatch``, so the pool can log that connection out once unused; then it starts the watch
-    and waits for it to end. The watch keeps the connections, which open its own connection, outside
-    the pool, even once the pool has closed them. ``reactor`` hears the delimiter, every
-    (re)connect and every change the folder announces."""
+    leases them only to look the server's delimiter up (on a connection of the pool: the login
+    fails there, with the app's code) and build the ``IdleWatch``, so the pool can log that
+    connection out once unused; then it starts the watch and waits for it to end. The watch keeps
+    the connections, which open its own connection, outside the pool, even once the pool has closed
+    them. ``reactor`` hears every (re)connect and every change the folder announces."""
 
     def __init__(
         self, mailboxes: Mailboxes, folder: WatchedFolder, revision: int, reactor: Reactor
@@ -307,7 +295,7 @@ class FolderWatch:
         self._lock = threading.Lock()
         self._idle: IdleWatch | None = None
         self._failure: str | None = None
-        name = f"idle:{folder.user_id}:{folder.account_id}:{folder.name}"
+        name = f"idle:{folder.user_id}:{folder.account_id}:{folder.path}"
         self._name = name
         self._thread = threading.Thread(
             target=self._run,
@@ -322,13 +310,11 @@ class FolderWatch:
     ) -> None:
         try:
             with mailboxes.lease(folder.user_id, revision) as connections:
-                delimiter = connections.delimiter(folder.account_id)
-                reactor.delimiter(delimiter)
-                path = folder.path or folder_path(folder.segments, delimiter)
+                connections.delimiter(folder.account_id)
                 idle = IdleWatch(
                     connections,
                     folder.account_id,
-                    path,
+                    folder.path,
                     on_change=reactor.changed,
                     on_connect=reactor.connected,
                     name=self._name,
@@ -407,41 +393,48 @@ class _FolderReactor:
         self,
         supervisor: IdleSupervisor,
         folder: WatchedFolder,
-        fingerprint: str,
         reactions: Reactions,
     ) -> None:
         self._supervisor = supervisor
         self._folder = folder
-        self._fingerprint = fingerprint
         self.reactions = reactions
 
     def connected(self) -> None:
-        self._react()
+        self._react(marked=False)
 
     def changed(self, change: IdleChange) -> None:
         if change.new_mail or change.expunged or _fetched(change):
-            self._react()
+            self._react(marked=_marked(change))
 
-    def delimiter(self, delimiter: str | None) -> None:
-        self._supervisor.learn_delimiter(self._folder, self._fingerprint, delimiter)
-
-    def _react(self) -> None:
+    def _react(self, *, marked: bool) -> None:
         reactions, folder = self.reactions, self._folder
-        if reactions.rule_folder is None and reactions.index_folder is None:
+        if not reactions.rules and reactions.index_folder is None:
             return
+        user_id, account_id = folder.user_id, folder.account_id
         try:
             with self._supervisor.sessions() as db:
                 if reactions.index_folder is not None:
                     # Its sync wakes the rule sets on it too.
-                    queue_folder_sync(db, folder.user_id, folder.account_id, reactions.index_folder)
+                    queue_folder_sync(db, user_id, account_id, reactions.index_folder)
                 else:
-                    queue_rule_folder_check(db, folder.user_id, folder.account_id, idle=True)
+                    queue_rule_folder_check(db, user_id, account_id, idle=True, marked=marked)
                 db.commit()
         except Exception:
             logger.exception(
                 "Could not queue what the folder's change asks.",
                 extra={"user_id": folder.user_id, "account_id": folder.account_id},
             )
+
+
+def _marked(change: IdleChange) -> bool:
+    """Whether ``change`` may be a mark changing, for a server without CONDSTORE: a FETCH of
+    flags but ``\\Recent`` alone (what a server may send of new mail), outside a change that
+    brought new mail; one without flags (a MODSEQ alone) only when none carried any."""
+    if change.new_mail:
+        return False
+    if change.flags:
+        return any(flags != _RECENT for flags in change.flags.values())
+    return _fetched(change)
 
 
 def _fetched(change: IdleChange) -> bool:
@@ -495,9 +488,6 @@ class IdleSupervisor:
         self._watches: dict[WatchedFolder, _Running] = {}
         self._problems: dict[WatchedFolder, str] = {}
         self._retries: dict[WatchedFolder, _Retry] = {}
-        self._delimiters: dict[_Account, tuple[str, str | None]] = {}
-        """Each account's delimiter, as a watch started with the fingerprint beside it learnt."""
-        self._delimiters_lock = threading.Lock()
         self._wake = threading.Event()
         self._clock = clock
 
@@ -579,9 +569,7 @@ class IdleSupervisor:
                 db.commit()
             wanted = wanted_folders(db, now, rules=self._rules, index=self._index)
         accounts = {account: self._target(*account) for account in sorted(wanted.accounts())}
-        delimiters = self._known_delimiters(accounts)
-        self._rename_resolved(delimiters)
-        folders = wanted.folders(delimiters)
+        folders = wanted.folders()
         targets = self._targets(folders, accounts)
         fingerprints = {folder: target.fingerprint for folder, target in targets.items()}
         now_tick = self._clock()
@@ -605,7 +593,7 @@ class IdleSupervisor:
             if retry is not None and now_tick < retry.after:
                 continue
             target = targets[folder]
-            reactor = _FolderReactor(self, folder, target.fingerprint, folders[folder])
+            reactor = _FolderReactor(self, folder, folders[folder])
             watch = self._start_watch(folder, target.revision, reactor)
             self._watches[folder] = _Running(target.fingerprint, watch, reactor)
             started += 1
@@ -616,45 +604,6 @@ class IdleSupervisor:
                 len(changes.stop),
                 started,
             )
-
-    def learn_delimiter(
-        self, folder: WatchedFolder, fingerprint: str, delimiter: str | None
-    ) -> None:
-        """Remember the delimiter a watch of ``folder``'s account, started with ``fingerprint``,
-        looked up: the account's rule set folders can then be named as the server names them."""
-        with self._delimiters_lock:
-            self._delimiters[folder.user_id, folder.account_id] = (fingerprint, delimiter)
-
-    def _known_delimiters(
-        self, accounts: Mapping[_Account, _Target | str]
-    ) -> dict[_Account, str | None]:
-        """The delimiters learnt under each account's current fingerprint; the others are
-        forgotten."""
-        with self._delimiters_lock:
-            self._delimiters = {
-                account: learnt
-                for account, learnt in self._delimiters.items()
-                if isinstance(target := accounts.get(account), _Target)
-                and target.fingerprint == learnt[0]
-            }
-            return {account: delimiter for account, (_, delimiter) in self._delimiters.items()}
-
-    def _rename_resolved(self, delimiters: Mapping[_Account, str | None]) -> None:
-        """Name a running watch of a rule set's folder as the server does, once its account's
-        delimiter is known, so it goes on rather than restarting (unless that name already has a
-        watch, which then does both)."""
-        for folder in [folder for folder in self._watches if folder.segments]:
-            account = (folder.user_id, folder.account_id)
-            if account not in delimiters:
-                continue
-            path = folder_path(folder.segments, delimiters[account])
-            named = WatchedFolder(folder.user_id, folder.account_id, path)
-            if named in self._watches:
-                continue
-            self._watches[named] = self._watches.pop(folder)
-            retry = self._retries.pop(folder, None)
-            if retry is not None:
-                self._retries[named] = retry
 
     def _note_failures(self, now: float) -> None:
         """Remember each dead watch's reason and when to try again; forget a folder whose watch
@@ -677,7 +626,7 @@ class IdleSupervisor:
             if previous is None or previous.reason != reason:
                 logger.warning(
                     "Could not watch %s: %s",
-                    folder.name,
+                    folder.path,
                     reason,
                     extra={"user_id": folder.user_id, "account_id": folder.account_id},
                 )
@@ -718,7 +667,7 @@ class IdleSupervisor:
             if self._problems.get(folder) != problem:
                 logger.warning(
                     "Cannot watch %s: %s",
-                    folder.name,
+                    folder.path,
                     problem,
                     extra={"user_id": folder.user_id, "account_id": folder.account_id},
                 )

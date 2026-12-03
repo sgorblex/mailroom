@@ -1,17 +1,19 @@
 """The light check of the folders ``automatic`` rule sets run on that the mail index does not keep
 (``check_rule_folders``): a STATUS of each, UIDNEXT and, with CONDSTORE, HIGHESTMODSEQ, against
 what the last check read (``app.rule_folder_status``). New UIDs are mail arriving; a
-HIGHESTMODSEQ that moved is a mark of some kind changing (but for what the new mail explains).
-Both wake the rule sets they concern, but what Mailroom did itself (``mailroom.filters.own``). A
-folder checked for the first time (its rule set just enabled, say), or whose UIDVALIDITY changed,
-wakes them as mail arriving would: what came meanwhile is not left unsorted.
+HIGHESTMODSEQ that moved is a mark of some kind changing (but for what the new mail explains); on
+a server without CONDSTORE, INBOX's watch hearing a FETCH of flags is. Both wake the rule sets
+they concern, but what Mailroom did itself (``mailroom.filters.own``). A folder checked for the
+first time (its rule set just enabled, say), or whose UIDVALIDITY changed, wakes them as mail
+arriving would: what came meanwhile is not left unsorted.
 
 The worker runs it every 5 minutes for each account with a runnable ``automatic`` rule set
-(``dispatch_rule_folders``), with or without the mail client, and when an IDLE watch on such a
-folder hears of a change; under the mailbox's lock, on the worker's pool: one LIST and one STATUS
-per folder, no SELECT. A folder the index keeps (on Gmail, where All Mail is indexed, INBOX and
-the user's labels' folders too, not Gmail's own such as Important or Starred) is the sync's: the
-check leaves it, and a watch's change on it queues All Mail's sync.
+(``dispatch_rule_folders``), with or without the mail client, and when the IDLE watch on INBOX
+hears of a change (``mailroom.worker.idle``: the only rule sets' folder watched); under the
+mailbox's lock, on the worker's pool: one LIST and one STATUS per folder, no SELECT. A folder the
+index keeps (on Gmail, where All Mail is indexed, INBOX and the user's labels' folders too, not
+Gmail's own such as Important or Starred) is the sync's: the check leaves it, and a watch's change
+on it queues All Mail's sync.
 """
 
 from __future__ import annotations
@@ -60,12 +62,18 @@ def rule_folders(db: Session, user_id: int, account_id: int) -> list[tuple[str, 
 
 
 def check_rule_folders(
-    db: Session, mailboxes: Mailboxes, user_id: int, account_id: int, *, idle: bool = False
+    db: Session,
+    mailboxes: Mailboxes,
+    user_id: int,
+    account_id: int,
+    *,
+    idle: bool = False,
+    marked: bool = False,
 ) -> None:
     """Check the account's folders of ``automatic`` rule sets off the index, and wake what their
     changes concern; ``idle``: a watch heard of one, and a folder the index keeps on Gmail queues
-    All Mail's sync. An account that cannot log in, or whose server fails, is left for the next
-    check; one gone is left alone. Commits ``db``."""
+    All Mail's sync; ``marked``: INBOX's watch heard a FETCH. An account that cannot log in, or
+    whose server fails, is left for the next check; one gone is left alone. Commits ``db``."""
     from mailroom.worker.tasks import queue_folder_sync
 
     wanted = rule_folders(db, user_id, account_id)
@@ -120,7 +128,8 @@ def check_rule_folders(
         validity, uid_next = folder.uid_validity, folder.uid_next
         if validity is None or uid_next is None:
             continue  # STATUS failed: deleted meanwhile, say; the next check compares
-        _compare(db, user_id, account_id, path, (validity, uid_next, folder.highest_modseq))
+        status = (validity, uid_next, folder.highest_modseq)
+        _compare(db, user_id, account_id, path, status, marked=marked and path == "INBOX")
     _forget(db, user_id, account_id, checked)
     db.commit()
 
@@ -153,11 +162,14 @@ def _compare(
     account_id: int,
     path: str,
     status: tuple[int, int, int | None],
+    *,
+    marked: bool,
 ) -> None:
     """Wake what the folder's change since its last check concerns, and keep what STATUS read
     (``status``: UIDVALIDITY, UIDNEXT, HIGHESTMODSEQ). A first check, or one of another
     UIDVALIDITY, wakes the folder's rule sets as mail arriving: what came since its last check, if
-    any, is unknown."""
+    any, is unknown. ``marked``: its watch heard a FETCH of flags, a mark of some kind where the
+    server keeps no HIGHESTMODSEQ."""
     validity, uid_next, modseq = status
     row = db.get(RuleFolderStatus, (user_id, account_id, path))
     first = row is None or row.uid_validity != validity
@@ -166,7 +178,10 @@ def _compare(
         if uid_next > row.uid_next:
             new = range(max(row.uid_next, uid_next - MAX_ARRIVALS), uid_next)
             found = [Seen(path, uid, arrived=True) for uid in new]
-        if modseq is not None and row.highest_modseq is not None and modseq > row.highest_modseq:
+        moved = (
+            modseq is not None and row.highest_modseq is not None and modseq > row.highest_modseq
+        )
+        if moved or (modseq is None and marked):
             # New mail moves it too: the app's own arrivals since explain it as its marks do.
             found.append(Seen(path, some_mark=True, since=row.checked_at))
     values = {

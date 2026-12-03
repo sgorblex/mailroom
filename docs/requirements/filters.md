@@ -187,16 +187,23 @@ What calls it:
   labels' folders') once, as mail arriving, for what came before it. The folders of `automatic`
   rule sets the index does not keep (all of them without the mail client; on Gmail with All Mail
   indexed, all but INBOX and the user's labels', such as Sent, Important or Starred) get a
-  **status check** every 5 minutes and whenever an IDLE watch on one hears of a change: one
+  **status check** every 5 minutes and whenever the IDLE watch on INBOX hears of a change: one
   STATUS each (UIDNEXT, and HIGHESTMODSEQ where the server has CONDSTORE), no SELECT. New UIDs
   are mail arriving; a HIGHESTMODSEQ that moved is a mark of unknown kind (new mail moves it too),
-  which concerns a rule set whose marker or a criterion reads any mark. A folder's first check (no
-  record of it: just made automatic or enabled, or on a first deploy), or one after its
+  which concerns a rule set whose marker or a criterion reads any mark. On a server without
+  CONDSTORE a mark is seen only in INBOX, when its watch hears a FETCH of flags. A folder's first
+  check (no record of it: just made automatic or enabled, or on a first deploy), or one after its
   UIDVALIDITY changed, wakes its rule sets as mail arriving: what came since it was last checked
   is unknown. Either way, what Mailroom did itself is told apart (below):
   the web's and an agent's woke what they concern already and wake nothing again; a run's wake at
   its depth, never its own rule set nor one it woke already; the rest at depth 0. A wake that fails
   is logged and never fails the sync or the check.
+
+  **How soon.** Only INBOX is watched over IDLE (on Gmail with All Mail indexed, All Mail stands
+  for it): a change there wakes its rule sets within seconds, through the sync or the status
+  check. A change in any other folder is found by the index's turn or the status check, **up to 5
+  minutes** later, but in the folder a browser is viewing, whose watch syncs it at once
+  ([Freshness](mail-client.md#index)).
 
   On Gmail, a watch on All Mail queues its sync on any FETCH it hears, whatever it carries
   (FLAGS, MODSEQ or X-GM-LABELS), as on EXISTS and EXPUNGE. Whether Gmail announces a label added
@@ -369,8 +376,7 @@ any of the user's accounts. Segments compare exactly, but for a leading `INBOX`,
 - **A rename** points every such rule set and filter action of the account, and every
   `move_to_account` to it, at the new path, in one transaction, **enabled rule sets included**: they keep acting on the same folder, so this
   is no edit of what runs, and it is made even where an edit needs the rule set disabled first
-  (the MCP write tools). An `automatic` rule set's IDLE watch moves to the new path at the worker's next reconcile
-  (30 s). A run going on meanwhile may fail `mailbox_missing`. When the database step fails, the
+  (the MCP write tools). A run going on meanwhile may fail `mailbox_missing`. When the database step fails, the
   folder is renamed and the rule sets still name the old path: the answer says so
   (`rule_sets_updated: false`) and the user points them again.
 - **A rule set for all accounts** is not rewritten by a rename on one account, whose others may

@@ -6,10 +6,11 @@ from __future__ import annotations
 import threading
 import time
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self
 
 import pytest
 from sqlalchemy import select
+from sqlalchemy.orm import Session, sessionmaker
 
 from mailroom.accounts.handled import handled_mark
 from mailroom.accounts.store import load_accounts, user_store
@@ -25,11 +26,11 @@ from mailroom.models import (
     RuleFolderStatus,
     TransferLedger,
 )
-from mailroom.worker.idle import FolderWatch, WatchedFolder
+from mailroom.worker.idle import FolderWatch, IdleSupervisor, WatchedFolder
 from mailroom.worker.rule_folders import check_rule_folders
 from mailroom.worker.runs import execute_run
 from mailroom.worker.snoozes import wake_snooze
-from mailroom.worker.tasks import wake_rule_sets
+from mailroom.worker.tasks import CHECK_RULE_FOLDERS, wake_rule_sets
 from mailroom_core.mail import TO_SORT, IdleChange, subject_sha256
 from mailroom_core.testing import mime
 from tests.support.mail import mail_servers_ssl_context
@@ -46,12 +47,14 @@ from tests.test_filter_runner import (
 )
 from tests.test_filters_dry_run import BANK, SHOP, Mailbox, message
 from tests.test_idle_supervisor import Heard
+from tests.test_mail_index_sync import jobs
+from tests.test_wake_on_actions import IF_READ, later
+from tests.test_wake_on_sync import clear
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from fastapi import FastAPI
-    from sqlalchemy.orm import Session, sessionmaker
     from starlette.testclient import TestClient
 
     from mailroom.models import User
@@ -504,6 +507,90 @@ def test_a_watched_folder_queues_runs_that_move_new_mail(
     assert (run["trigger"], run["error"]) == ("automatic", None)
     assert mailbox.subjects("INBOX") == ["Statement"]
     assert mailbox.subjects("Archive") == ["Autumn sale"]
+
+
+def test_a_mark_on_inbox_off_the_index_reaches_its_rule_sets_within_seconds(
+    user_client: TestClient,
+    db_session: Session,
+    user: User,
+    mailbox: Mailbox,
+    account: int,
+    mailboxes: Mailboxes,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The supervisor's watch on INBOX hears another client mark a message read and queues the
+    check of the account's folders, whose STATUS finds INBOX's HIGHESTMODSEQ moved: the rule set
+    that reads that mark is woken (after ``MARK_WAIT``), the one that does not is left.
+
+    The watch's thread queues on the test's one connection (the ``sessions`` fixture's) while this
+    thread reads and clears the jobs: each holds ``shared`` while it uses that connection, or
+    their savepoints interleave. A worker's sessions have a connection each."""
+    monkeypatch.delenv("MAILROOM_FEATURES", raising=False)
+    set_run_filters(user_client, account, on=True)
+    reader = add_rule_set(user_client, account, trigger="automatic")
+    add_filter(user_client, reader, "Read", IF_READ)
+    shop = add_rule_set(user_client, account, trigger="automatic")
+    add_filter(user_client, shop, "Shop", SHOP_SPEC)
+    mailbox.append("INBOX", (BANK, "Statement", False))
+    mailbox.append("Archive")
+
+    shared = threading.RLock()
+
+    class Shared(Session):
+        def __enter__(self) -> Self:
+            shared.acquire()
+            return super().__enter__()
+
+        def __exit__(self, *exc: object) -> None:
+            try:
+                super().__exit__(*exc)
+            finally:
+                shared.release()
+
+    def heard() -> dict[str, bool]:
+        deadline = time.monotonic() + WAIT_SECONDS
+        while True:
+            with shared:
+                if queued := jobs(db_session, CHECK_RULE_FOLDERS):
+                    [job] = queued
+                    clear(db_session)
+                    return {"idle": job["idle"], "marked": job["marked"]}
+                db_session.commit()
+            assert time.monotonic() < deadline
+            time.sleep(0.1)
+
+    watching = sessionmaker(
+        bind=db_session.connection(),
+        class_=Shared,
+        join_transaction_mode="create_savepoint",
+        expire_on_commit=False,
+    )
+    supervisor = IdleSupervisor(watching, mailboxes, index=False)
+    try:
+        supervisor.reconcile()
+        assert supervisor.watched == {WatchedFolder(user.id, account, "INBOX")}
+        connected = heard()
+        assert connected == {"idle": True, "marked": False}
+        with shared:
+            check_rule_folders(db_session, mailboxes, user.id, account, **connected)
+            assert later(db_session) == []
+
+        client = mailbox.client()
+        try:
+            client.select_folder("INBOX")
+            client.add_flags(client.search("ALL"), [b"\\Seen"])
+        finally:
+            client.logout()
+        marked = heard()
+        assert marked == {"idle": True, "marked": True}
+        with shared:
+            check_rule_folders(db_session, mailboxes, user.id, account, **marked)
+    finally:
+        supervisor.stop_all()
+    assert later(db_session) == [(reader, account)]
+    row = db_session.scalars(select(RuleFolderStatus)).one()
+    assert row.folder == "INBOX"
+    assert row.highest_modseq is not None  # Dovecot has CONDSTORE.
 
 
 def test_a_watch_on_a_missing_folder_ends_with_its_code(

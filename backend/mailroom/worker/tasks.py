@@ -17,8 +17,8 @@ wait at most for the share under way, however long the turn. ``refresh_folders``
 folders a user refreshed, in shares likewise, its first ahead of every other job.
 
 With ``filters``, ``dispatch_rule_folders`` queues ``check_rule_folders`` every 5 minutes for each
-account with a runnable ``automatic`` rule set, as an IDLE watch on one of its folders does on a
-change: a STATUS of the folders the index does not keep (``mailroom.worker.rule_folders``). The
+account with a runnable ``automatic`` rule set, as the IDLE watch on its INBOX does on a change:
+a STATUS of the folders the index does not keep (``mailroom.worker.rule_folders``). The
 index's sync wakes the rule sets for the folders it keeps (``mailroom.mail.index.sync``).
 
 A held send's ``send_draft`` is queued by the mail service (``defer_scheduled_send``) in the
@@ -263,14 +263,16 @@ def dispatch_rule_folders(timestamp: int) -> None:
 
 
 @app.task(name=CHECK_RULE_FOLDERS)
-def check_rule_folders(user_id: int, account_id: int, *, idle: bool = False) -> None:
+def check_rule_folders(
+    user_id: int, account_id: int, *, idle: bool = False, marked: bool = False
+) -> None:
     """Check the account's folders of ``automatic`` rule sets off the index
     (``mailroom.worker.rule_folders``)."""
     if not features_from_env().filters:
         return
     context = worker_context()
     with context.sessions() as db:
-        check_folders(db, context.mailboxes, user_id, account_id, idle=idle)
+        check_folders(db, context.mailboxes, user_id, account_id, idle=idle, marked=marked)
 
 
 @app.task(name=SEND_DRAFT)
@@ -572,10 +574,11 @@ def queue_rule_folder_check(
     *,
     priority: int = ASKED_PRIORITY,
     idle: bool = False,
+    marked: bool = False,
 ) -> bool:
     """Queue ``check_rule_folders`` for the account (the caller commits), one waiting per account
-    at most, at the highest ``priority`` asked of it, and ``idle`` once a watch asked; whether it
-    was queued."""
+    at most, at the highest ``priority`` asked of it, and ``idle`` once a watch asked, ``marked``
+    once one heard a FETCH on INBOX; whether it was queued."""
     queueing_lock = f"rule_folders:{user_id}:{account_id}"
     queued = _defer_once(
         db,
@@ -586,15 +589,16 @@ def queue_rule_folder_check(
         user_id=user_id,
         account_id=account_id,
         idle=idle,
+        marked=marked,
     )
-    if not queued and idle:
-        idled = text(
-            f"UPDATE {PROCRASTINATE_SCHEMA}.procrastinate_jobs"
-            """ SET args = args || '{"idle": true}'::jsonb"""
+    heard = {name: True for name, asked in (("idle", idle), ("marked", marked)) if asked}
+    if not queued and heard:
+        told = text(
+            f"UPDATE {PROCRASTINATE_SCHEMA}.procrastinate_jobs SET args = args || :heard"
             " WHERE queueing_lock = :queueing_lock AND status = 'todo'"
-        )
+        ).bindparams(bindparam("heard", type_=JSONB))
         with procrastinate_sql(db):
-            db.execute(idled, {"queueing_lock": queueing_lock})
+            db.execute(told, {"heard": heard, "queueing_lock": queueing_lock})
     return queued
 
 
