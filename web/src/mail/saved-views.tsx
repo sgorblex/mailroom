@@ -4,15 +4,18 @@ import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { Bookmark, Folders, MoreHorizontal, Search } from 'lucide-react'
+import { Bookmark, Folders, MoreHorizontal, Plus, Search } from 'lucide-react'
 
 import type { Account, AccountId } from '@/api/accounts.ts'
 import { ApiRequestError } from '@/api/http.ts'
 import {
   ALL_INBOXES,
+  changeView,
+  createFolderView,
   createView,
   deleteView,
   foldersUnread,
+  MAX_VIEW_FOLDERS,
   renameView,
   reorderViews,
   type MailFolder,
@@ -20,6 +23,7 @@ import {
   type SearchQuery,
   type ViewKey,
   type ViewPage,
+  type ViewSource,
 } from '@/api/mail.ts'
 import { useAccountName } from '@/accounts/accounts-context.ts'
 import { useInboxSubfolders } from '@/auth/auth-context.ts'
@@ -30,17 +34,22 @@ import { Menu, type MenuItem } from '@/components/ui/menu.tsx'
 import { cn } from '@/lib/utils.ts'
 
 import { Buttons } from './folder-dialogs.tsx'
+import { folderTree, type FolderNode } from './folder-tree.ts'
 import { MAIL_NS } from './i18n.ts'
 import { mailErrorMessage } from './messages.ts'
-import { foldersUnreadKey, LIST_KEPT, messagesKey, useListedFolders, VIEWS_KEY, viewsQuery } from './queries.ts'
+import { ALL_MESSAGES_KEY, foldersUnreadKey, LIST_KEPT, messagesKey, useListedFolders, VIEWS_KEY, viewsQuery } from './queries.ts'
 import { ALL_INBOXES_ICON } from './role-icons.ts'
+import { isSameFolder, useAccountFolders } from './triage-context.ts'
 import { overlappingFolders, savableLine, viewUnread, type CountedOnce, type ShownView } from './views.ts'
 
 /** As the server keeps them: a name of 1-100 characters, trimmed. */
 const MAX_VIEW_NAME = 100
 
-/** A refused save of a search as a view (`save`), or change to a view (`change`: a rename, a delete, a reorder), in the reader's language. */
-function viewErrorMessage(t: TFunction, failure: unknown, action: 'save' | 'change'): string {
+/**
+ * A refused save of a search as a view (`save`), save of a view of folders, new or changed
+ * (`folders`), or change to a view (`change`: a rename, a delete, a reorder), in the reader's language.
+ */
+function viewErrorMessage(t: TFunction, failure: unknown, action: ViewAction): string {
   if (failure instanceof ApiRequestError) {
     switch (failure.code) {
       case 'view_name_taken':
@@ -48,20 +57,26 @@ function viewErrorMessage(t: TFunction, failure: unknown, action: 'save' | 'chan
       case 'too_many_views':
         return t('views.errors.tooMany')
       case 'invalid_argument':
-        return t(action === 'save' ? 'views.errors.invalid' : 'views.errors.nameInvalid')
+        // The API names no field: a view of folders refused could be its name or its folders.
+        return t(action === 'save' ? 'views.errors.invalid' : action === 'folders' ? 'views.errors.foldersInvalid' : 'views.errors.nameInvalid')
+      case 'account_not_found':
+        return t('views.errors.accountGone')
       case 'not_found':
         return t('views.notFound')
     }
   }
-  return mailErrorMessage(t, failure, t(action === 'save' ? 'views.errors.failed' : 'views.errors.changeFailed'))
+  return mailErrorMessage(t, failure, t(action === 'change' ? 'views.errors.changeFailed' : 'views.errors.failed'))
 }
 
-type ViewDialog = { kind: 'rename'; view: SavedView } | { kind: 'delete'; view: SavedView }
+type ViewAction = 'save' | 'folders' | 'change'
+
+type ViewDialog = { kind: 'new' } | { kind: 'edit'; view: SavedView } | { kind: 'rename'; view: SavedView } | { kind: 'delete'; view: SavedView }
 
 /**
  * The sidebar's views: *All inboxes* and the user's saved views, each opening its list, with the
- * unread count of its folders where they are listed already. Each saved view's menu renames,
- * moves or deletes it.
+ * unread count of its folders where they are listed already. "New view" makes a view of folders;
+ * each saved view's menu edits a view of folders (its name and folders) or renames a search, moves
+ * or deletes it.
  */
 export function ViewsSection({
   accounts,
@@ -109,12 +124,19 @@ export function ViewsSection({
   function menuItems(view: SavedView): MenuItem[] {
     const at = saved.findIndex((each) => each.id === view.id)
     const items: MenuItem[] = [
-      {
-        label: t('views.rename'),
-        onSelect: () => {
-          setDialog({ kind: 'rename', view })
-        },
-      },
+      view.sources === null
+        ? {
+            label: t('views.rename'),
+            onSelect: () => {
+              setDialog({ kind: 'rename', view })
+            },
+          }
+        : {
+            label: t('views.edit'),
+            onSelect: () => {
+              setDialog({ kind: 'edit', view })
+            },
+          },
     ]
     if (at > 0) {
       items.push({ label: t('views.moveUp'), onSelect: () => void move(view, -1) })
@@ -132,7 +154,7 @@ export function ViewsSection({
     return items
   }
 
-  function done(kind: ViewDialog['kind'], view: SavedView): void {
+  function done(kind: 'rename' | 'delete', view: SavedView): void {
     setDialog(null)
     if (kind === 'rename') {
       queryClient.setQueryData<SavedView[]>(VIEWS_KEY, (old) => old?.map((each) => (each.id === view.id ? view : each)))
@@ -148,9 +170,24 @@ export function ViewsSection({
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-1">
-      <h2 id={headingId} className="px-2 text-sm font-medium">
-        {t('views.title')}
-      </h2>
+      <div className="flex items-center justify-between gap-2 pr-0.5 pl-2">
+        <h2 id={headingId} className="text-sm font-medium">
+          {t('views.title')}
+        </h2>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label={t('views.new')}
+          title={t('views.new')}
+          className="text-muted-foreground hover:text-foreground pointer-coarse:size-8"
+          onClick={() => {
+            setNotice(null)
+            setDialog({ kind: 'new' })
+          }}
+        >
+          <Plus aria-hidden="true" />
+        </Button>
+      </div>
       <ul aria-labelledby={headingId} className="flex flex-col gap-px">
         <ViewRow
           view={ALL_INBOXES}
@@ -199,6 +236,21 @@ export function ViewsSection({
           items={menuItems(menu.view)}
           onClose={() => {
             setMenu(null)
+          }}
+        />
+      )}
+      {(dialog?.kind === 'new' || dialog?.kind === 'edit') && (
+        <ViewFoldersDialog
+          accounts={accounts}
+          view={dialog.kind === 'edit' ? dialog.view : null}
+          onCancel={() => {
+            setDialog(null)
+          }}
+          onDone={(view) => {
+            setDialog(null)
+            if (dialog.kind === 'edit') {
+              setNotice({ text: t('views.saved', { name: view.name }), alert: false })
+            }
           }}
         />
       )}
@@ -323,7 +375,7 @@ function NameField({ id, value, error, onChange }: { id: string; value: string; 
 /** A name dialog's form: the trimmed name sent to `save`, a refusal said in it. */
 function useNameForm(
   initial: string,
-  action: 'save' | 'change',
+  action: ViewAction,
   save: (name: string) => Promise<void>,
 ): { id: string; name: string; setName: (name: string) => void; error: string | null; failure: string | null; busy: boolean; submit: (event: SubmitEvent<HTMLFormElement>) => void } {
   const { t } = useTranslation(MAIL_NS)
@@ -417,6 +469,265 @@ function DeleteViewDialog({ view, onCancel, onDone }: { view: SavedView; onCance
         />
       </form>
     </Dialog>
+  )
+}
+
+/** Whether `sources` names the folder `folder` of `account`. */
+function names(sources: readonly ViewSource[], account: AccountId, folder: string): boolean {
+  return sources.some((source) => source.account_id === account && isSameFolder(source.folder, folder))
+}
+
+function sameSources(a: readonly ViewSource[], b: readonly ViewSource[]): boolean {
+  return a.length === b.length && a.every((source) => names(b, source.account_id, source.folder))
+}
+
+/**
+ * A view of folders made (`view` null) or edited: its name and its folders, picked from each
+ * account's folder tree, one to `MAX_VIEW_FOLDERS` of them. A new view opens once saved; a changed
+ * one's list is read again.
+ */
+export function ViewFoldersDialog({
+  accounts,
+  view,
+  onCancel,
+  onDone,
+}: {
+  accounts: Account[]
+  view: SavedView | null
+  onCancel: () => void
+  onDone: (view: SavedView) => void
+}): ReactElement {
+  const { t } = useTranslation(MAIL_NS)
+  const queryClient = useQueryClient()
+  const navigate = useNavigate()
+  const foldersId = useId()
+  const [chosen, setChosen] = useState<ViewSource[]>(view?.sources ?? [])
+  const full = chosen.length >= MAX_VIEW_FOLDERS
+  const form = useNameForm(view?.name ?? '', 'folders', async (name) => {
+    if (view === null) {
+      const made = await createFolderView(name, chosen)
+      queryClient.setQueryData<SavedView[]>(VIEWS_KEY, (old) => (old === undefined ? undefined : [...old, made]))
+      void queryClient.invalidateQueries({ queryKey: VIEWS_KEY })
+      onDone(made)
+      void navigate({ to: '/mail', search: (previous) => ({ account: previous.account, view: made.id }) })
+      return
+    }
+    const refolded = !sameSources(chosen, view.sources ?? [])
+    const change = { ...(name === view.name ? {} : { name }), ...(refolded ? { sources: chosen } : {}) }
+    const changed = Object.keys(change).length === 0 ? view : await changeView(view.id, change)
+    queryClient.setQueryData<SavedView[]>(VIEWS_KEY, (old) => old?.map((each) => (each.id === changed.id ? changed : each)))
+    if (refolded) {
+      // Read from the start, the rows loaded below the first page dropped: they may be of the
+      // folders it no longer has, which a read again would keep below the rows still in it.
+      const listed = new RegExp(`^view:${String(view.id)}(:|$)`)
+      void queryClient.resetQueries({
+        queryKey: ALL_MESSAGES_KEY,
+        predicate: ({ queryKey }) => typeof queryKey[1] === 'string' && listed.test(queryKey[1]),
+      })
+    }
+    onDone(changed)
+  })
+
+  function toggle(account: AccountId, folder: string, on: boolean): void {
+    setChosen((old) =>
+      on
+        ? names(old, account, folder) || old.length >= MAX_VIEW_FOLDERS
+          ? old
+          : [...old, { account_id: account, folder }]
+        : old.filter((source) => !(source.account_id === account && isSameFolder(source.folder, folder))),
+    )
+  }
+
+  const title = view === null ? t('views.new') : t('views.editTitle', { name: view.name })
+  return (
+    <Dialog label={title} size="lg" onCancel={onCancel}>
+      <form noValidate onSubmit={form.submit} className="flex flex-col gap-3">
+        <h2 className="text-base font-medium">{title}</h2>
+        <NameField id={form.id} value={form.name} error={form.error} onChange={form.setName} />
+        <fieldset aria-describedby={`${foldersId}-count`} className="flex min-h-0 min-w-0 flex-col gap-1">
+          <legend className="mb-1 text-sm font-medium">{t('views.folders')}</legend>
+          <div className="flex max-h-[50dvh] flex-col gap-3 overflow-y-auto rounded-md border p-2">
+            {accounts.map((account) => (
+              <AccountFolderChecks
+                key={account.id}
+                account={account}
+                chosen={chosen}
+                full={full}
+                onToggle={(folder, on) => {
+                  toggle(account.id, folder, on)
+                }}
+              />
+            ))}
+          </div>
+          <p id={`${foldersId}-count`} aria-live="polite" className="text-xs text-muted-foreground">
+            {chosen.length === 0
+              ? t('views.noFolderChosen')
+              : full
+                ? t('views.foldersFull', { count: MAX_VIEW_FOLDERS })
+                : t('views.foldersChosen', { count: chosen.length })}
+          </p>
+        </fieldset>
+        <p className="text-sm text-muted-foreground">{t('views.foldersNote')}</p>
+        <Failure text={form.failure} />
+        <Buttons
+          cancel={t('views.cancel')}
+          confirm={view === null ? t('views.saveConfirm') : t('views.editConfirm')}
+          disabled={form.busy || chosen.length === 0}
+          onCancel={onCancel}
+        />
+      </form>
+    </Dialog>
+  )
+}
+
+/** An account's folders as a tree of checkboxes, those that hold mail checkable; `full`, no more can be checked. */
+function AccountFolderChecks({
+  account,
+  chosen,
+  full,
+  onToggle,
+}: {
+  account: Account
+  chosen: readonly ViewSource[]
+  full: boolean
+  onToggle: (folder: string, on: boolean) => void
+}): ReactElement {
+  const { t } = useTranslation(MAIL_NS)
+  const { state, retry } = useAccountFolders(account.id)
+  const mine = chosen.filter((source) => source.account_id === account.id)
+  // Chosen folders the account's tree does not show (deleted or renamed elsewhere, or the tree
+  // failed to load): listed checked, so that they can be unchecked.
+  const unmatched =
+    state.kind === 'loading'
+      ? []
+      : mine.filter(({ folder }) => state.kind === 'failed' || !state.value.some((each) => each.selectable && isSameFolder(each.path, folder)))
+  return (
+    <fieldset className="flex min-w-0 flex-col gap-1">
+      <legend className="text-xs font-medium text-muted-foreground">{account.display_name}</legend>
+      {state.kind === 'loading' && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t('triage.loadingFolders')}
+        </p>
+      )}
+      {state.kind === 'failed' && (
+        <div className="flex items-center gap-2">
+          <p role="alert" className="text-sm text-destructive">
+            {mailErrorMessage(t, state.error, t('triage.foldersFailed'))}
+          </p>
+          <Button variant="outline" size="xs" onClick={retry}>
+            {t('auth.retry')}
+          </Button>
+        </div>
+      )}
+      {state.kind === 'loaded' && (
+        <FolderChecks
+          nodes={folderTree(state.value)}
+          isChosen={(folder) => names(chosen, account.id, folder)}
+          full={full}
+          onToggle={onToggle}
+        />
+      )}
+      {unmatched.length > 0 && (
+        <ul className="flex flex-col">
+          {unmatched.map(({ folder }) => (
+            <li key={folder} className="flex min-w-0">
+              <label title={folder} className="flex min-w-0 items-center gap-2 py-1 text-sm text-muted-foreground pointer-coarse:py-2">
+                <input
+                  type="checkbox"
+                  className="size-4 accent-primary"
+                  checked
+                  onChange={() => {
+                    onToggle(folder, false)
+                  }}
+                />
+                <span className="truncate">{t('views.folderMissing', { folder })}</span>
+              </label>
+            </li>
+          ))}
+        </ul>
+      )}
+    </fieldset>
+  )
+}
+
+function FolderChecks({
+  nodes,
+  isChosen,
+  full,
+  onToggle,
+}: {
+  nodes: readonly FolderNode[]
+  isChosen: (folder: string) => boolean
+  full: boolean
+  onToggle: (folder: string, on: boolean) => void
+}): ReactElement {
+  const { t } = useTranslation(MAIL_NS)
+  return (
+    <ul className="flex flex-col">
+      {nodes.map((node) => {
+        const folder = node.folder?.selectable === true ? node.folder : null
+        const checked = folder !== null && isChosen(folder.path)
+        return (
+          <li key={node.path} className="flex min-w-0 flex-col">
+            {folder === null ? (
+              <span title={node.path} className="truncate py-1 text-sm text-muted-foreground">
+                {node.name}
+              </span>
+            ) : (
+              <label title={node.path} className="flex min-w-0 items-center gap-2 py-1 text-sm pointer-coarse:py-2">
+                <input
+                  type="checkbox"
+                  className="size-4 accent-primary"
+                  checked={checked}
+                  disabled={full && !checked}
+                  onChange={(event) => {
+                    onToggle(folder.path, event.target.checked)
+                  }}
+                />
+                <span className="truncate">{folder.role === null ? node.name : t(`roles.${folder.role}`)}</span>
+              </label>
+            )}
+            {node.children.length > 0 && (
+              <div className="pl-5">
+                <FolderChecks nodes={node.children} isChosen={isChosen} full={full} onToggle={onToggle} />
+              </div>
+            )}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+/** In place of the list of a view whose folders are all gone (deleted, or their account removed): saying so, with its edit. */
+export function NoFoldersNotice({ accounts, view }: { accounts: Account[]; view: SavedView }): ReactElement {
+  const { t } = useTranslation(MAIL_NS)
+  const [editing, setEditing] = useState(false)
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <p className="text-sm text-muted-foreground">{t('views.noFolders')}</p>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => {
+          setEditing(true)
+        }}
+      >
+        {t('views.editView')}
+      </Button>
+      {editing && (
+        <ViewFoldersDialog
+          accounts={accounts}
+          view={view}
+          onCancel={() => {
+            setEditing(false)
+          }}
+          onDone={() => {
+            setEditing(false)
+          }}
+        />
+      )}
+    </div>
   )
 }
 

@@ -64,7 +64,7 @@ import { SpamFilterOffer } from './spam-filter-offer.tsx'
 import { OutcomeAnnouncer, Toolbar } from './toolbar.tsx'
 import { QuickFilters } from './quick-filters.tsx'
 import { listQuery, shownView, type MailSearch, type QuickFilter } from './route-search.ts'
-import { NotIndexedNotice } from './saved-views.tsx'
+import { NoFoldersNotice, NotIndexedNotice } from './saved-views.tsx'
 import { isSameFolder, loadedFolders, roleFolder, useTriage } from './triage-context.ts'
 import { TriageProvider } from './triage-provider.tsx'
 import { viewFolder, viewInterest, viewScopes, viewSource, type ShownView } from './views.ts'
@@ -784,7 +784,8 @@ const Listing = memo(function Listing({
 
 /**
  * A view's messages, read from the index only: its folders left out are named above the list. A
- * change to one of its folders reads its first page again, as does one of them getting ready.
+ * change to one of its folders reads its first page again, as does one of them getting ready. A
+ * view whose folders are all gone says so instead, with its edit.
  */
 const ViewListing = memo(function ViewListing({ accounts, view }: { accounts: Account[]; view: ViewKey }): ReactElement {
   const grouped = useConversations()
@@ -822,16 +823,25 @@ const ViewListing = memo(function ViewListing({ accounts, view }: { accounts: Ac
       void queryClient.invalidateQueries({ queryKey: messagesKey(source, null) })
     }
   })
+  const noFolders = shown !== undefined && shown !== ALL_INBOXES && shown.sources?.length === 0
   return (
     <>
-      <div className="flex flex-wrap items-start gap-2">
-        <QuickFilters only={only} />
-        {view === ALL_INBOXES && <InboxSubfoldersButton />}
-        <RefreshButton />
-      </div>
+      {!noFolders && (
+        <div className="flex flex-wrap items-start gap-2">
+          <QuickFilters only={only} />
+          {view === ALL_INBOXES && <InboxSubfoldersButton />}
+          <RefreshButton />
+        </div>
+      )}
       <LiveNotice />
-      <NotIndexedNotice source={source} loadPage={loadPage} />
-      <MessageList source={source} loadPage={loadPage} searching={false} filtered={only !== undefined} view />
+      {noFolders ? (
+        <NoFoldersNotice accounts={accounts} view={shown} />
+      ) : (
+        <>
+          <NotIndexedNotice source={source} loadPage={loadPage} />
+          <MessageList source={source} loadPage={loadPage} searching={false} filtered={only !== undefined} view />
+        </>
+      )}
     </>
   )
 })

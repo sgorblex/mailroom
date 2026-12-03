@@ -210,6 +210,20 @@
     "notIndexed_one": "Resta fuori, perché non è ancora indicizzata: {{folders}}.",
     "notIndexed_other": "Restano fuori, perché non sono ancora indicizzate: {{folders}}.",
     "everyFolder": "tutte le cartelle",
+    "new": "Nuova vista",
+    "edit": "Modifica…",
+    "editView": "Modifica vista",
+    "editTitle": "Modifica “{{name}}”",
+    "editConfirm": "Salva",
+    "saved": "Vista “{{name}}” salvata.",
+    "folders": "Cartelle",
+    "foldersNote": "La vista elenca insieme queste cartelle e le legge dall'indice della posta: le cartelle non indicizzate restano fuori.",
+    "noFolderChosen": "Scegli almeno una cartella.",
+    "foldersChosen_one": "{{count}} cartella scelta.",
+    "foldersChosen_other": "{{count}} cartelle scelte.",
+    "foldersFull": "Una vista contiene al massimo {{count}} cartelle: togline una per sceglierne un'altra.",
+    "folderMissing": "{{folder}}: non trovata",
+    "noFolders": "Questa vista non ha più cartelle: sono state eliminate, o il loro account rimosso. Modificala per sceglierne altre.",
     "errors": {
       "nameMissing": "Dai un nome alla vista.",
       "nameTaken": "Hai già una vista con questo nome.",
@@ -217,7 +231,9 @@
       "invalid": "Questa ricerca non può essere una vista.",
       "failed": "Impossibile salvare la vista.",
       "changeFailed": "Impossibile modificare la vista.",
-      "nameInvalid": "La vista non può avere questo nome."
+      "nameInvalid": "La vista non può avere questo nome.",
+      "foldersInvalid": "La vista non può essere salvata così: controlla il nome e le cartelle.",
+      "accountGone": "Un account di questa vista è stato rimosso."
     }
   },
   "search": {

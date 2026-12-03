@@ -195,6 +195,8 @@ First, fixes carried over from 0.14.0 testing:
       subfolders keeps them; a view's folders held live while shown (10 at most); a search in a
       view reads only its unindexed folders live; the badge counts the accounts listed, a Gmail
       message once.
+- [x] **Views of folders in the web** — *New view* and a view's *Edit…* pick its folders across
+      accounts (100 at most); a view left with none says so, with its edit.
 - [x] **Forward from the right address** — the web's forward starts from the identity the message
       arrived at, as a reply and MCP's forward do.
 
@@ -402,8 +404,7 @@ To discuss before this milestone starts; none of it is decided.
 - [ ] **Search help** — a guide to the search syntax beside the box, and completion of its terms.
 - [ ] **NOT and OR in search** — `-from:x` and alternatives; parentheses less likely.
 - [ ] **Several folders and accounts in one search** — a *Search in* picker under *More options*,
-      beyond today's one `in:` and one `account:` (or `*`); and views made from hand-picked folders
-      in the web, as the API's already can be.
+      beyond today's one `in:` and one `account:` (or `*`).
 - [ ] **Default filter on lists** (proposal, after *NOT and OR in search* and *Handled mark*) — a
       filter such as "hide handled" on lists and searches: per folder or view, off by default, a
       removable chip with the count it hides, kept by a search started there but never by *Search

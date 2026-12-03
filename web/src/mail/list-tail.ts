@@ -12,10 +12,10 @@ export interface Tail {
  * replaces: the rows after the last one `next` still holds. Those before it that `next` lacks are
  * gone; those after it were pushed down by new mail, or loaded later, but for a conversation
  * `next` holds already (its row is its newest message, which a reply changes). When `next` holds
- * none of them, the list starts over.
+ * none of them, or is the whole list (no cursor after it: nothing can be below it), the list starts over.
  */
 export function keptTail(previous: MessagePage | undefined, tail: Tail | null, next: MessagePage | undefined): Tail | null {
-  if (previous === undefined || next === undefined) {
+  if (previous === undefined || next?.next_cursor == null) {
     return null
   }
   const shown = [...previous.messages, ...(tail?.rows ?? [])]

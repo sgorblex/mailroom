@@ -1258,7 +1258,14 @@ function viewRoutes(state: FakeMailState, url: URL, init?: RequestInit): Respons
     if (taken(body['name'], view.id)) {
       return refuse(409, 'view_name_taken')
     }
-    view.name = String(body['name'])
+    if (typeof body['name'] === 'string') {
+      view.name = body['name']
+    }
+    if (body['sources'] !== undefined) {
+      view.sources = body['sources'] as SavedView['sources']
+      view.query = null
+      view.subfolders = false
+    }
     return json(200, view)
   }
   if (method === 'DELETE') {

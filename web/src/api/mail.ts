@@ -397,6 +397,10 @@ const savedViewSchema = z.object({
   position: z.number(),
 })
 export type SavedView = z.infer<typeof savedViewSchema>
+export type ViewSource = z.infer<typeof viewSourceSchema>
+
+/** Of one view, as the server keeps them: `MAX_SOURCES`. */
+export const MAX_VIEW_FOLDERS = 100
 
 const viewsSchema = z.object({ views: z.array(savedViewSchema) })
 
@@ -425,8 +429,18 @@ export function createView(name: string, query: string, subfolders = false): Pro
   return apiPostJson(viewsPath, { name, query, ...(subfolders ? { subfolders } : {}) }, { schema: savedViewSchema })
 }
 
+/** Saves folders of any of the user's accounts as a view, last: one to `MAX_VIEW_FOLDERS`. */
+export function createFolderView(name: string, sources: ViewSource[]): Promise<SavedView> {
+  return apiPostJson(viewsPath, { name, sources }, { schema: savedViewSchema })
+}
+
 export function renameView(id: number, name: string): Promise<SavedView> {
-  return apiPatchJson(`${viewsPath}/${String(id)}`, { name }, { schema: savedViewSchema })
+  return changeView(id, { name })
+}
+
+/** Renames a view, or gives it other folders (which it then is), or both. */
+export function changeView(id: number, change: { name?: string; sources?: ViewSource[] }): Promise<SavedView> {
+  return apiPatchJson(`${viewsPath}/${String(id)}`, change, { schema: savedViewSchema })
 }
 
 export async function deleteView(id: number): Promise<void> {

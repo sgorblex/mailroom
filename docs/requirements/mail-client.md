@@ -63,8 +63,15 @@ notifications](#desktop-notifications).
   keeps the line as the list shows it, the quick filters on included (`from:ada` with *Unread*
   on saves `from:ada is:unread`) and a folder searched with its subfolders so, refused for one
   with words or Gmail search, which the index cannot
-  answer, and for one made in a view of folders, which no line names; each saved view's
-  menu (its ⋯ button) renames it, moves it up or down, or deletes it (its mail stays).
+  answer, and for one made in a view of folders, which no line names. *New view* (the + beside
+  *Views*) makes a view of folders: a name and folders checked in each account's folder tree
+  (Gmail's labels among them), 1-100 of them, saving disabled with none and no more checkable at
+  the cap; then opened. A folder the view has that its account's tree does not show (deleted or
+  renamed elsewhere, or the tree not loaded) is listed checked under it, *not found*, to be
+  unchecked. Each saved view's menu (its ⋯ button) edits a view of folders, its name and
+  folders in the same dialog, or renames a search; moves it up or down, or deletes it (its mail
+  stays). A view whose folders are all gone (deleted, or their account removed) says so in place
+  of its list and its quick filters, with *Edit view*.
 - **Conversations** in the list, when the user groups them (the Profile's *Conversations*, on by
   default; [below](#conversations)): a folder, search or view read from the index shows each
   conversation of several messages as one row, its latest message's, with its first writers in
@@ -2342,7 +2349,8 @@ Mailroom tab is open: no push service.
   `new_mail` for a folder the list reads (with its subfolders, every folder of an all-folders
   search, any on Gmail through All Mail) read its first page again: new rows come in at the top and
   the rows loaded below stay (those new mail pushed off the first page too; those gone from it are
-  dropped; a next page answered after it for a cursor it no longer ends at is dropped too, and
+  dropped, and all of them once the first page is the whole list; a view whose folders were edited
+  is read from the start; a next page answered after it for a cursor it no longer ends at is dropped too, and
   read again from where the list now ends), as do the selection, the open message and the rows in
   view, which stay where they are unless the list is scrolled to its very top, where new mail
   shows; the rows read again carry their flags as
@@ -2551,7 +2559,8 @@ or a search in the [search syntax](#search-syntax), read from the [index](#index
 inboxes* is built in: INBOX of every account (on Gmail, All Mail's rows labelled INBOX). The
 others are the user's saved views (`app.saved_view`: name, folders or search, a search's
 `subfolders`, position), theirs alone and gone with them; removing an account takes its folders
-out of every view (one left with none lists nothing) and deletes the searches whose `account:` names it, as its rule sets go.
+out of every view (one left with none lists nothing, which the web says, offering its edit) and
+deletes the searches whose `account:` names it, as its rule sets go.
 A folder renamed in Mailroom ([Folder management](#folder-management)) stays in the views under
 its new path, its subfolders too, and so does it in the `in:` of a search whose `account:` names
 its account (by id, name or login; a search of every account names a path, and is left); one
