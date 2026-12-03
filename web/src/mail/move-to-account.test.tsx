@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { bodiesTo, type FakeMailState, HOME, messageItem, stubMailApi, WORK } from '@/test/fake-mail-api.ts'
-import { renderMailApp } from '@/test/mail-app.tsx'
+import { renderMailApp, selectAllBox } from '@/test/mail-app.tsx'
 
 const UNREAD = { seen: false, flagged: false, answered: false, forwarded: false, draft: false, handled: false }
 const inbox = Array.from({ length: 3 }, (_, index) => messageItem(WORK, 'INBOX', 10 - index, { flags: UNREAD }))
@@ -159,7 +159,7 @@ describe('moving to another account', () => {
     stubMailApi(state({ searchResult: results }))
     renderMailApp('/mail?q=%7B%7D')
     await screen.findByRole('list', { name: 'Search results' })
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Select all' }))
+    await userEvent.click(await selectAllBox())
     expect(within(await selection()).queryByRole('button', { name: 'Move to another account…' })).not.toBeInTheDocument()
   })
 

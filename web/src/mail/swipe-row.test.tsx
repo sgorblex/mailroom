@@ -349,3 +349,18 @@ describe('swiping a row', () => {
     expect(calls(fetchMock, ARCHIVE)).toHaveLength(0)
   })
 })
+
+describe('in select mode', () => {
+  it('does not swipe: a finger on the row selects it', async () => {
+    const fetchMock = stubMailApi(state())
+    renderMailApp('/mail', { user: alice() })
+    const row = await surface('Message 9')
+    fireEvent.click(screen.getByRole('button', { name: 'Select' }))
+
+    swipe(row, [-20, -80, -(THRESHOLD + 40)])
+    expect(row.style.transform).toBe('')
+    expect(within(row.parentElement ?? row).queryByText('Move to Trash')).not.toBeInTheDocument()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(calls(fetchMock, TRASH)).toHaveLength(0)
+  })
+})

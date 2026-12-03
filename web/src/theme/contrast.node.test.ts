@@ -75,7 +75,7 @@ const PAIRS: [string, string][] = [
   ['primary-foreground', 'primary'],
   ['primary', 'background'],
   ['primary', 'card'],
-  // An unread row's date on the open or hovered row.
+  // An unread row's date on the open, hovered or selected row (a selected row's tint is `accent`).
   ['primary', 'accent'],
   ['accent-soft-foreground', 'accent-soft'],
   ['accent-soft-foreground', 'card'],
@@ -101,7 +101,9 @@ const NON_TEXT: [string, string][] = [
   ['ring', 'accent'],
   ['ring', 'muted'],
   ['primary', 'muted'],
-  // An unread row's dot (primary on background, card and accent) is checked at 4.5:1 in PAIRS.
+  // Checked at 4.5:1 in PAIRS, so not again here: an unread row's dot (primary on background, card
+  // and accent: a row, the open, hovered or selected one, a swiped one), a selected row's bar and
+  // tick on its tint, and select mode's empty circle (muted-foreground on background or accent).
   // The star mark on a selected row.
   ['star', 'accent'],
 ]

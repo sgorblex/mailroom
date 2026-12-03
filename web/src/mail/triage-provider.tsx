@@ -76,6 +76,10 @@ interface Scope {
   matching: Matching | null
   bulk: MatchingAction | null
   newSender: NewSender | null
+  /** Select mode started by the user: it lasts, nothing selected too, until they leave it. */
+  selectMode: boolean
+  /** The selection a row's menu set aside to open a picker on its row (`openPickerFor`): back if the picker closes unused. */
+  beforePicker: Pick<Scope, 'selection' | 'matching' | 'selectMode'> | null
 }
 
 const NO_SELECTION: ReadonlyMap<string, Target> = new Map()
@@ -94,7 +98,20 @@ function freshScope(key: string): Scope {
     matching: null,
     bulk: null,
     newSender: null,
+    selectMode: false,
+    beforePicker: null,
   }
+}
+
+/** `next`, and with no picker left open, the selection a row's menu set aside for one back (`Scope.beforePicker`). */
+function pickers(current: Scope, next: Pick<Scope, 'picker' | 'accountPicker'> & Partial<Scope>): Partial<Scope> {
+  return next.picker || next.accountPicker || current.beforePicker === null ? next : { ...next, ...current.beforePicker, beforePicker: null }
+}
+
+/** `current`'s selection without `refs`, moved away: emptied so, select mode ends. */
+function deselected(current: Scope, refs: ReadonlySet<string>): Pick<Scope, 'selection' | 'selectMode'> {
+  const selection = new Map([...current.selection].filter(([ref]) => !refs.has(ref)))
+  return { selection, selectMode: current.selectMode && (selection.size > 0 || current.selection.size === 0) }
 }
 
 /** Where a move-like action puts an account's messages; `undefined` while that is not known. */
@@ -523,7 +540,7 @@ export function TriageProvider({
         setBusyState(true)
         // The last outcome goes, so the live region empties and an identical one is read out again;
         // an action on rows ends a selection of every matching message.
-        updateScope(key, () => ({ picker: false, accountPicker: false, outcome: null, matching: null }))
+        updateScope(key, () => ({ picker: false, accountPicker: false, outcome: null, matching: null, beforePicker: null }))
         toast.clear()
       }
       const signal = unmountSignal()
@@ -728,9 +745,7 @@ export function TriageProvider({
         const changed = overridesOf(key)
         const unread = members.filter((target) => !(changed.get(target.ref) ?? target.flags).seen).length
         setRemoved((value) => new Set([...value, ...refs]))
-        updateScope(key, (current) => ({
-          selection: new Map([...current.selection].filter(([ref]) => !refs.has(ref))),
-        }))
+        updateScope(key, (current) => deselected(current, refs))
         adjustFolder(group.account, group.folder, -unread, -members.length, asked)
         if (move.kind === 'moveToAccount') {
           adjustFolder(move.account, move.folder.path, unread, members.length, asked)
@@ -774,9 +789,7 @@ export function TriageProvider({
           const refs = new Set(rows.flatMap((row) => [row.ref, ...refsOf(row)]))
           forgetCachedReads(queryClient, refs)
           setRemoved((value) => new Set([...value, ...refs]))
-          updateScope(key, (current) => ({
-            selection: new Map([...current.selection].filter(([ref]) => !refs.has(ref))),
-          }))
+          updateScope(key, (current) => deselected(current, refs))
           closeOpen(refs)
           return
         }
@@ -857,6 +870,12 @@ export function TriageProvider({
   const clearSelection = useCallback(() => {
     updateScope(sourceKey, () => ({ selection: NO_SELECTION, matching: null }))
   }, [sourceKey, updateScope])
+  const setSelectMode = useCallback(
+    (on: boolean) => {
+      updateScope(sourceKey, () => (on ? { selectMode: true } : { selectMode: false, selection: NO_SELECTION, matching: null }))
+    },
+    [sourceKey, updateScope],
+  )
   const selectMatching = useCallback(
     (matching: Matching) => {
       updateScope(sourceKey, () => ({ matching }))
@@ -874,7 +893,7 @@ export function TriageProvider({
       for (const account of new Set(touched)) {
         loadFolders(account, true)
       }
-      updateScope(sourceKey, () => ({ bulk: null, matching: null, selection: NO_SELECTION, overrides: NO_OVERRIDES }))
+      updateScope(sourceKey, () => ({ bulk: null, matching: null, selection: NO_SELECTION, overrides: NO_OVERRIDES, selectMode: false }))
       reloadLists()
     },
     [sourceKey, updateScope, loadFolders, reloadLists],
@@ -891,16 +910,31 @@ export function TriageProvider({
   // One picker open at a time.
   const setPicker = useCallback(
     (picker: boolean) => {
-      updateScope(sourceKey, (current) => ({ picker, accountPicker: picker ? false : current.accountPicker }))
+      updateScope(sourceKey, (current) => pickers(current, { picker, accountPicker: picker ? false : current.accountPicker }))
     },
     [sourceKey, updateScope],
   )
   const setAccountPicker = useCallback(
     (accountPicker: boolean, into?: Destination) => {
+      updateScope(sourceKey, (current) =>
+        pickers(current, {
+          accountPicker,
+          accountPickerInto: into ?? null,
+          picker: accountPicker ? false : current.picker,
+        }),
+      )
+    },
+    [sourceKey, updateScope],
+  )
+  const openPickerFor = useCallback(
+    (row: Target, picker: 'move' | 'account') => {
       updateScope(sourceKey, (current) => ({
-        accountPicker,
-        accountPickerInto: into ?? null,
-        picker: accountPicker ? false : current.picker,
+        beforePicker: current.beforePicker ?? { selection: current.selection, matching: current.matching, selectMode: current.selectMode },
+        selection: new Map([[row.ref, row]]),
+        matching: null,
+        picker: picker === 'move',
+        accountPicker: picker === 'account',
+        accountPickerInto: null,
       }))
     },
     [sourceKey, updateScope],
@@ -943,6 +977,8 @@ export function TriageProvider({
       selection: scope.selection,
       select,
       clearSelection,
+      selectMode: scope.selectMode || scope.selection.size > 0 || scope.matching !== null,
+      setSelectMode,
       matching: scope.matching,
       selectMatching,
       bulk: scope.bulk,
@@ -968,6 +1004,7 @@ export function TriageProvider({
       accountPicker: scope.accountPicker,
       accountPickerInto: scope.accountPickerInto,
       setAccountPicker,
+      openPickerFor,
     }),
     [
       accounts,
@@ -978,6 +1015,8 @@ export function TriageProvider({
       scope.selection,
       select,
       clearSelection,
+      scope.selectMode,
+      setSelectMode,
       scope.matching,
       selectMatching,
       scope.bulk,
@@ -1003,6 +1042,7 @@ export function TriageProvider({
       scope.accountPicker,
       scope.accountPickerInto,
       setAccountPicker,
+      openPickerFor,
     ],
   )
   return (

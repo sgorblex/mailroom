@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { bodiesTo, type FakeMailState, messageItem, stubMailApi, WORK } from '@/test/fake-mail-api.ts'
 import { scrollListToEnd } from '@/test/fake-virtualizer.ts'
-import { renderMailApp } from '@/test/mail-app.tsx'
+import { renderMailApp, selectAllBox } from '@/test/mail-app.tsx'
 
 // More than a page: the list has more to load.
 const inbox = Array.from({ length: 30 }, (_, index) => messageItem(WORK, 'INBOX', 100 - index))
@@ -34,7 +34,7 @@ const selection = (): Promise<HTMLElement> => screen.findByRole('group', { name:
 /** Selects the loaded rows, then every message the folder matches. */
 async function selectMatching(total = 1200): Promise<void> {
   await screen.findByRole('list', { name: 'Messages' })
-  await userEvent.click(screen.getByRole('checkbox', { name: 'Select all' }))
+  await userEvent.click(await selectAllBox())
   expect(screen.getByText('All 25 loaded messages are selected.')).toBeInTheDocument()
   await userEvent.click(await screen.findByRole('button', { name: `Select all ${String(total)} matching` }))
   expect(screen.getByText(`All ${String(total)} matching messages are selected.`)).toBeInTheDocument()
@@ -75,7 +75,8 @@ describe('select all matching', () => {
       expect(lists()).toBeGreaterThan(before)
     })
     expect(screen.queryByText(/matching messages are selected/)).not.toBeInTheDocument()
-    expect(screen.getByRole('checkbox', { name: 'Select all' })).not.toBeChecked()
+    // Select mode ended with it.
+    expect(screen.getByRole('button', { name: 'Select' })).toBeInTheDocument()
   })
 
   it('greys out the actions that cannot act on every matching message', async () => {
@@ -184,7 +185,7 @@ describe('select all matching', () => {
     renderMailApp('/mail')
 
     await screen.findByRole('list', { name: 'Messages' })
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Select all' }))
+    await userEvent.click(await selectAllBox())
     expect(
       await screen.findByText('6000 messages match: at most 5,000 can be acted on together. Narrow the search.'),
     ).toBeInTheDocument()
@@ -218,7 +219,8 @@ describe('select all matching', () => {
     expect(bodiesTo(fetchMock, BULK)).toHaveLength(1)
     await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(screen.getByRole('checkbox', { name: 'Select all' })).not.toBeChecked()
+    // Select mode ended with it.
+    expect(screen.getByRole('button', { name: 'Select' })).toBeInTheDocument()
   })
 
   it('stops at a folder that failed, saying how many were not changed', async () => {
@@ -241,7 +243,7 @@ describe('select all matching', () => {
     renderMailApp(`/mail?q=${encodeURIComponent(JSON.stringify({ account: '*', folder: '*', subject: 'invoice' }))}`)
 
     await screen.findByRole('list', { name: 'Search results' })
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Select all' }))
+    await userEvent.click(await selectAllBox())
     await userEvent.click(await screen.findByRole('button', { name: 'Select all 60 matching' }))
     expect(bodiesTo(fetchMock, COUNT)).toEqual([{ account: '*', folder: '*', subject: 'invoice' }])
   })
@@ -251,7 +253,7 @@ describe('select all matching', () => {
     renderMailApp('/mail')
 
     await screen.findByRole('list', { name: 'Messages' })
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Select all' }))
+    await userEvent.click(await selectAllBox())
     expect(await screen.findByText('Could not count the matching messages.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Select all \d+ matching/ })).not.toBeInTheDocument()
   })

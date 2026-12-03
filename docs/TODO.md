@@ -399,8 +399,8 @@ To discuss before this milestone starts; none of it is decided.
       context menu.
 - [ ] **Appearance from the mail view** — density and the like changed without leaving the mail,
       from the command palette for example.
-- [ ] **Select mode** (proposal) — row checkboxes only after entering a select mode, taking no
-      space otherwise; today they show on hover, on focus or once selecting.
+- [x] **Select mode** — no row checkboxes until select mode starts (Select button, `*`,
+      Ctrl+click, a long press); a selected row has a tint, an accent bar and a tick.
 - [x] **Unified role views** — all Sent, Drafts, Archive, Junk and Trash across accounts, by role,
       so a new account joins them: built-in views, hidden until shown from the sidebar.
 - [ ] **Search help** — a guide to the search syntax beside the box, and completion of its terms.

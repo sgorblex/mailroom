@@ -25,9 +25,10 @@ export const READING_MIN_HEIGHT = 240
  * until this device chooses a height. */
 export const LIST_MIN_ROWS = 5
 export const LIST_HEIGHT_SHARE = 0.4
-/** With the pane below, the list pane's height besides its rows: the one-row toolbar, Select all,
- * the padding and the gaps between. */
-export const LIST_CHROME_HEIGHT = 96
+/** With the pane below, the list pane's height besides its rows: the one-row toolbar, the Select
+ * button (`h-8`, 32 px; *Select all*, 20 px, stands in its place in select mode), the padding and the
+ * gaps between: 96 px with *Select all* alone, 12 more for the button. */
+export const LIST_CHROME_HEIGHT = 108
 
 /** A size's bounds and where it starts until this device chooses one. */
 export interface PaneBounds { min: number; max: number; initial: number }

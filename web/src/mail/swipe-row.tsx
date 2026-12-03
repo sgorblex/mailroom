@@ -89,15 +89,18 @@ function swipeOf(kind: Exclude<SwipeKind, 'menu'>, actions: TriageActions): { id
  * row, in its colour once letting go would run it: past `SWIPE_SHARE` of the width, or flung.
  * Short of that the row goes back. A side whose action is none, or unavailable here, does not move.
  * Over the row's end come its `RowActions`, on hover or focus, and where a side's action is `menu`,
- * once swiped to it.
+ * once swiped to it. In select mode, no swipe and no row actions.
  */
 export function SwipeRow({
   message,
   compact,
+  selecting,
   children,
 }: {
   message: MessageItem
   compact: boolean
+  /** Select mode: a finger on the row selects it, so it does not swipe. */
+  selecting: boolean
   children: ReactNode
 }): ReactElement {
   const { t } = useTranslation(MAIL_NS)
@@ -114,10 +117,9 @@ export function SwipeRow({
     account: null,
     compose: compose ?? NO_COMPOSE,
     // A picker acts on the selection, so the row becomes it.
-    openPicker: () => {
-      triage.clearSelection()
-      triage.select([message], true)
-      triage.setPicker(true)
+    // On this row alone, the selection set aside until the picker closes.
+    openPicker: (picker) => {
+      triage.openPickerFor(message, picker)
     },
     muting,
     snoozing,
@@ -147,8 +149,8 @@ export function SwipeRow({
     }
   }
   // A finger moving left uncovers the right edge: the left swipe's action.
-  const left = sideOf(swipe_left)
-  const right = sideOf(swipe_right)
+  const left = selecting ? null : sideOf(swipe_left)
+  const right = selecting ? null : sideOf(swipe_right)
   const [offset, setOffset] = useState(0)
   const [dragging, setDragging] = useState(false)
   const [armed, setArmed] = useState(false)
@@ -299,7 +301,10 @@ export function SwipeRow({
         }}
       >
         {children}
-        <RowActions message={message} items={items} context={context} compact={compact} revealed={revealed} onClose={closeActions} />
+        {/* Not in select mode: they would cover the row's tick, and act on this row alone. */}
+        {!selecting && (
+          <RowActions message={message} items={items} context={context} compact={compact} revealed={revealed} onClose={closeActions} />
+        )}
       </div>
     </div>
   )
