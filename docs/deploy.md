@@ -50,7 +50,10 @@ Push notifications go out over HTTPS (443) to the browser vendors' push services
 and any `MAILROOM_PUSH_SERVICE_HOSTS` adds): a host whose outgoing traffic is filtered must let the
 API and worker containers reach them, or push stays silent. A changed `MAILROOM_SECRETS_KEY`
 replaces the push key and drops every device: each browser where push was on subscribes again
-when Mailroom is next opened there.
+when Mailroom is next opened there. Each push names the instance's contact,
+`MAILROOM_PUSH_CONTACT` (a `mailto:` or `https:` URI), by default its https `MAILROOM_PUBLIC_URL`;
+the worker reads the same environment file as the API, its `MAILROOM_SECRETS_KEY` included, which
+must be the API's.
 Operator environment, `MAILROOM_SECRETS_KEY` included:
 [`../deploy/quadlet/mailroom-api.env.example`](../deploy/quadlet/mailroom-api.env.example).
 `MAILROOM_FEATURES` chooses what the instance runs ([`REQUIREMENTS.md`](REQUIREMENTS.md) —

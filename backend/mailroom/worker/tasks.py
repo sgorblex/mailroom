@@ -26,6 +26,12 @@ transaction writing its ``app.scheduled_send`` row, to run at its time (``mailro
 a snooze's ``wake_snooze`` likewise with its ``app.snooze`` row (``mailroom.worker.snoozes``).
 An index sync's new rows in INBOX queue ``vacation_reply`` for each while the account's vacation
 reply answers (``mailroom.mail.vacation``), in the transaction storing them.
+
+``send_push`` pushes a message to a user's devices (``mailroom.push.sender``), with the mail
+client: it takes no mailbox's lock, so a push never waits for mail nor mail for a push. Its
+arguments name what it pushes by ids (``mailroom.push.messages``): the payload is built when it
+runs. A device whose push service asks to wait (429, 5xx, no answer) gets the message again from a
+job of its own, queued for later (``defer_push``'s ``attempt``), which builds it again.
 """
 
 from __future__ import annotations
@@ -33,7 +39,7 @@ from __future__ import annotations
 import logging
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Any, Final, Literal
+from typing import TYPE_CHECKING, Any, Final, Literal, cast
 
 from procrastinate import SyncPsycopgConnector
 from procrastinate.exceptions import AlreadyEnqueued
@@ -48,6 +54,9 @@ from mailroom.filters.own import prune as prune_own
 from mailroom.filters.runs import RunCause, prune_runs
 from mailroom.filters.wake import MARK_WAIT, MAX_DEPTH, concerns
 from mailroom.models import AccountFilterSettings, Filter, FilterRun, RuleSet, ScheduledSend, Snooze
+from mailroom.push.messages import payload_for
+from mailroom.push.sender import URGENCIES, is_topic
+from mailroom.push.sender import send_push as push_to_devices
 from mailroom.worker.app import PROCRASTINATE_SCHEMA, app
 from mailroom.worker.context import worker_context
 from mailroom.worker.index import (
@@ -65,12 +74,14 @@ from mailroom.worker.vacation import reply_vacation
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
 
-    from procrastinate.types import JSONValue
+    from procrastinate.types import JSONDict, JSONValue
     from sqlalchemy import Select
     from sqlalchemy.engine import Engine
     from sqlalchemy.orm import Session
 
     from mailroom.filters.wake import Cause, FolderChange
+    from mailroom.push.messages import Push
+    from mailroom.push.sender import Urgency
 
 logger = logging.getLogger(__name__)
 
@@ -102,6 +113,8 @@ WAKE_SNOOZE: Final = "wake_snooze"
 """The job bringing one snoozed message (its ``app.snooze`` row) back to its folder."""
 VACATION_REPLY: Final = "vacation_reply"
 """The job answering one new message (its ref) with its account's vacation reply."""
+SEND_PUSH: Final = "send_push"
+"""The job pushing one message to a user's devices (``mailroom.push.sender``)."""
 REFRESH_PRIORITY: Final = 1
 """The priority of a refresh's first share, which the user waits for on the screen; its later ones
 take their turn at ``ASKED_PRIORITY``."""
@@ -305,6 +318,84 @@ def vacation_reply(user_id: int, account_id: int, ref: str) -> None:
     reply_vacation(context.sessions, context.mailboxes, user_id, account_id, ref)
 
 
+@app.task(name=SEND_PUSH)
+def send_push(
+    user_id: int,
+    push: JSONDict,
+    device_ids: list[int] | None = None,
+    urgency: str = "normal",
+    topic: str | None = None,
+    attempt: int = 1,
+) -> None:
+    """Push what ``push`` names (``mailroom.push.messages``), its payload built now, to the user's
+    devices (``device_ids`` alone, when given); a device to try again later gets a job of its own,
+    ``attempt`` one more, which builds it again. Nothing when there is nothing to push any more."""
+    if not features_from_env().mail:
+        return
+    context = worker_context()
+    with context.sessions() as db:
+        payload = payload_for(db, user_id, push)
+        if payload is None:
+            return
+        outcomes = push_to_devices(
+            db,
+            context.push_subkey,
+            user_id,
+            payload,
+            device_ids=device_ids,
+            urgency=cast("Urgency", urgency) if urgency in URGENCIES else "normal",
+            topic=topic,
+            attempt=attempt,
+        )
+        retries = [outcome for outcome in outcomes if outcome.result == "retry"]
+        for outcome in retries:
+            defer_push(
+                db,
+                user_id=user_id,
+                push=push,
+                device_ids=[outcome.device_id],
+                urgency=urgency,
+                topic=topic,
+                attempt=attempt + 1,
+                schedule_at=datetime.now(UTC) + timedelta(seconds=outcome.retry_after or 0),
+            )
+        db.commit()
+
+
+def defer_push(
+    db: Session,
+    *,
+    user_id: int,
+    push: Push,
+    device_ids: list[int] | None = None,
+    urgency: str = "normal",
+    topic: str | None = None,
+    attempt: int = 1,
+    schedule_at: datetime | None = None,
+) -> int:
+    """Queue ``send_push`` of ``push`` (ids only: ``mailroom.push.messages``) inside ``db``'s
+    transaction (the caller commits); its job id. No mailbox lock, no queueing lock: every push
+    is its own job."""
+    if urgency not in URGENCIES or (topic is not None and not is_topic(topic)):
+        msg = "not an Urgency or a Topic"
+        raise ValueError(msg)
+    return _defer(
+        db,
+        SEND_PUSH,
+        lock=None,
+        queueing_lock=None,
+        schedule_at=schedule_at,
+        arguments={
+            "user_id": user_id,
+            "push": dict(push),
+            "device_ids": None if device_ids is None else list(device_ids),
+            "urgency": urgency,
+            "topic": topic,
+            "attempt": attempt,
+        },
+    )
+
+
 def mailbox_lock(user_id: int, account_id: int) -> str:
     """procrastinate ``lock`` of every job acting on one mailbox: they run one at a time."""
     return f"mailbox:{user_id}:{account_id}"
@@ -334,7 +425,7 @@ def _defer(
     name: str,
     *,
     lock: str | None,
-    queueing_lock: str,
+    queueing_lock: str | None,
     schedule_at: datetime | None = None,
     priority: int = ASKED_PRIORITY,
     arguments: Mapping[str, JSONValue],

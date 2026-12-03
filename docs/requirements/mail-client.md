@@ -2378,10 +2378,11 @@ open: no push service, no service worker. They come from the [live updates](#liv
 
 Under way (milestone G): the same folders' new mail pushed to a [device](../GLOSSARY.md) with no
 Mailroom tab open, through its browser vendor's push service, opt-in per device, the sender and
-subject unless the device hides them. In so far: the instance's key and the devices
+subject unless the device hides them. In so far: the instance's key, the devices
 (`/api/v1/me/push`: the status and public key, `GET`/`POST …/devices`, `PATCH`/`DELETE
-…/devices/{id}`; [`nonfunctional-requirements.md`](nonfunctional-requirements.md) — *Web Push*).
-Nothing is sent yet, and the web does not offer it.
+…/devices/{id}`) and the sender, with a test push to a device (`POST …/devices/{id}/test`;
+[`nonfunctional-requirements.md`](nonfunctional-requirements.md) — *Web Push*). New mail is not
+pushed yet, and the web does not offer it.
 
 ## Views
 

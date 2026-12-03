@@ -36,7 +36,7 @@ from mailroom.api.routes.instance_settings import instance_settings_router
 from mailroom.api.routes.limits import limits_router
 from mailroom.api.routes.mail import NotStored, mail_router
 from mailroom.api.routes.oauth_consent import consent_router, grants_router
-from mailroom.api.routes.push import push_router
+from mailroom.api.routes.push import push_router, push_test_limit
 from mailroom.api.routes.sessions import sessions_router
 from mailroom.api.routes.sso import identities_router, sso_router
 from mailroom.api.routes.users import own_password_router, users_router
@@ -325,6 +325,7 @@ def create_application(
     application.state.login_throttle = LoginThrottle()
     application.state.sso_start_limit = sso_start_limit()
     application.state.refresh_limit = refresh_limit()
+    application.state.push_test_limit = push_test_limit()
     application.state.autoconfig = Autoconfig()
     application.state.quotas = Quotas()
     application.state.keyword_failures = KeywordFailures()

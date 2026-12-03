@@ -301,6 +301,8 @@ ROUTES = [
     ("POST", DEVICES),
     ("PATCH", f"{DEVICES}/1"),
     ("DELETE", f"{DEVICES}/1"),
+    ("POST", f"{DEVICES}/1/test"),
+    ("POST", f"{DEVICES}/current/test"),
 ]
 
 

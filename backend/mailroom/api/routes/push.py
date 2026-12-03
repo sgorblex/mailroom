@@ -1,11 +1,12 @@
 """Web Push for the signed-in user's browsers (``mailroom.push``): the instance's public key, and
-the devices, subscribed, listed, renamed and removed. With the session cookie only: a device is a
-session's browser, and no API token reaches these routes (none is ``open_to_tokens``)."""
+the devices, subscribed, listed, renamed, removed and sent a test. With the session cookie only: a
+device is a session's browser, and no API token reaches these routes (none is
+``open_to_tokens``)."""
 
 from __future__ import annotations
 
 import base64
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Final, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
@@ -13,6 +14,7 @@ from pydantic import BaseModel, StringConstraints
 
 from mailroom.api.deps import CurrentSession, CurrentUser, DbSession
 from mailroom.api.refusals import refused
+from mailroom.auth.throttle import RateLimit
 from mailroom.errors import SECRETS_KEY_MISSING, Refusal
 from mailroom.models import UserSession
 from mailroom.push.devices import (
@@ -34,11 +36,18 @@ from mailroom.push.endpoints import (
     checked_endpoint,
 )
 from mailroom.push.keys import vapid_key
+from mailroom.push.messages import TEST_PUSH
 from mailroom.push.sealed_key import PushSubkey
 from mailroom_core.config import MAX_SAFE_INTEGER
 
 MAX_BODY: Final = 8 * 1024
 """A subscription is well under 3 KiB."""
+TESTS_PER_MINUTE: Final = 5
+"""A user's test pushes at most, in any minute."""
+
+
+def push_test_limit() -> RateLimit:
+    return RateLimit(TESTS_PER_MINUTE, 60.0)
 
 
 def _small_body(request: Request) -> None:
@@ -201,6 +210,60 @@ def change_one_device(
         hide_content=body.hide_content,
     )
     return DeviceOut.of(device, session)
+
+
+class TestPushOut(BaseModel):
+    job_id: int
+    device_id: int
+    queued_at: datetime
+    """Its outcome is the device's ``last_ok_at`` or ``last_error_at`` once later than this."""
+
+
+@push_router.post("/devices/current/test", status_code=202)
+def push_test_current(
+    request: Request, db: DbSession, user: CurrentUser, session: CurrentSession
+) -> TestPushOut:
+    """Queue a test push to this browser's device: 404 ``push_device_not_found`` without one."""
+    vapid_key(db, _subkey(request))  # first: a key replaced now takes every device with it
+    current = next(
+        (d for d in user_devices(db, user.id) if d.subscription.session_id == session.id),
+        None,
+    )
+    if current is None:
+        raise Refusal("not_found", "push_device_not_found", "No such device")
+    return _queue_test(request, db, user.id, current)
+
+
+@push_router.post("/devices/{device_id}/test", status_code=202)
+def push_test_device(
+    device_id: DeviceId,
+    request: Request,
+    db: DbSession,
+    user: CurrentUser,
+    _session: CurrentSession,
+) -> TestPushOut:
+    """Queue a test push to the device, at high urgency: 409 ``push_device_signed_out`` when its
+    session expired, 429 ``push_test_limited`` past ``TESTS_PER_MINUTE``, 503 while push is
+    off."""
+    vapid_key(db, _subkey(request))  # first: a key replaced now takes every device with it
+    return _queue_test(request, db, user.id, user_device(db, user.id, device_id))
+
+
+def _queue_test(request: Request, db: DbSession, user_id: int, device: Device) -> TestPushOut:
+    if not device.signed_in:
+        msg = "This device's session ended: sign in there again to get notifications."
+        raise Refusal("conflict", "push_device_signed_out", msg)
+    limit: RateLimit = request.app.state.push_test_limit
+    if not limit.allow(str(user_id)):
+        msg = "Too many test notifications in a short time; try again in a minute."
+        raise Refusal("busy", "push_test_limited", msg)
+    from mailroom.worker.tasks import defer_push
+
+    device_id = device.subscription.id
+    queued_at = datetime.now(UTC)
+    job_id = defer_push(db, user_id=user_id, push=TEST_PUSH, device_ids=[device_id], urgency="high")
+    db.commit()
+    return TestPushOut(job_id=job_id, device_id=device_id, queued_at=queued_at)
 
 
 @push_router.delete("/devices/{device_id}", status_code=204)

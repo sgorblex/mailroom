@@ -74,3 +74,16 @@ export function changePushDevice(id: number, change: PushDeviceChange): Promise<
 export function removePushDevice(id: number): Promise<null> {
   return apiDelete(`${PATH}/devices/${String(id)}`)
 }
+
+const testPushSchema = z.object({
+  job_id: z.number(),
+  device_id: z.number(),
+  /** The outcome is the device's `last_ok_at` or `last_error_at` once later than this. */
+  queued_at: z.string(),
+})
+export type TestPush = z.infer<typeof testPushSchema>
+
+/** Queue a test notification to the device, or to this browser's. */
+export function testPushDevice(id: number | 'current'): Promise<TestPush> {
+  return apiPostJson(`${PATH}/devices/${String(id)}/test`, undefined, { schema: testPushSchema })
+}

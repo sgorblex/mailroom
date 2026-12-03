@@ -245,8 +245,9 @@ and may try to run script, track the reader, phish, or — through the MCP — i
   input or mail have CR and LF stripped, and Bcc never goes in a transmitted header.
 - **Learning never acts** ([`../REQUIREMENTS.md`](../REQUIREMENTS.md) — *Filter suggestions*).
 - **Outbound HTTP to a host from input** (an email address's domain, a URL a document names, a
-  client ID metadata document's URL, a one-click unsubscribe URL) goes through
-  `mailroom.net.safe_fetch`, against SSRF: a GET, or a POST of a urlencoded form of at most 1 KiB,
+  client ID metadata document's URL, a one-click unsubscribe URL, a push endpoint) goes through
+  `mailroom.net.safe_fetch`, against SSRF: a GET, or a POST of a urlencoded form of at most 1 KiB
+  or of a body as it is (with its content type and headers) of at most 8 KiB,
   to `https://` on the default port with no credentials in the URL; every address the host resolves
   to must be public (a private, loopback, link-local, multicast, reserved or unspecified IPv4 or
   IPv6 address, an IPv4 one mapped or 6to4-embedded in IPv6 included, refuses the fetch), and the
@@ -997,6 +998,48 @@ on there, and the instance sends nothing but to the devices so turned on.
   with; the web subscribes the browser again. Logged as `push_key_replaced` (a warning, with
   `subscriptions_removed`, a count). An API and a worker given different secrets keys would
   replace each other's key: they must share one.
+- **Sending** (`mailroom.push.sender`, the worker's `send_push` job, which takes no mailbox's
+  lock nor a queueing lock, so a push never waits for mail nor mail for a push; queued with
+  `mailroom.worker.tasks.defer_push` for a user, optionally some of their devices). The job's
+  arguments name what it pushes by ids only (`mailroom.push.messages`), never a text the
+  notification shows: the payload is built when the job runs, and a retry builds it again. To each
+  device whose session is live, the payload (*Payload* below) is encrypted for that browser (RFC
+  8291: a fresh P-256 key and salt per message, `aes128gcm` of RFC 8188 in one 4096-octet record)
+  and POSTed through `safe_fetch`, its addresses checked again at send time and its host against
+  the push services' list again; no redirect followed, 5 s to connect, 10 s to read, 15 s in all,
+  the answer read up to 4 KiB. Headers: `TTL: 86400`, `Urgency: normal` (`high` for a test),
+  `Topic` when the caller gives one (32 base64url characters at most), `Content-Encoding:
+  aes128gcm`, and `Authorization: vapid t=…, k=…` (RFC 8292: an ES256 JWT, `aud` the push
+  service's origin, `exp` 12 h ahead, `sub` the contact below). Tested against RFC 8291's
+  Appendix A and RFC 8188's Section 3.1 examples, byte for byte, and RFC 8292's example token.
+- **Answers**: 2xx sets the device's `last_ok_at` and clears its error; 404 and 410 delete the
+  device (the browser dropped the subscription); 429, 5xx, a timeout, a failed connection or a
+  host that does not resolve are tried again by a job of that device's own, 4 sends in all, after
+  `Retry-After` (seconds or a date, kept within 5 s and 15 min) or else 30 s, 2 min and 8 min,
+  then recorded; anything else (400, 401, 403, which is likely a VAPID key other than the one
+  the browser subscribed with, 413), a redirect, a private address or a host no longer listed is
+  recorded at once. A record is `last_error` and `last_error_at`, a short code (`http_403`,
+  `timeout`, `redirect`, `address`, `service_unknown`), never the endpoint or the answer. One
+  device's unexpected failure is recorded as `internal` and the others are still sent, their
+  retries still queued.
+- **The contact** (`sub`): `MAILROOM_PUSH_CONTACT`, a `mailto:` or `https:` URI, else the
+  instance's own origin when `MAILROOM_PUBLIC_URL` is `https://`, else none (some push services
+  refuse a token without one).
+- **Payload**: compact JSON `{"kind", "title", "body", "tag", "url", "hidden", "data"}`
+  (`mailroom.push.payload`), `kind` `test` or `new_mail`, `url` a path of the app's. A device
+  with *hide content* gets `hidden: true`, an empty title and body and no `data`: never a sender
+  or subject. Kept within 3993 octets (a 4096-octet message less the header, the delimiter and
+  the tag): the body is cut first, then the title, each ending with `…`.
+- **Test push**: `POST /api/v1/me/push/devices/{id}/test` (or `…/devices/current/test`, this
+  browser's), the session cookie only, 5 per user per minute (429 `push_test_limited`), 409
+  `push_device_signed_out` for a device whose session expired: 202 with the job's id, the device
+  and `queued_at`; the outcome is the device's `last_ok_at` or `last_error_at` in the devices list
+  once later than that.
+- **Logs** (`mailroom.push.sender`): `push_sent`, `push_retry` (with `retry_after`),
+  `push_error`, `push_gone`, each with `user_id`, `device_id`, `attempt` and the short `code`;
+  `push_failed` with the error's type alone (its text may name the host);
+  `push_skipped` without the secrets key. Never the endpoint, the keys, the token or the
+  payload; httpx's own logger, which names each URL it requests, is kept at warnings.
 
 ### Mail index sync
 
