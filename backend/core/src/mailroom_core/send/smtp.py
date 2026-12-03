@@ -168,12 +168,21 @@ class _Connection(smtplib.SMTP):
         self.sock.settimeout(self._timeouts.command)
         self.ehlo_or_helo_if_needed()
 
-    def log_in(self, login: str, password: str) -> None:
+    def log_in(self, account: AccountConfig, secret: str) -> None:
         """One attempt, carrying UTF-8 as nodemailer does: smtplib's `login` goes through every
         mechanism on a refusal, each counting against a server's rate limit, and only speaks
-        ASCII."""
+        ASCII. An account signed in through its provider sends its access token by XOAUTH2."""
+        login, password = account.login, secret
         offered = self.esmtp_features.get("auth", "").upper().split()
-        if "PLAIN" in offered:
+        if account.auth.type == "xoauth2":
+            if "XOAUTH2" not in offered:
+                raise MailError("auth_failed", "The server does not offer an XOAUTH2 login.")
+            token = _base64(f"user={login}\x01auth=Bearer {secret}\x01\x01")
+            code, _reply = self.docmd("AUTH", f"XOAUTH2 {token}")
+            if code == _CONTINUE:
+                # The refusal's details come as a challenge (RFC 7628): an empty answer ends it.
+                code, _reply = self.docmd("")
+        elif "PLAIN" in offered:
             code, _reply = self.docmd("AUTH", f"PLAIN {_base64(f'\0{login}\0{password}')}")
         elif "LOGIN" in offered:
             code, _reply = self.docmd("AUTH", "LOGIN")
@@ -325,7 +334,7 @@ class SmtpSender:
         with watched(running, self._timeouts.watchdog):
             try:
                 connection.open_to(account.smtp, self._ssl_context, running)
-                connection.log_in(account.login, password)
+                connection.log_in(account, password)
                 refused = connection.transmit(
                     envelope.sender, list(dict.fromkeys(envelope.recipients)), raw
                 )
@@ -356,7 +365,7 @@ def verify_smtp(
     with watched(transfer, timeouts.watchdog):
         try:
             connection.open_to(account.smtp, context, transfer)
-            connection.log_in(account.login, password)
+            connection.log_in(account, password)
         except Exception as error:
             connection.close()
             return smtp_error(error, account.id, aborted=transfer.aborted).code

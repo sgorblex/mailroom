@@ -36,13 +36,13 @@ FAST = SmtpTimeouts(connect=2, command=0.3, data=0.3, goodbye=0.1, watchdog=30)
 """Short enough for a stall to fail a test quickly; `data` must outlast the stub's replies."""
 
 
-def account_on(stub: SmtpStub, **smtp: object) -> AccountConfig:
+def account_on(stub: SmtpStub, auth: dict[str, str] | None = None, **smtp: object) -> AccountConfig:
     return AccountConfig.model_validate(
         {
             "id": 1,
             "login": "me",
             "send_mode": "direct",
-            "auth": {"type": "password"},
+            "auth": auth or {"type": "password"},
             "imap": {"host": "127.0.0.1", "port": 9, "tls": "implicit"},
             "smtp": {**stub.smtp(), **smtp},
             "identities": [{"address": ME, "default": True}],
@@ -415,3 +415,39 @@ def test_verify_reports_a_refused_login() -> None:
     with SmtpStub(auth_reply=b"535 no\r\n") as stub:
         code = verify_smtp(account_on(stub), PASSWORD, ssl_context=SmtpStub.trusted_context())
     assert code == "auth_failed"
+
+
+XOAUTH2 = {"type": "xoauth2", "provider": "google"}
+
+
+def oauth_sender(stub: SmtpStub) -> SmtpSender:
+    account = account_on(stub, XOAUTH2)
+    return SmtpSender(
+        lambda _id: account,
+        lambda _id: "access-token",
+        ssl_context=SmtpStub.trusted_context(),
+        timeouts=FAST,
+    )
+
+
+def test_an_account_signed_in_through_its_provider_logs_in_by_xoauth2() -> None:
+    with SmtpStub(auth="PLAIN XOAUTH2") as stub:
+        oauth_sender(stub).send(1, Envelope(ME, ("ana@example.org",)), RAW)
+    assert stub.logins == [b"user=me\x01auth=Bearer access-token\x01\x01"]
+
+
+def test_xoauth2_not_offered_is_no_login() -> None:
+    with SmtpStub(auth="PLAIN LOGIN") as stub, pytest.raises(MailError) as raised:
+        oauth_sender(stub).send(1, Envelope(ME, ("ana@example.org",)), RAW)
+    assert raised.value.code == "auth_failed"
+    assert "AUTH" not in verbs(stub)
+
+
+def test_a_refused_xoauth2_is_auth_failed() -> None:
+    with (
+        SmtpStub(auth="XOAUTH2", auth_reply=b"535 no\r\n") as stub,
+        pytest.raises(MailError) as raised,
+    ):
+        oauth_sender(stub).send(1, Envelope(ME, ("ana@example.org",)), RAW)
+    assert raised.value.code == "auth_failed"
+    assert "MAIL" not in verbs(stub)

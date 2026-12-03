@@ -148,13 +148,20 @@ class Identity(StrictModel):
 
 
 class PasswordAuth(StrictModel):
-    """A password or token, stored sealed in the database."""
+    """A password, stored sealed in the database, sent as the login's password."""
 
     type: Literal["password"]
 
 
-# A union discriminated on `type` once there is a second kind (0.4: xoauth2).
-type AccountAuth = PasswordAuth
+class OAuth2Auth(StrictModel):
+    """Signed in through the provider (OAuth2): the host keeps the provider's tokens and gives an
+    access token where a password would go, which the login sends by SASL `XOAUTH2`."""
+
+    type: Literal["xoauth2"]
+    provider: Literal["google", "microsoft"]
+
+
+type AccountAuth = Annotated[PasswordAuth | OAuth2Auth, Field(discriminator="type")]
 
 
 class AccountConfig(StrictModel):

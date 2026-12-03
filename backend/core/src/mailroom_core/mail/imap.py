@@ -743,7 +743,7 @@ class MailConnections:
             _drop(client)
             raise mail_error(error, account_id) from None
         try:
-            _log_in(client, account.login, password)
+            _log_in(client, account, password)
         except Exception as error:
             _drop(client)
             # Its text can quote the credentials: only the error's type is logged.
@@ -988,11 +988,17 @@ def connections_from(
     )
 
 
-def _log_in(client: IMAPClient, login: str, password: str) -> None:
-    """AUTHENTICATE PLAIN when offered, which carries UTF-8 as imapflow does; else LOGIN, whose
-    arguments imaplib can send only in ASCII."""
+def _log_in(client: IMAPClient, account: AccountConfig, secret: str) -> None:
+    """An account signed in through its provider sends its access token by AUTHENTICATE
+    XOAUTH2. A password goes by AUTHENTICATE PLAIN when offered, which carries UTF-8 as imapflow
+    does; else LOGIN, whose arguments imaplib can send only in ASCII."""
+    login, password = account.login, secret
     offered = {bytes(cap).upper() for cap in client.capabilities()}
-    if b"AUTH=PLAIN" in offered:
+    if account.auth.type == "xoauth2":
+        if b"AUTH=XOAUTH2" not in offered:
+            raise MailError("auth_failed", "The server does not offer an XOAUTH2 login.")
+        client.oauth2_login(login, secret)
+    elif b"AUTH=PLAIN" in offered:
         client.plain_login(login, password)
     elif login.isascii() and password.isascii():
         client.login(login, password)
