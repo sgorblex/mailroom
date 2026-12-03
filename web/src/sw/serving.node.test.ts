@@ -29,3 +29,17 @@ describe('the service worker as nginx serves it', () => {
     expect(headers(location)).toEqual(['Cache-Control "no-cache"', ...server])
   })
 })
+
+describe('the page as nginx serves it', () => {
+  const location = /location = \/index\.html \{[^}]*\}/.exec(conf)?.[0] ?? ''
+
+  it('is fetched whole on every load, never confirmed by a time or ETag the next build repeats', () => {
+    expect(location).toContain('add_header Cache-Control "no-cache";')
+    expect(location).toContain('etag off;')
+    expect(location).toContain('if_modified_since off;')
+  })
+
+  it("repeats every header of the server's, which its own header would drop", () => {
+    expect(headers(location)).toEqual(['Cache-Control "no-cache"', ...serverHeaders()])
+  })
+})
