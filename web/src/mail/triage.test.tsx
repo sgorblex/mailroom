@@ -785,6 +785,62 @@ describe('rows', () => {
     expect(row(list, 'Message 8')).not.toHaveClass('bg-accent')
   })
 
+  /** A row's sender, date and subject, as its link draws them. */
+  function parts(link: HTMLElement): { sender: Element | null; date: Element | null; subject: Element | null } {
+    const [top, subject] = link.children
+    return { sender: top?.firstElementChild ?? null, date: top?.lastElementChild ?? null, subject: subject ?? null }
+  }
+
+  it('marks an unread row with a dot before its subject, bold text and a date in the accent, and dims a read one', async () => {
+    stubMailApi(state())
+    renderMailApp('/mail')
+
+    const list = await messagesList()
+    const fresh = rowLink(list, 'Message 10')
+    const { sender, date, subject } = parts(fresh)
+    // The dot comes first in the subject's line, and a screen reader reads it as a word.
+    const dot = subject?.firstElementChild
+    expect(dot).toHaveAttribute('data-unread-dot')
+    expect(dot).toHaveClass('rounded-full', 'bg-primary', 'inline-block')
+    expect(dot).toHaveTextContent('Unread:')
+    expect(within(fresh).getByText('Unread:')).toHaveClass('sr-only')
+    expect(sender).toHaveClass('font-bold')
+    expect(subject).toHaveClass('font-bold')
+    expect(subject).not.toHaveClass('text-muted-foreground')
+    // In the accent on a touch screen too, where the date hides under nothing; over it, the row's
+    // actions still hide it.
+    expect(date).toHaveClass('text-primary', 'pointer-coarse:text-primary!', 'group-has-data-row-actions/row:group-hover/row:text-transparent')
+    expect(date).not.toHaveClass('text-muted-foreground')
+
+    const read = rowLink(list, 'Message 9')
+    const dimmed = parts(read)
+    expect(read.querySelector('[data-unread-dot]')).toBeNull()
+    expect(read).not.toHaveTextContent('Unread:')
+    for (const part of [dimmed.sender, dimmed.subject, dimmed.date]) {
+      expect(part).toHaveClass('text-muted-foreground')
+      expect(part).not.toHaveClass('font-bold')
+    }
+    expect(dimmed.date).toHaveClass('pointer-coarse:text-muted-foreground!')
+  })
+
+  it('keeps the unread marks on the open row and in a compact list', async () => {
+    // Marking it read fails: the open row stays unread.
+    stubMailApi(state({ refuse: { 'POST /api/v1/mail/messages/flag': refusal(429, 'busy') } }))
+    renderMailApp(`/mail?message=${String(unread?.ref)}`, { user: ALICE })
+
+    await screen.findByRole('region', { name: 'Message body' })
+    const list = await messagesList()
+    expect(list).toHaveAttribute('data-density', 'compact')
+    const link = within(list).getByRole('link', { name: /Unread:\s*Message 10/ })
+    await waitFor(() => {
+      expect(link.closest('li')).toHaveClass('bg-accent', 'hover:bg-accent')
+    })
+    const { sender, date, subject } = parts(link)
+    expect(subject?.firstElementChild).toHaveAttribute('data-unread-dot')
+    expect(sender).toHaveClass('font-bold')
+    expect(date).toHaveClass('text-primary')
+  })
+
   it('leaves the opening out of a compact row', async () => {
     stubMailApi(state())
     renderMailApp('/mail', { user: ALICE })

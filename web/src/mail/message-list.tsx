@@ -605,7 +605,8 @@ function SelectAll({ messages }: { messages: Target[] }): ReactElement {
 /**
  * A message's row, or a conversation's: its first writers, how many messages it has, and its
  * latest message's subject, date and opening (not in a compact row). A star and a Handled mark
- * by the date say the row's flags.
+ * by the date say the row's flags. An unread row has a dot before its subject, bold text and the
+ * date in the accent; a read row's text is dimmed.
  */
 function MessageRow({
   message,
@@ -651,7 +652,7 @@ function MessageRow({
       )}
     >
       <span className="flex items-baseline gap-2">
-        <span className={cn('min-w-0 flex-1 truncate', unread && 'font-semibold')}>
+        <span className={cn('min-w-0 flex-1 truncate', unread ? 'font-bold' : 'text-muted-foreground')}>
           {sender === '' ? t('message.noSender') : sender}
         </span>
         {conversation !== undefined && (
@@ -679,16 +680,23 @@ function MessageRow({
             a screen reader still reads it. */}
         <span
           className={cn(
-            'shrink-0 text-xs text-muted-foreground tabular-nums',
+            'shrink-0 text-xs tabular-nums',
+            unread ? 'font-semibold text-primary' : 'text-muted-foreground',
             'group-has-data-row-actions/row:group-hover/row:text-transparent group-has-data-row-actions/row:group-focus-within/row:text-transparent',
-            'pointer-coarse:text-muted-foreground!',
+            // No row actions on a touch screen: nothing to hide under.
+            unread ? 'pointer-coarse:text-primary!' : 'pointer-coarse:text-muted-foreground!',
           )}
         >
           {formatListDate(i18n.language, message.date, timeZone, today)}
         </span>
       </span>
-      <span className={cn('truncate', unread ? 'font-semibold' : 'text-foreground')}>
-        {unread && <span className="sr-only">{`${t('list.unread')}: `}</span>}
+      <span className={cn('truncate', unread ? 'font-bold' : 'text-muted-foreground')}>
+        {/* Unread: a dot inline at the start of the subject, which a screen reader reads as a word. */}
+        {unread && (
+          <span data-unread-dot className="mr-1.5 inline-block size-2 rounded-full bg-primary align-middle">
+            <span className="sr-only">{`${t('list.unread')}: `}</span>
+          </span>
+        )}
         {subject}
       </span>
       {!compact && message.preview !== '' && (

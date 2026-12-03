@@ -380,7 +380,9 @@ Older than milestone E, seen in its browser check; fix before batch 11.
 
 To discuss before this milestone starts; none of it is decided.
 
-- [ ] **Unread rows stand out** — read and unread rows are not distinct enough in the message list.
+- [x] **Unread rows stand out** — read and unread rows are not distinct enough in the message list:
+      an unread row has a dot before its subject, bold text and the date in the accent; read rows
+      are dimmed.
 - [ ] **Preload cold screens** — a screen never opened yet (Filters, say) has its code and data
       fetched in the background.
 - [ ] **Find a filter** — rule sets searchable, and easier to navigate when there are many.

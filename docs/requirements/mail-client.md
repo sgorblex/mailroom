@@ -463,6 +463,10 @@ MCP `message_read` still never set `\Seen`.
   selected, taking no width before (screen readers still reach it): a finger held still on a row
   selects or unselects it, instead of the browser's or the row's menu, and the lifted finger
   opens nothing. The open row's highlight takes its whole width, its checkbox's too.
+- **Unread rows:** a dot in the accent at the start of the subject (read out as *Unread*), the
+  sender and subject bold and the date in the accent; a read row's text is dimmed. The marks stay
+  on the open and hovered rows' highlight, in either density; a conversation is unread while one
+  of its messages is.
 - **Density:** comfortable rows (a sender line, the subject and the message's opening), or
   compact ones with less padding and no opening, as the user chose on the *Profile* (the same
   on every device).

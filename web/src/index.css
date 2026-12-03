@@ -109,12 +109,12 @@
 }
 
 [data-accent='blue'] {
-  --primary: #2563eb;
+  --primary: #2361eb;
   --primary-foreground: #ffffff;
   --accent: #e6eefd;
   --accent-soft: #dbe7fd;
   --accent-soft-foreground: #1d4fc0;
-  --ring: #2563eb;
+  --ring: #2361eb;
 }
 
 .dark[data-accent='blue'],
@@ -166,12 +166,12 @@
 }
 
 [data-accent='terracotta'] {
-  --primary: #b4532a;
+  --primary: #ae5029;
   --primary-foreground: #ffffff;
   --accent: #faeae2;
   --accent-soft: #f8e3d8;
   --accent-soft-foreground: #8f3f1d;
-  --ring: #b4532a;
+  --ring: #ae5029;
 }
 
 .dark[data-accent='terracotta'],

@@ -1461,8 +1461,9 @@ WCAG 2.2 AA is the aim; what is enforced:
   back. `eslint-plugin-jsx-a11y` runs in `check-web`.
 - **Focus:** whatever the keyboard focuses shows a ring in the `ring` token (`:focus-visible` in
   `web/src/index.css`, or the element's own `focus-visible:ring`); nothing hides it without one.
-- **Contrast:** text pairs 4.5:1 and the ring, the star mark and other non-text marks 3:1 against
-  what they sit on, every theme and accent, in `web/src/theme/contrast.node.test.ts`.
+- **Contrast:** text pairs 4.5:1 and the ring, the star mark, the unread dot and other non-text
+  marks 3:1 against what they sit on (a list row's highlight too), every theme and accent, in
+  `web/src/theme/contrast.node.test.ts`.
 - **axe in `test-web`:** `expectNoAxeViolations` (`web/src/test/axe.ts`, axe-core) runs on the app
   shell (signed out, signed in, its menu), Mail (the list, a text and an HTML message, the phone
   layout with its drawer, the composer with its toolbar and an attachment), Home, the Profile,
