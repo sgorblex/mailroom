@@ -176,7 +176,8 @@ and may try to run script, track the reader, phish, or — through the MCP — i
   CORS configuration at all. Only the OAuth metadata, token, register and revoke endpoints answer
   CORS (any origin, no credentials), for browser-based MCP clients.
 - **Secrets** (account passwords, tokens) are sealed at rest as mailroom-core seals them and never
-  appear in logs, errors or API responses. See *Mail accounts* below.
+  appear in logs, errors or API responses. See *Mail accounts* below. The Web Push key's private
+  part is sealed the same way under a subkey of its own (*Web Push* below).
 - **Mail metadata at rest.** The mail index (`app.mail_index_folder`, `app.mail_index_message`)
   keeps, per message of an indexed folder, what lists and search show without asking the server:
   From, To and Cc, subject, Date (with its UTC offset) and arrival time, flags and keywords, size,
@@ -596,8 +597,8 @@ Code: `mailroom.auth.api_tokens`, `mailroom.api.deps`, `mailroom.api.token_acces
   with an MCP counterpart, and reads and organize writes of the same kind (the exports too); and
   cancelling a held send the same token scheduled, any other being `not_found` to it (audited as
   `send_cancel`, refused ones too once the worker has taken it). Closed, so the
-  cookie's only: password, profile settings, sessions, linked sign-ins, users, instance settings,
-  grants and consent, tokens; an account's settings, test, quota, signatures and vacation reply, and
+  cookie's only: password, profile settings, sessions, push devices, linked sign-ins, users,
+  instance settings, grants and consent, tokens; an account's settings, test, quota, signatures and vacation reply, and
   the user's limits (a token could widen itself through them); the test send, one-click
   unsubscribe, live updates, and what only serves the web's screens. A test lists the open routes,
   so a new one is a decision.
@@ -814,7 +815,8 @@ What it does and the routes: [`mail-client.md`](mail-client.md). How:
   `mail_interest_failed` (`user_id`, the error's type); never a folder, a sender or a subject.
 - **Desktop notifications** ([`mail-client.md`](mail-client.md), *Desktop notifications*) are
   the browser's own, shown by the page from the user's own stream: no push service, nothing sent
-  elsewhere. A notification's text is the sender and subject alone, as plain text. The browser's
+  elsewhere. Push notifications, which reach a device with no tab open, are another thing, opt-in
+  per device: *Web Push* below. A notification's text is the sender and subject alone, as plain text. The browser's
   permission is asked only from the Profile's button. Changing the folders logs
   `notification_folders_changed` (`user_id`, `account_id`, how many folders), never a path.
 - **Organize calls** (move, archive, trash, flag) check every ref before connecting: a malformed
@@ -936,6 +938,65 @@ What it does and the routes: [`mail-client.md`](mail-client.md). How:
   break would start a cell; `detail` escapes its `;` as `\u003b`. Each export, this and the rule sets'
   ([`filters.md`](filters.md#export)), logs `data_exported` with `user_id`, `token_id` and
   `what`, nothing of its content.
+
+### Web Push
+
+Code: `mailroom.push`, `mailroom.api.routes.push`. New-mail notifications to a device with no
+Mailroom tab open go through the **browser vendors' push services** (RFC 8030): Google's (Chrome
+and the other Chromium browsers), Mozilla's (Firefox), Apple's (Safari) and Microsoft's (Edge).
+The browser, not Mailroom, chooses its service; a device gets pushes only once its user turns them
+on there, and the instance sends nothing but to the devices so turned on.
+
+- **The key** (`app.push_key`, revision `202611261200`): one row, the instance's VAPID (RFC
+  8292) P-256 pair, made the first time it is asked for. The public point is kept in the clear;
+  the private scalar is sealed with AES-256-GCM (`mailroom.push.sealed_key`, the format of
+  mailroom-core's sealed secrets) under HKDF of `MAILROOM_SECRETS_KEY` with its own `info`
+  (`mailroom push key`), the public point bound in as associated data, so a mailbox password's
+  subkey does not open it nor it a password, and a private key beside another public key does not
+  open. The row is inserted only if there is none (`ON CONFLICT DO NOTHING`) and then read, so the
+  API and the worker asking at once make one. Without the secrets key push is off: `GET
+  /api/v1/me/push` says `secrets_key_missing`, and subscribing is 503; with another secrets key
+  than the one it was sealed under it is replaced (below).
+- **Devices** (`app.push_subscription`): per user, a browser's subscription made from one
+  session: the endpoint (unique), the browser's `p256dh` and `auth` keys (RFC 8291), a name
+  (64 characters at most; at first the session's browser and system), *hide content*, and when
+  the push service last took a message or refused one (a short code, never the endpoint). The
+  endpoint is a capability URL and the keys are the browser's: kept plain, as the database's other
+  rows (a push service also wants the instance's VAPID signature), and never logged or answered;
+  logs carry ids only (`push_device_added`, `…_changed`, `…_removed`, `push_key_created`,
+  `push_key_replaced`). A device goes with its **session** (signing out, ending it from the
+  Profile, an admin's sign-out everywhere, the expired ones swept at a sign-in) and with its user;
+  nothing is pushed to one whose session expired.
+- **The endpoint is checked** before it is kept, since the worker will POST to it: `https://`, the
+  default port, no credentials or fragment, ASCII, at most 2048 characters, a host name (no IP
+  literal) that is Google's (`fcm.googleapis.com`, `jmt17.google.com`, `android.googleapis.com`)
+  or under `push.services.mozilla.com`, `push.apple.com` or `notify.windows.com`
+  (`mailroom.push.endpoints.PUSH_SERVICE_HOSTS`), or one `MAILROOM_PUSH_SERVICE_HOSTS` adds (a host
+  refused is logged, the host alone), and that resolves to public addresses only
+  (`safe_fetch.is_public_address`). Refusals: 400 `push_endpoint_invalid`,
+  `push_service_unknown`, `push_endpoint_private`; `push_keys_invalid` for keys that are not
+  base64url, a `p256dh` that is not an uncompressed P-256 point, or an `auth` that is not 16 bytes.
+- **Routes** (`/api/v1/me/push`, the session cookie only: no API token reaches them, and agents
+  have no way in): `GET` the status and public key, `GET`/`POST …/devices`, `PATCH`/`DELETE
+  …/devices/{id}`, another user's device being 404. A session keeps one device: subscribing again
+  updates it, a new endpoint replaces it keeping its name and choices, and an endpoint another
+  user had becomes this user's afresh. A subscribe may carry the device's `label` and
+  `hide_content` (else kept from the device it replaces, or the defaults), the
+  `application_server_key` the browser subscribed with (409 `push_key_changed` when it is no
+  longer the instance's: checked with the key's row held `FOR SHARE`, so a replacement waits for
+  the subscribe or the subscribe sees the new key), and `replaces`, the endpoint its push service
+  renewed (the service worker's `pushsubscriptionchange`): that device, when it is the user's,
+  gives way with its name and choices (another user's is 404 `push_device_not_found`). 20 devices
+  per user (409 `too_many_push_devices`); a body over 8 KiB is 413 `too_large`; an endpoint
+  another request keeps taking meanwhile is 409 `push_device_busy`, and a session that ended
+  meanwhile 401, the database's own text (which names the endpoint) never logged.
+- **A key that no longer opens** (the secrets key changed) is replaced where it is loaded, by the
+  API or the worker: with the row locked (`SELECT … FOR UPDATE`) it is opened again, in case the
+  other process replaced it meanwhile, and otherwise a new pair takes its place and **every
+  device is deleted**, since a browser's subscription is bound to the public key it was made
+  with; the web subscribes the browser again. Logged as `push_key_replaced` (a warning, with
+  `subscriptions_removed`, a count). An API and a worker given different secrets keys would
+  replace each other's key: they must share one.
 
 ### Mail index sync
 

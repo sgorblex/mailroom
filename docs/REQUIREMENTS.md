@@ -199,7 +199,8 @@ own writes, and lists, searches and counts read from it), kept fresh over IMAP I
 the folder being viewed, its changes pushed as server-sent events
 ([`requirements/mail-client.md`](requirements/mail-client.md) — *Live updates*), which the web
 client's counts, lists, flags and indexing line follow, and desktop notifications of new mail
-in the folders each user chooses (*Desktop notifications* there). A
+in the folders each user chooses (*Desktop notifications* there; push notifications to devices
+with no tab open are under way, *Push notifications*). A
 [search syntax](requirements/mail-client.md#search-syntax) (`from:ada is:unread`) is taken by MCP's
 `messages_search` and the web client's search box, which shows its terms as chips and stays
 in the folder or view it was started from ([search scope](requirements/mail-client.md#search-scope));

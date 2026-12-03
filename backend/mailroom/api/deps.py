@@ -14,10 +14,10 @@ from mailroom.api.token_access import route_groups
 from mailroom.audit import WEB, Origin
 from mailroom.auth.api_tokens import token_access
 from mailroom.auth.password_sign_in import password_sign_in
-from mailroom.auth.sessions import SESSION_COOKIE_NAME, session_user
+from mailroom.auth.sessions import SESSION_COOKIE_NAME, seen_session
 from mailroom.auth.sso import Sso
 from mailroom.context import AppContext, app_context
-from mailroom.models import User
+from mailroom.models import User, UserSession
 from mailroom.reach import WHOLE, Reach
 from mailroom_core.config import MAX_SAFE_INTEGER
 
@@ -75,6 +75,8 @@ class Caller:
     reach: Reach = WHOLE
     groups: frozenset[str] | None = None
     """A token's tool groups that the instance offers; None for the user, who needs none."""
+    session: UserSession | None = None
+    """The session cookie's session; None for a token."""
 
     def require(self, group: GroupName) -> None:
         """Refuse a token without ``group``: for a route whose body decides which one it needs."""
@@ -135,10 +137,11 @@ def require_caller(request: Request, db: DbSession, session_cookie: SessionCooki
             msg = "Send the session cookie or an API token, not both."
             raise refused(400, "two_credentials", msg)
         return _token_caller(request, db, raw)
-    user = session_user(db, session_cookie)
-    if user is None:
+    seen = seen_session(db, session_cookie)
+    if seen is None:
         raise HTTPException(status_code=401, detail="Not authenticated")
-    return Caller(user)
+    user, session = seen
+    return Caller(user, session=session)
 
 
 CurrentCaller = Annotated[Caller, Depends(require_caller)]
@@ -158,6 +161,16 @@ def get_app_context(request: Request, caller: CurrentCaller) -> AppContext:
 
 Context = Annotated[AppContext, Depends(get_app_context)]
 CurrentUser = Annotated[User, Depends(require_user)]
+
+
+def require_session(caller: CurrentCaller) -> UserSession:
+    """The signed-in browser's session: for the routes no API token reaches."""
+    if caller.session is None:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    return caller.session
+
+
+CurrentSession = Annotated[UserSession, Depends(require_session)]
 
 
 def require_admin(user: CurrentUser) -> User:

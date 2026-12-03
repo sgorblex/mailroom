@@ -78,27 +78,33 @@ def create_session(db: Session, user: User, client: SignInClient = UNKNOWN_CLIEN
 
 
 def session_user(db: Session, raw_token: str | None) -> User | None:
-    """The user a live session belongs to, or ``None``; the session is seen now, which commits
-    when it was not in the last ``SEEN_EVERY``."""
+    """The user a live session belongs to, or ``None``; seen now (``seen_session``)."""
+    seen = seen_session(db, raw_token)
+    return None if seen is None else seen[0]
+
+
+def seen_session(db: Session, raw_token: str | None) -> tuple[User, UserSession] | None:
+    """The live session ``raw_token`` is, with its user, or ``None``; the session is seen now,
+    which commits when it was not in the last ``SEEN_EVERY``."""
     if not raw_token:
         return None
     now = datetime.now(UTC)
     found = db.execute(
-        select(User, UserSession.id, UserSession.last_seen_at)
+        select(User, UserSession)
         .join(UserSession, UserSession.user_id == User.id)
         .where(UserSession.token_hash == _token_hash(raw_token), UserSession.expires_at > now)
     ).first()
     if found is None:
         return None
-    user, session_id, last_seen_at = found
-    if last_seen_at <= now - SEEN_EVERY:
+    user, session = found
+    if session.last_seen_at <= now - SEEN_EVERY:
         db.execute(
             update(UserSession)
-            .where(UserSession.id == session_id, UserSession.last_seen_at <= now - SEEN_EVERY)
+            .where(UserSession.id == session.id, UserSession.last_seen_at <= now - SEEN_EVERY)
             .values(last_seen_at=now)
         )
         db.commit()
-    return user
+    return user, session
 
 
 def user_sessions(db: Session, user_id: int) -> Sequence[UserSession]:

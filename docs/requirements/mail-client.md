@@ -2374,6 +2374,15 @@ open: no push service, no service worker. They come from the [live updates](#liv
   tab and opens the message in its folder (the summary, the folder). The choice is read when an
   event first needs it, and again after a minute.
 
+### Push notifications
+
+Under way (milestone G): the same folders' new mail pushed to a [device](../GLOSSARY.md) with no
+Mailroom tab open, through its browser vendor's push service, opt-in per device, the sender and
+subject unless the device hides them. In so far: the instance's key and the devices
+(`/api/v1/me/push`: the status and public key, `GET`/`POST …/devices`, `PATCH`/`DELETE
+…/devices/{id}`; [`nonfunctional-requirements.md`](nonfunctional-requirements.md) — *Web Push*).
+Nothing is sent yet, and the web does not offer it.
+
 ## Views
 
 A view is a list of the user's mail kept in the sidebar: some folders of any of their accounts,
