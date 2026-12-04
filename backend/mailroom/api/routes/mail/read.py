@@ -14,7 +14,7 @@ from fastapi import Path, Query
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from mailroom.api.deps import AccountId, Context, CurrentUser, DbSession
+from mailroom.api.deps import AccountId, Context, CurrentUser, DbSession, release_connection
 from mailroom.api.routes.mail._shared import (
     _NO_STORE,
     _PART,
@@ -434,6 +434,7 @@ def messages(
     line = None
     if default_filter:
         line = default_filters.folder_filter(db, user.id, account_id, folder)
+        release_connection(db)
     if line is not None:
         filtered = service.search(
             ctx,

@@ -110,22 +110,13 @@ def _initialize_database(application: FastAPI) -> None:
         return
 
     try:
-        pool_size = int(os.environ.get("MAILROOM_DATABASE_POOL_SIZE", "5"))
-        max_overflow = int(os.environ.get("MAILROOM_DATABASE_MAX_OVERFLOW", "10"))
+        pool = mailroom_database.pool_settings_from_env(mailroom_database.API_POOL)
     except ValueError:
         _record_database_startup_failure(application, "misconfigured")
         return
 
-    if pool_size < 1 or max_overflow < 0:
-        _record_database_startup_failure(application, "misconfigured")
-        return
-
     try:
-        engine = mailroom_database.create_database_engine(
-            database_url,
-            pool_size=pool_size,
-            max_overflow=max_overflow,
-        )
+        engine = mailroom_database.create_database_engine(database_url, pool)
     except ArgumentError, NoSuchModuleError, SQLAlchemyError, TypeError:
         _record_database_startup_failure(application, "misconfigured")
         return

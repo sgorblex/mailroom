@@ -197,3 +197,17 @@ class _IdleSupervisor:
 
 async def _nothing() -> None:
     pass
+
+
+def test_a_pool_no_larger_than_the_jobs_at_once_stops_the_worker(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Each job holding one connection, none would get the second its account store asks for."""
+    monkeypatch.delenv("MAILROOM_FEATURES", raising=False)
+    monkeypatch.setenv("MAILROOM_DATABASE_POOL_SIZE", str(worker_main.CONCURRENCY))
+    monkeypatch.setenv("MAILROOM_DATABASE_MAX_OVERFLOW", "0")
+    _started_worker(monkeypatch)
+    with pytest.raises(SystemExit) as exited:
+        worker_main.main()
+    assert exited.value.code == 1
+    assert any("database pool" in record.getMessage() for record in caplog.records)

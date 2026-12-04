@@ -32,7 +32,7 @@ from mailroom.database_connectivity import wait_for_sync_database
 from mailroom.db_migrations import wait_for_head
 from mailroom.observability.logging_config import configure_logging
 from mailroom.worker.app import app, database_connector
-from mailroom.worker.context import worker_context
+from mailroom.worker.context import worker_context, worker_database_pool
 from mailroom.worker.idle import IdleSupervisor
 from mailroom.worker.runs import close_interrupted_runs
 from mailroom.worker.startup import fail_interrupted_jobs, worker_lock
@@ -111,6 +111,18 @@ def main() -> None:
     if not (features.mail or features.filters):
         logger.info("No enabled feature needs the worker (mail and filters are off); exiting.")
         return
+    try:
+        pool = worker_database_pool()
+    except ValueError as exc:
+        logger.error("%s", exc)
+        sys.exit(1)
+    if pool.size + pool.overflow <= CONCURRENCY:
+        # Each job holding one, none would get the second its account store asks for.
+        logger.error(
+            "The worker's database pool needs more than %s connections (its jobs at once).",
+            CONCURRENCY,
+        )
+        sys.exit(1)
     database_url = get_sync_database_url()
     engine = wait_for_sync_database(database_url)
     try:

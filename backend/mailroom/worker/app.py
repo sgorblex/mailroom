@@ -8,7 +8,7 @@ in schema `procrastinate`, created by Mailroom's Alembic history, never by procr
 
 from __future__ import annotations
 
-from typing import Any, NoReturn
+from typing import Any, Final, NoReturn
 
 import procrastinate
 
@@ -22,12 +22,21 @@ def _unconfigured(**_pool_arguments: Any) -> NoReturn:  # noqa: ANN401
     raise RuntimeError(message)
 
 
+JOB_POOL_MIN: Final = 1
+JOB_POOL_MAX: Final = 4
+"""procrastinate's own connections, for fetching and finishing jobs (its LISTEN has one apart): up
+to this many while jobs come and go, back to ``JOB_POOL_MIN`` once idle (psycopg_pool's
+``max_idle``, 10 minutes)."""
+
+
 def database_connector(database_url: str) -> procrastinate.PsycopgConnector:
     """A connector to `database_url` whose search path is procrastinate's schema: its SQL names
     its tables and functions unqualified."""
     return procrastinate.PsycopgConnector(
         conninfo=libpq_database_url(database_url),
         kwargs={"options": f"-c search_path={PROCRASTINATE_SCHEMA}"},
+        min_size=JOB_POOL_MIN,
+        max_size=JOB_POOL_MAX,
     )
 
 
