@@ -162,3 +162,14 @@ def test_refuses_malformed_auto_approve_rules() -> None:
     assert "auto_approve" in config_error(
         EXAMPLE.replace('auto_approve = ["@team.example"]', 'auto_approve = ["team.example"]', 1)
     )
+
+
+def test_an_account_signed_in_through_its_provider() -> None:
+    signed_in = parse_core(
+        EXAMPLE.replace('type = "password"', 'type = "xoauth2", provider = "google"', 1)
+    )
+    assert signed_in.account[0].auth.type == "xoauth2"
+    assert "auth" in config_error(
+        EXAMPLE.replace('type = "password"', 'type = "xoauth2", provider = "yahoo"', 1)
+    )
+    assert "auth" in config_error(EXAMPLE.replace('type = "password"', 'type = "xoauth2"', 1))

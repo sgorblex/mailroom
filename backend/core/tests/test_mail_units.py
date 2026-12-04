@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, cast
 import pytest
 from imapclient.response_types import BodyData
 
+from mailroom_core.config import AccountConfig
 from mailroom_core.mail import (
     HandledKey,
     MailboxContext,
@@ -40,11 +41,13 @@ from mailroom_core.mail import (
     upload_type,
 )
 from mailroom_core.mail._mime import TransferDecoder, decode_words, parameters, unflow
-from mailroom_core.mail.imap import folders_from
+from mailroom_core.mail.imap import _log_in, folders_from
 from mailroom_core.render import PartInfo
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from imapclient import IMAPClient
 
     from mailroom_core.mail import MailErrorCode
 
@@ -956,3 +959,60 @@ def test_an_attachment_term_is_x_gm_raw_on_gmail_and_refused_negated_elsewhere()
     assert SearchQuery(where=Negated(attachment)).asks_attachment()
     assert SearchQuery(where=AnyOf((SearchTerm("text", "x"), attachment))).reads_text()
     assert not SearchQuery(where=attachment).reads_text()
+
+
+class _LoginRecorder:
+    """Just enough of an IMAPClient for `_log_in`: its capabilities, and the login it made."""
+
+    def __init__(self, *capabilities: bytes) -> None:
+        self._capabilities = capabilities
+        self.calls: list[tuple[str, str, str]] = []
+
+    def capabilities(self) -> tuple[bytes, ...]:
+        return self._capabilities
+
+    def oauth2_login(self, user: str, token: str) -> None:
+        self.calls.append(("xoauth2", user, token))
+
+    def plain_login(self, user: str, password: str) -> None:
+        self.calls.append(("plain", user, password))
+
+    def login(self, user: str, password: str) -> None:
+        self.calls.append(("login", user, password))
+
+
+def _login_account(auth: dict[str, str]) -> AccountConfig:
+    return AccountConfig.model_validate(
+        {
+            "id": 1,
+            "login": "me@example.org",
+            "send_mode": "direct",
+            "auth": auth,
+            "imap": {"host": "imap.example.org", "port": 993, "tls": "implicit"},
+            "smtp": {"host": "smtp.example.org", "port": 465, "tls": "implicit"},
+            "identities": [{"address": "me@example.org"}],
+        }
+    )
+
+
+def test_an_account_signed_in_through_its_provider_logs_in_by_xoauth2() -> None:
+    client = _LoginRecorder(b"IMAP4rev1", b"AUTH=PLAIN", b"AUTH=XOAUTH2")
+    _log_in(cast("IMAPClient", client), _login_account(XOAUTH2_AUTH), "token")
+    assert client.calls == [("xoauth2", "me@example.org", "token")]
+
+
+def test_xoauth2_not_offered_is_refused_before_any_login() -> None:
+    client = _LoginRecorder(b"IMAP4rev1", b"AUTH=PLAIN")
+    with pytest.raises(MailError) as raised:
+        _log_in(cast("IMAPClient", client), _login_account(XOAUTH2_AUTH), "token")
+    assert raised.value.code == "auth_failed"
+    assert client.calls == []
+
+
+def test_a_password_still_goes_by_plain() -> None:
+    client = _LoginRecorder(b"IMAP4rev1", b"AUTH=PLAIN", b"AUTH=XOAUTH2")
+    _log_in(cast("IMAPClient", client), _login_account({"type": "password"}), "pw")
+    assert client.calls == [("plain", "me@example.org", "pw")]
+
+
+XOAUTH2_AUTH: dict[str, str] = {"type": "xoauth2", "provider": "microsoft"}
