@@ -1443,6 +1443,18 @@ What they do and the route list: [`filters.md`](filters.md). How:
   back every later job with the same lock), and queues `send_draft` again for every held send,
   and `wake_snooze` for every snooze, whose job is neither waiting nor running. Stopping, it
   gives running jobs 60 s, then aborts them.
+- **Connections:** the PostgreSQL server may be shared with other apps under one
+  `max_connections`, where a connection past what is free is refused (`remaining connection slots
+  are reserved`). So each engine's pool is fixed, without overflow: a burst waits for a pooled
+  connection (30 s at most) rather than opening more. The API's engine keeps 8, the worker's 6
+  (more than its 4 jobs at once, each holding a session while its account store takes one more:
+  a worker whose pool is not starts no jobs and exits 1); `MAILROOM_DATABASE_POOL_SIZE` and
+  `MAILROOM_DATABASE_MAX_OVERFLOW` set both. Besides, the API has its `mailroom_index` LISTEN
+  connection, and the worker its advisory lock's, its IDLE supervisor's LISTEN, procrastinate's
+  LISTEN and procrastinate's pool (1 to 4, back to 1 after 10 idle minutes): at most 9 and 13,
+  22 an instance. A request's caller lookup gives its connection back before the route runs, the
+  route taking one again for its own statements, so a mail server's answer is awaited without one
+  when the route reads nothing itself first.
 - An unmerged branch's migrations are edited in place, never followed by a fixing migration;
   merged revisions are immutable.
 

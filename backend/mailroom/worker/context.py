@@ -16,7 +16,13 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Final
 
 from mailroom.accounts.secrets_key import secrets_subkey_from_env
-from mailroom.database import create_database_engine, create_session_factory, get_sync_database_url
+from mailroom.database import (
+    PoolSettings,
+    create_database_engine,
+    create_session_factory,
+    get_sync_database_url,
+    pool_settings_from_env,
+)
 from mailroom.mail.connections import mail_ssl_context
 from mailroom.mail.pool import MailPool
 from mailroom.push.keys import push_subkey_from_env
@@ -36,6 +42,10 @@ if TYPE_CHECKING:
 WORKER_TIMEOUTS: Final = Timeouts(connect=15.0, read=120.0, lock=60.0)
 """Nothing waits on the worker for an answer: a reply may take 2 minutes (a search of a large
 folder), and a caller waits up to a minute for the account's one connection."""
+WORKER_POOL: Final = PoolSettings(size=6)
+"""The worker's engine: a job holds a session while its account store opens a connection of its
+own, so the pool needs one more than the jobs running at once (``CONCURRENCY``), the IDLE
+supervisor's thread and the watches taking one at a time for a moment."""
 WORKER_CONNECTIONS_PER_ACCOUNT: Final = 1
 """Runs on one mailbox go one at a time already (their job's lock)."""
 
@@ -77,11 +87,17 @@ class WorkerContext:
     """What the instance's push key is sealed under (``mailroom.push.keys``), as the API has it."""
 
 
+def worker_database_pool() -> PoolSettings:
+    """``WORKER_POOL``, or what ``MAILROOM_DATABASE_POOL_SIZE`` and
+    ``MAILROOM_DATABASE_MAX_OVERFLOW`` set (``pool_settings_from_env``)."""
+    return pool_settings_from_env(WORKER_POOL)
+
+
 @functools.cache
 def worker_context() -> WorkerContext:
     """The worker process's context, built from the environment on first use (``DATABASE_URL``,
-    ``MAILROOM_SECRETS_KEY``, ``MAILROOM_MAIL_CA_FILE``)."""
-    engine = create_database_engine(get_sync_database_url())
+    the pool's settings, ``MAILROOM_SECRETS_KEY``, ``MAILROOM_MAIL_CA_FILE``)."""
+    engine = create_database_engine(get_sync_database_url(), worker_database_pool())
     return WorkerContext(
         sessions=create_session_factory(engine),
         mailboxes=Mailboxes(engine, secrets_subkey_from_env(), mail_ssl_context()),

@@ -130,18 +130,32 @@ def _token_caller(request: Request, db: Session, raw: str) -> Caller:
 def require_caller(request: Request, db: DbSession, session_cookie: SessionCookie = None) -> Caller:
     """Every route but health, readiness, version and sign-in/out sits behind this: the session
     cookie, or a personal API token as ``Authorization: Bearer`` on the routes open to it
-    (``mailroom.api.token_access``). Both at once is refused, rather than one quietly winning."""
+    (``mailroom.api.token_access``). Both at once is refused, rather than one quietly winning.
+    The lookup's connection goes back to the pool (``release_connection``): the route takes one
+    again for its own statements, none meanwhile."""
     raw = _bearer(request)
     if raw is not None:
         if session_cookie is not None:
             msg = "Send the session cookie or an API token, not both."
             raise refused(400, "two_credentials", msg)
-        return _token_caller(request, db, raw)
-    seen = seen_session(db, session_cookie)
-    if seen is None:
-        raise HTTPException(status_code=401, detail="Not authenticated")
-    user, session = seen
-    return Caller(user, session=session)
+        caller = _token_caller(request, db, raw)
+    else:
+        seen = seen_session(db, session_cookie)
+        if seen is None:
+            raise HTTPException(status_code=401, detail="Not authenticated")
+        user, session = seen
+        caller = Caller(user, session=session)
+    release_connection(db)
+    return caller
+
+
+def release_connection(db: Session) -> None:
+    """End ``db``'s transaction, its connection back in the pool until the session's next
+    statement: for what a route does after its reads, on the mail server or through a session of
+    its own, not to hold a connection of the shared pool meanwhile. A commit, which leaves what
+    was read loaded (``expire_on_commit`` is off), where a rollback would expire it; only for
+    a session whose writes, if any, are meant to be committed."""
+    db.commit()
 
 
 CurrentCaller = Annotated[Caller, Depends(require_caller)]
