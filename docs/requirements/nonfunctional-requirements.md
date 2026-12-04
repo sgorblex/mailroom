@@ -1453,8 +1453,12 @@ What they do and the route list: [`filters.md`](filters.md). How:
   connection, and the worker its advisory lock's, its IDLE supervisor's LISTEN, procrastinate's
   LISTEN and procrastinate's pool (1 to 4, back to 1 after 10 idle minutes): at most 9 and 13,
   22 an instance. A request's caller lookup gives its connection back before the route runs, the
-  route taking one again for its own statements, so a mail server's answer is awaited without one
-  when the route reads nothing itself first.
+  route taking one again for its own statements. A route never asks for a second connection
+  while its session holds one, which a burst of such routes could turn into each waiting on the
+  others until the pool's timeout: it loads the user's accounts before its own reads (before a
+  row lock most of all), and ends its reads (`release_connection`) before the app context's
+  store, a session of its own or a mail server. The API tests hold every route to it
+  (`tests/support/held_connections.py`).
 - An unmerged branch's migrations are edited in place, never followed by a fixing migration;
   merged revisions are immutable.
 

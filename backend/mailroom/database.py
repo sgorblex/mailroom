@@ -99,3 +99,13 @@ def create_session_factory(engine: Engine) -> sessionmaker[Session]:
         autoflush=False,
         expire_on_commit=False,
     )
+
+
+def release_connection(db: Session) -> None:
+    """End ``db``'s transaction, its connection back in the pool until the session's next
+    statement: once a request's reads are done, before it waits on a mail server or takes
+    another connection (the app context's store, a session of its own), not to hold one of the
+    pool's meanwhile. A commit, which leaves what was read loaded (``expire_on_commit`` is off),
+    where a rollback would expire it; only for a session whose writes, if any, are meant to be
+    committed."""
+    db.commit()

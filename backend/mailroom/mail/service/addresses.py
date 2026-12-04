@@ -12,6 +12,7 @@ import threading
 import time
 from typing import TYPE_CHECKING, Final
 
+from mailroom.database import release_connection
 from mailroom.errors import Refusal
 from mailroom.mail.connections import PasswordMissing
 from mailroom.mail.index import addresses
@@ -112,6 +113,8 @@ def suggest_addresses(
     ready = index_reads.ready_rows(db, user_id, accounts.ids())
     found: list[Suggestion] = []
     if ready and prefix.strip():
+        # Not to hold a connection while the servers list their folders.
+        release_connection(db)
         roles = folder_roles(ctx, user_id, accounts, sorted({account for account, _ in ready}))
         role = {row.id: roles.get(account, {}).get(path) for (account, path), row in ready.items()}
         sent = [folder for folder, kind in role.items() if kind == "sent"]

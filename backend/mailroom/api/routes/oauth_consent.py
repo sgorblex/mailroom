@@ -214,6 +214,7 @@ def connected_apps(
     """The user's grants, whatever the mode: ones left from an earlier mode can still be revoked."""
     served = _served(request)
     auth = _auth_mode(request)
+    accounts = account_choices(ctx, user.id)
     return ConnectedAppsOut(
         auth=auth,
         grants=[
@@ -230,7 +231,7 @@ def connected_apps(
             for app in user_grants(db, user.id)
         ],
         groups=[group_out(group) for group in served] if auth in ("builtin", "oidc") else [],
-        accounts=account_choices(ctx, user.id),
+        accounts=accounts,
     )
 
 

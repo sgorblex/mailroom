@@ -29,9 +29,12 @@ from mailroom.models import (
 from mailroom_core.config import AccountColour
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from sqlalchemy.orm import Session
 
     from mailroom.context import AppContext
+    from mailroom_core.config import AccountConfig
 
 WEEK_DAYS: Final = 7
 """How far back *Filters at a glance* looks: the last 7 days, today included."""
@@ -107,9 +110,14 @@ def _next_midnight(now: datetime, zone: str) -> datetime:
 
 
 def mail_summary(
-    ctx: AppContext, db: Session, user_id: int, zone: str, now: datetime
+    ctx: AppContext,
+    db: Session,
+    user_id: int,
+    accounts: Sequence[AccountConfig],
+    zone: str,
+    now: datetime,
 ) -> MailSummary:
-    accounts = ctx.accounts(user_id).settings.account
+    """``accounts``: the user's, loaded before ``db`` is read (``home_summary``)."""
     ids = [account.id for account in accounts]
     unread = inbox_unread(db, user_id, ids)
     total = sum(unread.values())
@@ -225,8 +233,10 @@ def home_summary(
 ) -> HomeSummary:
     """The user's summary as of ``now`` (the current time when None)."""
     now = datetime.now(UTC) if now is None else now
+    # Loaded first: not to wait on a second connection while ``db`` holds one.
+    accounts = ctx.accounts(user_id).settings.account if ctx.features.mail else []
     zone = time_zone_of(db, user_id)
     return HomeSummary(
-        mail=mail_summary(ctx, db, user_id, zone, now) if ctx.features.mail else None,
+        mail=mail_summary(ctx, db, user_id, accounts, zone, now) if ctx.features.mail else None,
         filters=filters_summary(ctx, db, user_id, now) if ctx.features.filters else None,
     )

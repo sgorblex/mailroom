@@ -79,9 +79,9 @@ def export_audit(
     """The user's audit trail as CSV, newest first, of the days from ``since`` to ``until``, both
     included. 400 ``invalid_range``."""
     user_id = caller.user.id
+    logins = {account.id: account.login for account in ctx.accounts(user_id).settings.account}
     zone = time_zone_of(db, user_id)
     start, end = day_bounds(since, until, zone)
-    logins = {account.id: account.login for account in ctx.accounts(user_id).settings.account}
     # Not idle in a transaction while the browser takes what follows.
     db.commit()
     _log(caller, "audit")
