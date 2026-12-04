@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.19.0](https://github.com/sgorblex/mailroom/compare/v0.18.0...v0.19.0) (2026-12-04)
+
+
+### Features
+
+* **accounts:** sign accounts in through Google and Microsoft ([#289](https://github.com/sgorblex/mailroom/issues/289)) ([8733d9b](https://github.com/sgorblex/mailroom/commit/8733d9bb59b3ef43c36afa4510fe2c3c02307109))
+* **core:** log in by XOAUTH2 for accounts signed in through their provider ([#288](https://github.com/sgorblex/mailroom/issues/288)) ([2601e13](https://github.com/sgorblex/mailroom/commit/2601e136a1caee833675c0a6a72289c464e4ba89))
+* **web:** link each provider's app password page from the Accounts form ([#291](https://github.com/sgorblex/mailroom/issues/291)) ([afb5add](https://github.com/sgorblex/mailroom/commit/afb5add0d806a5f074e7bac98fb8bceaf721602d))
+* **web:** sign in with Google or Microsoft from the Accounts form ([#290](https://github.com/sgorblex/mailroom/issues/290)) ([eaa4d88](https://github.com/sgorblex/mailroom/commit/eaa4d88031fa90ea99af1a1467057043c0392971))
+
+
+### Bug Fixes
+
+* **api:** keep database connections within a shared server's slots ([#294](https://github.com/sgorblex/mailroom/issues/294)) ([9def5a0](https://github.com/sgorblex/mailroom/commit/9def5a05078d660e1d29a3eae5687ab80c0cabea))
+* **api:** never take a second connection while a request's session holds one ([#295](https://github.com/sgorblex/mailroom/issues/295)) ([3c461c7](https://github.com/sgorblex/mailroom/commit/3c461c7fe7f3b7ba684d0e2ea0a32b13ed554d83))
+
 ## [0.18.0](https://github.com/sgorblex/mailroom/compare/v0.17.0...v0.18.0) (2026-12-03)
 
 
