@@ -20,6 +20,7 @@ from sqlalchemy.exc import IntegrityError
 
 from mailroom.accounts.service import account_not_found
 from mailroom.auth.users import BUILT_IN_VIEWS, BuiltInView
+from mailroom.database import release_connection
 from mailroom.errors import Refusal
 from mailroom.mail import service
 from mailroom.mail.index.reads import inbox_subfolders
@@ -356,6 +357,7 @@ def searched_folders(
     if isinstance(view, SavedView) and view.sources is None:
         msg = "That view is a search: search with its terms instead."
         raise Refusal("invalid", "invalid_argument", msg)
+    release_connection(db)
     if isinstance(view, RoleView):
         found = service.role_view_sources(ctx, user_id, view.role, via=via)
         return Searched(found.sources, found.archives)
@@ -368,6 +370,7 @@ def _inboxes(ctx: AppContext, db: Session, user_id: int, *, subfolders: bool) ->
     the index knows of. No server is asked."""
     accounts = service.account_ids(ctx, user_id)
     under = inbox_subfolders(db, user_id, accounts) if subfolders else {}
+    release_connection(db)
     return [
         Source(account, folder)
         for account in accounts
@@ -390,7 +393,10 @@ def reading(
     search (if it keeps one) as the criteria; a search alone reads
     ``in:``'s folder (``*``: every folder), else INBOX, of ``account:``'s account, else of
     every account, as ``POST /search`` does; ``not_found`` for an account that is not the
-    user's."""
+    user's. Only reads: ``db``'s connection goes back to the pool (``release_connection``), the
+    caller's reads before included, and stays there as it returns, the accounts being loaded
+    meanwhile."""
+    release_connection(db)
     if view is None:
         return _inboxes(ctx, db, user_id, subfolders=subfolders), None
     if isinstance(view, RoleView):

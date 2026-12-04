@@ -39,6 +39,7 @@ if TYPE_CHECKING:
 
     from sqlalchemy.orm import Session
 
+    from mailroom.accounts.store import UserAccounts
     from mailroom.context import AppContext
     from mailroom_core.config import AccountConfig, Limits
     from mailroom_core.crypto import SecretsSubkey
@@ -159,8 +160,15 @@ def require_subkey(subkey: SecretsSubkey | None) -> SecretsSubkey:
 
 def require_account(ctx: AppContext, user_id: int, account_id: int) -> AccountConfig:
     """The user's account ``account_id``, within the caller's reach, or ``not_found``."""
+    return account_among(ctx.accounts(user_id), account_id)
+
+
+def account_among(accounts: UserAccounts, account_id: int) -> AccountConfig:
+    """``require_account`` of accounts already loaded: for a caller that loads them before it
+    reads its own rows, and so never asks for a second database connection while it holds
+    one."""
     try:
-        return ctx.accounts(user_id).account(account_id)
+        return accounts.account(account_id)
     except AccountNotFound:
         raise account_not_found() from None
 
@@ -235,8 +243,8 @@ def listed_accounts(
     its ``keywords`` as given (the mail service's ``account_keywords``)."""
     store = ctx.store(user_id)
     passwords = accounts_with_password(store)
-    by_account = _run_filters_by_account(ctx, db, user_id)
     settings = ctx.accounts(user_id).settings
+    by_account = _run_filters_by_account(ctx, db, user_id)
     marks = handled_marks(db, user_id)
     return [
         _listed(
@@ -320,11 +328,13 @@ def change_account(
         account_id=account_id,
         password_changed=password is not None,
     )
+    limits = load_accounts(store).settings.limits
+    has_password = account_id in accounts_with_password(store)
     by_account = _run_filters_by_account(ctx, db, user_id)
     return _listed(
         account,
-        load_accounts(store).settings.limits,
-        has_password=account_id in accounts_with_password(store),
+        limits,
+        has_password=has_password,
         run_filters=_switch(by_account, account_id),
         handled=handled_mark(db, user_id, account_id),
     )

@@ -12,6 +12,7 @@ from mailroom.api.routes.mail._shared import MatchRequest, mail_router
 from mailroom.api.routes.mail.organize import GroupOutcome
 from mailroom.api.routes.mail.read import SourceFailure
 from mailroom.api.token_access import open_to_tokens
+from mailroom.database import release_connection
 from mailroom.mail import service
 from mailroom_core.mail import BulkAction, BulkFlag, BulkMove, BulkTrash
 
@@ -77,12 +78,14 @@ class BulkAnswer(BaseModel):
 @mail_router.post("/messages/count")
 @open_to_tokens("mail_organize")
 def count(request: CountRequest, ctx: Context, db: DbSession, user: CurrentUser) -> MatchCount:
+    query = request.filtered_query(db, user.id)
+    release_connection(db)
     matching = service.count_matching(
         ctx,
         user.id,
         request.account,
         request.folder,
-        request.filtered_query(db, user.id),
+        query,
         subfolders=request.subfolders,
         action=None if request.action is None else _action(request.action),
         sources=request.searched_sources(),
@@ -97,12 +100,14 @@ def count(request: CountRequest, ctx: Context, db: DbSession, user: CurrentUser)
 @mail_router.post("/messages/bulk")
 @open_to_tokens("mail_organize")
 def bulk(request: BulkRequest, ctx: Context, db: DbSession, user: CurrentUser) -> BulkAnswer:
+    query = request.filtered_query(db, user.id)
+    release_connection(db)
     result = service.act_on_matching(
         ctx,
         user.id,
         request.account,
         request.folder,
-        request.filtered_query(db, user.id),
+        query,
         _action(request.action),
         expected=request.expected,
         subfolders=request.subfolders,

@@ -98,10 +98,11 @@ def _offered(request: Request) -> tuple[ToolGroup, ...]:
 def api_tokens(request: Request, ctx: Context, db: DbSession, user: CurrentUser) -> ApiTokensOut:
     """The user's tokens, newest first, expired ones too until revoked."""
     offered = _offered(request)
+    accounts = account_choices(ctx, user.id)
     return ApiTokensOut(
         tokens=[ApiTokenOut.of(token, offered) for token in user_tokens(db, user.id)],
         groups=[group_out(group) for group in offered],
-        accounts=account_choices(ctx, user.id),
+        accounts=accounts,
     )
 
 

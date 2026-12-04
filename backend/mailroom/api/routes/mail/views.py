@@ -14,6 +14,7 @@ from mailroom.api.routes.mail._shared import mail_router
 from mailroom.api.routes.mail.folders import FolderPath
 from mailroom.api.routes.mail.read import PAGE_SIZE, Cursor, Group, Limit, MessagePage
 from mailroom.auth.users import BuiltInView
+from mailroom.database import release_connection
 from mailroom.mail import default_filters, saved_views, service
 from mailroom.models import SavedView
 from mailroom_core.config import MAX_SAFE_INTEGER
@@ -235,6 +236,7 @@ def view_messages(
         return ViewPage(
             messages=[], next_cursor=None, failures=[], conversations=conversations, not_indexed=[]
         )
+    release_connection(db)
     read = service.view_messages(
         ctx,
         user.id,

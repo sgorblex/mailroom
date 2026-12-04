@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 from sqlalchemy import create_engine
 
+from tests.support.held_connections import HeldConnections
 from tests.support.worker_db import (
     admin_database_url,
     coordinator_process,
@@ -175,15 +176,23 @@ def api_client(db_session: Session, _shared_application: FastAPI) -> Iterator[Te
     from mailroom.auth.sso import sso_start_limit
     from mailroom.auth.throttle import LoginThrottle
 
-    _shared_application.dependency_overrides[get_db_session] = lambda: db_session
+    held = HeldConnections(db_session)
+
+    def request_session() -> Iterator[Session]:
+        with held.request() as db:
+            yield db
+
+    _shared_application.dependency_overrides[get_db_session] = request_session
     _shared_application.state.login_throttle = LoginThrottle()
     _shared_application.state.sso_start_limit = sso_start_limit()
     client = TestClient(_shared_application, base_url="https://testserver")
     try:
-        yield client
+        with held.watching(_shared_application.state.database_engine):
+            yield client
     finally:
         client.close()
         _shared_application.dependency_overrides.clear()
+    assert not held.found, "a route held two connections at once:\n" + "\n".join(held.found)
 
 
 @pytest.fixture(autouse=True)

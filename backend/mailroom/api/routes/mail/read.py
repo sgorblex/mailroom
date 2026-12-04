@@ -14,7 +14,7 @@ from fastapi import Path, Query
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from mailroom.api.deps import AccountId, Context, CurrentUser, DbSession, release_connection
+from mailroom.api.deps import AccountId, Context, CurrentUser, DbSession
 from mailroom.api.routes.mail._shared import (
     _NO_STORE,
     _PART,
@@ -26,6 +26,7 @@ from mailroom.api.routes.mail._shared import (
 )
 from mailroom.api.token_access import open_to_tokens
 from mailroom.auth.users import BuiltInView
+from mailroom.database import release_connection
 from mailroom.filters.drafts import MessageDraft, message_draft
 from mailroom.mail import (
     default_filters,
@@ -506,11 +507,13 @@ def search(request: SearchRequest, ctx: Context, db: DbSession, user: CurrentUse
         searched = saved_views.searched_folders(
             ctx, db, user.id, request.view, subfolders=request.subfolders, via=ctx.origin.via
         )
+        query = request.filtered_query(db, user.id, request.view)
+        release_connection(db)
         page = service.search_folders(
             ctx,
             user.id,
             searched.sources,
-            request.filtered_query(db, user.id, request.view),
+            query,
             archives=searched.archives,
             subfolders=searched.subfolders,
             limit=request.limit,
@@ -519,12 +522,14 @@ def search(request: SearchRequest, ctx: Context, db: DbSession, user: CurrentUse
             via=ctx.origin.via,
         )
         return MessagePage.of(page)
+    query = request.filtered_query(db, user.id)
+    release_connection(db)
     page = service.search(
         ctx,
         user.id,
         request.account,
         request.folder,
-        request.filtered_query(db, user.id),
+        query,
         limit=request.limit,
         cursor=request.cursor,
         subfolders=request.subfolders,
@@ -566,12 +571,13 @@ def message(
         remote_check=True,
         via=ctx.origin.via,
     )
+    offered = unsubscribe.offered(ctx, user.id, view)
     sender = remote_senders.verified_sender(view)
     trusted = sender is not None and remote_senders.remembered(db, user.id, sender)
     return MessageDetail.of(
         view,
         remote_trusted=trusted,
-        one_click_unsubscribe=unsubscribe.offered(ctx, user.id, view),
+        one_click_unsubscribe=offered,
         preferred_view=sender_views.preferred_view(db, user.id, view),
     )
 
@@ -635,7 +641,9 @@ def shows_remote(ctx: AppContext, db: Session, user_id: int, ref: str, remote: R
     if isinstance(remote, bool):
         return remote
     sender = service.checked_sender(ctx, user_id, ref, via=ctx.origin.via)
-    return sender is not None and remote_senders.remembered(db, user_id, sender)
+    shown = sender is not None and remote_senders.remembered(db, user_id, sender)
+    release_connection(db)  # before the message is read
+    return shown
 
 
 @mail_router.get("/messages/{ref}/html", response_class=Response)

@@ -15,6 +15,7 @@ from mailroom.api.routes.mail._shared import mail_router
 from mailroom.api.routes.mail.folders import FolderPath
 from mailroom.api.routes.mail.read import Group
 from mailroom.api.routes.mail.views import ViewId
+from mailroom.database import release_connection
 from mailroom.mail import default_filters, saved_views, service
 from mailroom.models import DefaultFilter
 from mailroom_core.mail import SearchQuery
@@ -107,6 +108,7 @@ def folder_hidden(
     line = default_filters.folder_filter(db, user.id, account_id, folder)
     if line is None:
         return Hidden(hidden=0)
+    release_connection(db)
     hidden = service.hidden_in_folder(
         ctx,
         user.id,

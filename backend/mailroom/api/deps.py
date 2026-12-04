@@ -17,6 +17,7 @@ from mailroom.auth.password_sign_in import password_sign_in
 from mailroom.auth.sessions import SESSION_COOKIE_NAME, seen_session
 from mailroom.auth.sso import Sso
 from mailroom.context import AppContext, app_context
+from mailroom.database import release_connection
 from mailroom.models import User, UserSession
 from mailroom.reach import WHOLE, Reach
 from mailroom_core.config import MAX_SAFE_INTEGER
@@ -147,15 +148,6 @@ def require_caller(request: Request, db: DbSession, session_cookie: SessionCooki
         caller = Caller(user, session=session)
     release_connection(db)
     return caller
-
-
-def release_connection(db: Session) -> None:
-    """End ``db``'s transaction, its connection back in the pool until the session's next
-    statement: for what a route does after its reads, on the mail server or through a session of
-    its own, not to hold a connection of the shared pool meanwhile. A commit, which leaves what
-    was read loaded (``expire_on_commit`` is off), where a rollback would expire it; only for
-    a session whose writes, if any, are meant to be committed."""
-    db.commit()
 
 
 CurrentCaller = Annotated[Caller, Depends(require_caller)]

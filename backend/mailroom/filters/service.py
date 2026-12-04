@@ -17,7 +17,7 @@ from sqlalchemy import exists, func, or_, select
 
 from mailroom.accounts import app_data
 from mailroom.accounts.handled import handled_mark
-from mailroom.accounts.service import Via, require_account
+from mailroom.accounts.service import Via, account_among, require_account
 from mailroom.config.features import features_from_env
 from mailroom.errors import Refusal, mail_refusal
 from mailroom.filters.changes import names
@@ -51,6 +51,7 @@ if TYPE_CHECKING:
 
     from sqlalchemy.orm import Session
 
+    from mailroom.accounts.store import UserAccounts
     from mailroom.context import AppContext
     from mailroom.errors import RefusalKind
     from mailroom_core.mail import HandledMark
@@ -684,6 +685,8 @@ def change_rule_set(
     turning it on checks its filters' moves to another account again (``check_targets``) and
     clears its ``disabled_reason``. An ``automatic`` one turned on, or switched to it while on,
     runs once at once (``_run_once``)."""
+    # Loaded before the rule set is locked: not to wait on a second connection while holding one.
+    targets = ctx.accounts(user_id) if patch.enabled else None
     if patch.marker == "handled":
         current = _owned_for_change(ctx, db, user_id, rule_set_id, disabled_only=disabled_only)
         account_id, marker = current.account_id, current.marker
@@ -696,8 +699,8 @@ def change_rule_set(
             changes.pop(field, None)
     if rule_set.account_id is None and "folder" in changes:
         changes["folder"] = _inbox_only(changes["folder"])
-    if changes.get("enabled") and not rule_set.enabled:
-        check_rule_set_targets(ctx.accounts(user_id), rule_set, enabled_filters(db, rule_set.id))
+    if targets is not None and changes.get("enabled") and not rule_set.enabled:
+        check_rule_set_targets(targets, rule_set, enabled_filters(db, rule_set.id))
         changes["disabled_reason"] = None
     trigger = changes.get("trigger", rule_set.trigger)
     if trigger != "scheduled" and "interval_minutes" not in changes:
@@ -767,9 +770,10 @@ def add_filter(
     """Add a filter after the rule set's last one. One that marks or unmarks Handled is checked
     as a Handled marker is (``check_handled_kept``), To sort likewise; one that moves to another
     account, its target (``check_targets``)."""
+    accounts = ctx.accounts(user_id)  # before the rule set is locked, as in ``change_rule_set``
     rule_set = _owned_for_change(ctx, db, user_id, rule_set_id, disabled_only=disabled_only)
     spec = checked_spec(fields.spec)
-    check_targets(ctx.accounts(user_id), spec, rule_set.account_id)
+    check_targets(accounts, spec, rule_set.account_id)
     marking = _marking(spec)
     if marking:
         _check_marking(ctx, db, user_id, rule_set.account_id, marking, via)
@@ -807,12 +811,14 @@ def change_filter(
     """Change the fields ``patch`` sets (a None one stays). A spec changed to mark or unmark
     Handled or To sort, or to move to another account, is checked as a new filter's is; so is the
     spec of a filter turned on, whose target may have gone while it was off."""
+    # Before the rule set is locked, as in ``change_rule_set``.
+    targets = ctx.accounts(user_id) if patch.spec is not None or patch.enabled else None
     row, rule_set = owned_filter(ctx, db, user_id, filter_id)
     if disabled_only:
         refuse_enabled(rule_set)
     spec = None if patch.spec is None else checked_spec(patch.spec, stored=row.spec)
-    if spec is not None or (patch.enabled and not row.enabled):
-        check_targets(ctx.accounts(user_id), spec or row.spec, rule_set.account_id)
+    if targets is not None and (spec is not None or (patch.enabled and not row.enabled)):
+        check_targets(targets, spec or row.spec, rule_set.account_id)
     marking = frozenset() if spec is None else _marking(spec, row.spec)
     if marking:
         _check_marking(ctx, db, user_id, rule_set.account_id, marking, via)
@@ -895,12 +901,12 @@ def _dry_run_refusal(refusal: RunRefused) -> Refusal:
     return Refusal(kind, refusal.code, refusal.message, coded=kind == "not_found")
 
 
-def _account_of_run(
-    ctx: AppContext, user_id: int, rule_set: RuleSet, account_id: int | None
-) -> int:
+def _account_of_run(accounts: UserAccounts, rule_set: RuleSet, account_id: int | None) -> int:
     """The account a run of ``rule_set`` acts on: its own (``account_id`` None or the same, else
     ``wrong_account``), or for an all-accounts one ``account_id``, one of the user's
-    (``account_required`` when None)."""
+    ``accounts`` (``account_required`` when None). The accounts are loaded before the rule set
+    is read, not to wait on a second connection while holding one (its row locked, for a
+    run)."""
     if rule_set.account_id is not None:
         if account_id not in (None, rule_set.account_id):
             msg = "The rule set runs on another account."
@@ -909,7 +915,7 @@ def _account_of_run(
     if account_id is None:
         msg = "Name the account to run this rule set for all accounts on."
         raise Refusal("invalid", "account_required", msg)
-    require_account(ctx, user_id, account_id)
+    account_among(accounts, account_id)
     return account_id
 
 
@@ -926,8 +932,9 @@ def dry_run(
     (``mailroom.filters.runs.dry_run_result``); the run joins the history, refused or not. An
     all-accounts rule set's on ``account_id`` (``_account_of_run``). One dry run per user at a
     time: ``busy`` (``dry_run_busy``, not recorded) while another holds the slot."""
+    accounts = ctx.accounts(user_id)
     rule_set = owned_rule_set(ctx, db, user_id, rule_set_id)
-    target = _account_of_run(ctx, user_id, rule_set, account_id)
+    target = _account_of_run(accounts, rule_set, account_id)
     filters = enabled_filters(db, rule_set.id)
     # Not idle in a transaction while the mailbox answers.
     db.commit()
@@ -994,6 +1001,7 @@ def run_now(
     account named). Refused while that Run filters is off (every one, for all accounts), for a
     disabled rule set, and while a run of it is already waiting on each account. The run
     queued; for an all-accounts rule set, the list of the runs queued."""
+    loaded = ctx.accounts(user_id)
     rule_set = owned_rule_set(ctx, db, user_id, rule_set_id, lock=True)
     if rule_set.account_id is None and account_id is None:
         accounts = running_accounts(db, user_id)
@@ -1001,7 +1009,7 @@ def run_now(
             msg = "Run filters is off for every account: turn it on for one to run this rule set."
             raise Refusal("invalid", "run_filters_off", msg)
     else:
-        target = _account_of_run(ctx, user_id, rule_set, account_id)
+        target = _account_of_run(loaded, rule_set, account_id)
         if not run_filters_on(db, user_id, target):
             msg = "Run filters is off for this account: turn it on to run its rule sets."
             raise Refusal("invalid", "run_filters_off", msg)
