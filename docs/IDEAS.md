@@ -9,7 +9,6 @@ Exploratory, not scoped, not scheduled, no maturity. Promote to [`TODO.md`](TODO
 - **Tags** — coloured labels across folders and accounts, kept as IMAP keywords so other
   clients see them.
 - **Read receipts** — asked before sending one, never automatic.
-- **Offline reading** — recent mail cached in the browser, readable without a connection.
 - **Body search on the device** — an optional per-device cache of recent mail with its bodies, and
   a search over it, perhaps built with *Offline reading*. Decided on 2026-11-24: the server never
   indexes message bodies.
@@ -17,3 +16,11 @@ Exploratory, not scoped, not scheduled, no maturity. Promote to [`TODO.md`](TODO
   Within one folder is the easy case (the same `Message-ID`, or the same sender, date and
   body); across folders, and across accounts (the same mail received by several mailboxes), is
   the hard one. Mailroom's filters look at one message at a time today.
+- **Provider sign-in beyond Google and Microsoft** (raised 2026-12-03 with milestone H):
+  - **Generic OAuth2 for self-hosted mail** — a server such as Dovecot or Stalwart that accepts
+    `OAUTHBEARER` (RFC 7628) tokens from the instance's own OIDC provider (Authentik, Keycloak):
+    the operator configures the issuer and scopes, and accounts there sign in through it.
+  - **Yahoo and AOL** — their OAuth2 for IMAP needs Yahoo's approval as a commercial application;
+    worth asking only if many users have such accounts.
+  - **Device flow** (RFC 8628) — for the command-line tools, where no browser can return to
+    Mailroom; Microsoft offers it for IMAP, Google not for mail.

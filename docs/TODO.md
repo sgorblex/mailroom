@@ -73,8 +73,13 @@ In order. The reasons are in [`CONTEXT.md`](CONTEXT.md) — *Where the family is
 ## Next: milestones and batches
 
 In order. A batch is one stack, its items one branch each, in the order listed; a milestone is
-released and checked in production before the next one starts. Batch 15 is the roadmap's:
-*Suggestions* and the command-line tools.
+released and checked in production before the next one starts. Batch 17 is the roadmap's:
+*Suggestions*; the command-line tools follow it.
+
+The order after G, agreed on 2026-11-25 as H mobile app, I integrations, J operations,
+K suggestions, changed on 2026-12-03: provider sign-in moved ahead
+of the rest, as most accounts are Gmail's, so H is now *Account sign-in* and the others moved one
+letter on.
 
 ### Milestone A: Urgent and accounts
 
@@ -374,7 +379,7 @@ Older than milestone E, seen in its browser check; fix before batch 11.
   - [x] **All inboxes with subfolders** — an option, off by default, to take in INBOX's
         subfolders.
 
-### Milestone G: Integrations
+### Milestone G: Everyday use (0.18.0)
 
 #### From using the app
 
@@ -436,7 +441,7 @@ Part of this milestone (decided 2026-12-02):
 - [x] **The filters' folder choice** — a rule set's folder and an action's target open the same
       searchable picker instead of a long dropdown.
 
-After this milestone, to design first:
+After this milestone, to design first (to place in a later milestone):
 
 - [ ] **Quick views** — the default filter grows into quick views: saved sets of filters, sort and
       which row icons show (attachments…), switched with a button each; the default filter becomes
@@ -467,21 +472,59 @@ After this milestone, to design first:
 - [ ] **Leave select mode with the last tick** — unticking the only selected message leaves select
       mode.
 
-#### 13. Integrations
+### Milestone H: Account sign-in
 
-- [ ] **Microsoft accounts over OAuth2** — Outlook.com and Microsoft 365 refuse a password over
-      IMAP: sign-in through Microsoft, tokens stored and refreshed like passwords are kept.
-- [ ] **Contacts over CardDAV** (later) — the user's address book for autocomplete and sender names.
+Sign-in through the provider instead of an app password
+([`requirements/mail-client.md`](requirements/mail-client.md) — *Sign-in through the provider*).
+
+#### 13. Sign in with Google and Microsoft
+
+- [ ] **OAuth2 accounts in core** — `AccountAuth` a union of `PasswordAuth` and `OAuth2Auth`
+      (`XOAUTH2` for IMAP and SMTP), the access token from a callable the app passes.
+- [ ] **Provider clients and tokens** — the operator's Google and Microsoft client ids and
+      secrets in the environment; the refresh token sealed like a password, access tokens
+      refreshed in memory; *Sign in again* when the provider refuses, which stops sync, filters
+      and sends with that reason and notifies.
+- [ ] **Sign in with Google** — the authorization-code flow with PKCE from the *Accounts* form
+      when autoconfiguration names Gmail and the instance has a client; an app-password account
+      switches to it and back. Operator docs: registering the app, publishing it unverified (the
+      warning, 100 users) or verifying it (restricted scope, yearly CASA assessment), Workspace
+      *Internal* apps.
+- [ ] **Sign in with Microsoft** — the same for Outlook.com and Microsoft 365, personal accounts
+      first, Microsoft no longer marked unsupported. Needs a Microsoft test account and an Entra
+      app registration, which the owner has not made yet.
+- [ ] **App password help** — for the providers that keep app passwords (iCloud, Yahoo, AOL,
+      Fastmail, and Gmail without a client), a link to the provider's page that makes one.
+
+### Milestone I: Mobile app
+
+Agreed on 2026-11-25: a PWA first, a native shell only if it falls short. Push came in G.
+
+#### 14. Mobile app
+
+- [ ] **Opens offline** — the app shell cached by the service worker.
+- [ ] **Offline reading** — opt-in per device, wiped on sign-out: 30 days of INBOX and chosen
+      folders, no large attachments.
+- [ ] **Offline actions** — queued and sent when back online.
+- [ ] **Search on the device** — over the offline mail (*Body search on the device* in
+      [`IDEAS.md`](IDEAS.md)).
+- [ ] **App feel** — to list after a first look on the owner's phones.
+
+### Milestone J: Integrations
+
+#### 15. Integrations
+
+- [ ] **Calendar invites** — an `.ics` invite shown as a card, with Accept, Tentative and Decline.
 - [ ] **Filter import** — Sieve scripts and Thunderbird filters turned into rule sets.
+- [ ] **Contacts over CardDAV** (later) — the user's address book for autocomplete and sender names.
 - [ ] **Remote image proxy** (maybe) — allowed remote images fetched through the server, so the
       sender never sees the user's address or when they read. Its security comes first: no
       request to private or loopback addresses (SSRF), images only, size and time limits, never
       an open proxy.
-- [ ] **Calendar invites** — an `.ics` invite shown as a card, with Accept, Tentative and Decline.
 
-### Milestone H: Operations
+### Milestone K: Operations
 
-#### 14. Operations
+#### 16. Operations
 
 - [x] **Staging pipeline** — a staging instance on the same host, deployed from CI by pushing
       to the `staging` branch (*ci-cd.md*, *Staging*).
@@ -489,6 +532,12 @@ After this milestone, to design first:
       line.
 - [ ] **Instance health** — the worker's last run, its queue and the failing accounts, for the
       admin.
+
+### Milestone L: Suggestions
+
+#### 17. Suggestions
+
+- [ ] **Suggestions** — see *MCP and suggestions* below.
 
 ## Folders and moves across accounts
 

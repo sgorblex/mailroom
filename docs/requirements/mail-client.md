@@ -3051,6 +3051,73 @@ endpoint `outside_domain` fills nothing at first: the form names the hosts outsi
 says the password would go to them, and asks **Use** (fill it, then focus the password) or
 **Don't use** (fill nothing, and offer the presets and manual entry as when nothing is found).
 
+## Sign-in through the provider
+
+**Maturity: Planned** (agreed direction 2026-12-03; milestone in [`../TODO.md`](../TODO.md)).
+
+An account whose provider offers it connects by signing in on the provider's own page (OAuth2),
+instead of an app password: Mailroom never sees the password, and the user can revoke the access
+from the provider. IMAP and SMTP stay the protocols; only the login changes, to SASL `XOAUTH2`
+(Google, Microsoft) with an access token.
+
+**Providers, in order:**
+
+1. **Google** (Gmail and Google Workspace): scope `https://mail.google.com/`, the only one that
+   covers IMAP and SMTP. It is a *restricted* scope (below).
+2. **Microsoft** (Outlook.com, Hotmail and Microsoft 365): scopes
+   `https://outlook.office.com/IMAP.AccessAsUser.All`, `https://outlook.office.com/SMTP.Send` and
+   `offline_access`, through an Entra app registration (multi-tenant and personal accounts). A
+   personal account must have IMAP turned on in Outlook's settings; the account form says so when
+   the first login fails.
+
+Not planned: Yahoo and AOL (their OAuth2 for IMAP is granted only to approved commercial
+applications), iCloud and Fastmail (no OAuth2 for IMAP offered to clients such as Mailroom). They
+keep app passwords. Generic OAuth2 for self-hosted servers and the device flow are in
+[`../IDEAS.md`](../IDEAS.md).
+
+**Who registers the app.** Each instance's operator registers their own OAuth client with the
+provider and gives Mailroom its id and secret (environment, like the SSO settings); an instance
+without one offers only app passwords for that provider. Mailroom ships no shared client: its
+verification would bind every instance to one registration.
+
+**Google's verification, the operator's cost.** Google publishes an app asking for a restricted
+scope only after a verification, plus a yearly security assessment (CASA) by an approved assessor
+when the data passes through a server, as Mailroom's does. Without them:
+
+- an app left in *Testing* serves only up to 100 listed test users, and their sign-ins (refresh
+  tokens included) expire after 7 days: unusable for an account that must stay connected;
+- an app *in production* but unverified shows Google's "unverified app" warning on the consent
+  screen and stops at 100 users for its lifetime, while its tokens last.
+
+So a personal or family instance publishes its app unverified and accepts the warning; an instance
+with more users needs the verification and the yearly assessment, whose price depends on the
+assessor. A Google Workspace domain can mark the app *Internal* (its own users only, no
+verification) or trusted in its admin console. The operator docs say all this before the client id
+is set.
+
+**Flow** (authorization code with PKCE, `state` bound to the session, 10 minutes):
+
+- The *Accounts* form offers **Sign in with Google** (or Microsoft) when the address's
+  [autoconfiguration](#account-autoconfiguration) names that provider and the instance has its
+  client; the app password stays offered beside it. The redirect lands on
+  `{MAILROOM_PUBLIC_URL}/api/v1/accounts/oauth/callback`, which stores the account and returns to
+  the form with the servers filled.
+- The login must be the address the provider signs in (from its ID token), or one the user
+  confirms; adding the same mailbox twice is refused as for passwords.
+- An account on an app password switches to sign-in from its settings, and back.
+
+**Tokens.** The refresh token is sealed like a password (`account_secrets`, its own purpose);
+access tokens are kept in memory, refreshed shortly before expiry and on an `AUTHENTICATE`
+refusal, once. A refresh the provider refuses (revoked, password changed, an app in *Testing*
+after 7 days) marks the account **Sign in again**: its sync, filters and sends stop with that
+reason, the *Accounts* page and a notification say so, and signing in again resumes it. Removing
+the account revokes the token at the provider, best effort. Tokens never reach a log line, an
+error or a tool result.
+
+**In mailroom-core:** `AccountAuth` becomes the union it was meant to be, `PasswordAuth` or an
+`OAuth2Auth` (`type: xoauth2`, provider, username) whose access token comes from a callable the
+app passes; core never talks to a provider's token endpoint.
+
 ## MCP
 
 The same service layer backs the `mail_read` tool group
