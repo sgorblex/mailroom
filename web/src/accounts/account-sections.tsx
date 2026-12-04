@@ -6,7 +6,8 @@ import { useNavigate } from '@tanstack/react-router'
 import { accountSignatures, changeAccount, removeAccount, testAccount } from '@/api/accounts.ts'
 import { setRunFilters } from '@/api/filters.ts'
 import { AccountForm } from '@/accounts/account-form.tsx'
-import { accountErrorMessage, loginTestMessage } from '@/accounts/messages.ts'
+import { accountErrorMessage, loginTestMessage, noPasswordMessage } from '@/accounts/messages.ts'
+import { signInOutcomeMessage, useSignInOutcome } from '@/accounts/sign-in.ts'
 import { useMailLayer } from '@/auth/auth-context.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Switch } from '@/components/ui/switch.tsx'
@@ -68,6 +69,7 @@ export function AccountServer({ account, onChange }: AccountSectionProps): React
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null)
+  const outcome = useSignInOutcome()
   const editTrigger = useRef<HTMLButtonElement>(null)
   const removeTrigger = useRef<HTMLButtonElement>(null)
   const confirmRemoval = useRef<HTMLButtonElement>(null)
@@ -132,7 +134,12 @@ export function AccountServer({ account, onChange }: AccountSectionProps): React
           <p className="break-words">
             {account.login} · {account.imap.host}:{String(account.imap.port)}
           </p>
-          {!account.has_password && <p className="text-destructive">{t('accounts.noPassword')}</p>}
+          {outcome !== null && (
+            <p role="status" className={outcome.kind === 'failed' ? 'text-destructive' : undefined}>
+              {signInOutcomeMessage(t, outcome)}
+            </p>
+          )}
+          {!account.has_password && <p className="text-destructive">{noPasswordMessage(t, account)}</p>}
         </>
       }
       control={

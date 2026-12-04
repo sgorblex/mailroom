@@ -8,6 +8,8 @@ import { apiErrorMessage } from '@/api/http.ts'
 import { AccountForm } from '@/accounts/account-form.tsx'
 import { AccountName } from '@/accounts/account-name.tsx'
 import { useAccounts, useAccountsChanged } from '@/accounts/accounts-query.ts'
+import { noPasswordMessage } from '@/accounts/messages.ts'
+import { signInOutcomeMessage, useSignInOutcome } from '@/accounts/sign-in.ts'
 import { Button } from '@/components/ui/button.tsx'
 
 /** The signed-in user's mail accounts, each opening its own settings, and Add an account. */
@@ -16,6 +18,7 @@ export function AccountsList(): ReactElement {
   const accounts = useAccounts('always')
   const changed = useAccountsChanged()
   const [adding, setAdding] = useState(false)
+  const outcome = useSignInOutcome()
   const addTrigger = useRef<HTMLButtonElement>(null)
 
   function closeAdding(): void {
@@ -30,6 +33,11 @@ export function AccountsList(): ReactElement {
       <h3 id="accounts-title" className="sr-only">
         {t('accounts.title')}
       </h3>
+      {outcome !== null && (
+        <p role="status" className={`px-4 py-3 text-sm md:px-5 ${outcome.kind === 'failed' ? 'text-destructive' : ''}`}>
+          {signInOutcomeMessage(t, outcome)}
+        </p>
+      )}
       {accounts.isPending && (
         <p role="status" className="px-4 py-3 text-sm text-muted-foreground md:px-5">
           {t('accounts.loading')}
@@ -58,7 +66,7 @@ export function AccountsList(): ReactElement {
                   <span className="truncate text-sm text-muted-foreground">
                     {account.login} · {account.imap.host}:{String(account.imap.port)}
                   </span>
-                  {!account.has_password && <span className="text-sm text-destructive">{t('accounts.noPassword')}</span>}
+                  {!account.has_password && <span className="text-sm text-destructive">{noPasswordMessage(t, account)}</span>}
                 </span>
                 <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
               </Link>

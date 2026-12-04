@@ -1162,7 +1162,7 @@ describe('MailScreen', () => {
     const alert = within(await listRegion()).getByRole('alert')
     expect(alert).toHaveTextContent('Work mail: The mail server rejected the login for this account.')
     // The app's own code, worded as Accounts words it.
-    expect(alert).toHaveTextContent('Home: No stored password works for this account')
+    expect(alert).toHaveTextContent('Home: No stored password or sign-in works for this account')
     // The criteria go in the body; nothing is in the query string.
     expect(queriesTo(fetchMock, '/api/v1/mail/search').map(String)).toEqual([''])
     expect(bodiesTo(fetchMock, '/api/v1/mail/search')).toEqual([

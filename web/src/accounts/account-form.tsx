@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState, type ReactElement, type ReactNode, type SubmitEvent } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
@@ -8,10 +9,14 @@ import {
   SEND_MODES,
   TLS_MODES,
   findSettings,
+  signInProviders,
+  startSignIn,
   type Account,
   type AccountColour,
   type AccountFields,
   type Endpoint,
+  type SignInDraft,
+  type SignInProvider,
   type Suggestion,
 } from '@/api/accounts.ts'
 import { ApiRequestError, refusalIssues, type RefusalIssue } from '@/api/http.ts'
@@ -21,6 +26,7 @@ import { Input } from '@/components/ui/input.tsx'
 import { AccountDot } from '@/accounts/account-name.tsx'
 import { accountErrorMessage } from '@/accounts/messages.ts'
 import { PRESETS } from '@/accounts/presets.ts'
+import { PROVIDER_LABELS, goTo, providerOf } from '@/accounts/sign-in.ts'
 import { DefaultHint } from '@/settings/setting-parts.tsx'
 
 /** The most identities an account may have, as the API takes them. */
@@ -259,6 +265,12 @@ function fieldsOf(state: FormState, account: Account | undefined): AccountFields
   }
 }
 
+/** A new account as the form has it, for its provider's sign-in: the address is its login. */
+function draftOf(state: FormState): SignInDraft {
+  const { name, colour, send_mode, identities } = fieldsOf(state, undefined)
+  return { name, colour, login: identities[0]?.address ?? '', send_mode, identities }
+}
+
 /**
  * Adds an account (no `account`), which the server numbers, or edits one, where an empty password
  * keeps the stored one. Adding starts from the email address: Find settings fills the servers and
@@ -271,7 +283,11 @@ function fieldsOf(state: FormState, account: Account | undefined): AccountFields
  * the default once there are several. `save` sends it; a refusal shows next to the fields
  * mailroom-core found wrong. The send mode shows only with the mail client or MCP; otherwise the
  * account keeps its own, and a new one gets `drafts`. An account's page edits it a `part` at a
- * time; a refusal about a field of the other part is said with the form's error.
+ * time; a refusal about a field of the other part is said with the form's error. Where the
+ * instance can sign the account in through its provider (Google, Microsoft), the server part offers
+ * that beside the password: for a new account, an account that signs in so already (again), or one
+ * on an app password at that provider (instead); a provider that refuses passwords (Microsoft) is
+ * offered alone.
  */
 export function AccountForm({
   account,
@@ -302,6 +318,21 @@ export function AccountForm({
   const loginInput = useRef<HTMLInputElement>(null)
   const passwordInput = useRef<HTMLInputElement>(null)
   const focusNext = useRef<'login' | 'password' | null>(null)
+
+  /** Sends the browser to `provider` to sign this account in; it comes back to the account's page. */
+  async function signIn(provider: SignInProvider): Promise<void> {
+    setSubmitting(true)
+    setError(null)
+    try {
+      const url = await startSignIn(
+        account === undefined ? { provider, account: draftOf(state) } : { provider, account_id: account.id },
+      )
+      goTo(url)
+    } catch (failure) {
+      setError(accountErrorMessage(t, failure, t('accounts.signIn.startFailed')))
+      setSubmitting(false)
+    }
+  }
 
   function set<K extends keyof FormState>(key: K, value: FormState[K]): void {
     setState((current) => ({ ...current, [key]: value }))
@@ -448,6 +479,37 @@ export function AccountForm({
   }
 
   const shows = (group: FormPart): boolean => part === undefined || part === group
+  const providers = useQuery({
+    queryKey: ['accounts', 'sign-in-providers'],
+    queryFn: ({ signal }) => signInProviders(signal),
+    enabled: account !== undefined && account.sign_in === undefined && shows('server'),
+    staleTime: Infinity,
+  })
+  const suggested = lookup.kind === 'found' ? lookup.suggestion : null
+  const possible = account === undefined ? null : providerOf(account)
+  const signInProvider: SignInProvider | null =
+    account === undefined
+      ? (suggested?.sign_in ?? null)
+      : (account.sign_in ?? (possible !== null && providers.data?.includes(possible) === true ? possible : null))
+  /** A new account at a provider that refuses passwords: only its sign-in is offered. */
+  const signInOnly = !editing && signInProvider !== null && suggested?.note === 'oauth_required'
+  const signInBox = (provider: SignInProvider): ReactElement => {
+    const label = PROVIDER_LABELS[provider]
+    const status =
+      account === undefined
+        ? t(signInOnly ? 'accounts.signIn.required' : 'accounts.signIn.offered', { provider: label })
+        : account.sign_in === undefined
+          ? t('accounts.signIn.switch', { provider: label })
+          : t(account.has_password ? 'accounts.signIn.signedIn' : 'accounts.signIn.expired', { provider: label })
+    return (
+      <div className="flex flex-col gap-2 rounded-md border p-3">
+        <p className="text-sm">{status}</p>
+        <Button type="button" variant="outline" className="self-start" disabled={submitting} onClick={() => void signIn(provider)}>
+          {account?.sign_in === undefined ? t('accounts.signIn.button', { provider: label }) : t('accounts.signIn.again')}
+        </Button>
+      </div>
+    )
+  }
   const errorId = `${prefix}-error`
   const titleId = `${prefix}-title`
   /** The input's id and state; its description is the row's hint (`hinted`) and issue. */
@@ -806,23 +868,29 @@ export function AccountForm({
               }}
             />,
           )}
-          {row(
-            'password',
-            t('accounts.password'),
-            <Input
-              {...control('password', true)}
-              ref={passwordInput}
-              type="password"
-              autoComplete="new-password"
-              required={!editing}
-              maxLength={4096}
-              value={state.password}
-              onChange={(event) => {
-                set('password', event.target.value)
-              }}
-            />,
-            editing ? t('accounts.passwordKeep') : t('accounts.passwordHint'),
-          )}
+          {signInProvider !== null && signInBox(signInProvider)}
+          {!signInOnly &&
+            row(
+              'password',
+              t('accounts.password'),
+              <Input
+                {...control('password', true)}
+                ref={passwordInput}
+                type="password"
+                autoComplete="new-password"
+                required={!editing}
+                maxLength={4096}
+                value={state.password}
+                onChange={(event) => {
+                  set('password', event.target.value)
+                }}
+              />,
+              account?.sign_in !== undefined
+                ? t('accounts.signIn.passwordInstead')
+                : editing
+                  ? t('accounts.passwordKeep')
+                  : t('accounts.passwordHint'),
+            )}
           {endpoint('imap')}
           {endpoint('smtp')}
           {row(
@@ -874,7 +942,7 @@ export function AccountForm({
         </>
       )}
       <div className="flex gap-2">
-        {step === 'details' && (
+        {step === 'details' && !signInOnly && (
           <Button type="submit" disabled={submitting}>
             {editing ? t('accounts.save') : t('accounts.addButton')}
           </Button>
