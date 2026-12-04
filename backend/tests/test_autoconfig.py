@@ -468,6 +468,7 @@ def test_route_answers_a_suggestion(fake_lookups: Web, user_client: TestClient) 
                 "outside_domain": False,
             },
             "authserv_id": None,
+            "sign_in": None,
         },
     }
 

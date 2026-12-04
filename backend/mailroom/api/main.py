@@ -25,7 +25,7 @@ from mailroom.api.build_info import (
 from mailroom.api.csrf import CrossSiteRequestMiddleware
 from mailroom.api.deps import require_user
 from mailroom.api.refusals import http_refusal
-from mailroom.api.routes.accounts import accounts_router
+from mailroom.api.routes.accounts import accounts_router, sign_in_callback_router
 from mailroom.api.routes.api_tokens import api_tokens_router
 from mailroom.api.routes.audit import audit_router
 from mailroom.api.routes.auth import auth_router
@@ -374,6 +374,7 @@ def create_application(
 
     public_v1.include_router(auth_router)
     public_v1.include_router(sso_router)
+    public_v1.include_router(sign_in_callback_router)
     application.include_router(public_v1)
 
     # Every other route goes here.

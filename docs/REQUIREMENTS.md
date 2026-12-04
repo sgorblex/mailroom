@@ -170,7 +170,7 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
   when a server is outside the domain; when nothing is found it offers the presets, and the
   settings can always be entered by hand
   ([`requirements/mail-client.md`](requirements/mail-client.md) — *Account autoconfiguration*).
-  **Planned:** Google and Microsoft accounts connected by signing in on the provider's page
+  **Current:** Google and Microsoft accounts connected by signing in on the provider's page
   (OAuth2) instead of an app password, through an OAuth client each instance's operator registers
   ([`requirements/mail-client.md`](requirements/mail-client.md) — *Sign-in through the provider*).
   The API gives each account's storage and message quota as its server reports it (IMAP `QUOTA`),

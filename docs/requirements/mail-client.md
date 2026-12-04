@@ -3020,7 +3020,9 @@ preset answers. An answer is kept for 10 minutes per domain (in memory, per proc
 The answer: `{"domain", "suggestion"}`, `domain` lower case and IDNA-encoded, `suggestion` null
 when nothing answered, else `source` (`autoconfig`, `srv`, `mx`, `ispdb` or `preset`), `origin`
 (the document's URL, the SRV names or the MX host; null for a preset), `provider` (a known one's
-name, also when its servers came from a document, else null), `supported` (false for Microsoft),
+name, also when its servers came from a document, else null), `supported` (false for Microsoft
+without a client: below), `sign_in` (`google` or `microsoft` when the instance has a client for
+the provider: [Sign-in through the provider](#sign-in-through-the-provider), else null),
 `note` (`app_password`, `oauth_required` or null), `login` (`address` or `local_part`),
 `imap` and `smtp` as `{"host", "port", "tls", "outside_domain"}`, and `authserv_id`: the known
 provider's authentication server, wherever the suggestion came from, null for any other. Not an
@@ -3053,7 +3055,7 @@ says the password would go to them, and asks **Use** (fill it, then focus the pa
 
 ## Sign-in through the provider
 
-**Maturity: Planned** (agreed direction 2026-12-03; milestone in [`../TODO.md`](../TODO.md)).
+**Maturity: Current** (milestone H in [`../TODO.md`](../TODO.md)).
 
 An account whose provider offers it connects by signing in on the provider's own page (OAuth2),
 instead of an app password: Mailroom never sees the password, and the user can revoke the access
@@ -3078,7 +3080,8 @@ keep app passwords. Generic OAuth2 for self-hosted servers and the device flow a
 **Who registers the app.** Each instance's operator registers their own OAuth client with the
 provider and gives Mailroom its id and secret (environment, like the SSO settings); an instance
 without one offers only app passwords for that provider. Mailroom ships no shared client: its
-verification would bind every instance to one registration.
+verification would bind every instance to one registration. Setting one up:
+[`../deploy.md`](../deploy.md) — *Sign-in through the provider*.
 
 **Google's verification, the operator's cost.** Google publishes an app asking for a restricted
 scope only after a verification, plus a yearly security assessment (CASA) by an approved assessor
@@ -3095,27 +3098,52 @@ assessor. A Google Workspace domain can mark the app *Internal* (its own users o
 verification) or trusted in its admin console. The operator docs say all this before the client id
 is set.
 
-**Flow** (authorization code with PKCE, `state` bound to the session, 10 minutes):
+**Flow** (authorization code with PKCE, `mailroom.accounts.provider_sign_in`):
 
-- The *Accounts* form offers **Sign in with Google** (or Microsoft) when the address's
-  [autoconfiguration](#account-autoconfiguration) names that provider and the instance has its
-  client; the app password stays offered beside it. The redirect lands on
-  `{MAILROOM_PUBLIC_URL}/api/v1/accounts/oauth/callback`, which stores the account and returns to
-  the form with the servers filled.
-- The login must be the address the provider signs in (from its ID token), or one the user
-  confirms; adding the same mailbox twice is refused as for passwords.
-- An account on an app password switches to sign-in from its settings, and back.
+- `GET /api/v1/accounts/oauth/providers` lists the providers the instance has a client for, and the
+  [autoconfiguration](#account-autoconfiguration) answer's `sign_in` names the one an address can
+  sign in through (Microsoft is then `supported`). The *Accounts* form offers **Sign in with
+  Google** (or Microsoft) there, the app password beside it.
+- `POST /api/v1/accounts/oauth/start` with `provider` and either `account` (a new account's name,
+  colour, send mode, identities and login, the address to sign in as) or `account_id` (an account
+  to sign in again, or to switch from its password) stores the flow for 10 minutes, single use,
+  for the signed-in user only (`app.account_sign_in_state`, the SHA-256 of `state`, at most 10 a
+  user: `sign_in_busy`), and answers the provider's URL. No client for the provider:
+  `sign_in_unavailable` (409).
+- The provider sends the browser back to `{MAILROOM_PUBLIC_URL}/api/v1/accounts/oauth/callback`.
+  The session cookie is `SameSite=Strict`, so the browser withholds it at the end of the
+  provider's cross-site redirect: the callback answers a page that goes on, from this site, to
+  `/api/v1/accounts/oauth/finish` with the same query (as the SSO callback does). The finish
+  needs the same user's session (another user's flow is `state_invalid`), exchanges the code
+  and reads the address from the ID token the token endpoint answered (over TLS, so unsigned
+  checks suffice: OpenID Connect Core 3.1.3.7). It must be the account's login, else
+  `other_address`. A new account takes the provider's servers and authentication server, with the
+  address as its identity unless the form gave some; an existing one keeps everything but its
+  auth and servers, which become the provider's. It then goes to the account's settings with `?signed_in=<provider>`, or to the accounts
+  with `?sign_in_error=` `state_invalid`, `denied`, `failed`, `unavailable`, `other_address`,
+  `busy` or `not_found`.
+- An account signed in through its provider is listed with `sign_in` (the provider). Editing it
+  without a password keeps the sign-in and the provider's servers, whatever servers the edit names,
+  so the token only ever goes to the provider; entering a password makes it a password account
+  again.
 
-**Tokens.** The refresh token is sealed like a password (`account_secrets`, its own purpose);
-access tokens are kept in memory, refreshed shortly before expiry and on an `AUTHENTICATE`
-refusal, once. A refresh the provider refuses (revoked, password changed, an app in *Testing*
-after 7 days) marks the account **Sign in again**: its sync, filters and sends stop with that
-reason, the *Accounts* page and a notification say so, and signing in again resumes it. Removing
-the account revokes the token at the provider, best effort. Tokens never reach a log line, an
-error or a tool result.
+**Tokens.** The refresh token is the account's stored secret, sealed where a password is
+(`account_secrets`, purpose `password`), so `has_password` says whether it is there. Access tokens
+are kept in memory per process and refreshed two minutes before they expire. A provider that
+hands a new refresh token on each refresh (Microsoft) has it stored at most once a day, as storing
+it changes the account's revision; the one it replaces stays valid. A refresh the provider refuses
+(`invalid_grant`: revoked, password changed, an app left in *Testing*) drops the stored token:
+`has_password` turns false, sync, filters and sends stop as for a missing password
+(`password_missing`; a send already admitted fails with `auth_failed`, as nothing left), and the
+account's settings offer **Sign in again**. A provider that does not answer is `unreachable` and
+keeps the token. Removing the account, or switching it to a password, revokes nothing at the
+provider: Google revokes every token of the same address and client together, so another account
+signed in to that address, of this user or another, would stop. The user removes Mailroom's access
+from their Google or Microsoft account if they want.
+Tokens never reach a log line, an error or a tool result.
 
 **In mailroom-core:** `AccountAuth` becomes the union it was meant to be, `PasswordAuth` or an
-`OAuth2Auth` (`type: xoauth2`, provider, username) whose access token comes from a callable the
+`OAuth2Auth` (`type: xoauth2`, `provider`; the login is the account's) whose access token comes from a callable the
 app passes; core never talks to a provider's token endpoint.
 
 ## MCP

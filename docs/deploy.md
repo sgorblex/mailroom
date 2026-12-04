@@ -163,3 +163,47 @@ linked sign-in counts for both.
    registration). Only a user who has linked their Authentik sign-in in Mailroom gets in; anyone
    else's token is a 401. What is still to be checked about external mode is in
    [`requirements/mcp.md` — *Open questions*](requirements/mcp.md#open-questions).
+
+## Sign-in through the provider
+
+Mail accounts at Google and Microsoft can connect by signing in on the provider's page instead of
+an app password ([`requirements/mail-client.md`](requirements/mail-client.md) — *Sign-in through
+the provider*). Each needs this instance's own OAuth client there, `MAILROOM_PUBLIC_URL` set, and
+the redirect URI `https://mail.example.com/api/v1/accounts/oauth/callback`. Without a client the
+provider's accounts keep app passwords. Outgoing HTTPS from the API and the worker to
+`oauth2.googleapis.com` and `login.microsoftonline.com` (the tokens are refreshed there).
+
+### Google
+
+1. In the [Google Cloud console](https://console.cloud.google.com), create a project, then open
+   *Google Auth Platform*:
+   - **Branding:** the app name, a support address and the authorized domain of
+     `MAILROOM_PUBLIC_URL`.
+   - **Audience:** *External*, then **Publish app** (*In production*). An app left in *Testing*
+     signs its users out after 7 days. A Google Workspace domain whose users alone sign in may
+     choose *Internal* instead: no verification, and no warning.
+   - **Data access:** the scopes `openid`, `email` and `https://mail.google.com/`.
+   - **Clients:** a **Web application** with the redirect URI above.
+2. `MAILROOM_GOOGLE_CLIENT_ID` and `MAILROOM_GOOGLE_CLIENT_SECRET` from the client. The Gmail API
+   need not be enabled: Mailroom stays on IMAP and SMTP.
+
+`https://mail.google.com/` is a *restricted* scope. Unverified, the app works for at most 100
+users in its lifetime, and each sees *Google hasn't verified this app* (*Advanced*, then *Go to
+…*) on signing in: enough for a personal or family instance. Beyond that the app needs Google's
+verification and, as Mailroom keeps the tokens on its server, a security assessment (CASA) by an
+approved assessor every year, at the assessor's price.
+
+### Microsoft
+
+1. In [Microsoft Entra](https://entra.microsoft.com), *App registrations*, **New registration**:
+   accounts in any organizational directory and personal Microsoft accounts, a **Web** redirect
+   URI as above. A personal Microsoft account needs a directory first (a free Azure account).
+2. **Certificates & secrets:** a new client secret. It expires (two years at most): renew it in
+   time, or every Microsoft account must sign in again.
+3. **API permissions:** delegated `IMAP.AccessAsUser.All`, `SMTP.Send`, `offline_access`, `openid`
+   and `email`.
+4. `MAILROOM_MICROSOFT_CLIENT_ID` (the *Application (client) ID*) and
+   `MAILROOM_MICROSOFT_CLIENT_SECRET` (the secret's *Value*).
+
+A personal Outlook.com mailbox must allow IMAP (*Settings › Mail › Forwarding and IMAP*); a
+Microsoft 365 tenant must allow IMAP and SMTP AUTH for the mailbox.

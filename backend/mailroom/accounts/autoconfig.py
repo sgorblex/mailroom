@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 import time
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal, Protocol
+from typing import TYPE_CHECKING, Final, Literal, Protocol
 
 import anyio
 import dns.asyncresolver
@@ -24,7 +24,7 @@ from mailroom.auth.throttle import RateLimit
 from mailroom.net.safe_fetch import FetchError, safe_fetch
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import Awaitable, Callable, Collection
 
     from mailroom.net.safe_fetch import Fetched
 
@@ -77,6 +77,22 @@ class Suggestion(BaseModel):
     authserv_id: str | None = None
     """The provider's authentication server (RFC 8601 authserv-id), where it has one it
     publishes: the account's ``authserv_id``."""
+    sign_in: Literal["google", "microsoft"] | None = None
+    """The provider the account can sign in through instead of a password, when this instance
+    has a client for it (``mailroom.accounts.provider_sign_in``)."""
+
+
+SIGN_IN_PROVIDERS: Final = {"Gmail": "google", "Microsoft": "microsoft"}
+"""The known providers an account signs in to through OAuth2, by name."""
+
+
+def with_sign_in(suggestion: Suggestion, clients: Collection[str]) -> Suggestion:
+    """``suggestion`` with ``sign_in`` set when its provider is one ``clients`` has: a provider
+    that requires it (Microsoft) is then supported."""
+    sign_in = SIGN_IN_PROVIDERS.get(suggestion.provider or "")
+    if sign_in is None or sign_in not in clients:
+        return suggestion
+    return suggestion.model_copy(update={"sign_in": sign_in, "supported": True})
 
 
 class AutoconfigAnswer(BaseModel):
