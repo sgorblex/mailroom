@@ -479,21 +479,21 @@ Sign-in through the provider instead of an app password
 
 #### 13. Sign in with Google and Microsoft
 
-- [ ] **OAuth2 accounts in core** — `AccountAuth` a union of `PasswordAuth` and `OAuth2Auth`
+- [x] **OAuth2 accounts in core** — `AccountAuth` a union of `PasswordAuth` and `OAuth2Auth`
       (`XOAUTH2` for IMAP and SMTP), the access token from a callable the app passes.
-- [ ] **Provider clients and tokens** — the operator's Google and Microsoft client ids and
+- [x] **Provider clients and tokens** — the operator's Google and Microsoft client ids and
       secrets in the environment; the refresh token sealed like a password, access tokens
       refreshed in memory; *Sign in again* when the provider refuses, which stops sync, filters
       and sends with that reason and notifies.
-- [ ] **Sign in with Google** — the authorization-code flow with PKCE from the *Accounts* form
+- [x] **Sign in with Google** — the authorization-code flow with PKCE from the *Accounts* form
       when autoconfiguration names Gmail and the instance has a client; an app-password account
       switches to it and back. Operator docs: registering the app, publishing it unverified (the
       warning, 100 users) or verifying it (restricted scope, yearly CASA assessment), Workspace
       *Internal* apps.
-- [ ] **Sign in with Microsoft** — the same for Outlook.com and Microsoft 365, personal accounts
-      first, Microsoft no longer marked unsupported. Needs a Microsoft test account and an Entra
-      app registration, which the owner has not made yet.
-- [ ] **App password help** — for the providers that keep app passwords (iCloud, Yahoo, AOL,
+- [x] **Sign in with Microsoft** — the same for Outlook.com and Microsoft 365, Microsoft no
+      longer marked unsupported where the instance has a client. Built against Microsoft's
+      documentation only: to check with a real account once the owner's Entra app exists.
+- [x] **App password help** — for the providers that keep app passwords (iCloud, Yahoo, AOL,
       Fastmail, and Gmail without a client), a link to the provider's page that makes one.
 
 ### Milestone I: Mobile app
