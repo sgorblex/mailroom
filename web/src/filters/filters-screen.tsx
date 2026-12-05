@@ -28,7 +28,7 @@ import { Switch } from '@/components/ui/switch.tsx'
 import { isTyping } from '@/lib/typing.ts'
 import { cn } from '@/lib/utils.ts'
 
-import { folderLabel, triggerSummary } from './describe.ts'
+import { placeLabel, triggerSummary } from './describe.ts'
 import { findIn, searchable, searchWords, type Searchable } from './find.ts'
 import { useFolders } from './folders.ts'
 import { filterErrorMessage } from './messages.ts'
@@ -580,7 +580,7 @@ function RuleSetRow({
           </Link>
           <span className="text-sm text-muted-foreground">
             {[
-              folderLabel(ruleSet.folder),
+              placeLabel(t, ruleSet),
               triggerSummary(t, ruleSet),
               ...(ruleSet.marker === 'none' ? [] : [t(`filters.ruleSet.markerShort.${ruleSet.marker}`)]),
             ].join(' · ')}

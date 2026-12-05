@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button.tsx'
 import { formatDateTime } from '@/lib/format.ts'
 import { useLoad } from '@/lib/use-load.ts'
 
+import { folderLabel } from './describe.ts'
 import { filterErrorMessage, runErrorMessage } from './messages.ts'
 import { RunReportView } from './run-report.tsx'
 import type { Vocabulary } from './vocabulary.ts'
@@ -143,6 +144,7 @@ export function RunHistory({
                   </span>
                   <span className="text-muted-foreground">{runCause(t, run)}</span>
                   {run.chain_stopped && <span className="text-muted-foreground">{t('filters.history.chainStopped')}</span>}
+                  {run.folder !== null && <span className="text-muted-foreground">{folderLabel(run.folder)}</span>}
                   {accounts !== undefined && (
                     <AccountName account={accountOf(run)} className="text-muted-foreground" />
                   )}

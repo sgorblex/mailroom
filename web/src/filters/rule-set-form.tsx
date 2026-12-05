@@ -1,10 +1,19 @@
 import { useId, useState, type ReactElement, type SubmitEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { TRIGGERS, type Marker, type RuleSet, type RuleSetFields, type Trigger } from '@/api/filters.ts'
+import {
+  TRIGGERS,
+  type Marker,
+  type RuleSet,
+  type RuleSetFields,
+  type RuleSetPlace,
+  type Source,
+  type Trigger,
+} from '@/api/filters.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
 
+import { ChosenFoldersField } from './chosen-folders.tsx'
 import { folderLabel, isInbox } from './describe.ts'
 import { FolderPicker } from './folder-picker.tsx'
 import type { FoldersState } from './folders.ts'
@@ -19,14 +28,18 @@ const DEFAULT_INTERVAL_MINUTES = 60
 type Mark = Exclude<Marker, 'none'>
 const MARKS: readonly Mark[] = ['handled', 'starred']
 
-/** The one folder a rule set for all accounts sorts. */
+/** The one folder a rule set for all accounts sorts, unless it runs on chosen folders. */
 const INBOX: readonly string[] = ['INBOX']
+
+/** Where a rule set for all accounts runs: each account's INBOX, or folders chosen. */
+type Place = 'inboxes' | 'chosen'
 
 /**
  * Makes a rule set (no `ruleSet`) or edits one: its name, folder, trigger, the mark it is limited
  * to and enabled, the folder picked from the account's. "Only marked" picks Handled, unless the
  * account's server cannot keep it: it is then greyed out, unless the rule set already has it. A
- * rule set for all accounts sorts INBOX.
+ * rule set for all accounts sorts INBOX, or folders chosen of any accounts: picked when it is made,
+ * kept after.
  * `save` sends it; a refusal shows above the buttons.
  */
 export function RuleSetForm({
@@ -53,13 +66,16 @@ export function RuleSetForm({
   const allAccounts = folders.kind === 'all-accounts'
   const [name, setName] = useState(ruleSet?.name ?? '')
   const [folder, setFolder] = useState<string[] | null>(ruleSet?.folder ?? (allAccounts ? [...INBOX] : null))
+  const [place, setPlace] = useState<Place>(ruleSet?.sources == null ? 'inboxes' : 'chosen')
+  const [sources, setSources] = useState<Source[]>(ruleSet?.sources ?? [])
+  const chosen = allAccounts && place === 'chosen'
   const [trigger, setTrigger] = useState<Trigger>(ruleSet?.trigger ?? 'automatic')
   const [interval, setIntervalMinutes] = useState(String(ruleSet?.interval_minutes ?? DEFAULT_INTERVAL_MINUTES))
   const [markedOnly, setMarkedOnly] = useState(ruleSet !== undefined && ruleSet.marker !== 'none')
-  const [chosen, setMark] = useState<Mark | null>(
+  const [pickedMark, setMark] = useState<Mark | null>(
     ruleSet !== undefined && ruleSet.marker !== 'none' ? ruleSet.marker : null,
   )
-  const mark = chosen ?? (handledUnsupported ? 'starred' : 'handled')
+  const mark = pickedMark ?? (handledUnsupported ? 'starred' : 'handled')
   const handledGreyed = handledUnsupported && ruleSet?.marker !== 'handled'
   const [enabled, setEnabled] = useState(ruleSet?.enabled ?? false)
   const [submitting, setSubmitting] = useState(false)
@@ -68,18 +84,19 @@ export function RuleSetForm({
 
   async function submit(event: SubmitEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault()
-    if (folder === null) {
+    if (chosen ? sources.length === 0 : folder === null) {
       setFolderMissing(true)
-      setError(t('filters.ruleSet.folderMissing'))
+      setError(t(chosen ? 'filters.chosen.missing' : 'filters.ruleSet.folderMissing'))
       return
     }
+    const where: RuleSetPlace = chosen ? { sources } : { folder: folder ?? [...INBOX] }
     setSubmitting(true)
     setError(null)
     setFolderMissing(false)
     try {
       await save({
         name: name.trim(),
-        folder,
+        ...where,
         trigger,
         interval_minutes: trigger === 'scheduled' ? Number(interval) : null,
         marker: markedOnly ? mark : 'none',
@@ -91,6 +108,9 @@ export function RuleSetForm({
     }
   }
 
+  const notInbox = chosen
+    ? sources.some((source) => !isInbox(source.folder))
+    : folder !== null && !isInbox(folder)
   const titleId = `${prefix}-title`
   const id = (field: string): string => `${prefix}-${field}`
   return (
@@ -122,12 +142,16 @@ export function RuleSetForm({
             {t('filters.ruleSet.folder')}
           </label>
           {allAccounts ? (
-            <>
-              <Input id={id('folder')} readOnly value={folderLabel(INBOX)} aria-describedby={id('folder-hint')} />
-              <p id={id('folder-hint')} className="text-sm text-muted-foreground">
-                {t('filters.allAccounts.inboxOnly')}
-              </p>
-            </>
+            chosen ? (
+              <Input id={id('folder')} readOnly value={t('filters.chosen.below')} />
+            ) : (
+              <>
+                <Input id={id('folder')} readOnly value={folderLabel(INBOX)} aria-describedby={id('folder-hint')} />
+                <p id={id('folder-hint')} className="text-sm text-muted-foreground">
+                  {t('filters.allAccounts.inboxOnly')}
+                </p>
+              </>
+            )
           ) : (
             <FolderPicker
               id={id('folder')}
@@ -149,6 +173,44 @@ export function RuleSetForm({
           )}
         </div>
       </div>
+      {allAccounts && !editing && (
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-1 text-sm font-medium">{t('filters.chosen.runsOn')}</legend>
+          {(['inboxes', 'chosen'] as const).map((option) => (
+            <div key={option} className="flex items-start gap-2 text-sm">
+              <input
+                id={id(`place-${option}`)}
+                type="radio"
+                name={id('place')}
+                value={option}
+                checked={place === option}
+                aria-describedby={id(`place-${option}-hint`)}
+                className="mt-1"
+                onChange={() => {
+                  setPlace(option)
+                  setFolderMissing(false)
+                }}
+              />
+              <div className="flex flex-col">
+                <label htmlFor={id(`place-${option}`)}>{t(`filters.chosen.places.${option}`)}</label>
+                <span id={id(`place-${option}-hint`)} className="text-muted-foreground">
+                  {t(`filters.chosen.placeHints.${option}`)}
+                </span>
+              </div>
+            </div>
+          ))}
+        </fieldset>
+      )}
+      {chosen && (
+        <ChosenFoldersField
+          value={sources}
+          invalid={folderMissing}
+          onChange={(next) => {
+            setSources(next)
+            setFolderMissing(false)
+          }}
+        />
+      )}
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1 text-sm font-medium">{t('filters.ruleSet.trigger')}</legend>
         {TRIGGERS.map((option) => (
@@ -169,14 +231,12 @@ export function RuleSetForm({
               <label htmlFor={id(`trigger-${option}`)}>{t(`filters.triggers.${option}`)}</label>
               <span id={id(`trigger-${option}-hint`)} className="text-muted-foreground">
                 {t(`filters.triggerHints.${option}`)}
-                {option === 'automatic' && folder !== null && !isInbox(folder) && (
-                  <> {t('filters.triggerHints.notInbox')}</>
-                )}
+                {option === 'automatic' && notInbox && <> {t('filters.triggerHints.notInbox')}</>}
                 {option === 'automatic' &&
                   missesMarks &&
-                  folder !== null &&
-                  !isInbox(folder) &&
-                  folder.join('\u0000') === ruleSet?.folder.join('\u0000') && (
+                  (chosen
+                    ? notInbox && JSON.stringify(sources) === JSON.stringify(ruleSet?.sources)
+                    : folder !== null && !isInbox(folder) && folder.join('\u0000') === ruleSet?.folder.join('\u0000')) && (
                     <> {t('filters.triggerHints.marksMissed')}</>
                   )}
               </span>

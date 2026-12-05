@@ -20,6 +20,7 @@ const inboxRules: RuleSet = {
   id: 7,
   account_id: WORK,
   folder: ['INBOX'],
+  sources: null,
   name: 'Inbox rules',
   trigger: 'automatic',
   interval_minutes: null,

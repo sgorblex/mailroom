@@ -8,7 +8,7 @@
     "runFiltersOff": "Esegui filtri è spento: su questo account non gira nulla finché non lo attivi.",
     "allAccounts": {
       "title": "Tutti gli account",
-      "intro": "Queste regole smistano la posta in arrivo di ogni account con Esegui filtri attivo, ciascun account per conto suo.",
+      "intro": "Queste regole smistano la posta in arrivo di ogni account con Esegui filtri attivo, ciascun account per conto suo, o le cartelle scelte di qualsiasi account, ciascuna per conto suo.",
       "noneRunning": "Queste regole smistano la posta in arrivo di ogni account con Esegui filtri attivo, che è spento per tutti: non gira nulla finché non lo attivi per uno.",
       "list": "Regole per tutti gli account",
       "add": "Aggiungi una regola per tutti gli account",
@@ -321,6 +321,38 @@
       "current": "{{name}} (questa)",
       "allAccounts": "{{name}} (tutti gli account)",
       "button": "{{position}} di {{count}} su {{folder}}"
+    },
+    "chosen": {
+      "title": "Cartelle",
+      "none": "Nessuna cartella scelta: aggiungi le cartelle che questa regola smista.",
+      "remove": "Rimuovi {{folder}} di {{account}}",
+      "account": "Account",
+      "folder": "Cartella",
+      "add": "Aggiungi cartella",
+      "already": "Questa cartella è già scelta.",
+      "full": "Una regola agisce al massimo su {{max}} cartelle.",
+      "hint": "Ogni cartella gira per conto suo, con la sua cronologia, finché Esegui filtri del suo account è attivo. La nuova posta si vede subito nella posta in arrivo, entro 5 minuti nelle altre cartelle.",
+      "missing": "Aggiungi almeno una cartella che questa regola smista.",
+      "below": "Le cartelle scelte qui sotto",
+      "runsOn": "Smista",
+      "places": {
+        "inboxes": "La posta in arrivo di ogni account",
+        "chosen": "Cartelle che scelgo io"
+      },
+      "placeHints": {
+        "inboxes": "La posta in arrivo di ogni account con Esegui filtri attivo.",
+        "chosen": "Qualsiasi cartella di qualsiasi tuo account: una posta in arrivo, una sottocartella, la cartella di una lista."
+      },
+      "folderOf": "{{folder}} ({{account}})",
+      "named_one": "{{folders}}",
+      "named_other": "{{count}} cartelle: {{folders}}",
+      "counted_one": "{{count}} cartella",
+      "counted_other": "{{count}} cartelle",
+      "runBlocked": "Esegui filtri è spento per tutti gli account delle sue cartelle: attivalo per uno negli account per eseguire questa regola.",
+      "runHint_one": "Esegue ora i filtri attivi su {{count}} cartella, l'unica il cui account ha Esegui filtri attivo, spostando e segnando la posta davvero.",
+      "runHint_other": "Esegue ora i filtri attivi su ciascuna delle {{count}} cartelle il cui account ha Esegui filtri attivo, spostando e segnando la posta davvero.",
+      "queued_one": "Esecuzione in coda su {{count}} cartella: seguila nella cronologia.",
+      "queued_other": "Esecuzioni in coda su {{count}} cartelle: seguile nella cronologia."
     }
   },
   "filterTypes": {
@@ -428,7 +460,10 @@
     "accountRequired": "Scegli l'account su cui simulare questa regola.",
     "wrongAccount": "Questa regola appartiene a un altro account.",
     "moveTargetNotFound": "Un filtro sposta la posta in un account che non è più tuo: scegli un altro account, o modifica il filtro.",
-    "moveTargetSameAccount": "Un filtro non può spostare la posta nell'account su cui agisce la sua regola (usa Sposta in), né da una regola per tutti gli account."
+    "moveTargetSameAccount": "Un filtro non può spostare la posta nell'account su cui agisce la sua regola (usa Sposta in), né da una regola per tutti gli account.",
+    "folderRequired": "Scegli la cartella su cui simulare questa regola.",
+    "folderNotChosen": "Questa regola non agisce più su quella cartella.",
+    "noChosenFolders": "Questa regola non ha più cartelle su cui agire: prima scegline una."
   },
   "filterPhrases": {
     "anything": "qualsiasi messaggio",

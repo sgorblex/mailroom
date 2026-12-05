@@ -23,7 +23,7 @@ import { ConfirmRemoval } from '@/components/confirm-removal.tsx'
 import { Button } from '@/components/ui/button.tsx'
 import { useLoad } from '@/lib/use-load.ts'
 
-import { folderLabel, isInbox, triggerSummary } from './describe.ts'
+import { isInbox, placeLabel, triggerSummary } from './describe.ts'
 import { FilterList } from './filter-list.tsx'
 import { useFolders, type FoldersState } from './folders.ts'
 import { filterErrorMessage } from './messages.ts'
@@ -191,7 +191,7 @@ function RuleSetEditor({ ruleSet: initial, account, accounts, vocabulary, siblin
  * settings or filters changed since the server last said.
  */
 function useMissesMarks(ruleSet: RuleSet, filters: Filter[], initial: boolean): boolean {
-  const basis = JSON.stringify([ruleSet.account_id, ruleSet.folder, ruleSet.marker, filters.map((f) => f.spec)])
+  const basis = JSON.stringify([ruleSet.account_id, ruleSet.folder, ruleSet.sources, ruleSet.marker, filters.map((f) => f.spec)])
   const [known, setKnown] = useState({ basis, value: initial })
   useEffect(() => {
     if (known.basis === basis) {
@@ -295,6 +295,9 @@ function RuleSetHeader({
     title.current?.focus()
   }, [])
 
+  const notInbox =
+    ruleSet.sources === null ? !isInbox(ruleSet.folder) : ruleSet.sources.some((source) => !isInbox(source.folder))
+
   function backToIdle(): void {
     setMode('idle')
     requestAnimationFrame(() => editTrigger.current?.focus())
@@ -341,7 +344,7 @@ function RuleSetHeader({
               allAccounts
                 ? t('filters.allAccounts.title')
                 : (account?.display_name ?? t('accounts.unknown', { ns: 'common' })),
-              folderLabel(ruleSet.folder),
+              placeLabel(t, ruleSet),
               triggerSummary(t, ruleSet),
               ...(ruleSet.marker === 'none' ? [] : [t(`filters.ruleSet.markerShort.${ruleSet.marker}`)]),
               ruleSet.enabled ? t('filters.ruleSet.isEnabled') : t('filters.ruleSet.isDisabled'),
@@ -350,8 +353,8 @@ function RuleSetHeader({
           {ruleSet.trigger === 'automatic' && (
             <p className="text-sm text-muted-foreground">
               {t('filters.triggerHints.automatic')}
-              {!isInbox(ruleSet.folder) && ` ${t('filters.triggerHints.notInbox')}`}
-              {!isInbox(ruleSet.folder) && missesMarks && ` ${t('filters.triggerHints.marksMissed')}`}
+              {notInbox && ` ${t('filters.triggerHints.notInbox')}`}
+              {notInbox && missesMarks && ` ${t('filters.triggerHints.marksMissed')}`}
             </p>
           )}
         </div>

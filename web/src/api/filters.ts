@@ -35,10 +35,20 @@ export const ALL_ACCOUNTS = 'all'
 /** An account, or `ALL_ACCOUNTS`. */
 export type RuleSetAccount = AccountId | typeof ALL_ACCOUNTS
 
+/** A folder of one of the user's accounts that a rule set on chosen folders runs on. */
+const sourceSchema = z.object({ account_id: accountIdSchema, folder: z.array(z.string()) })
+export type Source = z.infer<typeof sourceSchema>
+
+/** Most folders a rule set on chosen folders runs on. */
+export const MAX_SOURCES = 50
+
 export const ruleSetSchema = z.object({
   id: z.number(),
   account_id: z.union([accountIdSchema, z.literal(ALL_ACCOUNTS)]),
+  /** Empty for a rule set on chosen folders. */
   folder: z.array(z.string()),
+  /** The folders of a rule set on chosen folders (one for all accounts); `null` for any other. */
+  sources: z.array(sourceSchema).nullable().default(null),
   name: z.string(),
   trigger: z.enum(TRIGGERS),
   interval_minutes: z.number().nullable().optional(),
@@ -66,14 +76,24 @@ const ruleSetWithFiltersSchema = ruleSetSchema.extend({
 })
 export type RuleSetWithFilters = z.infer<typeof ruleSetWithFiltersSchema>
 
-/** What a rule set is made or edited with; `interval_minutes` only for a `scheduled` one. */
-export interface RuleSetFields {
+/**
+ * What a rule set is made or edited with; `interval_minutes` only for a `scheduled` one. A rule set
+ * for all accounts takes `sources` in place of `folder` to run on chosen folders.
+ */
+export type RuleSetFields = RuleSetPlace & {
   name: string
-  folder: string[]
   trigger: Trigger
   interval_minutes: number | null
   marker: Marker
   enabled: boolean
+}
+
+/** Where a rule set runs: its folder, or (for all accounts) the folders chosen. */
+export type RuleSetPlace = { folder: string[]; sources?: never } | { sources: Source[]; folder?: never }
+
+/** Whether the rule set runs on folders chosen of any accounts. */
+export function onChosenFolders(ruleSet: Pick<RuleSet, 'sources'>): boolean {
+  return ruleSet.sources !== null
 }
 
 export interface FilterFields {
@@ -119,6 +139,8 @@ const runSchema = z.object({
   rule_set_id: z.number(),
   /** The account it ran on: its rule set's, or one of a rule set for all accounts. */
   account_id: accountIdSchema,
+  /** The folder of a rule set on chosen folders it ran on; `null` for any other. */
+  folder: z.array(z.string()).nullable().default(null),
   trigger: z.string(),
   /**
    * What queued it: `arrival`, `mark`, `rule_set` (another rule set's run), `schedule`, `user` or
@@ -157,9 +179,17 @@ const filterSettingsSchema = z.object({ run_filters: z.boolean() })
 const ruleSet = (id: number): string => `/api/v1/rule-sets/${String(id)}`
 const account = (accountId: RuleSetAccount): string => `/api/v1/accounts/${String(accountId)}`
 const accountRuleSets = (accountId: RuleSetAccount): string => `${account(accountId)}/rule-sets`
-/** `path`, on `accountId` when given. */
-const onAccount = (path: string, accountId: AccountId | undefined): string =>
-  accountId === undefined ? path : `${path}?account_id=${String(accountId)}`
+/** `path`, on `accountId` when given, and on its `folder` (a rule set on chosen folders). */
+const onAccount = (path: string, accountId: AccountId | undefined, folder?: string[]): string => {
+  if (accountId === undefined) {
+    return path
+  }
+  const query = new URLSearchParams({ account_id: String(accountId) })
+  for (const segment of folder ?? []) {
+    query.append('folder', segment)
+  }
+  return `${path}?${query.toString()}`
+}
 
 export function listFolders(accountId: AccountId, signal?: AbortSignal): Promise<Folder[]> {
   return apiGetJson(`${account(accountId)}/folders`, { init: { signal }, schema: z.array(folderSchema) })
@@ -239,15 +269,17 @@ export async function reorderFilters(ruleSetId: number, filterIds: number[]): Pr
 
 /**
  * Evaluates the rule set against the folder's mail, changing nothing; the run joins the history.
- * A rule set for all accounts is tried on `accountId`.
+ * A rule set for all accounts is tried on `accountId`; one on chosen folders on `folder` there.
  */
-export function dryRun(ruleSetId: number, accountId?: AccountId): Promise<Run> {
-  return apiPostJson(onAccount(`${ruleSet(ruleSetId)}/dry-run`, accountId), undefined, { schema: runSchema })
+export function dryRun(ruleSetId: number, accountId?: AccountId, folder?: string[]): Promise<Run> {
+  return apiPostJson(onAccount(`${ruleSet(ruleSetId)}/dry-run`, accountId, folder), undefined, {
+    schema: runSchema,
+  })
 }
 
 /**
  * Queues a run for the worker: the runs queued. A rule set of one account answers its run, one for
- * all accounts the list of them (one per account).
+ * all accounts the list of them (one per account, or per folder on chosen folders).
  */
 export function runNow(ruleSetId: number): Promise<Run[]> {
   return apiPostJson(`${ruleSet(ruleSetId)}/run`, undefined, {

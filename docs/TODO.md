@@ -447,7 +447,7 @@ After this milestone, to design first (to place in a later milestone):
       which row icons show (attachments…), switched with a button each; the default filter becomes
       the default quick view. To design: how they apply to views over several folders, and which
       quick views a folder or view offers.
-- [ ] **Rule sets on any folders** — one rule set over a choice of folders of any accounts (an
+- [x] **Rule sets on any folders** — one rule set over a choice of folders of any accounts (an
       INBOX of each, a subfolder…): INBOXes watched over IDLE, the others woken by automatic
       triggers.
 - [x] **Older than any age** — minutes and hours as well as days; IMAP searches whole days, so the

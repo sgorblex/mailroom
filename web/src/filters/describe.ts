@@ -32,6 +32,23 @@ export function folderLabel(path: readonly string[]): string {
   return path.join(' / ')
 }
 
+/** Chosen folders a summary names; past them, it counts them. */
+const NAMED_SOURCES = 3
+
+/**
+ * Where a rule set runs, for people: its folder, or its chosen folders (each once by name, as few
+ * as `NAMED_SOURCES`, else how many).
+ */
+export function placeLabel(t: TFunction, ruleSet: { folder: readonly string[]; sources: readonly { folder: readonly string[] }[] | null }): string {
+  if (ruleSet.sources === null) {
+    return folderLabel(ruleSet.folder)
+  }
+  const names = [...new Set(ruleSet.sources.map((source) => folderLabel(source.folder)))]
+  return ruleSet.sources.length <= NAMED_SOURCES
+    ? t('filters.chosen.named', { folders: names.join(', '), count: ruleSet.sources.length })
+    : t('filters.chosen.counted', { count: ruleSet.sources.length })
+}
+
 /** Whether path segments name INBOX, whatever its case. */
 export function isInbox(folder: readonly string[]): boolean {
   return folder.length === 1 && folder[0]?.toUpperCase() === 'INBOX'
