@@ -53,6 +53,7 @@ from sqlalchemy import and_, delete, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 
 from mailroom.accounts.store import AccountNotFound, load_accounts, user_store
+from mailroom.auth.users import notification_actions_of
 from mailroom.filters.changes import names
 from mailroom.filters.own import label_folders, message_id_hash
 from mailroom.filters.transfers import inbox_folded, ledger_uids
@@ -801,7 +802,8 @@ def imap_fetch(mailboxes: Mailboxes, user_id: int) -> Fetch:
 def payload_of(db: Session, user_id: int, push: Mapping[str, JSONValue]) -> PushPayload | None:
     """The payload of a ``new_mail`` push (a message's ``ref`` and the ``folder`` it is shown in),
     read from the index now: None once the message is read or gone from an indexed folder; from a
-    folder off the index, the sender, subject and preview its candidate kept, if any. Or of a
+    folder off the index, the sender, subject and preview its candidate kept, if any; with the
+    buttons the user chose (``actions``). Or of a
     ``new_mail_summary`` (``account``, ``folder``, ``count``). ``ValueError`` for anything else."""
     kind, folder = push.get("kind"), push.get("folder")
     if not isinstance(folder, str):
@@ -862,6 +864,7 @@ def payload_of(db: Session, user_id: int, push: Mapping[str, JSONValue]) -> Push
         }
     if preview:
         data["preview"] = preview[:PREVIEW_KEPT]
+    data["actions"] = list(notification_actions_of(db, user_id))
     return PushPayload(
         kind="new_mail",
         title=title,

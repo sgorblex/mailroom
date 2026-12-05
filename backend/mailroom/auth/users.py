@@ -170,6 +170,27 @@ def set_conversations(db: Session, user: User, grouped: bool) -> None:
     db.commit()
 
 
+NotificationAction = Literal["archive", "read", "handled", "star", "trash"]
+"""What a new-mail notification's button can do, as its service worker names it."""
+NOTIFICATION_ACTIONS: Final[tuple[NotificationAction, ...]] = get_args(NotificationAction)
+MAX_NOTIFICATION_ACTIONS: Final = 2
+"""The buttons a notification offers at most: what Chromium shows (``Notification.maxActions``)."""
+
+
+def set_notification_actions(
+    db: Session, user: User, actions: Sequence[NotificationAction]
+) -> None:
+    """Keep the buttons ``user``'s new-mail notifications offer, in order (each once)."""
+    user.notification_actions = list(dict.fromkeys(actions))
+    db.commit()
+
+
+def notification_actions_of(db: Session, user_id: int) -> list[str]:
+    """The buttons the user's new-mail notifications offer, in order."""
+    actions = db.scalar(select(User.notification_actions).where(User.id == user_id))
+    return [each for each in actions or () if each in NOTIFICATION_ACTIONS]
+
+
 UNDO_SEND_SECONDS: Final = 30
 """The longest a user's Send can wait for an Undo."""
 

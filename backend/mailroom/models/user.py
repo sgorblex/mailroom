@@ -57,6 +57,10 @@ class User(Base):
     # The Handled marks in the user's order, each account following it keeping the first its server
     # can (``mailroom.accounts.handled``); None for the default.
     handled_order: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    # The buttons a new-mail notification offers, in order (``auth.users.NOTIFICATION_ACTIONS``).
+    notification_actions: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), server_default=text("'{archive,read}'")
+    )
     # How the web looks, on every device: only the choices made (``mailroom.auth.appearance``).
     appearance: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

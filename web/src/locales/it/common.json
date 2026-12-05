@@ -693,6 +693,22 @@
     "foldersButton_one": "{{count}} cartella, cambia",
     "foldersButton_other": "{{count}} cartelle, cambia"
   },
+  "notificationButtons": {
+    "title": "Pulsanti delle notifiche",
+    "intro": "I pulsanti che una notifica di nuova posta offre, su ogni dispositivo, per agire sul messaggio senza aprirlo. Chrome ed Edge ne mostrano al massimo due; Firefox, Safari e gli iPhone nessuno.",
+    "slot": "Pulsante {{number}}",
+    "none": "Nessuno",
+    "actions": {
+      "archive": "Archivia",
+      "read": "Segna come letto",
+      "handled": "Gestito",
+      "star": "Speciali",
+      "trash": "Cestino"
+    },
+    "save": "Salva",
+    "saved": "Salvato.",
+    "saveFailed": "Impossibile salvare questi pulsanti."
+  },
   "desktopNotifications": {
     "title": "Con Mailroom aperto",
     "intro": "Senza notifiche push su questo dispositivo, una scheda di Mailroom aperta mostra la nuova posta come notifica del browser, con mittente, oggetto e l'inizio del testo; non per la cartella che la scheda mostra mentre la stai usando.",
@@ -1100,7 +1116,7 @@
       },
       "notifications": {
         "title": "Notifiche",
-        "keywords": "notifiche push dispositivi cartelle desktop avvisi"
+        "keywords": "notifiche push dispositivi cartelle desktop avvisi pulsanti azioni archivia cestino gestito speciali"
       },
       "accounts": {
         "title": "Account di posta",

@@ -59,6 +59,18 @@ describe('what a push shows', () => {
     ])
   })
 
+  it('offers the buttons the user chose, or none', () => {
+    const data = { account: 3, folder: 'INBOX', ref: '3:INBOX:7:42' }
+    const chosen = parsePayload(raw({ title: 'Ann', url, data: { ...data, actions: ['handled', 'trash'] } }))
+    expect(notificationFor(chosen, look).options.actions).toEqual([
+      { action: 'handled', title: 'Handled' },
+      { action: 'trash', title: 'Trash' },
+    ])
+    const none = notificationFor(parsePayload(raw({ title: 'Ann', url, data: { ...data, actions: [] } })), look)
+    expect(none.options.actions).toBeUndefined()
+    expect(none.options.data.message).toEqual(data)
+  })
+
   it('offers no buttons on hidden new mail, a summary, a test, or a payload naming no message', () => {
     const data = { account: 3, folder: 'INBOX', ref: '3:INBOX:7:42', count: 7 }
     for (const fields of [

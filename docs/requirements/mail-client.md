@@ -2649,7 +2649,8 @@ subscribe names the key the browser used, and one the server refuses as replaced
 - **What it says**: per folder, the newest 3 one by one, the sender as the title and the subject
   as the body, the message's preview below it (the index's snippet, 200 characters at most; for a
   folder off the index, as fetched with its sender and subject), then one *N new messages* when
-  more came at once, as the desktop notifications do; a click opens the message (the folder, for the summary), and *Archive* and *Mark read*
+  more came at once, as the desktop notifications do; a click opens the message (the folder, for
+  the summary), and the buttons the user chose
   act on it without opening it ([below](#service-worker)). A device that *hides content* is told
   only that mail came. Mail read before its push goes is not pushed.
 
@@ -2686,6 +2687,13 @@ in `push-settings.tsx`), its own category:
   confirm (this device's turns push off here).
 - **While Mailroom is open**: the [desktop notifications](#desktop-notifications)' permission;
   on a device where push is on, push takes their place.
+- **Notification buttons**: <a id="notification-buttons"></a>the buttons a pushed new-mail
+  notification offers, the same on every device: two selects, *Button 1* and *Button 2*, each
+  *None* or one of *Archive*, *Mark read*, *Handled*, *Star* and *Trash* (one chosen in a slot is
+  not offered in the other), saved with *Save*; *Archive* and *Mark read* by default. Kept per user
+  (`app.user.notification_actions`, in order): `PUT /api/v1/auth/me/notification-actions`
+  `{"notification_actions": ["handled", "trash"]}` (two entries at most, Chromium's `maxActions`; one
+  named twice is kept once; `[]` for none) answers the user, whose `notification_actions` the pages read.
 - **Folders that notify**: the notification choice, the same for push on every device and for an
   open tab; INBOX by default. Folded behind a count across the accounts and the first few names
   (*3 folders, change*); opened over the page, one account at a time (picked above when there are
@@ -2743,19 +2751,25 @@ handles pushes and notification clicks only: no fetch handler, no cache (offline
   device with the session's cookie, naming the endpoint it replaces, whose device keeps its name
   and choices. Failing that (offline, signed out), the page subscribes again when push is wanted
   here.
-- **Buttons**: a `new_mail` notification that is not hidden offers *Archive* and *Mark read*
-  where the browser supports notification actions (the Chromium-based ones: Chrome and Edge on the
+- **Buttons**: a `new_mail` notification that is not hidden offers the buttons the user chose
+  ([*Notification buttons*](#notification-buttons)), which the payload names in `data.actions`
+  (one that names none, an older server's: *Archive* and *Mark read*), where the browser supports
+  notification actions (the Chromium-based ones: Chrome and Edge on the
   desktop and Android); Firefox, Safari and iOS show none, so the notification there has none. A
   summary, a hidden one (which carries no ref) and a test have none. A button closes the notification and does it as
-  the pages would: `POST /api/v1/mail/messages/archive` `{refs: [ref], source_folder: folder}`
-  (a Gmail All Mail ref leaves that folder only) or `…/messages/flag` `{refs: [ref], seen: true}`,
-  the payload's ref and folder, with the session's cookie from the app's origin (the cross-site
-  check reads `Sec-Fetch-Site: same-origin`), so the user is who acts, in the audit log too, and
-  the account's rule sets wake as for any web action. No undo. On a failure a notification says
-  *Couldn't archive the message* or *Couldn't mark the message as read* and why: signed out, the
-  message is no longer there (404, `not_found`, `stale_reference`), the account's login needs
-  fixing (`auth_failed`, `password_missing`), no Archive folder (`unsupported`), Mailroom could not
-  be reached, or the server's error; a click on it opens the message.
+  the pages would: *Archive* and *Trash* `POST /api/v1/mail/messages/archive` (`…/trash`)
+  `{refs: [ref], source_folder: folder}` (a Gmail All Mail ref leaves that folder only); *Mark
+  read*, *Handled* and *Star* `…/messages/flag` `{refs: [ref], seen: true}` (`handled: true`,
+  `flagged: true`; Handled as the account keeps it), the payload's ref and folder, with the
+  session's cookie from the app's origin (the cross-site check reads `Sec-Fetch-Site:
+  same-origin`), so the user is who acts, in the audit log too, and the account's rule sets wake
+  as for any web action. No undo. On a failure a notification says what could not be done
+  (*Couldn't archive the message*, *Couldn't mark the message as read*, *…Handled*, *Couldn't star
+  the message*, *Couldn't move the message to Trash*) and why: signed out, the message is no
+  longer there (404, `not_found`, `stale_reference`), the account's login needs fixing
+  (`auth_failed`, `password_missing`), no Archive or Trash folder, or a server that cannot keep the
+  Handled mark (`unsupported`), Mailroom could not be reached, or the server's error; a click on
+  it opens the message.
 
 ## Views
 

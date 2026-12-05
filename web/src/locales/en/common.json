@@ -693,6 +693,22 @@
     "foldersButton_one": "{{count}} folder, change",
     "foldersButton_other": "{{count}} folders, change"
   },
+  "notificationButtons": {
+    "title": "Notification buttons",
+    "intro": "The buttons a new mail notification offers, on every device, to act on the message without opening it. Chrome and Edge show two at most; Firefox, Safari and iPhones show none.",
+    "slot": "Button {{number}}",
+    "none": "None",
+    "actions": {
+      "archive": "Archive",
+      "read": "Mark read",
+      "handled": "Handled",
+      "star": "Star",
+      "trash": "Trash"
+    },
+    "save": "Save",
+    "saved": "Saved.",
+    "saveFailed": "Could not save these buttons."
+  },
   "desktopNotifications": {
     "title": "While Mailroom is open",
     "intro": "Without push on this device, an open Mailroom tab shows new mail as notifications from your browser, with its sender, subject and the start of its text; not for the folder the tab shows while you are on it.",
@@ -1100,7 +1116,7 @@
       },
       "notifications": {
         "title": "Notifications",
-        "keywords": "notifications push devices folders desktop alerts"
+        "keywords": "notifications push devices folders desktop alerts buttons actions archive trash handled star"
       },
       "accounts": {
         "title": "Mail accounts",

@@ -21,6 +21,7 @@ import { FolderSearch } from '@/mail/folder-search.tsx'
 import { shownPath } from '@/mail/folder-tree.ts'
 import { isSameFolder } from '@/mail/triage-context.ts'
 import { indexContainers } from '@/settings/index-tree.ts'
+import { NotificationButtonsForm } from '@/settings/notification-buttons-form.tsx'
 import { PushSettings } from '@/settings/push-settings.tsx'
 import { DefaultHint, EachAccount } from '@/settings/setting-parts.tsx'
 import { EditorRow, ROW_BUTTON, RowNote, SettingRow, SettingRows } from '@/settings/setting-row.tsx'
@@ -28,7 +29,8 @@ import { EditorRow, ROW_BUTTON, RowNote, SettingRow, SettingRows } from '@/setti
 /**
  * Notifications: push on this device and the user's devices (`PushSettings`); an open tab's own
  * notifications, which push replaces on a device where it is on, with the browser's permission
- * asked only from its button here; and per account, one at a time, the folders whose new mail
+ * asked only from its button here; the buttons a notification offers (`NotificationButtonsForm`);
+ * and per account, one at a time, the folders whose new mail
  * notifies (INBOX until the user chooses), for push and an open tab alike, folded behind their
  * count. Each a row of the Notifications page.
  */
@@ -87,6 +89,7 @@ export function NotificationSettings(): ReactElement {
             )
           }
         />
+        <NotificationButtonsForm />
         <EditorRow
           level={4}
           titleId="notification-folders"

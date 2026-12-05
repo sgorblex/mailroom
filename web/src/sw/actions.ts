@@ -1,14 +1,19 @@
 /**
  * A `new_mail` notification's buttons (`docs/requirements/mail-client.md`, *Service worker*):
- * *Archive* and *Mark read*, done by the service worker through the API's own organize routes
- * with the session's cookie, as the pages do them; a failure shown as a notification of its own.
- * Pure functions but `runAction`, whose `fetch` is passed in.
+ * those the user chose, in order (`data.actions`; *Archive* and *Mark read* from an older server),
+ * done by the service worker through the API's own organize routes with the session's cookie, as
+ * the pages do them; a failure shown as a notification of its own. Pure functions but
+ * `runAction`, whose `fetch` is passed in.
  */
 import { BADGE, type PushPayload, type PushStrings } from './notifications.ts'
 
-export type MailAction = 'archive' | 'read'
+export type MailAction = 'archive' | 'read' | 'handled' | 'star' | 'trash'
 
-const ACTIONS: readonly MailAction[] = ['archive', 'read']
+const ACTIONS: readonly MailAction[] = ['archive', 'read', 'handled', 'star', 'trash']
+/** The buttons of a payload that names none: an older server's. */
+const DEFAULT_ACTIONS: readonly MailAction[] = ['archive', 'read']
+/** The buttons a notification shows at most: Chromium's `Notification.maxActions`. */
+export const MAX_BUTTONS = 2
 
 /** The message a notification's buttons act on: the ref, and the folder it is shown in (where a
  * Gmail All Mail ref is archived from, as the pages' `source_folder`). */
@@ -37,11 +42,27 @@ export function actedMessage(payload: PushPayload): ActedMessage | null {
   return { account, folder, ref }
 }
 
-export function notificationButtons(strings: PushStrings): NotificationButton[] {
-  return [
-    { action: 'archive', title: strings.archive },
-    { action: 'read', title: strings.markRead },
-  ]
+const BUTTON_TITLES = {
+  archive: 'archive',
+  read: 'markRead',
+  handled: 'markHandled',
+  star: 'star',
+  trash: 'trash',
+} as const satisfies Record<MailAction, keyof PushStrings>
+
+/** The buttons a payload's `data.actions` names (known ones, each once, `MAX_BUTTONS` at most),
+ * in order; *Archive* and *Mark read* where it names none (an older server's payload). */
+export function chosenActions(data: Record<string, unknown>): MailAction[] {
+  const named = data['actions']
+  if (!Array.isArray(named)) {
+    return [...DEFAULT_ACTIONS]
+  }
+  const known = named.flatMap((each) => (typeof each === 'string' ? (mailAction(each) ?? []) : []))
+  return [...new Set(known)].slice(0, MAX_BUTTONS)
+}
+
+export function notificationButtons(strings: PushStrings, actions: readonly MailAction[]): NotificationButton[] {
+  return actions.map((action) => ({ action, title: strings[BUTTON_TITLES[action]] }))
 }
 
 /** The button a click hit (`NotificationEvent.action`), null for the notification itself. */
@@ -65,10 +86,17 @@ export function messageOf(data: unknown): ActedMessage | null {
 /** The organize route's request for `action`: the session's cookie, from the app's origin (which
  * the API's cross-site check takes from `Sec-Fetch-Site: same-origin`). */
 export function actionRequest(action: MailAction, message: ActedMessage): { path: string; init: RequestInit } {
-  const body =
-    action === 'archive' ? { refs: [message.ref], source_folder: message.folder } : { refs: [message.ref], seen: true }
+  const refs = [message.ref]
+  const requests: Record<MailAction, { route: string; body: Record<string, unknown> }> = {
+    archive: { route: 'archive', body: { refs, source_folder: message.folder } },
+    trash: { route: 'trash', body: { refs, source_folder: message.folder } },
+    read: { route: 'flag', body: { refs, seen: true } },
+    handled: { route: 'flag', body: { refs, handled: true } },
+    star: { route: 'flag', body: { refs, flagged: true } },
+  }
+  const { route, body } = requests[action]
   return {
-    path: `/api/v1/mail/messages/${action === 'archive' ? 'archive' : 'flag'}`,
+    path: `/api/v1/mail/messages/${route}`,
     init: {
       method: 'POST',
       credentials: 'same-origin',
@@ -79,9 +107,11 @@ export function actionRequest(action: MailAction, message: ActedMessage): { path
 }
 
 /** Why an action failed: signed out; the message is no longer where its ref says; the account
- * needs its password or login fixed; it has no Archive folder; the app could not be reached;
- * anything else, the server's. */
-export type FailureReason = 'signedOut' | 'gone' | 'account' | 'noArchive' | 'offline' | 'server'
+ * needs its password or login fixed; it has no Archive (or Trash) folder; its server cannot keep
+ * the Handled mark; the app could not be reached; anything else, the server's. */
+export type FailureReason = 'signedOut' | 'gone' | 'account' | 'noArchive' | 'noTrash' | 'noHandled' | 'offline' | 'server'
+
+const UNSUPPORTED: Partial<Record<MailAction, FailureReason>> = { archive: 'noArchive', trash: 'noTrash', handled: 'noHandled' }
 
 const GONE = new Set(['not_found', 'stale_reference', 'mailbox_missing'])
 const ACCOUNT = new Set(['password_missing', 'auth_failed'])
@@ -97,8 +127,9 @@ export function failureReason(action: MailAction, status: number, code: string |
   if (code !== null && ACCOUNT.has(code)) {
     return 'account'
   }
-  if (action === 'archive' && code === 'unsupported') {
-    return 'noArchive'
+  const unsupported = UNSUPPORTED[action]
+  if (code === 'unsupported' && unsupported !== undefined) {
+    return unsupported
   }
   return 'server'
 }
@@ -138,9 +169,19 @@ const REASON_KEYS = {
   gone: 'failedGone',
   account: 'failedAccount',
   noArchive: 'failedNoArchive',
+  noTrash: 'failedNoTrash',
+  noHandled: 'failedNoHandled',
   offline: 'failedOffline',
   server: 'failedServer',
 } as const satisfies Record<FailureReason, keyof PushStrings>
+
+const FAILED_TITLES = {
+  archive: 'archiveFailed',
+  read: 'markReadFailed',
+  handled: 'markHandledFailed',
+  star: 'starFailed',
+  trash: 'trashFailed',
+} as const satisfies Record<MailAction, keyof PushStrings>
 
 /** The failure's notification: what could not be done and why, opening the message (`url`) on a
  * click; no buttons, and the notification it replaces's tag. */
@@ -150,7 +191,7 @@ export function failureNotification(
   { strings, icon, tag, url }: { strings: PushStrings; icon: string; tag: string; url: string },
 ): { title: string; options: Omit<NotificationOptions, 'data'> & { data: { url: string } } } {
   return {
-    title: action === 'archive' ? strings.archiveFailed : strings.markReadFailed,
+    title: strings[FAILED_TITLES[action]],
     options: { body: strings[REASON_KEYS[reason]], icon, badge: BADGE, ...(tag === '' ? {} : { tag }), data: { url } },
   }
 }

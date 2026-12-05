@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import {
   actionRequest,
+  chosenActions,
   failureNotification,
   mailAction,
   messageOf,
@@ -41,11 +42,30 @@ describe("a notification's buttons", () => {
     expect(init.credentials).toBe('same-origin')
   })
 
+  it.each<[MailAction, string, Record<string, unknown>]>([
+    ['handled', 'flag', { refs: [message.ref], handled: true }],
+    ['star', 'flag', { refs: [message.ref], flagged: true }],
+    ['trash', 'trash', { refs: [message.ref], source_folder: 'INBOX' }],
+  ])('does %s through the %s route', (action, route, body) => {
+    const { path, init } = actionRequest(action, message)
+    expect(path).toBe(`/api/v1/mail/messages/${route}`)
+    expect(JSON.parse(init.body as string)).toEqual(body)
+  })
+
+  it('offers the buttons the payload names, in order, two at most; Archive and Mark read for none named', () => {
+    expect(chosenActions({ actions: ['trash', 'handled'] })).toEqual(['trash', 'handled'])
+    expect(chosenActions({ actions: ['star', 'nope', 'star', 3, 'read', 'archive'] })).toEqual(['star', 'read'])
+    expect(chosenActions({ actions: [] })).toEqual([])
+    expect(chosenActions({})).toEqual(['archive', 'read'])
+    expect(chosenActions({ actions: 'trash' })).toEqual(['archive', 'read'])
+  })
+
   it("knows only its own buttons and the message a notification's data names", () => {
     expect(mailAction('archive')).toBe('archive')
     expect(mailAction('read')).toBe('read')
     expect(mailAction('')).toBeNull()
-    expect(mailAction('trash')).toBeNull()
+    expect(mailAction('trash')).toBe('trash')
+    expect(mailAction('delete')).toBeNull()
     expect(messageOf({ url: '/mail', message })).toEqual(message)
     for (const data of [null, undefined, 'x', { url: '/mail' }, { message: { account: '3', folder: 'INBOX', ref: 'r' } }]) {
       expect(messageOf(data)).toBeNull()
@@ -70,6 +90,9 @@ describe('what an action comes to', () => {
     ['read', 409, { code: 'password_missing', message: 'no password' }, 'account'],
     ['archive', 502, { code: 'unsupported', message: 'Account 3 has no Archive folder.' }, 'noArchive'],
     ['read', 502, { code: 'unsupported', message: 'x' }, 'server'],
+    ['trash', 502, { code: 'unsupported', message: 'x' }, 'noTrash'],
+    ['handled', 502, { code: 'unsupported', message: 'x' }, 'noHandled'],
+    ['star', 409, { code: 'stale_reference', message: 'x' }, 'gone'],
     ['archive', 502, { code: 'unreachable', message: 'x' }, 'server'],
     ['read', 403, 'Cross-site request refused', 'server'],
     ['archive', 500, undefined, 'server'],
@@ -106,12 +129,17 @@ describe("a failure's notification", () => {
   })
 
   it('words every reason in both languages', () => {
-    const reasons: FailureReason[] = ['signedOut', 'gone', 'account', 'noArchive', 'offline', 'server']
+    const reasons: FailureReason[] = ['signedOut', 'gone', 'account', 'noArchive', 'noTrash', 'noHandled', 'offline', 'server']
     for (const strings of [PUSH_STRINGS.en, PUSH_STRINGS.it]) {
       const bodies = reasons.map((reason) => failureNotification('read', reason, { ...look, strings }).options.body)
       expect(new Set(bodies).size).toBe(reasons.length)
       expect(bodies.every((body) => typeof body === 'string' && body !== '')).toBe(true)
     }
     expect(failureNotification('archive', 'server', { ...look, strings: PUSH_STRINGS.it }).title).toBe('Impossibile archiviare il messaggio')
+    const actions: MailAction[] = ['archive', 'read', 'handled', 'star', 'trash']
+    for (const strings of [PUSH_STRINGS.en, PUSH_STRINGS.it]) {
+      const titles = actions.map((action) => failureNotification(action, 'server', { ...look, strings }).title)
+      expect(new Set(titles).size).toBe(actions.length)
+    }
   })
 })

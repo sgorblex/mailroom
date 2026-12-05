@@ -475,8 +475,8 @@ After this milestone, to design first (to place in a later milestone):
       the ones they use stay icons on the bar and the rest go to *More*.
 - [ ] **Leave select mode with the last tick** — unticking the only selected message leaves select
       mode.
-- [ ] **Own actions on pushed mail** — the user chooses the buttons a new-mail notification shows
-      (today Archive and Mark read, fixed), such as Trash, Handled or Star.
+- [x] **Own buttons on pushed mail** — the user chooses the buttons a new-mail notification
+      shows (two at most, as Chrome shows): Archive, Mark read, Handled, Star or Trash.
 - [x] **Room to read, and one scroll** — on a phone the message's headers, the list's buttons and
       the side margins took most of the screen, and a message scrolled in two places (the page
       and its HTML frame): short headers with Details, Select, Refresh and Import in the Mail

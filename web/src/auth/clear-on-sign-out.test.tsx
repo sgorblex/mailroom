@@ -28,6 +28,7 @@ function signedAs(state: AuthState): AuthContextValue {
     changeInboxSubfolders: reject,
     changeShownViews: reject,
     changeUndoSend: reject,
+    changeNotificationActions: reject,
     changeAppearance: reject,
     recheck: vi.fn(),
   }

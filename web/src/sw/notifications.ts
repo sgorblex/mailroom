@@ -8,7 +8,7 @@ import enStrings from '@/locales/en/push.json'
 import itStrings from '@/locales/it/push.json'
 import type { Language } from '@/i18n/language.ts'
 
-import { actedMessage, notificationButtons, type ActedMessage, type NotificationButton } from './actions.ts'
+import { actedMessage, chosenActions, notificationButtons, type ActedMessage, type NotificationButton } from './actions.ts'
 
 export type PushStrings = typeof enStrings
 export const PUSH_STRINGS: Record<Language, PushStrings> = { en: enStrings, it: itStrings }
@@ -139,7 +139,7 @@ export interface Look {
  * The notification `payload` shows. A hidden one (a device that hides content) says only that
  * mail came; an unexpected one says something came, as every push must show something. A
  * `new_mail` that is not hidden shows the sender, and the subject above the message's preview,
- * and gets *Archive* and *Mark read* (`actions.ts`), shown where the browser supports
+ * and gets the buttons the user chose (`actions.ts`), shown where the browser supports
  * notification actions (Chromium-based: Chrome and Edge on the desktop and Android); Firefox,
  * Safari and iOS show none.
  */
@@ -171,7 +171,8 @@ export function notificationFor(payload: PushPayload, { strings, icon, staging }
       if (message === null) {
         return { title, options }
       }
-      return { title, options: { ...options, actions: notificationButtons(strings), data: { ...options.data, message } } }
+      const actions = notificationButtons(strings, chosenActions(payload.data))
+      return { title, options: { ...options, ...(actions.length === 0 ? {} : { actions }), data: { ...options.data, message } } }
     }
     case 'new_mail_summary': {
       const count = payload.data['count']

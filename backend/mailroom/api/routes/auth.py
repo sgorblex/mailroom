@@ -24,13 +24,16 @@ from mailroom.auth.throttle import LoginThrottle, client_key
 from mailroom.auth.users import (
     BUILT_IN_VIEWS,
     INDEX_MAX_AGE_DAYS,
+    MAX_NOTIFICATION_ACTIONS,
     UNDO_SEND_SECONDS,
     BuiltInView,
+    NotificationAction,
     set_appearance,
     set_conversations,
     set_inbox_subfolders,
     set_index_max_age,
     set_mark_read_subfolders,
+    set_notification_actions,
     set_shown_views,
     set_time_zone,
     set_undo_send,
@@ -70,6 +73,9 @@ class UserOut(BaseModel):
     """The built-in views the web's sidebar shows, in its order (``BUILT_IN_VIEWS``)."""
     undo_send_seconds: int
     """How long the web's Send holds a message for an Undo; 0 sends at once."""
+    notification_actions: list[str]
+    """The buttons a new-mail notification offers, in order (``archive``, ``read``, ``handled``,
+    ``star``, ``trash``)."""
     appearance: Appearance
     """How the web looks, on every device: every choice, a default where the user made none."""
 
@@ -85,6 +91,7 @@ class UserOut(BaseModel):
             inbox_subfolders=user.inbox_subfolders,
             shown_views=shown_views(user),
             undo_send_seconds=user.undo_send_seconds,
+            notification_actions=list(user.notification_actions),
             appearance=appearance_of(user.appearance),
         )
 
@@ -127,6 +134,14 @@ class UndoSendChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     undo_send_seconds: Annotated[StrictInt, Field(ge=0, le=UNDO_SEND_SECONDS)]
+
+
+class NotificationActionsChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    notification_actions: Annotated[
+        list[NotificationAction], Field(max_length=MAX_NOTIFICATION_ACTIONS)
+    ]
 
 
 class MeResponse(BaseModel):
@@ -242,6 +257,20 @@ def change_undo_send(body: UndoSendChange, db: DbSession, user: CurrentUser) -> 
     The answer is the user."""
     set_undo_send(db, user, body.undo_send_seconds)
     logger.info("undo_send_changed", extra={"event": "undo_send_changed", "user_id": user.id})
+    return UserOut.of(user)
+
+
+@auth_router.put("/me/notification-actions")
+def change_notification_actions(
+    body: NotificationActionsChange, db: DbSession, user: CurrentUser
+) -> UserOut:
+    """The buttons a new-mail notification offers, in order, two at most (none: no buttons); a
+    button named twice counts once. The answer is the user."""
+    set_notification_actions(db, user, body.notification_actions)
+    logger.info(
+        "notification_actions_changed",
+        extra={"event": "notification_actions_changed", "user_id": user.id},
+    )
     return UserOut.of(user)
 
 
