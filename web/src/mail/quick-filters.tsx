@@ -13,6 +13,7 @@ const ICONS: Record<QuickFilter, LucideIcon> = { unread: Circle, flagged: Star, 
 /**
  * Unread, Starred and With attachments as toggles above the list: each narrows the folder or
  * search shown as its search term would, kept in the URL (`only`) until another source is opened.
+ * On a narrow screen one row, scrolled sideways when it does not fit.
  */
 export function QuickFilters({ only }: { only: readonly QuickFilter[] | undefined }): ReactElement {
   const { t } = useTranslation(MAIL_NS)
@@ -25,7 +26,11 @@ export function QuickFilters({ only }: { only: readonly QuickFilter[] | undefine
   }
 
   return (
-    <div role="group" aria-label={t('quick.label')} className="flex flex-wrap gap-1">
+    <div
+      role="group"
+      aria-label={t('quick.label')}
+      className="flex min-w-0 gap-1 max-lg:overflow-x-auto max-lg:[scrollbar-width:none] lg:flex-wrap"
+    >
       {QUICK_FILTERS.map((filter) => {
         const Icon = ICONS[filter]
         const pressed = on.has(filter)
@@ -35,6 +40,7 @@ export function QuickFilters({ only }: { only: readonly QuickFilter[] | undefine
             type="button"
             variant={pressed ? 'secondary' : 'outline'}
             size="xs"
+            className="shrink-0"
             aria-pressed={pressed}
             onClick={() => {
               toggle(filter)

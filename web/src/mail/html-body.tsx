@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactElement } from 'react'
+import { useCallback, useEffect, useState, type ReactElement, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check } from 'lucide-react'
 
@@ -13,10 +13,43 @@ import { MAIL_NS } from './i18n.ts'
 import { mailErrorMessage } from './messages.ts'
 
 /**
- * The sandbox of the HTML view: links may open a new top-level context, nothing else. Never
- * `allow-scripts` or `allow-same-origin`: the message keeps an opaque origin and runs no script.
+ * The sandbox of the HTML view: links may open a new top-level context, and the document runs the
+ * one script its CSP admits by hash, which tells the frame its height (`useFrameHeight`). Never
+ * `allow-same-origin`: the message keeps an opaque origin, out of reach of the app.
  */
-export const HTML_SANDBOX = 'allow-popups allow-popups-to-escape-sandbox'
+export const HTML_SANDBOX = 'allow-scripts allow-popups allow-popups-to-escape-sandbox'
+
+/** Taller than any message: a height past it is not believed. */
+const MAX_FRAME_HEIGHT = 1_000_000
+
+/**
+ * The height the document in `frame` says it has, `null` until it says: only a message from that
+ * very frame counts, and only a sane number.
+ */
+function useFrameHeight(frame: HTMLIFrameElement | null): number | null {
+  const [height, setHeight] = useState<number | null>(null)
+  useEffect(() => {
+    if (frame === null) {
+      return
+    }
+    const shown = frame
+    function onMessage(event: MessageEvent<unknown>): void {
+      if (event.source !== shown.contentWindow) {
+        return
+      }
+      const data = event.data
+      const value = typeof data === 'object' && data !== null && 'mailroomHeight' in data ? data.mailroomHeight : null
+      if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
+        setHeight(Math.min(Math.ceil(value), MAX_FRAME_HEIGHT))
+      }
+    }
+    window.addEventListener('message', onMessage)
+    return () => {
+      window.removeEventListener('message', onMessage)
+    }
+  }, [frame])
+  return height
+}
 
 /**
  * Whether remote images are shown: `blocked`, for this `message` only (the choice dies with the
@@ -35,7 +68,9 @@ export type RemoteChoice = 'blocked' | 'message' | 'sender' | 'trusted'
  * colours, a choice the message view keeps while the message is open: the same document, which
  * the frame's URL fragment switches without a request or a reload. The toggle shows only beside a
  * framed dark document, and a check marks it pressed, which a dark theme's secondary alone hardly
- * tells from outline.
+ * tells from outline, on one row with the message view's own `tools` (its Text and HTML switch).
+ * The frame is as tall as its document says it is, so the message scrolls with the page around it,
+ * never on its own; on a narrow screen it takes the whole width.
  */
 export function HtmlBody({
   messageRef,
@@ -47,6 +82,7 @@ export function HtmlBody({
   onChoose,
   original,
   onToggleOriginal,
+  tools,
 }: {
   messageRef: string
   subject: string
@@ -59,8 +95,12 @@ export function HtmlBody({
   /** The reader asked for the message's own colours: kept by the message view, as `choice` is. */
   original: boolean
   onToggleOriginal: () => void
+  /** Shown first on the row of the Original colours toggle. */
+  tools?: ReactNode
 }): ReactElement {
   const { t } = useTranslation(MAIL_NS)
+  const [frame, setFrame] = useState<HTMLIFrameElement | null>(null)
+  const height = useFrameHeight(frame)
   const remote = choice !== 'blocked'
   const request: RemoteRequest = choice === 'blocked' ? false : choice === 'trusted' ? 'sender' : true
   const darkTheme = useDark()
@@ -93,7 +133,25 @@ export function HtmlBody({
   }
 
   return (
-    <section aria-label={t('message.body')} className="flex flex-1 flex-col gap-2">
+    <section aria-label={t('message.body')} className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-start gap-2 empty:hidden">
+        {tools}
+        {/* Only beside a dark document in the frame: next to an error or a light one it does nothing. */}
+        {state.kind === 'loaded' && darkTheme && (
+          <Button
+            variant={original ? 'secondary' : 'outline'}
+            size="xs"
+            className="self-start"
+            aria-pressed={original}
+            onClick={() => {
+              onToggleOriginal()
+            }}
+          >
+            {original && <Check aria-hidden="true" />}
+            {t('message.originalColours')}
+          </Button>
+        )}
+      </div>
       {remoteImages > 0 && !remote && (
         <div className="flex flex-wrap items-center gap-2 rounded-md border p-2 text-sm">
           <p className="mr-auto text-muted-foreground">{t('message.remoteBlocked', { count: remoteImages })}</p>
@@ -137,21 +195,6 @@ export function HtmlBody({
           })}
         </p>
       )}
-      {/* Only beside a dark document in the frame: next to an error or a light one it does nothing. */}
-      {state.kind === 'loaded' && darkTheme && (
-        <Button
-          variant={original ? 'secondary' : 'outline'}
-          size="xs"
-          className="self-start"
-          aria-pressed={original}
-          onClick={() => {
-            onToggleOriginal()
-          }}
-        >
-          {original && <Check aria-hidden="true" />}
-          {t('message.originalColours')}
-        </Button>
-      )}
       {state.kind === 'loading' && (
         <p role="status" className="text-sm text-muted-foreground">
           {t('message.htmlLoading')}
@@ -169,12 +212,15 @@ export function HtmlBody({
       )}
       {state.kind === 'loaded' && (
         <iframe
+          ref={setFrame}
           title={t('message.htmlTitle', { subject: subject === '' ? t('message.noSubject') : subject })}
           src={messageHtmlUrl(messageRef, state.value.remote, darkTheme, original)}
           sandbox={HTML_SANDBOX}
           referrerPolicy="no-referrer"
+          style={height === null ? undefined : { height }}
           className={cn(
-            'min-h-[60vh] w-full flex-1 rounded-md border',
+            'w-full rounded-md border max-lg:-mx-3 max-lg:w-[calc(100%+1.5rem)] max-lg:max-w-none max-lg:rounded-none max-lg:border-x-0',
+            height === null && 'h-40',
             darkTheme && !original ? 'bg-[#121212]' : 'bg-white',
           )}
         />

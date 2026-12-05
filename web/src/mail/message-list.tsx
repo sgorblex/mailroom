@@ -359,7 +359,8 @@ export const MessageList = memo(function MessageList({
               size="sm"
               title={`${t('triage.selectMode')} (${SELECT_MODE_KEY})`}
               aria-keyshortcuts={SELECT_MODE_KEY}
-              className="self-start pointer-coarse:min-h-11"
+              // On a narrow screen the header's menu has it, and a finger held on a row starts it.
+              className="self-start max-lg:hidden pointer-coarse:min-h-11"
               onClick={() => {
                 triage.setSelectMode(true)
               }}
@@ -381,8 +382,12 @@ export const MessageList = memo(function MessageList({
               </span>
             </>
           )}
-          {/* Its own scroll: a phone's page around it scrolls too, so it stops short of the screen. */}
-          <div ref={scroller} className="max-h-[75dvh] min-h-0 overflow-y-auto rounded-lg border lg:max-h-none lg:flex-1">
+          {/* Its own scroll, taking the height left: the page around it does not scroll. On a narrow
+              screen the rows take the whole width. */}
+          <div
+            ref={scroller}
+            className="min-h-0 flex-1 overflow-y-auto rounded-lg border max-lg:-mx-3 max-lg:rounded-none max-lg:border-x-0 max-lg:border-b-0"
+          >
             <ul
               id={TOAST_RETURN_ID}
               aria-label={searching ? t('list.results') : t('list.messages')}

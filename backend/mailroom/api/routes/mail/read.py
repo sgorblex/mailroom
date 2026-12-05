@@ -4,6 +4,8 @@ drafted from it."""
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import math
 import unicodedata
 from datetime import datetime
@@ -52,13 +54,23 @@ if TYPE_CHECKING:
 PAGE_SIZE: Final = 25
 MAX_PAGE_SIZE: Final = 50
 
+HEIGHT_SCRIPT: Final = (
+    "(()=>{const b=document.body,s=()=>parent.postMessage({mailroomHeight:"
+    "Math.ceil(b.getBoundingClientRect().height)},'*');new ResizeObserver(s).observe(b);s()})()"
+)
+"""The one script the HTML view runs, ours: it tells the frame's parent the document's height as
+it changes, so the message view grows the frame to it and scrolls as one page. Nothing else may
+run (the CSP admits this script by its hash only), and the document keeps its opaque origin."""
+_HEIGHT_HASH: Final = base64.b64encode(hashlib.sha256(HEIGHT_SCRIPT.encode()).digest()).decode()
 HTML_CSP: Final = (
-    "sandbox allow-popups allow-popups-to-escape-sandbox; default-src 'none'; "
+    "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; default-src 'none'; "
+    f"script-src 'sha256-{_HEIGHT_HASH}'; "
     "style-src 'unsafe-inline'; img-src {images}; frame-ancestors 'self'; base-uri 'none'"
 )
-"""The HTML view's policy: the document is framed by the SPA only, runs nothing, and loads only
-inlined images (``data:``), plus remote images (``http:`` and ``https:``, the ones
-mailroom-core keeps) once the reader reveals remote content; never remote CSS or fonts."""
+"""The HTML view's policy: the document is framed by the SPA only, in an opaque origin, runs
+only ``HEIGHT_SCRIPT``, and loads only inlined images (``data:``), plus remote images
+(``http:`` and ``https:``, the ones mailroom-core keeps) once the reader reveals remote
+content; never remote CSS or fonts."""
 PART_CSP: Final = "default-src 'none'; sandbox"
 PRINT_CSP: Final = (
     "sandbox allow-popups allow-popups-to-escape-sandbox; default-src 'none'; "
@@ -84,7 +96,7 @@ _DOCUMENT: Final = (
     '<base target="_blank">'
     "<style>{style}"
     "img{{max-width:100%;height:auto}}</style>"
-    "</head><body>{body}</body></html>\n"
+    "</head><body>{body}<script>{script}</script></body></html>\n"
 )
 _PADDING: Final = 12
 _FIT: Final = ".mailroom-fit"
@@ -621,13 +633,13 @@ def html_document(
     with CSS alone: dark colours when the fragment sets none of its own, else
     (``sets_colours``) the inverted page with its images inverted back; the same document shows
     the original colours when its URL's fragment is ``#mailroom-original``
-    (``ORIGINAL_TARGET``)."""
+    (``ORIGINAL_TARGET``). It ends with ``HEIGHT_SCRIPT``, telling the frame its height."""
     style = _LIGHT if layout_width is None else _LIGHT + _fit_style(layout_width)
     body = f'<div class="{_FIT[1:]}">{fragment}</div>'
     if not dark:
-        return _DOCUMENT.format(style=style, body=body)
+        return _DOCUMENT.format(style=style, body=body, script=HEIGHT_SCRIPT)
     style += _INVERTED if sets_colours else _DARK
-    return _DOCUMENT.format(style=style, body=_TARGET + body)
+    return _DOCUMENT.format(style=style, body=_TARGET + body, script=HEIGHT_SCRIPT)
 
 
 Remote = bool | Literal["sender"]
