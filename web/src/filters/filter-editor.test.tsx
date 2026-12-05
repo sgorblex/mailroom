@@ -122,6 +122,28 @@ describe('the filter tree editor', () => {
     })
   })
 
+  it('edits a list of addresses one at a time, and searches a long one', async () => {
+    const many = Array.from({ length: 9 }, (_, index) => `s${String(index)}@x.org`)
+    const save = renderEditor({
+      criterion: { type: 'from_is_any', args: { addrs: ['a@x.org', 'b@x.org', ...many] } },
+      action: { type: 'junk' },
+    })
+    await expectNoAxeViolations()
+    const list = screen.getByRole('list', { name: 'Addresses' })
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search Addresses' }), 'b@')
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1)
+    await userEvent.click(within(list).getByRole('button', { name: 'Remove b@x.org' }))
+    await userEvent.clear(screen.getByRole('searchbox', { name: 'Search Addresses' }))
+    // Several at once; one already listed, in another case, is not added twice.
+    await userEvent.type(screen.getByRole('textbox', { name: 'Add to Addresses' }), 'c@x.org, A@X.org;d@x.org{Enter}')
+    expect(screen.getByRole('textbox', { name: 'Add to Addresses' })).toHaveValue('')
+
+    expect(await saved(save)).toEqual({
+      criterion: { type: 'from_is_any', args: { addrs: ['a@x.org', ...many, 'c@x.org', 'd@x.org'] } },
+      action: { type: 'junk' },
+    })
+  })
+
   it('opens a spec the tree cannot show as JSON', () => {
     renderEditor({ criterion: { nope: true }, action: { type: 'star' } })
 

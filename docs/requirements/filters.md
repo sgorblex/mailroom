@@ -498,9 +498,13 @@ picks what it does.
   sets for all accounts too): the order the automatic ones run in when woken together, so they
   are not numbered. Each links to its page, shown when there is another; on a phone, a button (*2 of 3 on INBOX*) opens them as a menu in a sheet. The
   command palette finds a rule set by its account, folder and trigger too.
-- **After a report of spam** the mail screen offers a `from_is` → `junk` filter on the sender
-  ([mail client](mail-client.md#web-client)), added only on the user's word, and turns its rule set
-  or Run filters on only by a button of their own.
+- **After a report of spam** the mail screen offers to add the sender to the rule set's one spam
+  filter, `from_is_any` → `junk` ([mail client](mail-client.md#web-client)), added only on the
+  user's word, and turns its rule set or Run filters on only by a button of their own.
+  `from_is_any` holds 1 to 2,000 addresses, each matched exactly in any case; up to 100 are
+  searched for by the server (an OR of them), a longer list reads every candidate. Its page lists
+  the addresses, each removable, more added from one box (several at once, none twice) and a long
+  list searchable.
 
 ### Export
 

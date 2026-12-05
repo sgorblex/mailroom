@@ -166,6 +166,16 @@
       "unknownType": "This server does not know “{{type}}”: change it, or edit the filter as JSON.",
       "unknownArg": "This value cannot be edited here: edit the filter as JSON."
     },
+    "list": {
+      "search": "Search {{name}}",
+      "searchPlaceholder": "Search the list",
+      "noMatch": "None matches the search.",
+      "remove": "Remove {{item}}",
+      "addTo": "Add to {{name}}",
+      "addPlaceholder": "One or more, separated by spaces or commas",
+      "add": "Add",
+      "full": "The list holds at most {{max}}."
+    },
     "editor": {
       "add": "Add a filter",
       "addButton": "Add filter",
@@ -327,6 +337,7 @@
     "is_not_to_sort": "Lacks the To sort keyword",
     "from_contains": "From contains",
     "from_is": "From is",
+    "from_is_any": "From is any of",
     "from_matches": "From matches (regex)",
     "from_matches_name": "Sender name matches (regex)",
     "from_domain": "From domain is",
@@ -369,6 +380,7 @@
   },
   "filterArgs": {
     "addr": "Address",
+    "addrs": "Addresses",
     "incl_cc": "Include Cc",
     "incl_bcc": "Include Bcc",
     "domain": "Domain",
@@ -432,6 +444,7 @@
     "is_not_to_sort": "lacks the To sort keyword",
     "from_contains": "the sender contains “{{addr}}”",
     "from_is": "the sender is “{{addr}}”",
+    "from_is_any": "the sender is {{addrs}}",
     "from_matches": "the sender matches “{{pattern}}”",
     "from_matches_name": "the sender's name matches “{{pattern}}”",
     "from_domain": "the sender's domain is “{{domain}}”",
@@ -489,6 +502,8 @@
   },
   "filterPhraseParts": {
     "quoted": "“{{value}}”",
+    "andMore_one": "{{first}} or {{count}} other",
+    "andMore_other": "{{first}} or {{count}} others",
     "alsoCc": " (or Cc)",
     "alsoBcc": " (or Bcc)",
     "alsoCcBcc": " (or Cc or Bcc)"

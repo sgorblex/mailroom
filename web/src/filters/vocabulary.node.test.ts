@@ -84,18 +84,22 @@ describe('readVocabulary on shapes it does not know', () => {
     expect(readVocabulary(leafSchema({}, { const: 'only' })).criteria.map((def) => def.type)).toEqual(['only'])
   })
 
-  it('edits only the folder path as a folder; another list or a union is left to the JSON editor', () => {
+  it('edits the folder path as a folder and a list of strings as a list; another list or a union is left to the JSON editor', () => {
     const [def] = readVocabulary(
       leafSchema({
         folder: { $ref: '#/$defs/path' },
-        tags: { type: 'array', items: { type: 'string' } },
+        tags: { type: 'array', items: { type: 'string' }, maxItems: 5 },
+        sizes: { type: 'array', items: { type: 'integer' } },
+        kinds: { type: 'array', items: { enum: ['a', 'b'] } },
         either: { anyOf: [{ type: 'string' }, { type: 'integer' }] },
         size: { type: 'number' },
       }),
     ).criteria
     expect(def?.args.map((arg) => [arg.name, arg.field.kind])).toEqual([
       ['folder', 'folder'],
-      ['tags', 'unknown'],
+      ['tags', 'textList'],
+      ['sizes', 'unknown'],
+      ['kinds', 'unknown'],
       ['either', 'unknown'],
       ['size', 'unknown'],
     ])

@@ -694,11 +694,16 @@ MCP `message_read` still never set `\Seen`.
   where it was before the toast took it.
 - **A filter after a report of spam:** where the instance runs filters, a report of spam that went
   through in full, its messages all from one sender of one account, offers under the toolbar a
-  filter sending that sender's mail to Junk (`from_is` → `junk`), saying it acts only while its
-  rule set and the account's Run filters are on. Nothing is added unless the user chooses *Add the
-  filter*: it goes to a rule set of the account's `INBOX` that runs by itself (one acting on new
-  mail, an enabled one first), else to a new one, made `automatic` and disabled as any new rule set
-  (a retry after the filter failed adds to that one). Then a disabled rule set and Run filters off
+  filter sending that sender's mail to Junk, saying it acts only while its rule set and the
+  account's Run filters are on. Nothing is added unless the user chooses *Add the filter*: it goes
+  to a rule set of the account's `INBOX` that runs by itself (one acting on new mail, an enabled
+  one first), else to a new one, made `automatic` and disabled as any new rule set (a retry after
+  the filter failed adds to that one). There the sender joins the rule set's one spam filter
+  (*Spam senders*, `from_is_any` → `junk`): an enabled filter doing only that, else a new one. The
+  enabled `from_is` → `junk` filters the offer added one per sender before are merged into it then
+  (the first of them becomes the list when there is none) and removed, the list moved up to the
+  earliest one's place; another list of senders stays as it is. A list already holding
+  2,000 senders is refused, changing nothing. Then a disabled rule set and Run filters off
   are each named with a button turning it on; neither is turned on unasked. Undo, *No thanks* or
   another report of spam takes the offer away.
 - A selection over 50 refs is sent 50 at a time; a refused batch is shown as failed groups and the

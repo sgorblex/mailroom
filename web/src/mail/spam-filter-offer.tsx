@@ -2,7 +2,20 @@ import { useContext, useEffect, useRef, useState, type ReactElement } from 'reac
 import { useTranslation } from 'react-i18next'
 
 import { AccountsContext, useAccountName } from '@/accounts/accounts-context.ts'
-import { addFilter, addRuleSet, changeRuleSet, listRuleSets, setRunFilters, type RuleSet } from '@/api/filters.ts'
+import {
+  addFilter,
+  addRuleSet,
+  changeFilter,
+  changeRuleSet,
+  getRuleSet,
+  listRuleSets,
+  removeFilter,
+  reorderFilters,
+  setRunFilters,
+  type FilterBrief,
+  type RuleSet,
+  type RuleSetListed,
+} from '@/api/filters.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { useRuleSetsChanged } from '@/filters/queries.ts'
 
@@ -10,14 +23,57 @@ import { useFiltersOffered } from './filter-draft.ts'
 import { MAIL_NS } from './i18n.ts'
 import { useTriage, type SpamOffer } from './triage-context.ts'
 
-/** Of a filter's name, as the API takes it. */
-const MAX_NAME = 200
+/** Most addresses the spam filter holds (the filter engine's `from_is_any`). */
+const MAX_SENDERS = 2000
+
+/**
+ * The senders an enabled filter sends to Junk, when that is all it does: the spam filter
+ * (`from_is_any`), or one this offer added before it kept one filter (`from_is`); `undefined` for
+ * any other filter.
+ */
+function spamSenders(filter: Pick<FilterBrief, 'enabled' | 'spec'>): string[] | undefined {
+  const { criterion, action } = filter.spec as { criterion?: unknown; action?: unknown }
+  if (!filter.enabled || !isLeaf(action) || action.type !== 'junk' || (action.args?.['folder'] ?? null) !== null) {
+    return undefined
+  }
+  if (!isLeaf(criterion)) {
+    return undefined
+  }
+  const args = criterion.args ?? {}
+  if (criterion.type === 'from_is' && typeof args['addr'] === 'string') {
+    return [args['addr']]
+  }
+  const addrs = args['addrs']
+  if (criterion.type === 'from_is_any' && Array.isArray(addrs) && addrs.every((addr) => typeof addr === 'string')) {
+    return addrs
+  }
+  return undefined
+}
+
+/** Whether a filter's criterion is a list of senders (`from_is_any`). */
+function listsSenders(filter: Pick<FilterBrief, 'spec'>): boolean {
+  const criterion = filter.spec['criterion']
+  return isLeaf(criterion) && criterion.type === 'from_is_any'
+}
+
+function isLeaf(node: unknown): node is { type: string; args?: Record<string, unknown> } {
+  return typeof node === 'object' && node !== null && typeof (node as { type?: unknown }).type === 'string'
+}
+
+/** Addresses once each, in any case, in the order first given. */
+function distinct(addresses: string[]): string[] {
+  const seen = new Set<string>()
+  return addresses.filter((address) => {
+    const key = address.toLowerCase()
+    return !seen.has(key) && Boolean(seen.add(key))
+  })
+}
 
 /**
  * The rule set of the account's inbox a spam filter goes to: one acting on new mail, an enabled
  * one first, else a scheduled one; `undefined` when there is none (a manual one never runs by itself).
  */
-function inboxRuleSet(ruleSets: RuleSet[]): RuleSet | undefined {
+function inboxRuleSet<T extends RuleSet>(ruleSets: T[]): T | undefined {
   const inbox = ruleSets.filter(
     (ruleSet) => ruleSet.folder.length === 1 && ruleSet.folder[0]?.toUpperCase() === 'INBOX' && ruleSet.trigger !== 'manual',
   )
@@ -40,8 +96,16 @@ export function SpamFilterOffer(): ReactElement | null {
   )
 }
 
+/** The spam filter holds `MAX_SENDERS` already. */
+class SpamFilterFull extends Error {}
+
+/** The spam filter's spec: these senders' mail to Junk. */
+function spamSpec(senders: string[]): { criterion: { type: string; args: { addrs: string[] } }; action: { type: string } } {
+  return { criterion: { type: 'from_is_any', args: { addrs: senders } }, action: { type: 'junk' } }
+}
+
 function Offer({ offer, onClose }: { offer: SpamOffer; onClose: () => void }): ReactElement {
-  const { t } = useTranslation(MAIL_NS)
+  const { t, i18n } = useTranslation(MAIL_NS)
   const ruleSetsChanged = useRuleSetsChanged()
   const accounts = useContext(AccountsContext)
   const accountName = useAccountName()
@@ -73,15 +137,20 @@ function Offer({ offer, onClose }: { offer: SpamOffer; onClose: () => void }): R
     setError(null)
     try {
       await work()
-    } catch {
-      setError(failure)
+    } catch (caught) {
+      setError(caught instanceof SpamFilterFull ? t('spamOffer.full', { max: MAX_SENDERS.toLocaleString(i18n.language) }) : failure)
     } finally {
       setPending(false)
     }
   }
 
   async function addSpamFilter(): Promise<void> {
-    let target = made.current ?? inboxRuleSet(await listRuleSets(offer.account))
+    const listed: RuleSetListed | undefined = made.current === null ? inboxRuleSet(await listRuleSets(offer.account)) : undefined
+    if (listed?.filters.some((filter) => spamSenders(filter) !== undefined) === true) {
+      await addToSpamFilter(listed)
+      return
+    }
+    let target: RuleSet | undefined = made.current ?? listed
     if (target === undefined) {
       target = await addRuleSet(offer.account, {
         name: t('spamOffer.newRuleSet'),
@@ -93,13 +162,49 @@ function Offer({ offer, onClose }: { offer: SpamOffer; onClose: () => void }): R
       })
       made.current = target
     }
-    const name = t('spamOffer.filterName', { address })
-    await addFilter(target.id, {
-      // The sender's address comes from the mail, of any length.
-      name: name.length > MAX_NAME ? `${name.slice(0, MAX_NAME - 1)}…` : name,
-      enabled: true,
-      spec: { criterion: { type: 'from_is', args: { addr: address } }, action: { type: 'junk' } },
+    await addFilter(target.id, { name: t('spamOffer.filterName'), enabled: true, spec: spamSpec([address]) })
+    ruleSetsChanged()
+    setRuleSet(target)
+  }
+
+  /**
+   * Adds the sender to the rule set's spam filter, keeping one: the first `from_is_any` one, else
+   * the first per-sender one, becomes the list, and the per-sender ones (`from_is`) are merged into
+   * it and removed; another list of senders the user made stays as it is. The list takes the place
+   * of the earliest of them, so no sender is junked later than before.
+   */
+  async function addToSpamFilter(target: RuleSet): Promise<void> {
+    const { filters } = await getRuleSet(target.id)
+    const spam = filters.flatMap((filter) => {
+      const senders = spamSenders(filter)
+      return senders === undefined ? [] : [{ filter, senders }]
     })
+    const kept = spam.find(({ filter }) => listsSenders(filter)) ?? spam[0]
+    if (kept === undefined) {
+      await addFilter(target.id, { name: t('spamOffer.filterName'), enabled: true, spec: spamSpec([address]) })
+    } else {
+      const merged = spam.filter(({ filter }) => filter.id !== kept.filter.id && !listsSenders(filter))
+      const senders = distinct([...kept.senders, ...merged.flatMap(({ senders }) => senders), address])
+      if (senders.length > MAX_SENDERS) {
+        throw new SpamFilterFull()
+      }
+      const listed = listsSenders(kept.filter)
+      await changeFilter(kept.filter.id, {
+        ...(listed ? {} : { name: t('spamOffer.filterName') }),
+        spec: spamSpec(senders),
+      })
+      for (const { filter } of merged) {
+        await removeFilter(filter.id)
+      }
+      const gone = new Set(merged.map(({ filter }) => filter.id))
+      const first = merged[0]?.filter
+      if (first !== undefined && first.position < kept.filter.position) {
+        const order = filters.filter((filter) => filter.id !== kept.filter.id && !gone.has(filter.id)).map((filter) => filter.id)
+        const before = filters.filter((filter) => filter.position < first.position && !gone.has(filter.id) && filter.id !== kept.filter.id).length
+        order.splice(before, 0, kept.filter.id)
+        await reorderFilters(target.id, order)
+      }
+    }
     ruleSetsChanged()
     setRuleSet(target)
   }
