@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  afterClear,
+  clearedTags,
   notificationFor,
   parsePayload,
   payloadPlace,
@@ -188,5 +190,22 @@ describe('where a click goes', () => {
       expect(pickWindow([window(path, { focused: true })], origin)).toBeNull()
     }
     expect(pickWindow([window('/api/v1/x', { focused: true }), hidden], origin)).toBe(hidden)
+  })
+})
+
+describe('a clear push', () => {
+  it("names the app's own notifications to close, nothing for another payload", () => {
+    const clear = parsePayload(JSON.stringify({ kind: 'clear', title: '', body: '', data: { tags: ['mailroom:3:INBOX:7:42', 'other', 7] } }))
+    expect(clearedTags(clear)).toEqual(['mailroom:3:INBOX:7:42'])
+    expect(clearedTags(parsePayload(raw({ data: { tags: ['mailroom:x'] } })))).toEqual([])
+    expect(clearedTags(parsePayload(JSON.stringify({ kind: 'clear', data: { tags: 'mailroom:x' } })))).toEqual([])
+  })
+
+  it('shows something only when nothing else does, and on WebKit even with a window visible', () => {
+    expect(afterClear(1, false, false)).toBe('done')
+    expect(afterClear(2, false, true)).toBe('done')
+    expect(afterClear(0, true, false)).toBe('done')
+    expect(afterClear(0, true, true)).toBe('flash')
+    expect(afterClear(0, false, false)).toBe('flash')
   })
 })

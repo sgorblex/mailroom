@@ -84,7 +84,10 @@ def notify(
 ) -> None:
     """Announce on ``NOTIFY_CHANNEL`` that the folder's index changed (``new``: the range of the
     UIDs of new mail stored); Postgres delivers it once ``db``'s transaction commits, and drops it
-    with a rollback."""
+    with a rollback. The account's pushed mail is checked again (``mailroom.push.cleared``), with
+    the same commit."""
+    from mailroom.push.cleared import queue_check
+
     note: dict[str, object] = {"user_id": user_id, "account_id": account_id, "folder_id": folder_id}
     if new is not None:
         note["new"] = list(new)
@@ -93,6 +96,7 @@ def notify(
         text("SELECT pg_notify(:channel, :payload)"),
         {"channel": NOTIFY_CHANNEL, "payload": payload},
     )
+    queue_check(db, user_id, account_id)
 
 
 def organized(

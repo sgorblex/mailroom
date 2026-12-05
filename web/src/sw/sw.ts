@@ -1,7 +1,8 @@
 /**
  * Mailroom's service worker, served as `/sw.js` for the whole origin
  * (`docs/requirements/mail-client.md`, *Notifications*): it shows pushed new mail and opens a
- * notification's page on a click, or does what its button says (*Archive*, *Mark read*), and keeps
+ * notification's page on a click, or does what its button says (the user's choice), closes those
+ * whose messages were read, moved or Handled since (a `clear` push), and keeps
  * a subscription its push service renewed (`renewal.ts`). Nothing else: no fetch handler and no
  * cache (offline is a later milestone), so the app's requests never pass through it.
  *
@@ -13,8 +14,10 @@ import { resolveLanguage } from '@/i18n/language.ts'
 
 import { failureNotification, mailAction, messageOf, runAction, type ActedMessage, type MailAction } from './actions.ts'
 import {
+  afterClear,
   appPath,
   ASK_SHOWN,
+  clearedTags,
   isPlace,
   notificationFor,
   OPEN_PAGE,
@@ -81,6 +84,10 @@ self.addEventListener('notificationclick', (event) => {
 
 async function showPush(raw: string | null): Promise<void> {
   const payload = parsePayload(raw)
+  if (payload.kind === 'clear') {
+    await clear(clearedTags(payload))
+    return
+  }
   const { title, options } = notificationFor(payload, { strings: strings(), icon, staging })
   const place = payloadPlace(payload)
   const decision = suppression(place, place === null ? [] : await shownPlaces(), strictUserVisibleOnly(self.navigator.userAgent))
@@ -91,11 +98,37 @@ async function showPush(raw: string | null): Promise<void> {
     await self.registration.showNotification(title, options)
     return
   }
+  await flash(title, options)
+}
+
+/** Shows a notification silently and closes it at once: a push that must show something. */
+async function flash(title: string, options: NotificationOptions): Promise<void> {
   // Closed by its own tag alone: without one, every notification of the app's would be.
   const tag = options.tag ?? `mailroom:flash:${crypto.randomUUID()}`
   await self.registration.showNotification(title, { ...options, tag, silent: true })
   for (const notification of await self.registration.getNotifications({ tag })) {
     notification.close()
+  }
+}
+
+/** Closes the notifications of `tags` (their messages read, moved or Handled since); then
+ * flashes one when nothing else shows, as a push must (`afterClear`). */
+async function clear(tags: readonly string[]): Promise<void> {
+  // Counted from the one list: close() may not have taken effect when it returns.
+  const closing = new Set(tags)
+  let remaining = 0
+  for (const notification of await self.registration.getNotifications()) {
+    if (closing.has(notification.tag)) {
+      notification.close()
+    } else {
+      remaining += 1
+    }
+  }
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+  const visible = windows.some((each) => each.visibilityState === 'visible')
+  if (afterClear(remaining, visible, strictUserVisibleOnly(self.navigator.userAgent)) === 'flash') {
+    const { title, options } = notificationFor(parsePayload(null), { strings: strings(), icon, staging })
+    await flash(title, options)
   }
 }
 

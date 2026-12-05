@@ -1104,10 +1104,10 @@ on there, and the instance sends nothing but to the devices so turned on.
   instance's own origin when `MAILROOM_PUBLIC_URL` is `https://`, else none (some push services
   refuse a token without one).
 - **Payload**: compact JSON `{"kind", "title", "body", "tag", "url", "hidden", "data"}`
-  (`mailroom.push.payload`), `kind` `test`, `new_mail` or `new_mail_summary`, `url` a path of
-  the app's. A device
+  (`mailroom.push.payload`), `kind` `test`, `new_mail`, `new_mail_summary` or `clear`, `url` a
+  path of the app's. A device
   with *hide content* gets `hidden: true`, an empty title and body and no `data`: never a sender
-  or subject. Kept within 3993 octets (a 4096-octet message less the header, the delimiter and
+  or subject (but a `clear`, whose `data` is only the tags of notifications it shows already). Kept within 3993 octets (a 4096-octet message less the header, the delimiter and
   the tag): `data.preview` is cut first, then the body, then the title, each ending with `…`.
 - **Test push**: `POST /api/v1/me/push/devices/{id}/test` (or `…/devices/current/test`, this
   browser's), the session cookie only, 5 per user per minute (429 `push_test_limited`), 409
@@ -1161,6 +1161,15 @@ on there, and the instance sends nothing but to the devices so turned on.
   were found (pruned by `dispatch_index`), with their account or user; a decided one stays so
   long to keep the same message from being pushed twice. Logs: `push_new_mail_settled` (counts),
   `push_follow_failed` (the error's code), ids only.
+- **Cleared** (`mailroom.push.cleared`; behaviour in
+  [`mail-client.md`](mail-client.md#push-notifications)): a candidate pushed one by one keeps the
+  ref and folder it was pushed as and when it was cleared (`pushed_ref`, `pushed_folder`,
+  `cleared_at`, revision `202612082020`, a partial index on those still shown). Each change the
+  index announces (`index.writes.notify`, in the writer's transaction, in a savepoint) on an
+  account with one still shown queues the worker's `clear_pushed` (one waiting per account, no
+  mailbox lock), as does each settle that pushed; it reads the index and pushes `clear` with the
+  tags of those read, gone or Handled since (40 a push). A `new_mail` push of one cleared already
+  shows nothing. Log: `push_cleared` (ids and a count).
 - **Logs** (`mailroom.push.sender`): `push_sent`, `push_retry` (with `retry_after`),
   `push_error`, `push_gone`, each with `user_id`, `device_id`, `attempt` and the short `code`;
   `push_failed` with the error's type alone (its text may name the host);

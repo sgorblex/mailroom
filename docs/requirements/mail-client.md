@@ -2653,6 +2653,16 @@ subscribe names the key the browser used, and one the server refuses as replaced
   the summary), and the buttons the user chose
   act on it without opening it ([below](#service-worker)). A device that *hides content* is told
   only that mail came. Mail read before its push goes is not pushed.
+- **Cleared**: a message pushed one by one (its candidate keeps the ref and folder it was pushed
+  as) that is then read, moved out of that folder, deleted, or marked Handled as its account keeps
+  the mark (the star where that is the mark), anywhere (Mailroom, a filter, another client), has
+  its notification closed on every device: each change the index announces on an account with
+  such a notification still shown queues a check (`clear_pushed`, one waiting per account), which
+  reads the message's row where it was pushed (on Gmail, All Mail's labels for the folder) and
+  pushes one `clear` naming the tags to close (40 at most a push; to a device that hides content
+  too, the tags being its notifications' own). Each message once; not for a folder off the index,
+  nor past the day a candidate is kept, nor the *N new messages* summary. The browser the user
+  acts in closes them at once (below).
 
 ### Notifications settings
 
@@ -2770,6 +2780,12 @@ handles pushes and notification clicks only: no fetch handler, no cache (offline
   (`auth_failed`, `password_missing`), no Archive or Trash folder, or a server that cannot keep the
   Handled mark (`unsupported`), Mailroom could not be reached, or the server's error; a click on
   it opens the message.
+- **Closing**: a `clear` push closes the notifications of its tags, then, as every push must show
+  something, shows a silent one and closes it at once when no other notification of the app's
+  stays shown and, but on WebKit, no window of the app's is visible. A page's own move, archive,
+  junk, trash, move to another account, *Mark read* or *Handled* (opening a message too), once
+  done for all its messages, closes their notifications in that browser (tag `mailroom:<ref>`,
+  those shown through the service worker's registration) without waiting for the server.
 
 ## Views
 
