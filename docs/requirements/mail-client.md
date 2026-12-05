@@ -2525,8 +2525,9 @@ Mailroom tab is open: no push service.
     (`progress`, the messages it holds: the index status's `indexed`), and once as it becomes
     `ready`.
   - `new_mail` `{"account", "folder", "count", "messages"}`: a sync stored new mail still unread
-    (above, *Sync*); `count` of it and, for the newest 3, `{"ref", "sender", "subject"}` (the
-    sender's name, else address; each text cut at 200 characters), for the user's own browser to
+    (above, *Sync*); `count` of it and, for the newest 3, `{"ref", "sender", "subject",
+    "preview"}` (the sender's name, else address; the preview the index's snippet, empty without
+    one; each text cut at 200 characters), for the user's own browser to
     notify. On Gmail, only All Mail's messages labelled `\Inbox`, as INBOX's, with All Mail's
     refs.
 - Refusals: 400 `invalid_interest` for `account` without `folder` or the other way round; 503
@@ -2596,8 +2597,9 @@ do.
   with a checkbox: those on the index (another server's `\All` folder too), and on Gmail INBOX
   instead of All Mail (read from All Mail, whose `new_mail` is INBOX's).
 - With the permission granted, a `new_mail` event for a chosen folder shows one notification per
-  message it names (the newest 3): the sender as its title and the subject as its body, nothing
-  else (*(unknown sender)*, *(no subject)* when empty), tagged with the ref so that two open tabs
+  message it names (the newest 3): the sender as its title and the subject as its body, the
+  message's preview (the index's snippet) on a line below it when it has one, nothing else
+  (*(unknown sender)*, *(no subject)* when empty), tagged with the ref so that two open tabs
   show it once; when `count` is more, one more says *N new messages*. None shows for the folder
   the focused tab shows, this tab or another: before it notifies, a tab asks the others over
   `BroadcastChannel('mailroom-viewing')` (`{ask, account, folder}`), and the one that shows that
@@ -2642,10 +2644,12 @@ subscribe names the key the browser used, and one the server refuses as replaced
 - **Which folders**: those the index keeps, where the sync finds new mail (another client's
   moves and the server's own sorting included); a chosen folder off the index is watched every 5
   minutes (its new UIDs, the newest 20 fetched; the first look only notes where it stands), and
-  mail a filter moved there is followed. Its sender and subject are fetched when it is pushed.
+  mail a filter moved there is followed. Its sender, subject and preview are fetched when
+  it is pushed.
 - **What it says**: per folder, the newest 3 one by one, the sender as the title and the subject
-  as the body, then one *N new messages* when more came at once, as the desktop notifications
-  do; a click opens the message (the folder, for the summary), and *Archive* and *Mark read*
+  as the body, the message's preview below it (the index's snippet, 200 characters at most; for a
+  folder off the index, as fetched with its sender and subject), then one *N new messages* when
+  more came at once, as the desktop notifications do; a click opens the message (the folder, for the summary), and *Archive* and *Mark read*
   act on it without opening it ([below](#service-worker)). A device that *hides content* is told
   only that mail came. Mail read before its push goes is not pushed.
 
@@ -2664,7 +2668,7 @@ in `push-settings.tsx`), its own category:
   does not push. With the permission blocked, the switch is off and disabled (unless push is on,
   to turn it off) and where to allow it is said, browser by browser; a subscription the server
   refuses (`push_service_unknown`, a push service not on its list) is said so. While on: *Hide
-  sender and subject* (the device's `hide_content`) and *Send a test*; on Android, a line saying
+  sender, subject and preview* (the device's `hide_content`) and *Send a test*; on Android, a line saying
   to set the browser's battery use to *Unrestricted*, since a browser whose battery is optimised
   or restricted is not woken for a push while closed and shows the mail only once opened.
 - **Send a test** (this device's, here, or another signed-in device's, in its row) says where it
@@ -2711,7 +2715,9 @@ handles pushes and notification clicks only: no fetch handler, no cache (offline
 
 - **What a push shows** (always something, as `userVisibleOnly` requires; the browser's language
   as the pages pick it, English or Italian; the app's 192 px icon, staging's there, and the mark
-  alone as the status bar's badge): `new_mail`, the sender as the title and the subject as the body (*(unknown sender)*, *(no subject)*);
+  alone as the status bar's badge): `new_mail`, the sender as the title and the subject as the
+  body (*(unknown sender)*, *(no subject)*), the payload's `data.preview` on a line below it when
+  there is one;
   `new_mail_summary`, *N new messages in <folder>* (INBOX as *Inbox*); a hidden one (a device
   that *hides content*) *New message* or *New messages* alone; `test`, *Mailroom* (*Mailroom
   staging*) and *Notifications reach this device.*; anything else *Mailroom* and *Something new

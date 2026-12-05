@@ -79,10 +79,10 @@ class PushSubscription(Base):
 class PushCandidate(Base):
     """New mail the user's devices may be told of (``mailroom.push.new_mail``): where the index's
     sync or the rule folders' check found it (or a snooze brought it back), ids only, but for the
-    sender and subject of one off the index, which its push shows and the index cannot. ``waiting``
-    while a filter run its arrival woke, or one such a run woke in turn, is still open; ``done``
-    once it was pushed or not, kept until ``arrived_at`` is a day old, so that the same message
-    found again (moved by a run, say) is not pushed twice."""
+    sender, subject and preview of one off the index, which its push shows and the index cannot.
+    ``waiting`` while a filter run its arrival woke, or one such a run woke in turn, is still open;
+    ``done`` once it was pushed or not, kept until ``arrived_at`` is a day old, so that the same
+    message found again (moved by a run, say) is not pushed twice."""
 
     __tablename__ = "push_candidate"
     __table_args__ = (
@@ -128,3 +128,5 @@ class PushCandidate(Base):
     """Off the index only, as settling fetched it: the sender's name, which its push shows."""
     sender_address: Mapped[str | None] = mapped_column(Text)
     subject: Mapped[str | None] = mapped_column(Text)
+    preview: Mapped[str | None] = mapped_column(Text)
+    """Off the index only: the start of its text (the index's snippet), which its push shows."""

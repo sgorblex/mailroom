@@ -9,7 +9,7 @@ and hands the events to each of that user's streams. A stream's queue is bounded
 
 The events, each the user's own: ``folder_changed`` (the folder's counts), ``sync`` (its state
 and how many messages it holds, while it is not ready and when it becomes ready) and ``new_mail``
-(how many unread messages arrived, with the ref, sender and subject of the newest
+(how many unread messages arrived, with the ref, sender, subject and preview of the newest
 ``NEW_MAIL_SHOWN``, for the user's own browser to notify). Mail-derived text goes to the stream
 only, never to a log.
 
@@ -191,6 +191,7 @@ def _new_mail(db: Session, row: MailIndexFolder, new: tuple[int, int]) -> MailEv
                     ),
                     "sender": _sender(message)[:TEXT_SHOWN],
                     "subject": message.subject[:TEXT_SHOWN],
+                    "preview": (message.snippet or "")[:TEXT_SHOWN],
                 }
                 for message in found[:NEW_MAIL_SHOWN]
             ],

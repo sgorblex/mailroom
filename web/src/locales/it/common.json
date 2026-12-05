@@ -695,7 +695,7 @@
   },
   "desktopNotifications": {
     "title": "Con Mailroom aperto",
-    "intro": "Senza notifiche push su questo dispositivo, una scheda di Mailroom aperta mostra la nuova posta come notifica del browser, con solo mittente e oggetto; non per la cartella che la scheda mostra mentre la stai usando.",
+    "intro": "Senza notifiche push su questo dispositivo, una scheda di Mailroom aperta mostra la nuova posta come notifica del browser, con mittente, oggetto e l'inizio del testo; non per la cartella che la scheda mostra mentre la stai usando.",
     "allow": "Consenti le notifiche sul desktop",
     "granted": "Questo browser mostra le notifiche di Mailroom.",
     "denied": "Questo browser blocca le notifiche di Mailroom: consentile nelle sue impostazioni per questo sito.",
@@ -717,7 +717,7 @@
     "thisDevice": "Push su questo dispositivo",
     "switch": "Notifiche push su questo dispositivo",
     "switchHint": "La nuova posta arriva su questo dispositivo anche quando Mailroom è chiuso. Finché sono attive, qui prendono il posto delle notifiche della scheda aperta.",
-    "hideContent": "Nascondi mittente e oggetto",
+    "hideContent": "Nascondi mittente, oggetto e anteprima",
     "hideContentHint": "Le notifiche su questo dispositivo dicono solo che è arrivata nuova posta: nulla di essa compare sulla schermata di blocco.",
     "androidBattery": "Su Android, imposta l'uso della batteria di questo browser su Senza restrizioni (Impostazioni › App › il browser › Batteria): altrimenti la nuova posta può comparire solo quando apri il browser.",
     "hideFailed": "Impossibile cambiare questa scelta.",
@@ -784,7 +784,7 @@
         "other": "Tramite un altro servizio push"
       },
       "signedOut": "Disconnesso: non riceve nulla finché non accedi di nuovo da lì",
-      "hidden": "Nasconde mittente e oggetto",
+      "hidden": "Nasconde mittente, oggetto e anteprima",
       "lastOk": "Ultima consegna {{when}}",
       "neverOk": "Ancora nessuna consegna",
       "lastError": "Ultimo errore {{when}}: {{reason}}",

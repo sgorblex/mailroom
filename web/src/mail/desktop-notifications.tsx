@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 
 import { readNotificationFolders, type AccountNotifications, type LiveEvent } from '@/api/mail.ts'
 import { pushHere } from '@/push/push.ts'
+import { withPreview } from '@/sw/notifications.ts'
 
 import { useLiveEvents, type Viewing } from './live-context.ts'
 import { mayNotify, notifies, showNotification } from './notification-choice.ts'
@@ -22,9 +23,9 @@ function pageOf(account: number, folder: string, message?: string): string {
 
 /**
  * New mail in a folder the user chose, as desktop notifications while this tab is open and
- * allowed to show them: one per message the event names (the newest 3), their sender and subject
- * only, and "N new messages" when there were more; none for the folder the focused tab shows,
- * this one or another (`useFocusedViewing`), and none while pushes reach this browser
+ * allowed to show them: one per message the event names (the newest 3), their sender, subject
+ * and preview only, and "N new messages" when there were more; none for the folder the focused
+ * tab shows, this one or another (`useFocusedViewing`), and none while pushes reach this browser
  * (`pushHere`), whose service worker shows them; where this browser's device hides content, they
  * say only that mail came. Shown through the service worker where there is
  * one (whose click opens the page), else as the page's own.
@@ -75,7 +76,10 @@ export function DesktopNotifications({ viewing }: { viewing: Viewing | null }): 
         ? await show(t('desktopNotifications.hidden'), { tag: `mailroom:${message.ref}` }, message.ref)
         : await show(
             message.sender === '' ? t('desktopNotifications.unknownSender') : message.sender,
-            { body: message.subject === '' ? t('desktopNotifications.noSubject') : message.subject, tag: `mailroom:${message.ref}` },
+            {
+              body: withPreview(message.subject === '' ? t('desktopNotifications.noSubject') : message.subject, message.preview),
+              tag: `mailroom:${message.ref}`,
+            },
             message.ref,
           )
       if (!shown) {

@@ -10,6 +10,7 @@ import {
   suppression,
   type Look,
   type WindowLike,
+  withPreview,
 } from './notifications.ts'
 
 const look: Look = { strings: PUSH_STRINGS.en, icon: '/icon-192.png', staging: false }
@@ -28,6 +29,14 @@ describe('what a push shows', () => {
     })
     const blank = notificationFor(parsePayload(raw({ url })), look)
     expect([blank.title, blank.options.body]).toEqual(['(unknown sender)', '(no subject)'])
+  })
+
+  it("shows the message's preview under its subject, when it has one", () => {
+    const payload = parsePayload(raw({ title: 'Ann', body: 'Quarterly report', url, data: { preview: '  Numbers attached. ' } }))
+    expect(notificationFor(payload, look).options.body).toBe('Quarterly report\nNumbers attached.')
+    const blank = parsePayload(raw({ url, data: { preview: 'Hi' } }))
+    expect(notificationFor(blank, look).options.body).toBe('(no subject)\nHi')
+    expect(withPreview('Plans', '   ')).toBe('Plans')
   })
 
   it('offers Archive and Mark read on new mail, acting on its ref where it is shown', () => {
