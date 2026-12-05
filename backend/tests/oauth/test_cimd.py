@@ -13,7 +13,7 @@ from sqlalchemy import update
 from starlette.applications import Starlette
 from starlette.testclient import TestClient
 
-from mailroom.oauth import clients
+from mailroom.oauth import clients, consent
 from mailroom.oauth.clients import RecentFailures
 from mailroom.oauth.config import OAuthSettings, oauth_settings_from_env
 from mailroom.oauth.models import (
@@ -24,12 +24,14 @@ from mailroom.oauth.throttle import Throttle, Throttles
 from tests.oauth.helpers import (
     CIMD_URL,
     CLAUDE_CALLBACK,
+    GROUPS,
     ORIGIN,
     Documents,
     approved_code,
     authorize,
     consent_request_id,
     exchange_code,
+    query_of,
     verify,
 )
 from tests.support.http import streamed
@@ -191,6 +193,57 @@ def test_the_full_flow_works_for_a_document_client(
     assert verify(server, reply.json()["access_token"]).client_id == CIMD_URL
 
 
+CHATGPT_CIMD_URL = "https://chatgpt.com/oauth/client.json"
+CHATGPT_CALLBACK = "https://chatgpt.com/connector_platform_oauth_redirect"
+#: ChatGPT's document as it served it on 2026-12-05.
+CHATGPT_DOCUMENT = {
+    "client_id": CHATGPT_CIMD_URL,
+    "client_uri": "https://chatgpt.com/",
+    "redirect_uris": [CHATGPT_CALLBACK],
+    "token_endpoint_auth_method": "private_key_jwt",
+    "token_endpoint_auth_methods_supported": ["none", "private_key_jwt"],
+    "grant_types": [
+        "authorization_code",
+        "refresh_token",
+        "urn:ietf:params:oauth:grant-type:jwt-bearer",
+    ],
+    "response_types": ["code"],
+    "client_name": "ChatGPT",
+    "logo_uri": "https://persistent.oaistatic.com/sonic/misc/openai-logo.png",
+    "token_endpoint_auth_signing_alg": "RS256",
+    "jwks_uri": "https://chatgpt.com/oauth/jwks.json",
+}
+
+
+def test_chatgpt_connects_as_a_public_client(
+    client: TestClient,
+    documents: Documents,
+    db_session: Session,
+    settings: OAuthSettings,
+    user: User,
+    server: OAuthServer,
+) -> None:
+    """ChatGPT prefers ``private_key_jwt`` but lists ``none``, which is all this server offers."""
+    documents.serve(CHATGPT_CIMD_URL, CHATGPT_DOCUMENT)
+    verifier = secrets.token_urlsafe(48)
+    request_id = consent_request_id(
+        authorize(client, CHATGPT_CIMD_URL, verifier, redirect_uri=CHATGPT_CALLBACK)
+    )
+    back = consent.approve(db_session, settings, request_id, user.id, tool_groups=GROUPS)
+    assert back is not None
+    assert back.startswith(f"{CHATGPT_CALLBACK}?")
+    query = query_of(back)
+    assert query["iss"] == f"{ORIGIN}/oauth"
+    reply = exchange_code(
+        client, CHATGPT_CIMD_URL, query["code"], verifier, redirect_uri=CHATGPT_CALLBACK
+    )
+    assert reply.status_code == 200, reply.text
+    assert verify(server, reply.json()["access_token"]).client_id == CHATGPT_CIMD_URL
+    row = db_session.get(OAuthClient, CHATGPT_CIMD_URL)
+    assert row is not None
+    assert row.metadata_["token_endpoint_auth_method"] == "none"
+
+
 @pytest.mark.parametrize(
     ("url", "reply"),
     [
@@ -203,6 +256,16 @@ def test_the_full_flow_works_for_a_document_client(
         (
             CIMD_URL,
             httpx.Response(200, json=_document(token_endpoint_auth_method="private_key_jwt")),
+        ),
+        (
+            CIMD_URL,
+            httpx.Response(
+                200,
+                json=_document(
+                    token_endpoint_auth_method="private_key_jwt",
+                    token_endpoint_auth_methods_supported=["private_key_jwt"],
+                ),
+            ),
         ),
         (CIMD_URL, httpx.Response(200, content=b'{"client_id": "' + b"x" * 70_000 + b'"}')),
         (CIMD_URL, httpx.Response(302, headers={"location": "https://claude.ai/elsewhere"})),
@@ -218,6 +281,7 @@ def test_the_full_flow_works_for_a_document_client(
         "client-id-mismatch",
         "redirect-not-allowed",
         "confidential",
+        "confidential-only",
         "too-large",
         "redirect",
         "not-json",

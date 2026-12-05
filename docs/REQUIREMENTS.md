@@ -326,8 +326,8 @@ authorization server with its `/connect` consent screen, connected apps in the s
   enabled one cannot be edited (but for a folder rename pointing it at the folder's new path:
   [`requirements/mcp.md`](requirements/mcp.md)), and enabling, *Run now* and the *Run filters* switch are separate
   tools marked destructive, so the client asks first.
-- **OAuth:** a built-in authorization server by default (sign in with a Mailroom password or SSO,
-  then approve the client; or, on the instance's say-so, through SSO only, for every connection),
+- **OAuth:** a built-in authorization server by default, for Claude (claude.ai, Claude Code) and
+  ChatGPT alike (sign in with a Mailroom password or SSO, then approve the client; or, on the instance's say-so, through SSO only, for every connection),
   or tokens from an external issuer such as Authentik; each approval is
   a [connected app](GLOSSARY.md) the user can revoke.
 - **Personal API tokens:** a user makes a [token](GLOSSARY.md) in their settings for a script or a

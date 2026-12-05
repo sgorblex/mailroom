@@ -273,6 +273,17 @@ def _fetch_failure(error: FetchError) -> CimdRefused:
             return CimdUnreachable(f"fetch failed: {error}")
 
 
+def _can_be_public(document: dict[str, Any]) -> bool:
+    """Whether the client authenticates with PKCE alone: its ``token_endpoint_auth_method`` says
+    ``none``, or names its preference while ``token_endpoint_auth_methods_supported`` lists
+    ``none`` too (ChatGPT prefers ``private_key_jwt`` and falls back to what the server offers)."""
+    method = document.get("token_endpoint_auth_method")
+    if method in {None, "none"}:
+        return True
+    supported = document.get("token_endpoint_auth_methods_supported")
+    return isinstance(supported, list) and "none" in supported
+
+
 def cimd_client(
     settings: OAuthSettings, client_id: str, document: dict[str, Any]
 ) -> OAuthClientInformationFull:
@@ -280,8 +291,7 @@ def cimd_client(
     if document.get("client_id") != client_id:
         msg = "client_id does not match the document's URL"
         raise CimdRefused(msg)
-    method = document.get("token_endpoint_auth_method")
-    if method not in {None, "none"}:
+    if not _can_be_public(document):
         msg = "not a public client"
         raise CimdRefused(msg)
     try:

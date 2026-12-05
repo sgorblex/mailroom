@@ -28,13 +28,17 @@ SEND_CEILING_CLAIM = "send_ceiling"
 """The claims carrying the grant's limits (``mailroom.oauth.models.OAuthGrant``), null for none;
 read under the same names (``mailroom.mcp.verifier``)."""
 
-#: Where claude.ai and claude.com send the user back after sign-in. Loopback is allowed on top of
-#: these, on any port and path (RFC 8252): Claude Code and the MCP Inspector listen there.
+#: Where claude.ai, claude.com and ChatGPT send the user back after sign-in. Loopback is allowed on
+#: top of these, on any port and path (RFC 8252): Claude Code and the MCP Inspector listen there.
 BUILTIN_REDIRECT_URIS = (
     "https://claude.ai/api/mcp/auth_callback",
     "https://claude.com/api/mcp/auth_callback",
+    "https://chatgpt.com/connector_platform_oauth_redirect",
 )
-DEFAULT_CIMD_HOSTS = ("claude.ai", "claude.com")
+#: ChatGPT's per-connection callback, ``{prefix}{callback id}``: the one it uses with a server that
+#: falls short of RFC 9207 (this one does not, but its document may still name it).
+CHATGPT_CALLBACK_PREFIX = "https://chatgpt.com/connector/oauth/"
+DEFAULT_CIMD_HOSTS = ("claude.ai", "claude.com", "chatgpt.com")
 
 REQUEST_TTL = timedelta(minutes=10)
 CODE_TTL = timedelta(minutes=10)
@@ -77,6 +81,15 @@ def is_loopback_redirect(uri: str) -> bool:
         and parts.username is None
         and parts.password is None
     )
+
+
+def is_chatgpt_callback(uri: str) -> bool:
+    """``CHATGPT_CALLBACK_PREFIX`` and one more path segment of letters, digits, ``-`` or ``_``."""
+    if not uri.startswith(CHATGPT_CALLBACK_PREFIX):
+        return False
+    callback_id = uri.removeprefix(CHATGPT_CALLBACK_PREFIX)
+    allowed = (c.isascii() and (c.isalnum() or c in "-_") for c in callback_id)
+    return bool(callback_id) and all(allowed)
 
 
 def _checked_extra_redirect_uri(uri: str) -> str:
@@ -137,7 +150,11 @@ class OAuthSettings:
         return f"{self.issuer}/{name}"
 
     def redirect_uri_allowed(self, uri: str) -> bool:
-        return normalized_uri(uri) in self.redirect_uris or is_loopback_redirect(uri)
+        return (
+            normalized_uri(uri) in self.redirect_uris
+            or is_loopback_redirect(uri)
+            or is_chatgpt_callback(uri)
+        )
 
 
 def _listed(raw: str | None) -> tuple[str, ...]:

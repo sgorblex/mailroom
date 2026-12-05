@@ -350,7 +350,11 @@ interface, not on the app's routes), so it can move to a shared package later.
 - **`/oauth/authorize`** is throttled per client and refuses a `state` over 1024 characters.
   Every redirect back to the client, errors included, carries `iss` (RFC 9207).
 - **Redirect URIs** must be on the allowlist: claude.ai's and claude.com's `auth_callback`,
+  ChatGPT's `connector_platform_oauth_redirect` and per-connection `connector/oauth/{id}`,
   loopback on any port, and `MAILROOM_OAUTH_EXTRA_REDIRECT_URIS`.
+- **ChatGPT** connects through its metadata document (`https://chatgpt.com/oauth/client.json`),
+  which prefers `private_key_jwt` but lists `none` among the methods it supports: a document
+  whose `token_endpoint_auth_methods_supported` lists `none` is taken as a public client.
 - **`resource`** must equal `{MAILROOM_PUBLIC_URL}/mcp` at `/oauth/authorize`; a token request
   that names another is refused with `invalid_target`.
 - **Consent** is a web app screen. `/oauth/authorize` stores the request (10 minutes) and
@@ -512,7 +516,7 @@ workers; expired rows are swept on writes.
 | `MAILROOM_MCP_AUTH` | `builtin` (default), `oidc`, `external` or `off`. |
 | `MAILROOM_MCP_TOOL_GROUPS` | Registered tool groups; default `filters_read,filters_write,filters_run,mail_read,mail_organize,mail_folders,mail_draft,mail_send,audit_read`; `mail_transfer` (preview) only when named. The `filters_*` groups need `filters` in `MAILROOM_FEATURES`; the mail groups do not need `mail`. |
 | `MAILROOM_OAUTH_EXTRA_REDIRECT_URIS` | Redirect URIs allowed beyond the built-in list. |
-| `MAILROOM_OAUTH_CIMD_HOSTS` | Hosts whose client ID metadata documents are fetched; default `claude.ai,claude.com`. |
+| `MAILROOM_OAUTH_CIMD_HOSTS` | Hosts whose client ID metadata documents are fetched; default `claude.ai,claude.com,chatgpt.com`. |
 | `MAILROOM_OIDC_ISSUER`, `MAILROOM_OIDC_CLIENT_ID`, `MAILROOM_OIDC_CLIENT_SECRET` | Web SSO's provider and confidential client; SSO is off without them. |
 | `MAILROOM_OIDC_NAME` | The SSO button's label. |
 | `MAILROOM_PASSWORD_SIGN_IN` | `on` keeps passwords working whatever the *External sign-in only* [instance setting](../GLOSSARY.md) says; anything else is ignored with a warning. |

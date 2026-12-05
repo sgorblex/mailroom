@@ -405,7 +405,8 @@ bounded to one minor because the server relies on its handlers.
   `{MAILROOM_PUBLIC_URL}/mcp` (a token request naming another gets `invalid_target`). No client
   secret is ever issued, whatever a registration asks for.
 - **Redirect URIs** on an allowlist: claude.ai's and claude.com's `/api/mcp/auth_callback`,
-  `http://` loopback on any port and path, and `MAILROOM_OAUTH_EXTRA_REDIRECT_URIS` (https only).
+  ChatGPT's `/connector_platform_oauth_redirect` and `/connector/oauth/{id}`, `http://` loopback
+  on any port and path, and `MAILROOM_OAUTH_EXTRA_REDIRECT_URIS` (https only).
 - **Throttles** (in memory, per process): registration (`/oauth/register`) 10 per client key and
   30 per IPv6 /48 an hour; `/oauth/authorize` 30 per client key in 10 minutes; metadata document
   fetches 10 per client key in 10 minutes, whichever endpoint caused them. Over a limit is a 429
@@ -415,10 +416,11 @@ bounded to one minor because the server relies on its handlers.
   that was never used and holds no grant, and is refused only when there is none. Clients without
   a grant are forgotten after a day if never used, after 30 days unused otherwise.
 - **Client ID metadata documents:** a `client_id` that is an https URL on a host in
-  `MAILROOM_OAUTH_CIMD_HOSTS` (default `claude.ai,claude.com`; empty turns them off), default
-  port, with a path and no query, fragment or dot segment, is fetched with no redirects, 5 s in
-  all and at most 64 KB. Its `client_id` must equal the URL, it must be a public client, and its
-  redirect URIs must be on the allowlist. Cached in `app.oauth_client` for 24 hours. A refetch
+  `MAILROOM_OAUTH_CIMD_HOSTS` (default `claude.ai,claude.com,chatgpt.com`; empty turns them
+  off), default port, with a path and no query, fragment or dot segment, is fetched with no
+  redirects, 5 s in all and at most 64 KB. It must be a public client (its
+  `token_endpoint_auth_methods_supported` listing `none` is enough), its `client_id` must equal
+  the URL, and its redirect URIs must be on the allowlist. Cached in `app.oauth_client` for 24 hours. A refetch
   that fails in transit (timeout, transport error, a status other than 200) keeps the cached copy
   serving for up to 7 days after its last good fetch; a document that is fetched and invalid is
   not served. A failed fetch is remembered per process for 5 minutes and not repeated meanwhile.
