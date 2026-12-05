@@ -316,7 +316,9 @@ that files mail away or marks it read keeps it quiet.
   another case is taken as it is spelt. It [follows a rename](#folders-renamed-or-deleted) of its
   folder.
 
-It is chosen on the account's own settings page (*Settings › Accounts*, then the account), or with `PUT /accounts/{id}/handled`:
+It is chosen on the account's own settings page (*Settings › Accounts*, then the account), which
+offers only what the account's server can keep (greyed out with the reason, all of them when the
+server could not be asked), or with `PUT /accounts/{id}/handled`:
 `invalid_argument` for a mark that is none of these, `handled_unsupported` where the server cannot
 keep it (it is asked), the mailbox failures when it cannot be asked. A change **leaves the marks
 already made as they are**, and changes what some rule sets mean: the account's, and those for all
@@ -632,7 +634,7 @@ Under `/api/v1`, signed-in user's own data only (another user's id is a 404).
 
 | Route | Does |
 | --- | --- |
-| `GET /accounts/{id}/handled` | What the account keeps [Handled](#handled) as, and the rule sets whose meaning follows it: `{"mark", "rule_sets": [{"id", "account_id", "name", "enabled"}]}` |
+| `GET /accounts/{id}/handled` | What the account keeps [Handled](#handled) as, what its server can keep it as (`kinds`: `star`, `keyword`, `label`; null when it could not be asked), and the rule sets whose meaning follows it: `{"mark", "kinds", "rule_sets": [{"id", "account_id", "name", "enabled"}]}` |
 | `PUT /accounts/{id}/handled` | `{"mark", "rule_sets": [ids]}`: the mark, and the rule sets the user was shown; not for tokens |
 | `GET /accounts/{id}/folders` | An account's folders, for the folder picker (`[{"path": [segments]}]`) |
 | `GET`, `PUT /accounts/{id}/filter-settings` | Read, set *Run filters* (`{"run_filters": bool}`) |

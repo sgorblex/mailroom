@@ -113,7 +113,7 @@ function stubApi(
   initial: StoredAccount[] = [WORK],
   autoconfig: Autoconfig = NOTHING_FOUND,
   quota: QuotaAnswer = NO_QUOTA,
-  handled: { ruleSets?: HandledRuleSet[]; next?: HandledRuleSet[] } = {},
+  handled: { ruleSets?: HandledRuleSet[]; next?: HandledRuleSet[]; kinds?: string[] } = {},
 ): ReturnType<typeof vi.fn> {
   let accounts = initial.map((account) => ({ ...account }))
   let ruleSets = handled.ruleSets ?? []
@@ -181,7 +181,7 @@ function stubApi(
       return Promise.resolve(quota(account))
     }
     if (rest === '/handled' && method === 'GET') {
-      return Promise.resolve(json(200, { mark: account.handled ?? 'star', rule_sets: ruleSets }))
+      return Promise.resolve(json(200, { mark: account.handled ?? 'star', kinds: handled.kinds ?? null, rule_sets: ruleSets }))
     }
     if (rest === '/handled' && method === 'PUT') {
       const mark = body['mark'] as string
@@ -198,7 +198,7 @@ function stubApi(
         return Promise.resolve(json(409, { detail: { code: 'handled_rule_sets', message: 'Check again.' } }))
       }
       account.handled = mark
-      return Promise.resolve(json(200, { mark, rule_sets: ruleSets }))
+      return Promise.resolve(json(200, { mark, kinds: handled.kinds ?? null, rule_sets: ruleSets }))
     }
     if (rest === '/filter-settings' && method === 'PUT') {
       account.run_filters = body['run_filters'] as boolean
@@ -399,6 +399,22 @@ describe('Accounts settings', () => {
     expect(await within(form).findByRole('alert')).toHaveTextContent('That name cannot be used')
     await userEvent.click(within(form).getByRole('button', { name: 'Cancel' }))
     expect(screen.getByText('Handled is the keyword $MailroomSort.')).toBeInTheDocument()
+  })
+
+  it('offers only what the server can keep Handled as, saying why', async () => {
+    stubApi([WORK], NOTHING_FOUND, NO_QUOTA, { kinds: ['star', 'keyword'] })
+    renderSettings('/settings/accounts/1')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Change what work keeps Handled as' }))
+    const form = screen.getByRole('form', { name: 'What work keeps Handled as' })
+    const label = within(form).getByRole('radio', { name: 'Gmail label' })
+    await waitFor(() => {
+      expect(label).toBeDisabled()
+    })
+    expect(label).toHaveAccessibleDescription('Only Gmail keeps labels.')
+    expect(within(form).getByRole('radio', { name: 'Keyword' })).toBeEnabled()
+    expect(within(form).getByRole('radio', { name: 'Star' })).toBeChecked()
+    await expectNoAxeViolations()
   })
 
   it('says when there are no accounts yet', async () => {

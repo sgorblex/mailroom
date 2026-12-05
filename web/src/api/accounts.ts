@@ -1,6 +1,9 @@
 import { z } from 'zod'
+
 import { apiDelete, apiGetJson, apiPostJson, apiPutJson } from './http.ts'
 
+/** What an account can keep the Handled mark as (`@/accounts/handled.ts`). */
+export const HANDLED_KINDS = ['star', 'keyword', 'label'] as const
 export const TLS_MODES = ['implicit', 'starttls'] as const
 export const SEND_MODES = ['off', 'drafts', 'approval', 'direct'] as const
 export const ACCOUNT_COLOURS = ['slate', 'red', 'orange', 'amber', 'green', 'teal', 'sky', 'blue', 'violet', 'pink'] as const
@@ -184,6 +187,8 @@ export function listAccountKeywords(signal?: AbortSignal): Promise<AccountKeywor
 
 const handledSettingSchema = z.object({
   mark: z.string(),
+  /** What the account's server can keep Handled as; `null` when it could not be asked. */
+  kinds: z.array(z.enum(HANDLED_KINDS)).nullable(),
   /** The rule sets whose meaning follows it: the account's, and those for all accounts. */
   rule_sets: z.array(z.object({ id: z.number(), account_id: z.union([accountIdSchema, z.literal('all')]), name: z.string(), enabled: z.boolean() })),
 })

@@ -19,7 +19,7 @@ from mailroom.filters.service import ALL_ACCOUNTS, Accounts, check_mark, has_nod
 from mailroom.mail import service as mail_service
 from mailroom.models import Filter, RuleSet
 from mailroom.models.filters import on_chosen_folders, runs_on
-from mailroom_core.mail import HandledMark, MailError, parse_handled
+from mailroom_core.mail import HandledKind, HandledMark, MailError, parse_handled
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -41,18 +41,41 @@ class HandledRuleSet(BaseModel):
 class HandledSetting(BaseModel):
     mark: str
     """``star``, ``keyword:<name>`` or ``label:<name>``."""
+    kinds: list[HandledKind] | None
+    """What the account's server can keep Handled as, the star always; None when it could not be
+    asked (the save asks again)."""
     rule_sets: list[HandledRuleSet]
     """The account's rule sets, and those for all accounts, whose meaning follows it, enabled or
     not, oldest first."""
 
 
-def handled_setting(ctx: AppContext, db: Session, user_id: int, account_id: int) -> HandledSetting:
-    """What the account keeps Handled as, and the rule sets it gives its meaning."""
+def handled_setting(
+    ctx: AppContext, db: Session, user_id: int, account_id: int, *, via: Via = "web"
+) -> HandledSetting:
+    """What the account keeps Handled as, what its server can keep it as, and the rule sets it
+    gives its meaning."""
     require_account(ctx, user_id, account_id)
+    mark = str(handled_mark(db, user_id, account_id))
+    rule_sets = _rule_sets(db, user_id, account_id)
+    db.commit()  # not idle in a transaction while the mailbox answers
     return HandledSetting(
-        mark=str(handled_mark(db, user_id, account_id)),
-        rule_sets=_rule_sets(db, user_id, account_id),
+        mark=mark, kinds=handled_kinds(ctx, user_id, account_id, via), rule_sets=rule_sets
     )
+
+
+def handled_kinds(
+    ctx: AppContext, user_id: int, account_id: int, via: Via
+) -> list[HandledKind] | None:
+    """What the account's server can keep Handled as (``check_mark``'s rules): a label on Gmail,
+    a keyword where keywords are kept, the star everywhere. None when the server cannot be
+    asked."""
+    try:
+        if mail_service.gmail(ctx, user_id, account_id, via=via):
+            return ["star", "label"]
+        kept = mail_service.keywords(ctx, user_id, account_id, via=via)
+    except Refusal:
+        return None
+    return ["star", "keyword"] if kept else ["star"]
 
 
 def change_handled(
@@ -94,7 +117,7 @@ def change_handled(
             "kind": mark.kind,
         },
     )
-    return handled_setting(ctx, db, user_id, account_id)
+    return handled_setting(ctx, db, user_id, account_id, via=via)
 
 
 def _parsed(text: str) -> HandledMark:

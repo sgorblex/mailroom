@@ -454,8 +454,9 @@ After this milestone, to design first (to place in a later milestone):
       finer age is checked after the server's search.
 - [x] **One spam filter** — *Filter for spam* adds the sender to one filter rather than one filter
       per address (today's merged into it once); its page removes single addresses.
-- [ ] **Handled as the server allows** — only the handled modes an account's server supports
-      offered; and a user setting ordering the modes, the first the server supports applied.
+- [ ] **Handled as the server allows**:
+  - [x] only the handled modes an account's server supports offered;
+  - [ ] a user setting ordering the modes, the first the server supports applied.
 - [ ] **Sending address from any account** — the composer's From lists every account's identities,
       defaulting to the one the replied message was sent to, else the selected account's.
 - [ ] **Rename an attachment** — in the composer, without uploading it again.

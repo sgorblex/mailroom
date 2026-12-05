@@ -437,6 +437,10 @@
         "keyword": "Un segno a parte, sui server che conservano le keyword.",
         "label": "Un'etichetta a parte, su Gmail: creata al primo uso e lasciata fuori dalla scelta delle cartelle."
       },
+      "unsupported": {
+        "keyword": "Il server di questo account non conserva keyword.",
+        "label": "Solo Gmail conserva le etichette."
+      },
       "keywordName": "Keyword",
       "labelName": "Etichetta",
       "ruleSets": "Salvando cambia su cosa agiscono queste regole:",

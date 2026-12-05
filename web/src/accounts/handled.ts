@@ -1,8 +1,8 @@
-import type { Account } from '@/api/accounts.ts'
+import { HANDLED_KINDS, type Account } from '@/api/accounts.ts'
 
+export { HANDLED_KINDS }
 /** What an account keeps the Handled mark as; the star where it chose nothing else. */
-export type HandledKind = 'star' | 'keyword' | 'label'
-export const HANDLED_KINDS: readonly HandledKind[] = ['star', 'keyword', 'label']
+export type HandledKind = (typeof HANDLED_KINDS)[number]
 
 /** The name a keyword or a label starts with, until another is written. */
 export const HANDLED_NAMES: Record<Exclude<HandledKind, 'star'>, string> = {
