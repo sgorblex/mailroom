@@ -34,6 +34,7 @@ import { useFolders } from './folders.ts'
 import { filterErrorMessage } from './messages.ts'
 import { MutedThreads } from './muted-threads.tsx'
 import { mutedQuery, ruleSetsKey, ruleSetsQuery } from './queries.ts'
+import { ImportFiltersDialog } from './import-filters.tsx'
 import { RuleSetForm } from './rule-set-form.tsx'
 import { FILTERS_NS } from './i18n.ts'
 
@@ -419,6 +420,8 @@ function RuleSets({
   const listedHere = query.data
   const reload = (): void => void query.refetch()
   const [adding, setAdding] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const accountName = useAccounts().data?.find((account) => account.id === owner)?.display_name ?? ''
   const own = useRef<HTMLButtonElement>(null)
   const addTrigger = given ?? own
   useEffect(() => {
@@ -489,17 +492,42 @@ function RuleSets({
           }}
         />
       ) : found === null && (
-        <Button
-          ref={addTrigger}
-          variant="outline"
-          className="self-start"
-          aria-label={addLabel}
-          onClick={() => {
-            setAdding(true)
+        <div className="flex flex-wrap gap-2">
+          <Button
+            ref={addTrigger}
+            variant="outline"
+            aria-label={addLabel}
+            onClick={() => {
+              setAdding(true)
+            }}
+          >
+            {t('filters.ruleSet.add')}
+          </Button>
+          {owner !== ALL_ACCOUNTS && (
+            <Button
+              variant="ghost"
+              aria-label={t('filters.import.buttonLabel', { account: accountName })}
+              onClick={() => {
+                setImporting(true)
+              }}
+            >
+              {t('filters.import.button')}
+            </Button>
+          )}
+        </div>
+      )}
+      {importing && owner !== ALL_ACCOUNTS && (
+        <ImportFiltersDialog
+          accountId={owner}
+          accountName={accountName}
+          onImported={(created) => {
+            reload()
+            void navigate({ to: '/filters/$ruleSetId', params: { ruleSetId: String(created.id) } })
           }}
-        >
-          {t('filters.ruleSet.add')}
-        </Button>
+          onCancel={() => {
+            setImporting(false)
+          }}
+        />
       )}
     </>
   )

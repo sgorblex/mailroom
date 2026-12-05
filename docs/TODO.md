@@ -522,7 +522,7 @@ Agreed on 2026-11-25: a PWA first, a native shell only if it falls short. Push c
 #### 15. Integrations
 
 - [ ] **Calendar invites** — an `.ics` invite shown as a card, with Accept, Tentative and Decline.
-- [ ] **Filter import** — Sieve scripts and Thunderbird filters turned into rule sets.
+- [x] **Filter import** — Sieve scripts and Thunderbird filters turned into rule sets.
 - [ ] **Contacts over CardDAV** (later) — the user's address book for autocomplete and sender names.
 - [ ] **Remote image proxy** (maybe) — allowed remote images fetched through the server, so the
       sender never sees the user's address or when they read. Its security comes first: no

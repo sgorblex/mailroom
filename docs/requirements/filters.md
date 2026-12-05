@@ -552,6 +552,61 @@ the same login are not told apart. `version` is raised when a reader of the last
 next (2: `sources`, a rule set on chosen folders reading as one for all accounts to a reader of 1).
 Only an export: nothing reads it back.
 
+### Import
+
+Another mail client's filters come in as one rule set of an account: a **Sieve** script (Roundcube,
+Fastmail, Proton, Nextcloud Mail and most servers keep filters so; RFC 5228 with `fileinto`,
+`imap4flags`, `body`, `regex`) or **Thunderbird**'s `msgFilterRules.dat` (an IMAP account's, in the
+profile under `ImapMail`). Code: `backend/mailroom/filters/imports/`.
+
+- **Preview first.** `POST /accounts/{id}/filters/import-draft` (`{"format": "sieve" |
+  "thunderbird", "text"}`, at most 256 KB) reads the text and stores nothing: `{"filters": [{"name",
+  "enabled", "spec", "left_out", "missing_folders"}], "skipped": [{"name", "code", "reason"}]}`.
+  Each spec is checked as an added filter's is, a refusal (`public_provider_domain`…) skipping it
+  with its code; a rule using what no filter can say is skipped with `unsupported` and what it is
+  (`a size test`, `a move to a local folder`), one doing nothing a filter does with `no_action`;
+  past 100 filters, the rest with `too_many_filters`. A script giving more than 500 rules is
+  refused (`import_unreadable`).
+  `missing_folders` names the folders a filter moves to that the account does not list.
+- **Then create.** `POST /accounts/{id}/filters/import` (the same and `"name"`) creates the draft's
+  filters, in order, as one rule set on the account's INBOX, `automatic` and **disabled**, at once:
+  the user checks it, dry runs it and turns it on. `nothing_to_import` when no filter could be read;
+  `import_unreadable` (`400`, the parser's complaint) for a text that is not the format named.
+- **Sieve.** Each `if`/`elsif`/`else` branch is a filter, an `elsif` holding only where the tests
+  before it did not, nested `if`s joined with theirs; actions outside any `if` are a filter of their
+  own. A test no filter can say leaves out its branch and the branches after it. A `stop` keeps
+  the filters after it off the mail its branch took (nothing to do after a move, which takes the
+  mail away; after a `stop` outside any test, nothing follows). Roundcube's `# rule:[name]` names
+  them (an `elsif`: `<name>, otherwise`, then `(2)`…), else `Sieve rule <n>`; its disabled rule
+  (`if false # …`) comes in disabled, and stops nothing. Tests: `address`, `header`, `envelope`
+  on From, To, Cc, Bcc, Subject and List-Id with `:is`, `:contains`, `:matches` (a case-blind
+  wildcard pattern) and `:regex` (one that does not compile alone is left out), and for
+  `address` and `envelope` `:domain` and `:localpart`; a `header` test on From but `:is` reads the
+  sender's name too (`from_matches_name`); `envelope` is read as the From and To headers, so mail
+  reaching an alias by the envelope alone is missed. A List-Id test is `list_is`, `:contains` only
+  with a whole identifier. `body` with `:contains`, `:regex`, or `:matches` open at both ends (the
+  body is searched anywhere). `allof`, `anyof`, `not`, `true`, `false`. Comparisons are
+  case-blind: a case-sensitive comparator (`i;octet`), `:user`/`:detail`, `exists`, `size`, dates
+  and variables are left out. Actions: `fileinto` (`move_to`, the name taken as the account lists
+  it, in any case, else split on its delimiter; `:copy` left out), `discard` (`trash`),
+  `addflag`/`setflag` `\Seen`, `\Flagged`, `\Answered`; `keep` and `require` are nothing to do;
+  any other (`redirect`, `vacation`, `reject`) is `left_out`, the filter keeping the rest.
+- **Thunderbird.** Each filter is one, `enabled="no"` coming in disabled, as one Thunderbird runs
+  only by hand (its `type` without new mail or periodic runs); its condition's terms are
+  joined all by `AND` or all by `OR`, as Thunderbird writes them. Terms: From, To, Cc, Bcc, To or Cc,
+  All addresses (From or any recipient), Subject, Body (contains and doesn't contain only), a
+  `"List-Id"` header (is, or contains a whole identifier), with contains, doesn't contain, is,
+  isn't, begins with, ends with (case-blind; From but is reads the sender's name too); age in days
+  greater or less than
+  (`older_than_days`). Actions: Move to folder on an IMAP account (`move_to`, the URI's path after
+  the server: a move to a local folder is not one), Mark read, Mark unread, Mark flagged (`star`),
+  Delete (`trash`), a junk score of 100 (`junk`); Stop execution is nothing to do; any other
+  (Forward, Reply, Copy to folder, tags) is `left_out`.
+
+The web app's **Import filters**, beside an account's **Add a rule set**, picks the format, a file
+or pasted text, shows the preview (each filter worded, what it leaves out, missing folders, the
+rules not imported with why) and creates the rule set under the name given, then opens it.
+
 ## Data model
 
 Schema `app`; every row belongs to the user who owns the account.
@@ -583,6 +638,8 @@ Under `/api/v1`, signed-in user's own data only (another user's id is a 404).
 | `GET`, `PUT /accounts/{id}/filter-settings` | Read, set *Run filters* (`{"run_filters": bool}`) |
 | `GET /filters/schema` | The filter spec's JSON Schema (`json_schema()`), without `in_thread` |
 | `POST /filters/draft-from-search` | A [draft](#filter-drafts) from a search's body: `{"spec", "dropped"}` |
+| `POST /accounts/{id}/filters/import-draft` | What an [import](#import) would create; stores nothing; not for tokens |
+| `POST /accounts/{id}/filters/import` | [Import](#import): a new disabled rule set on the account's INBOX; not for tokens |
 | `GET`, `POST /accounts/{id}/rule-sets` | List (oldest first, each with its `filters` as `{"name", "enabled", "spec"}`, in order), create an account's rule sets; `{id}` `all`: the rule sets for all accounts (`account_id` `"all"` in the answer) |
 | `GET`, `PATCH`, `DELETE /rule-sets/{id}` | Read (with its filters), edit, remove a rule set |
 | `POST /rule-sets/{id}/filters` | Add a filter (at the end) |
@@ -615,6 +672,8 @@ An unknown or foreign id is a `404` with a plain `detail` (`"No such rule set"`)
   that is not another of the user's (or in a rule set for all accounts); turning a rule set on,
   the same for its enabled filters;
 - adding a filter: `400` `too_many_filters` when the rule set already holds 100;
+- an import: `400` `import_unreadable` for a text that is not the format named, `nothing_to_import`
+  when none of its filters can be brought in;
 - *Run now*: `400` `run_filters_off` while the account's *Run filters* is off (every account's,
   for a rule set for all accounts), `400` `rule_set_disabled`, `409` `run_pending` while a run of
   that rule set is still waiting on each account;

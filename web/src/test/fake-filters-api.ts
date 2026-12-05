@@ -93,6 +93,8 @@ export interface FakeState {
   messageDrafts?: Record<string, Body>
   /** What `POST /filters/draft-from-search` answers. */
   searchDraft?: Body
+  /** What `POST /accounts/{id}/filters/import-draft` answers; `POST …/filters/import` creates its filters. */
+  importDraft?: { filters: { name: string; enabled: boolean; spec: Body; left_out: string[]; missing_folders: string[][] }[]; skipped: Body[] }
   /** What `GET /mail/muted` lists, each as the API answers it. */
   muted?: Body[]
   /** Requests (`"<METHOD> <path>"`) answered with this status and body instead. */
@@ -187,6 +189,28 @@ export function stubFiltersApi(state: FakeState): Mock {
     if (match !== null) {
       const draft = state.messageDrafts?.[decodeURIComponent(match[1] ?? '')]
       return Promise.resolve(draft === undefined ? notFound() : json(200, draft))
+    }
+    match = /^\/api\/v1\/accounts\/(\d+)\/filters\/(import-draft|import)$/.exec(path)
+    if (match !== null && method === 'POST' && state.importDraft !== undefined) {
+      if (match[2] === 'import-draft') {
+        return Promise.resolve(json(200, state.importDraft))
+      }
+      const created: FakeRuleSet = {
+        id: (nextId += 1),
+        account_id: Number(match[1]),
+        folder: ['INBOX'],
+        sources: null,
+        name: String(fields['name']),
+        trigger: 'automatic',
+        interval_minutes: null,
+        marker: 'none',
+        enabled: false,
+      }
+      state.ruleSets.push(created)
+      state.importDraft.filters.forEach((filter, position) => {
+        state.filters.push({ id: (nextId += 1), rule_set_id: created.id, position, name: filter.name, enabled: filter.enabled, spec: filter.spec })
+      })
+      return Promise.resolve(json(201, withFilters(created)))
     }
     match = /^\/api\/v1\/accounts\/([^/]+)\/(folders|rule-sets)$/.exec(path)
     if (match !== null) {
