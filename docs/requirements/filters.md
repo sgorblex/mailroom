@@ -23,11 +23,11 @@ in the browser, tried with a dry run, and run by the worker. Product scope:
   index does not keep, of an account whose server is not known to offer CONDSTORE, no
   HIGHESTMODSEQ having been read of any of its folders): there only its new mail is seen, which
   the web's line on the trigger then says. A `scheduled` rule set with filters, none of whose
-  criteria reads a message's age (`older_than`, `older_than_days`, anywhere in it, disabled
-  filters included), and that would miss no mark, is offered a switch to *Automatic*: its matches
-  change only when its mail does, so it needs no schedule. The web only offers it; the user's
-  click switches it, and *Keep the schedule* stops the offer for that rule set
-  (`schedule_kept`).
+  criteria reads a message's age (`older_than`, `older_than_days`, `older_than_age`, anywhere in
+  it, disabled filters included), and that would miss no mark, is offered a switch to
+  *Automatic*: its matches change only when its mail does, so it needs no schedule. The web only
+  offers it; the user's click switches it, and *Keep the schedule* stops the offer for that rule
+  set (`schedule_kept`).
 
   An `automatic` rule set turned on (on the web, by `rule_set_enable` or by an API token), or
   switched to `automatic` from another trigger while enabled (on the web, or by an agent turning a
@@ -83,6 +83,10 @@ in the browser, tried with a dry run, and run by the worker. Product scope:
   message view's text when the text names another host; the first 2 million characters).
   Attached messages and named files are not the body. `older_than_days` counts calendar days
   back from today in the user's time zone (UTC until they set one), in a run and a dry run alike.
+  `older_than_age` is to the minute: `amount` `minutes` or `hours` before the run, against the
+  message's Date (none, no match); IMAP searches whole days, so the server's search only narrows
+  the candidates and the age is checked on the fetched headers. The schedule sets how soon after
+  that age a message is acted on.
   The `*_is` address criteria compare the whole address, ignoring case; the `*_contains` criteria
   ignore case too. `body_contains` alone is the server's search of the whole body; combined with
   a criterion that needs the message fetched (a pattern, `subject_is`, an `*_is` address, or a

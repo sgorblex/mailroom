@@ -43,7 +43,7 @@ from mailroom_core.filters.criteria.address import (
 )
 from mailroom_core.filters.criteria.body import BodyContains, BodyMatches
 from mailroom_core.filters.criteria.criterion import Anything, Criterion
-from mailroom_core.filters.criteria.date import OlderThan, OlderThanDays
+from mailroom_core.filters.criteria.date import OlderThan, OlderThanAge, OlderThanDays
 from mailroom_core.filters.criteria.flags import (
     HasFlag,
     IsAnswered,
@@ -159,6 +159,7 @@ __all__ = [
     "NoOp",
     "NotSerializableError",
     "OlderThan",
+    "OlderThanAge",
     "OlderThanDays",
     "Path",
     "Q",

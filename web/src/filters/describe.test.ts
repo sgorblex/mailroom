@@ -30,6 +30,17 @@ describe('describeSpec', () => {
     expect(summary(always)).toBe('For every message, move to A / B')
   })
 
+  it('words an age in minutes or hours in its unit', () => {
+    const age = (amount: number, unit: string) => ({
+      criterion: { type: 'older_than_age', args: { amount, unit } },
+      action: { type: 'junk' },
+    })
+    expect(summary(age(1, 'minutes'))).toBe('If older than 1 minute, move to junk')
+    expect(summary(age(10, 'minutes'))).toBe('If older than 10 minutes, move to junk')
+    expect(summary(age(2, 'hours'))).toBe('If older than 2 hours, move to junk')
+    expect(summary(age(1, 'hours'), 'it')).toContain('ha più di 1 ora')
+  })
+
   it('tells choices from typed text by the schema, not by their case', () => {
     expect(
       summary({

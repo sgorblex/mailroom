@@ -3,7 +3,7 @@ one); skipped without it."""
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from email.message import EmailMessage
 from email.utils import format_datetime
 from typing import TYPE_CHECKING, Any
@@ -315,3 +315,29 @@ def test_older_than_days_counts_from_the_users_today(
 
     assert matched("Pacific/Kiritimati") == 1
     assert matched("Pacific/Pago_Pago") == 0
+
+
+def test_older_than_age_checks_the_minutes_on_the_server_s_mail(
+    user_client: TestClient, mailbox: Mailbox, account: int
+) -> None:
+    """The server's search narrows by day; the age to the minute is read from each Date."""
+    now = datetime.now(UTC)
+    for minutes, subject in ((30, "Half an hour"), (5, "Five minutes")):
+        mail = EmailMessage()
+        mail["From"] = SHOP
+        mail["Subject"] = subject
+        # Its own zone far ahead: the day it names is UTC's next one.
+        mail["Date"] = format_datetime(
+            (now - timedelta(minutes=minutes)).astimezone(ZoneInfo("Pacific/Kiritimati"))
+        )
+        mail.set_content("Hello.\n")
+        mailbox.append_raw("INBOX", mail.as_bytes())
+    rule_set_id = user_client.post(f"/api/v1/accounts/{account}/rule-sets", json=rule_set()).json()[
+        "id"
+    ]
+    spec = {
+        "criterion": {"type": "older_than_age", "args": {"amount": 10, "unit": "minutes"}},
+        "action": {"type": "mark_as_read"},
+    }
+    add_filter(user_client, rule_set_id, "Ten minutes", spec)
+    assert len(dry_run_of(user_client, rule_set_id)["result"]["filters"][0]["matched"]) == 1

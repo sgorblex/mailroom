@@ -432,6 +432,42 @@
             "args"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "enum": [
+                "older_than_age"
+              ]
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "amount": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000
+                },
+                "unit": {
+                  "enum": [
+                    "minutes",
+                    "hours"
+                  ]
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "amount",
+                "unit"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "args"
+          ],
+          "additionalProperties": false
         }
       ]
     },

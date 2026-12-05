@@ -44,7 +44,7 @@ from mailroom_core.filters.criteria.address import (
 )
 from mailroom_core.filters.criteria.body import BodyContains, BodyMatches
 from mailroom_core.filters.criteria.criterion import Anything, Criterion
-from mailroom_core.filters.criteria.date import OlderThan, OlderThanDays
+from mailroom_core.filters.criteria.date import OlderThan, OlderThanAge, OlderThanDays
 from mailroom_core.filters.criteria.flags import (
     HasFlag,
     IsAnswered,
@@ -111,6 +111,8 @@ CRITERIA: list[Criterion] = [
     ListIs("news.example.com"),
     OlderThan(date(2025, 1, 31)),
     OlderThanDays(30),
+    OlderThanAge(10, "minutes"),
+    OlderThanAge(2, "hours"),
     SubjectContains("Invoice"),
     SubjectIs("Weekly digest"),
     SubjectMatches(r"\[Preview\] .*"),
@@ -551,6 +553,10 @@ class TestLoadErrors:
             {"type": "older_than_days", "args": {"days": -1}},
             {"type": "older_than_days", "args": {"days": 36501}},
             {"type": "older_than_days", "args": {"days": "7"}},
+            {"type": "older_than_age", "args": {"amount": 0, "unit": "minutes"}},
+            {"type": "older_than_age", "args": {"amount": 100001, "unit": "hours"}},
+            {"type": "older_than_age", "args": {"amount": 5, "unit": "days"}},
+            {"type": "older_than_age", "args": {"amount": 5}},
             {"and": []},
             {"and": [{"type": "is_read"}], "or": [{"type": "is_read"}]},
             {"seq": [{"type": "star"}]},
