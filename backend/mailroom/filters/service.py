@@ -12,7 +12,7 @@ import logging
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Annotated, Any, Final, Literal
 
-from pydantic import BaseModel, BeforeValidator, Field, field_validator
+from pydantic import BaseModel, BeforeValidator, Field, field_validator, model_validator
 from sqlalchemy import exists, func, or_, select
 
 from mailroom.accounts import app_data
@@ -43,8 +43,17 @@ from mailroom.filters.transfers import (
 )
 from mailroom.filters.wake import SOME_MARK, concerns
 from mailroom.mail import service as mail_service
-from mailroom.models import Filter, FilterRun, MailIndexFolder, RuleFolderStatus, RuleSet
+from mailroom.models import (
+    Filter,
+    FilterRun,
+    MailIndexFolder,
+    RuleFolderStatus,
+    RuleSet,
+    RuleSetFolder,
+)
+from mailroom.models.filters import NO_CHOSEN_FOLDERS, on_chosen_folders, runs_on
 from mailroom.worker.tasks import queue_rule_folder_check, queue_run
+from mailroom_core.config import MAX_SAFE_INTEGER
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -86,14 +95,33 @@ Run filters is on, on INBOX only (``RuleSet.account_id`` null)."""
 Accounts = int | Literal["all"]
 """An account id, or ``ALL_ACCOUNTS``."""
 INBOX: Final = ("INBOX",)
+MAX_CHOSEN_FOLDERS: Final = 50
+"""Folders a rule set on chosen folders runs on, at most."""
+
+
+Folder = Annotated[list[Segment], Field(min_length=1, max_length=32)]
+"""Path segments, as the REST folder picker lists them (``account_folders``) and MCP's
+``folders_list`` gives them as ``segments``: mailroom-core's LIST through ``mailroom.mail.service``,
+split on the server's delimiter."""
+
+
+class ChosenFolder(BaseModel):
+    """A folder of one of the user's accounts that a rule set on chosen folders runs on."""
+
+    account_id: Annotated[int, Field(ge=1, le=MAX_SAFE_INTEGER)]
+    folder: Folder
+
+
+ChosenFolders = Annotated[list[ChosenFolder], Field(min_length=1, max_length=MAX_CHOSEN_FOLDERS)]
 
 
 class RuleSetFields(BaseModel):
     name: Name
-    folder: list[Segment] = Field(min_length=1, max_length=32)
-    """Path segments, as the REST folder picker lists them (``account_folders``) and MCP's
-    ``folders_list`` gives them as ``segments``: mailroom-core's LIST through
-    ``mailroom.mail.service``, split on the server's delimiter."""
+    folder: Folder | None = None
+    """The folder of the account, or INBOX for all accounts. Required but with ``sources``."""
+    sources: ChosenFolders | None = None
+    """For ``all`` in place of the account, in place of ``folder``: the folders of any of the
+    user's accounts the rule set runs on, each on its own."""
     trigger: Trigger
     interval_minutes: IntervalMinutes | None = None
     """``scheduled`` only, and required there."""
@@ -101,12 +129,21 @@ class RuleSetFields(BaseModel):
     """``handled`` only where the account's server can keep its mark (``handled_unsupported``)."""
     enabled: bool = False
 
+    @model_validator(mode="after")
+    def _one_place(self) -> RuleSetFields:
+        if (self.folder is None) == (self.sources is None):
+            msg = "give folder, or sources for a rule set on chosen folders"
+            raise ValueError(msg)
+        return self
+
 
 class RuleSetPatch(BaseModel):
     """Only the fields present change. Leaving ``scheduled`` drops the interval."""
 
     name: Name | None = None
-    folder: list[Segment] | None = Field(default=None, min_length=1, max_length=32)
+    folder: Folder | None = None
+    sources: ChosenFolders | None = None
+    """A rule set on chosen folders' new list of them."""
     trigger: Trigger | None = None
     interval_minutes: IntervalMinutes | None = None
     marker: Marker | None = None
@@ -136,8 +173,11 @@ class FilterOut(FilterRowOut):
 class RuleSetOut(BaseModel):
     id: int
     account_id: Accounts
-    """``all`` for a rule set run on every account whose Run filters is on."""
+    """``all`` for a rule set run on every account whose Run filters is on, or on chosen folders."""
     folder: list[str]
+    """Empty for a rule set on chosen folders."""
+    sources: list[ChosenFolder] | None = None
+    """The folders of a rule set on chosen folders; None for any other."""
     name: str
     trigger: Trigger
     interval_minutes: int | None
@@ -206,6 +246,8 @@ class RunOut(BaseModel):
     rule_set_id: int
     account_id: int
     """The account it ran on: its rule set's, or one of an all-accounts rule set's."""
+    folder: list[str] | None
+    """For a rule set on chosen folders, the folder it ran on; null for any other rule set."""
     trigger: RunTrigger
     cause: RunCause | None
     """What queued it (``FilterRun.cause``); null for a Run now or dry run older than it."""
@@ -226,7 +268,13 @@ class RunOut(BaseModel):
 
 
 def _rule_set_out(rule_set: RuleSet) -> RuleSetOut:
-    return RuleSetOut.model_validate(rule_set, from_attributes=True)
+    out = RuleSetOut.model_validate(rule_set, from_attributes=True)
+    if on_chosen_folders(rule_set):
+        out.sources = [
+            ChosenFolder(account_id=chosen.account_id, folder=chosen.folder)
+            for chosen in rule_set.chosen
+        ]
+    return out
 
 
 def _filters_out(db: Session, rows: Sequence[Filter]) -> list[FilterOut]:
@@ -266,9 +314,26 @@ def _detail(db: Session, rule_set: RuleSet) -> RuleSetDetail:
 
 def _misses_marks(db: Session, rule_set: RuleSet, specs: Sequence[dict[str, Any]]) -> bool:
     """``RuleSetDetail.automatic_misses_marks``: the folder's marks are seen by the index's sync
-    (its rows' flags), by INBOX's watch, or by the status check's HIGHESTMODSEQ, else not at all."""
-    account_id, folder = rule_set.account_id, list(rule_set.folder)
-    if account_id is None or (len(folder) == 1 and folder[0].upper() == "INBOX"):
+    (its rows' flags), by INBOX's watch, or by the status check's HIGHESTMODSEQ, else not at all.
+    On chosen folders, whether it would on one of them."""
+    if on_chosen_folders(rule_set):
+        return any(
+            _folder_misses_marks(db, rule_set, specs, chosen.account_id, list(chosen.folder))
+            for chosen in rule_set.chosen
+        )
+    if rule_set.account_id is None:
+        return False
+    return _folder_misses_marks(db, rule_set, specs, rule_set.account_id, list(rule_set.folder))
+
+
+def _folder_misses_marks(
+    db: Session,
+    rule_set: RuleSet,
+    specs: Sequence[dict[str, Any]],
+    account_id: int,
+    folder: list[str],
+) -> bool:
+    if len(folder) == 1 and folder[0].upper() == "INBOX":
         return False
     if not concerns(SOME_MARK, rule_set, specs, handled_mark(db, rule_set.user_id, account_id)):
         return False
@@ -386,17 +451,20 @@ def check_mark(ctx: AppContext, user_id: int, account_id: int, mark: HandledMark
 
 
 def check_handled_kept(
-    ctx: AppContext, db: Session, user_id: int, account_id: int | None, via: Via
+    ctx: AppContext, db: Session, user_id: int, account_id: int | frozenset[int] | None, via: Via
 ) -> None:
     """Refuse (``check_mark``) Handled, as a marker or an action, on an account whose server cannot
-    keep it as the account does. One for all accounts takes it: where a server cannot keep it,
-    it matches nothing there, and a filter marking it fails there."""
+    keep it as the account does: the rule set's own, or each of a rule set on chosen folders
+    (``runs_on``). One for all accounts takes it: where a server cannot keep it, it matches
+    nothing there, and a filter marking it fails there."""
     if account_id is None:
         return
-    mark = handled_mark(db, user_id, account_id)
+    accounts = sorted(account_id) if isinstance(account_id, frozenset) else [account_id]
+    marks = {each: handled_mark(db, user_id, each) for each in accounts}
     # Not idle in a transaction, a row locked, while the mailbox answers.
     db.commit()
-    check_mark(ctx, user_id, account_id, mark, via)
+    for each, mark in marks.items():
+        check_mark(ctx, user_id, each, mark, via)
 
 
 def check_to_sort(ctx: AppContext, user_id: int, account_id: int, via: Via) -> None:
@@ -437,7 +505,7 @@ def _check_marking(
     ctx: AppContext,
     db: Session,
     user_id: int,
-    account_id: int | None,
+    account_id: int | frozenset[int] | None,
     marking: frozenset[str],
     via: Via,
 ) -> None:
@@ -447,12 +515,27 @@ def _check_marking(
         if account_id is None:
             raise _to_sort_all_accounts()
         db.commit()  # as above
-        check_to_sort(ctx, user_id, account_id, via)
+        for each in sorted(account_id) if isinstance(account_id, frozenset) else [account_id]:
+            check_to_sort(ctx, user_id, each, via)
 
 
 def _to_sort_all_accounts() -> Refusal:
     msg = "To sort is kept per account: a rule set for all accounts takes Handled instead."
     return Refusal("invalid", "to_sort_unsupported", msg)
+
+
+def _chosen(accounts: UserAccounts, sources: Sequence[ChosenFolder]) -> list[RuleSetFolder]:
+    """The folders of a rule set on chosen folders, each of an account among the user's
+    (``account_among``), INBOX in capitals, each once, in the order given."""
+    chosen: dict[tuple[int, tuple[str, ...]], RuleSetFolder] = {}
+    for source in sources:
+        account_among(accounts, source.account_id)
+        folder = _folded(source.folder)
+        chosen.setdefault(
+            (source.account_id, tuple(folder)),
+            RuleSetFolder(account_id=source.account_id, folder=folder),
+        )
+    return list(chosen.values())
 
 
 def _inbox_only(folder: Sequence[str]) -> list[str]:
@@ -642,21 +725,34 @@ def add_rule_set(
     *,
     via: Via = "web",
 ) -> RuleSetDetail:
-    """A rule set on a folder of the account, or on INBOX of every account (``ALL_ACCOUNTS``:
-    ``all_accounts_inbox_only`` for another folder). A ``handled`` marker is checked
+    """A rule set on a folder of the account, on INBOX of every account (``ALL_ACCOUNTS``:
+    ``all_accounts_inbox_only`` for another folder), or with ``ALL_ACCOUNTS`` and ``sources`` on
+    those folders of the user's accounts (``_chosen``). A ``handled`` marker is checked
     (``check_handled_kept``)."""
     account_id = account if isinstance(account, int) else None
     if account_id is not None:
+        loaded = None
         require_account(ctx, user_id, account_id)
     else:
         _require_every_account(ctx)
+        loaded = ctx.accounts(user_id)
     check_schedule(fields.trigger, fields.interval_minutes)
-    values = fields.model_dump()
-    if account_id is None:
-        values["folder"] = _inbox_only(fields.folder)
+    values = fields.model_dump(exclude={"folder", "sources"})
+    chosen: list[RuleSetFolder] = []
+    if fields.sources is not None:
+        if loaded is None:
+            msg = "Only a rule set for all accounts takes sources: create it under all."
+            raise Refusal("invalid", "sources_need_all_accounts", msg)
+        chosen = _chosen(loaded, fields.sources)
+        values["folder"] = []
+    elif account_id is None:
+        values["folder"] = _inbox_only(fields.folder or [])
+    else:
+        values["folder"] = fields.folder
     if fields.marker == "handled":
-        check_handled_kept(ctx, db, user_id, account_id, via)
-    rule_set = RuleSet(user_id=user_id, account_id=account_id, **values)
+        runs = frozenset(each.account_id for each in chosen) if chosen else account_id
+        check_handled_kept(ctx, db, user_id, runs, via)
+    rule_set = RuleSet(user_id=user_id, account_id=account_id, chosen=chosen, **values)
     db.add(rule_set)
     db.commit()
     db.refresh(rule_set)
@@ -683,23 +779,41 @@ def change_rule_set(
     ``disabled_only``: refuse an enabled rule set (``refuse_enabled``). A marker changed to
     ``handled``, and an all-accounts rule set's folder, are checked as a new rule set's are;
     turning it on checks its filters' moves to another account again (``check_targets``) and
-    clears its ``disabled_reason``. An ``automatic`` one turned on, or switched to it while on,
-    runs once at once (``_run_once``)."""
+    clears its ``disabled_reason``. A rule set on chosen folders takes new ``sources``, checked
+    as a new one's are, its filters' moves and marks too (only it takes them:
+    ``not_on_chosen_folders``; nor does it take a ``folder``). An ``automatic`` one turned on, or
+    switched to it while on, runs once at once (``_run_once``)."""
     # Loaded before the rule set is locked: not to wait on a second connection while holding one.
-    targets = ctx.accounts(user_id) if patch.enabled else None
-    if patch.marker == "handled":
+    targets = ctx.accounts(user_id) if patch.enabled or patch.sources is not None else None
+    chosen = None if patch.sources is None or targets is None else _chosen(targets, patch.sources)
+    if patch.marker == "handled" or chosen is not None:
         current = _owned_for_change(ctx, db, user_id, rule_set_id, disabled_only=disabled_only)
-        account_id, marker = current.account_id, current.marker
-        if marker != "handled":
-            check_handled_kept(ctx, db, user_id, account_id, via)
+        if chosen is not None and targets is not None:
+            _check_chosen_change(ctx, db, user_id, current, chosen, targets, via)
+        runs = runs_on(current) if chosen is None else _accounts_of(chosen)
+        if (patch.marker or current.marker) == "handled" and (
+            current.marker != "handled" or chosen is not None
+        ):
+            check_handled_kept(ctx, db, user_id, runs, via)
     rule_set = _owned_for_change(ctx, db, user_id, rule_set_id, disabled_only=disabled_only)
-    changes = patch.model_dump(exclude_unset=True)
+    changes = patch.model_dump(exclude_unset=True, exclude={"sources"})
     for field in ("name", "folder", "trigger", "marker", "enabled", "schedule_kept"):
         if changes.get(field, None) is None:
             changes.pop(field, None)
+    if on_chosen_folders(rule_set) and "folder" in changes:
+        msg = "A rule set on chosen folders takes sources, not a folder."
+        raise Refusal("invalid", "on_chosen_folders", msg)
     if rule_set.account_id is None and "folder" in changes:
         changes["folder"] = _inbox_only(changes["folder"])
+    if chosen is not None:
+        # The folders kept keep their rows: a new row for one would be written before the old
+        # one is deleted, the same folder twice.
+        kept = {(row.account_id, tuple(row.folder)): row for row in rule_set.chosen}
+        rule_set.chosen = [kept.get((row.account_id, tuple(row.folder)), row) for row in chosen]
     if targets is not None and changes.get("enabled") and not rule_set.enabled:
+        if on_chosen_folders(rule_set) and not rule_set.chosen:
+            msg = "This rule set has no folder left to run on: choose one first."
+            raise Refusal("invalid", NO_CHOSEN_FOLDERS, msg)
         check_rule_set_targets(targets, rule_set, enabled_filters(db, rule_set.id))
         changes["disabled_reason"] = None
     trigger = changes.get("trigger", rule_set.trigger)
@@ -723,6 +837,34 @@ def change_rule_set(
     return _rule_set_out(rule_set)
 
 
+def _accounts_of(chosen: Sequence[RuleSetFolder]) -> frozenset[int]:
+    return frozenset(each.account_id for each in chosen)
+
+
+def _check_chosen_change(
+    ctx: AppContext,
+    db: Session,
+    user_id: int,
+    rule_set: RuleSet,
+    chosen: Sequence[RuleSetFolder],
+    accounts: UserAccounts,
+    via: Via,
+) -> None:
+    """Refuse new chosen folders for a rule set not on chosen folders (``not_on_chosen_folders``),
+    and those its filters' moves to another account or marks could not act on, as a new filter's
+    (``check_targets``, ``_check_marking``)."""
+    if not on_chosen_folders(rule_set):
+        msg = "Only a rule set on chosen folders takes sources."
+        raise Refusal("invalid", "not_on_chosen_folders", msg)
+    runs = _accounts_of(chosen)
+    specs = [row.spec for row in _filters_of(db, rule_set.id)]
+    for spec in specs:
+        check_targets(accounts, spec, runs)
+    marking = frozenset().union(*(_marking(spec) for spec in specs))
+    if marking:
+        _check_marking(ctx, db, user_id, runs, marking, via)
+
+
 def _run_once(db: Session, user_id: int, rule_set: RuleSet, via: Via) -> None:
     """Queue a run of the ``automatic`` rule set just turned on or switched to it, as a Run now (on
     each account whose Run filters is on, for all accounts): it wakes for what changes from now on,
@@ -730,15 +872,31 @@ def _run_once(db: Session, user_id: int, rule_set: RuleSet, via: Via) -> None:
     that. None where one waits already. The account's folder check is queued first: its first look
     at a folder off the index wakes the folder's rule sets as mail arriving, and done before the
     run, that wake finds the run waiting and joins it instead of running the rule set again."""
-    if rule_set.account_id is None:
-        accounts = running_accounts(db, user_id)
-    elif run_filters_on(db, user_id, rule_set.account_id):
-        accounts = [rule_set.account_id]
-    else:
-        accounts = []
-    for account_id in accounts:
+    places = _places(db, user_id, _every_place(rule_set, running_accounts(db, user_id)))
+    for account_id in dict.fromkeys(account_id for account_id, _ in places):
         queue_rule_folder_check(db, user_id, account_id)
-        queue_run(db, rule_set, account_id, "manual", cause=_cause(via))
+    for account_id, chosen in places:
+        queue_run(db, rule_set, account_id, "manual", cause=_cause(via), chosen=chosen)
+
+
+Place = tuple[int, list[str] | None]
+"""Where a run acts: an account, and for a rule set on chosen folders, the folder there."""
+
+
+def _every_place(rule_set: RuleSet, running: Sequence[int]) -> list[Place]:
+    """Every place the rule set runs on: its account, each of the ``running`` accounts (for all
+    accounts), or each chosen folder."""
+    if on_chosen_folders(rule_set):
+        return [(chosen.account_id, list(chosen.folder)) for chosen in rule_set.chosen]
+    if rule_set.account_id is None:
+        return [(account_id, None) for account_id in running]
+    return [(rule_set.account_id, None)]
+
+
+def _places(db: Session, user_id: int, places: Sequence[Place]) -> list[Place]:
+    """Those of ``places`` whose account's Run filters is on."""
+    on = app_data.run_filters_by_account(db, user_id)
+    return [(account_id, chosen) for account_id, chosen in places if on.get(account_id, False)]
 
 
 def remove_rule_set(
@@ -773,10 +931,10 @@ def add_filter(
     accounts = ctx.accounts(user_id)  # before the rule set is locked, as in ``change_rule_set``
     rule_set = _owned_for_change(ctx, db, user_id, rule_set_id, disabled_only=disabled_only)
     spec = checked_spec(fields.spec)
-    check_targets(accounts, spec, rule_set.account_id)
+    check_targets(accounts, spec, runs_on(rule_set))
     marking = _marking(spec)
     if marking:
-        _check_marking(ctx, db, user_id, rule_set.account_id, marking, via)
+        _check_marking(ctx, db, user_id, runs_on(rule_set), marking, via)
         rule_set = _owned_for_change(ctx, db, user_id, rule_set_id, disabled_only=disabled_only)
     count, last = db.execute(
         select(func.count(), func.max(Filter.position)).where(Filter.rule_set_id == rule_set.id)
@@ -818,10 +976,10 @@ def change_filter(
         refuse_enabled(rule_set)
     spec = None if patch.spec is None else checked_spec(patch.spec, stored=row.spec)
     if targets is not None and (spec is not None or (patch.enabled and not row.enabled)):
-        check_targets(targets, spec or row.spec, rule_set.account_id)
+        check_targets(targets, spec or row.spec, runs_on(rule_set))
     marking = frozenset() if spec is None else _marking(spec, row.spec)
     if marking:
-        _check_marking(ctx, db, user_id, rule_set.account_id, marking, via)
+        _check_marking(ctx, db, user_id, runs_on(rule_set), marking, via)
         row, rule_set = owned_filter(ctx, db, user_id, filter_id)
         if disabled_only:
             refuse_enabled(rule_set)
@@ -919,28 +1077,78 @@ def _account_of_run(accounts: UserAccounts, rule_set: RuleSet, account_id: int |
     return account_id
 
 
+def _chosen_places(
+    rule_set: RuleSet, account_id: int | None, folder: Sequence[str] | None
+) -> list[Place]:
+    """The chosen folders of a rule set on them that ``account_id`` and ``folder`` name (either
+    None: any), in order: ``folder_not_chosen`` when none, ``account_required`` for a folder
+    without its account."""
+    if folder is not None and account_id is None:
+        msg = "Name the account of the folder."
+        raise Refusal("invalid", "account_required", msg)
+    wanted = None if folder is None else _folded(folder)
+    places: list[Place] = [
+        (chosen.account_id, list(chosen.folder))
+        for chosen in rule_set.chosen
+        if account_id in (None, chosen.account_id)
+        and (wanted is None or _folded(chosen.folder) == wanted)
+    ]
+    if not places:
+        msg = "The rule set does not run on that folder."
+        raise Refusal("invalid", "folder_not_chosen", msg)
+    return places
+
+
+def _folded(folder: Sequence[str]) -> list[str]:
+    """``folder`` with a leading INBOX in capitals, as chosen folders keep it."""
+    if folder and folder[0].upper() == "INBOX":
+        return ["INBOX", *folder[1:]]
+    return list(folder)
+
+
+def _no_folder(folder: Sequence[str] | None) -> None:
+    if folder is not None:
+        msg = "Only a rule set on chosen folders runs on a folder named: it runs on its own."
+        raise Refusal("invalid", "not_on_chosen_folders", msg)
+
+
 def dry_run(
     ctx: AppContext,
     db: Session,
     user_id: int,
     rule_set_id: int,
     account_id: int | None = None,
+    folder: Sequence[str] | None = None,
     *,
     via: Via = "web",
 ) -> RunOut:
     """Run the enabled filters without acting, on the folder's newest messages, briefly
     (``mailroom.filters.runs.dry_run_result``); the run joins the history, refused or not. An
-    all-accounts rule set's on ``account_id`` (``_account_of_run``). One dry run per user at a
-    time: ``busy`` (``dry_run_busy``, not recorded) while another holds the slot."""
+    all-accounts rule set's on ``account_id`` (``_account_of_run``); one on chosen folders on the
+    one ``account_id`` and ``folder`` name (``folder_required`` while they name several). One dry
+    run per user at a time: ``busy`` (``dry_run_busy``, not recorded) while another holds the
+    slot."""
     accounts = ctx.accounts(user_id)
     rule_set = owned_rule_set(ctx, db, user_id, rule_set_id)
-    target = _account_of_run(accounts, rule_set, account_id)
+    chosen: list[str] | None = None
+    if on_chosen_folders(rule_set):
+        if account_id is not None:
+            account_among(accounts, account_id)  # not the user's: a 404, before any folder
+        places = _chosen_places(rule_set, account_id, folder)
+        if len(places) > 1:
+            msg = "Name the account and folder to dry-run this rule set on chosen folders on."
+            raise Refusal("invalid", "folder_required", msg)
+        target, chosen = places[0]
+        account_among(accounts, target)
+    else:
+        _no_folder(folder)
+        target = _account_of_run(accounts, rule_set, account_id)
     filters = enabled_filters(db, rule_set.id)
     # Not idle in a transaction while the mailbox answers.
     db.commit()
     try:
         with dry_run_slot(ctx.engine, user_id):
-            return _dry_run(ctx, db, user_id, rule_set, target, filters, via)
+            return _dry_run(ctx, db, user_id, rule_set, (target, chosen), filters, via)
     except DryRunBusy:
         msg = "Another dry run of yours is still going: wait for it to finish."
         raise Refusal("busy", "dry_run_busy", msg) from None
@@ -951,15 +1159,17 @@ def _dry_run(
     db: Session,
     user_id: int,
     rule_set: RuleSet,
-    account_id: int,
+    place: Place,
     filters: list[Filter],
     via: Via,
 ) -> RunOut:
     # Saved only once it has finished, so it is created when it starts, not when it is saved.
+    account_id, chosen = place
     started = datetime.now(UTC)
     run = FilterRun(
         rule_set_id=rule_set.id,
         account_id=account_id,
+        folder=chosen,
         trigger="manual",
         cause=_cause(via),
         dry_run=True,
@@ -967,7 +1177,7 @@ def _dry_run(
         started_at=started,
     )
     try:
-        run.result = dry_run_result(ctx, user_id, rule_set, filters, account_id)
+        run.result = dry_run_result(ctx, user_id, rule_set, filters, account_id, chosen)
     except RunRefused as refusal:
         run.error = refusal.error
         run.finished_at = datetime.now(UTC)
@@ -983,7 +1193,7 @@ def _dry_run(
 def _record_run(db: Session, run: FilterRun) -> None:
     db.add(run)
     db.flush()
-    prune_runs(db, run.rule_set_id, run.account_id)
+    prune_runs(db, run.rule_set_id, run.account_id, chosen=run.folder)
     db.commit()
 
 
@@ -993,30 +1203,47 @@ def run_now(
     user_id: int,
     rule_set_id: int,
     account_id: int | None = None,
+    folder: Sequence[str] | None = None,
     *,
     via: Via = "web",
 ) -> RunOut | list[RunOut]:
     """Queue a run for the worker: on the rule set's account, or for an all-accounts rule set on
     ``account_id``, else on each account whose Run filters is on (``_account_of_run`` for the
-    account named). Refused while that Run filters is off (every one, for all accounts), for a
-    disabled rule set, and while a run of it is already waiting on each account. The run
-    queued; for an all-accounts rule set, the list of the runs queued."""
+    account named); for one on chosen folders, on those ``account_id`` and ``folder`` name, each
+    folder by default (``_chosen_places``). Refused while that Run filters is off (every one,
+    for several), for a disabled rule set, and while a run of it is already waiting on each
+    place. The run queued; for a rule set for all accounts or on chosen folders, the list of
+    the runs queued."""
     loaded = ctx.accounts(user_id)
     rule_set = owned_rule_set(ctx, db, user_id, rule_set_id, lock=True)
-    if rule_set.account_id is None and account_id is None:
-        accounts = running_accounts(db, user_id)
-        if not accounts:
+    places: list[Place]
+    if on_chosen_folders(rule_set):
+        if account_id is not None:
+            account_among(loaded, account_id)  # not the user's: a 404, before any folder
+        named = _chosen_places(rule_set, account_id, folder)
+        places = _places(db, user_id, named)
+        if not places:
+            msg = "Run filters is off for every account of its folders: turn it on for one."
+            raise Refusal("invalid", "run_filters_off", msg)
+    elif rule_set.account_id is None and account_id is None:
+        _no_folder(folder)
+        places = [(account, None) for account in running_accounts(db, user_id)]
+        if not places:
             msg = "Run filters is off for every account: turn it on for one to run this rule set."
             raise Refusal("invalid", "run_filters_off", msg)
     else:
+        _no_folder(folder)
         target = _account_of_run(loaded, rule_set, account_id)
         if not run_filters_on(db, user_id, target):
             msg = "Run filters is off for this account: turn it on to run its rule sets."
             raise Refusal("invalid", "run_filters_off", msg)
-        accounts = [target]
+        places = [(target, None)]
     if not rule_set.enabled:
         raise Refusal("invalid", "rule_set_disabled", "Enable the rule set to run it.")
-    queued = [queue_run(db, rule_set, account, "manual", cause=_cause(via)) for account in accounts]
+    queued = [
+        queue_run(db, rule_set, account, "manual", cause=_cause(via), chosen=chosen)
+        for account, chosen in places
+    ]
     run_ids = [run_id for run_id in queued if run_id is not None]
     if not run_ids:
         raise Refusal("conflict", "run_pending", "A run of this rule set is already waiting.")

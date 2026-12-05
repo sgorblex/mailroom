@@ -14,7 +14,7 @@ from mailroom.filters.folders import (
     rewritten_spec,
     under,
 )
-from mailroom.models import Filter, RuleSet
+from mailroom.models import Filter, RuleSet, RuleSetFolder
 from tests.conftest import PASSWORD
 
 if TYPE_CHECKING:
@@ -170,6 +170,41 @@ def test_rewrite_folder_rewrites_this_account_s_rule_sets_and_filters_only(
     every_filter = db_session.query(Filter).filter_by(rule_set_id=every.id).one()
     assert every_filter.spec == spec(move_to("Old"))
     assert rewrite_folder(db_session, user.id, 1, ["Gone"], ["New"]) == Rewritten([], [], [])
+
+
+def test_a_rule_set_on_chosen_folders_names_and_follows_each_of_them(
+    db_session: Session, user: User
+) -> None:
+    chosen = add_rule_set(db_session, user, [], spec(move_to("Old")), account_id=None)
+    chosen.chosen = [
+        RuleSetFolder(account_id=1, folder=["Old", "Sub"]),
+        RuleSetFolder(account_id=1, folder=["Kept"]),
+        RuleSetFolder(account_id=2, folder=["Old"]),
+    ]
+    db_session.commit()
+    ref = RuleSetRef(chosen.id, "rules", None)
+    # Its folders hold a delete back, as its filters' moves do.
+    assert naming_rule_sets(db_session, user.id, 1, ["Old"]) == [ref]
+    assert naming_rule_sets(db_session, user.id, 1, ["Kept"]) == [ref]
+    assert naming_rule_sets(db_session, user.id, 3, ["Kept"]) == []
+
+    # A rename follows its folder of the account, not the other account's; its filters' paths
+    # stay as an all-accounts rule set's do, reported.
+    assert rewrite_folder(db_session, user.id, 1, ["Old"], ["New"]) == Rewritten(
+        rule_sets=[chosen.id], filters=[], all_accounts=[chosen.id]
+    )
+    db_session.expire_all()
+    assert [(row.account_id, row.folder) for row in chosen.chosen] == [
+        (1, ["Kept"]),
+        (1, ["New", "Sub"]),
+        (2, ["Old"]),
+    ]
+    assert chosen.folder == []
+
+    # A rename onto a folder it chose already keeps that one once.
+    rewrite_folder(db_session, user.id, 1, ["New", "Sub"], ["Kept"])
+    db_session.expire_all()
+    assert [(row.account_id, row.folder) for row in chosen.chosen] == [(1, ["Kept"]), (2, ["Old"])]
 
 
 def to_account(account: int, *folder: str) -> dict[str, Any]:

@@ -376,6 +376,39 @@ def test_a_rule_set_created_over_mcp_starts_disabled(
     assert [rule_set["id"] for rule_set in listed] == [rule_set_id]
 
 
+def test_a_rule_set_on_chosen_folders_is_created_and_dry_run_over_mcp(
+    mcp: Mcp, token: str, account: int
+) -> None:
+    neither = mcp.error(token, "rule_set_create", account_id="all", name="X", trigger="manual")
+    assert "folder" in neither
+    both = mcp.error(
+        token,
+        "rule_set_create",
+        account_id="all",
+        name="X",
+        folder=["INBOX"],
+        sources=[{"account_id": account, "folder": ["Lists"]}],
+        trigger="manual",
+    )
+    assert "sources" in both
+    created = mcp.call(
+        token,
+        "rule_set_create",
+        account_id="all",
+        name="Lists",
+        sources=[{"account_id": account, "folder": ["Lists"]}],
+        trigger="manual",
+    )
+    assert (created["folder"], created["sources"]) == (
+        [],
+        [{"account_id": account, "folder": ["Lists"]}],
+    )
+    other = mcp.error(
+        token, "dry_run", rule_set_id=created["id"], account_id=account, folder=["Other"]
+    )
+    assert "does not run on that folder" in other
+
+
 def test_the_former_trigger_is_taken_over_mcp(mcp: Mcp, token: str, rule_set_id: int) -> None:
     changed = mcp.call(token, "rule_set_update", rule_set_id=rule_set_id, trigger="new_mail")
     assert changed["trigger"] == "automatic"

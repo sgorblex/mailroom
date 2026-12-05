@@ -40,7 +40,22 @@ Accounts = Annotated[
 ]
 RunAccount = Annotated[
     int | None,
-    Query(ge=1, le=MAX_SAFE_INTEGER, description="For a rule set for all accounts: which one."),
+    Query(
+        ge=1,
+        le=MAX_SAFE_INTEGER,
+        description="For a rule set for all accounts: which one; on chosen folders, theirs.",
+    ),
+]
+RunFolder = Annotated[
+    list[str] | None,
+    Query(
+        min_length=1,
+        max_length=32,
+        description=(
+            "For a rule set on chosen folders: which of them, a segment per parameter, with its "
+            "account_id."
+        ),
+    ),
 ]
 
 
@@ -220,12 +235,14 @@ def dry_run_rule_set(
     db: DbSession,
     user: CurrentUser,
     account_id: RunAccount = None,
+    folder: RunFolder = None,
 ) -> RunOut:
     """Run the enabled filters without acting, on the folder's newest messages, briefly; the run
-    joins the history. A rule set for all accounts needs ``account_id``. Mailbox failures answer
-    as a folder listing does, 504 on time out; one dry run per user at a time (429
-    ``dry_run_busy``, not recorded)."""
-    return service.dry_run(ctx, db, user.id, rule_set_id, account_id, via=ctx.origin.via)
+    joins the history. A rule set for all accounts needs ``account_id``; one on chosen folders
+    ``account_id`` and ``folder`` while it has several. Mailbox failures answer as a folder
+    listing does, 504 on time out; one dry run per user at a time (429 ``dry_run_busy``, not
+    recorded)."""
+    return service.dry_run(ctx, db, user.id, rule_set_id, account_id, folder, via=ctx.origin.via)
 
 
 @filters_router.post("/rule-sets/{rule_set_id}/run", status_code=202)
@@ -236,11 +253,13 @@ def run_rule_set_now(
     db: DbSession,
     user: CurrentUser,
     account_id: RunAccount = None,
+    folder: RunFolder = None,
 ) -> RunOut | list[RunOut]:
     """Queue a run for the worker: the run queued; for a rule set for all accounts the list of
-    the runs queued, one per account without ``account_id``. Refused while the account's Run
+    the runs queued, one per account without ``account_id``; on chosen folders, one per folder
+    ``account_id`` and ``folder`` name, every one without them. Refused while the account's Run
     filters is off, for a disabled rule set, and while a run of it is already waiting."""
-    return service.run_now(ctx, db, user.id, rule_set_id, account_id, via=ctx.origin.via)
+    return service.run_now(ctx, db, user.id, rule_set_id, account_id, folder, via=ctx.origin.via)
 
 
 @filters_router.get("/rule-sets/{rule_set_id}/runs")

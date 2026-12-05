@@ -16,6 +16,7 @@ from mailroom.models.filters import (
     OwnChange,
     RuleFolderStatus,
     RuleSet,
+    RuleSetFolder,
     TransferLedger,
 )
 from mailroom.models.instance import InstanceSetting
@@ -59,6 +60,7 @@ __all__ = [
     "RemoteContentSender",
     "RuleFolderStatus",
     "RuleSet",
+    "RuleSetFolder",
     "SavedView",
     "ScheduledSend",
     "SenderViewPreference",

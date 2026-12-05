@@ -272,7 +272,8 @@ the index and live updates; tier 3 items arrive one at a time.
   none of whose filters reads a message's age, nor a mark Automatic would miss there, is offered,
   never switched to, *Automatic*; one switched to it runs once at once.
 - **Rule sets for all accounts**, on INBOX of each account whose Run filters is on; a move to a
-  folder an account lacks fails there and is reported in its run.
+  folder an account lacks fails there and is reported in its run. Or **on chosen folders**: any
+  folders of any of the user's accounts, each run on its own.
 - A filter can **move mail to a folder of another of the user's accounts**, picked in the editor;
   the target account's own filters leave those copies alone.
 - **Dry run** against real mail before enabling: which messages each filter would match and what it

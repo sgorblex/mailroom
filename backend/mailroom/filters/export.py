@@ -14,6 +14,7 @@ from sqlalchemy import select
 from mailroom.filters.service import ALL_ACCOUNTS, Marker, Spec, Trigger
 from mailroom.filters.transfers import ACTION, moving_beyond
 from mailroom.models import Filter, RuleSet
+from mailroom.models.filters import on_chosen_folders
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -23,7 +24,8 @@ if TYPE_CHECKING:
     from mailroom.context import AppContext
 
 FORMAT: Final = "mailroom-rule-sets"
-VERSION: Final = 1
+VERSION: Final = 2
+"""2: rule sets on chosen folders (``sources``), which a reader of 1 would take for all accounts."""
 
 
 class ExportedAccount(BaseModel):
@@ -41,12 +43,23 @@ class ExportedFilter(BaseModel):
     once it is removed."""
 
 
+class ExportedSource(BaseModel):
+    """A folder a rule set on chosen folders runs on."""
+
+    account: ExportedAccount | None
+    """Null for an account not there any more."""
+    folder: list[str]
+
+
 class ExportedRuleSet(BaseModel):
     name: str
     account: ExportedAccount | Literal["all"] | None
-    """``all`` for every account whose Run filters is on; null for an account not there any
-    more."""
+    """``all`` for every account whose Run filters is on, or for the chosen folders of
+    ``sources``; null for an account not there any more."""
     folder: list[str]
+    """Empty for a rule set on chosen folders."""
+    sources: list[ExportedSource] | None = None
+    """The chosen folders of a rule set on them; null for any other."""
     trigger: Trigger
     interval_minutes: int | None
     marker: Marker
@@ -57,7 +70,7 @@ class ExportedRuleSet(BaseModel):
 
 class RuleSetsExport(BaseModel):
     format: Literal["mailroom-rule-sets"] = FORMAT
-    version: Literal[1] = VERSION
+    version: Literal[2] = VERSION
     """Raised when a reader of the last one would misread the next."""
     exported_at: datetime
     rule_sets: list[ExportedRuleSet]
@@ -102,6 +115,14 @@ def rule_sets_export(ctx: AppContext, db: Session, user_id: int) -> RuleSetsExpo
                         ALL_ACCOUNTS if row.account_id is None else accounts.get(row.account_id)
                     ),
                     "folder": row.folder,
+                    "sources": (
+                        [
+                            {"account": accounts.get(place.account_id), "folder": place.folder}
+                            for place in row.chosen
+                        ]
+                        if on_chosen_folders(row)
+                        else None
+                    ),
                     "trigger": row.trigger,
                     "interval_minutes": row.interval_minutes,
                     "marker": row.marker,

@@ -9,10 +9,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Annotated, Any, Final, Literal
 
-from pydantic import Field
+from pydantic import BaseModel, Field, model_validator
 
 from mailroom.filters import service
 from mailroom.filters.service import (
+    MAX_CHOSEN_FOLDERS,
     MAX_FILTERS,
     FilterFields,
     FilterPatch,
@@ -61,8 +62,42 @@ RunAccount = Annotated[
     Field(
         description=(
             "For a rule set for all accounts (account_id all): the account id to run it on, from "
-            "accounts_list."
+            "accounts_list; for one on chosen folders (sources), the account of the folders to "
+            "run it on."
         )
+    ),
+]
+RunFolder = Annotated[
+    list[Segment] | None,
+    Field(
+        default=None,
+        min_length=1,
+        max_length=32,
+        description=(
+            "For a rule set on chosen folders (sources): which of them to run it on, with its "
+            "account_id."
+        ),
+    ),
+]
+
+
+class Source(BaseModel):
+    """A folder of one of the user's accounts that a rule set on chosen folders runs on."""
+
+    account_id: BareAccountId
+    folder: Folder
+
+
+Sources = Annotated[
+    list[Source],
+    Field(
+        min_length=1,
+        max_length=MAX_CHOSEN_FOLDERS,
+        description=(
+            "With account_id all, in place of folder: the folders, of any of the user's "
+            "accounts, the rule set runs on, each on its own (its own runs and history). New "
+            "mail is seen at once in INBOX, within 5 minutes elsewhere."
+        ),
     ),
 ]
 FilterSpec = Annotated[
@@ -95,12 +130,19 @@ RUN_FILTERS_OFF_EVERYWHERE_NOTE: Final = (
 )
 
 
+RUN_FILTERS_OFF_SOURCES_NOTE: Final = (
+    "Run filters is off for every account of its folders, so the rule set will not run until it "
+    "is turned on for one (account_run_filters)."
+)
+
+
 class RuleSetArguments(Arguments):
     rule_set_id: RuleSetId
 
 
 class RuleSetRunArguments(RuleSetArguments):
     account_id: RunAccount = None
+    folder: RunFolder = None
 
 
 class RuleSetsListArguments(Arguments):
@@ -114,10 +156,20 @@ class FilterArguments(Arguments):
 class RuleSetCreateArguments(Arguments):
     account_id: Accounts
     name: Name
-    folder: Folder
+    folder: Folder | None = Field(
+        default=None, description="The folder's path segments; INBOX for account_id all."
+    )
+    sources: Sources | None = None
     trigger: Trigger = Field(description=_TRIGGER)
     interval_minutes: IntervalMinutes | None = Field(default=None, description=_INTERVAL)
     marker: Marker = Field(default="none", description=_MARKER)
+
+    @model_validator(mode="after")
+    def _one_place(self) -> RuleSetCreateArguments:
+        if (self.folder is None) == (self.sources is None):
+            msg = "give folder, or sources (with account_id all) for a rule set on chosen folders"
+            raise ValueError(msg)
+        return self
 
 
 class RuleSetUpdateArguments(Arguments):
@@ -126,6 +178,7 @@ class RuleSetUpdateArguments(Arguments):
     rule_set_id: RuleSetId
     name: Name | None = None
     folder: Folder | None = None
+    sources: Sources | None = None
     trigger: Trigger | None = Field(default=None, description=_TRIGGER)
     interval_minutes: IntervalMinutes | None = Field(default=None, description=_INTERVAL)
     marker: Marker | None = Field(default=None, description=_MARKER)
@@ -282,7 +335,7 @@ async def _filters_reorder(args: FiltersReorderArguments, call: ToolCall) -> Jso
 async def _dry_run(args: RuleSetRunArguments, call: ToolCall) -> JsonObject:
     run = await call.db(
         lambda db: service.dry_run(
-            call.ctx, db, call.user_id, args.rule_set_id, args.account_id, via="mcp"
+            call.ctx, db, call.user_id, args.rule_set_id, args.account_id, args.folder, via="mcp"
         )
     )
     return _run(run)
@@ -294,10 +347,14 @@ async def _rule_set_enable(args: RuleSetArguments, call: ToolCall) -> JsonObject
             call.ctx, db, call.user_id, args.rule_set_id, RuleSetPatch(enabled=True), via="mcp"
         )
         out: JsonObject = {"rule_set": changed.model_dump(mode="json")}
+        running = service.running_accounts(db, call.user_id)
         if isinstance(changed.account_id, int):
             if not service.run_filters(call.ctx, db, call.user_id, changed.account_id):
                 out["note"] = RUN_FILTERS_OFF_NOTE
-        elif not service.running_accounts(db, call.user_id):
+        elif changed.sources is not None:
+            if not any(source.account_id in running for source in changed.sources):
+                out["note"] = RUN_FILTERS_OFF_SOURCES_NOTE
+        elif not running:
             out["note"] = RUN_FILTERS_OFF_EVERYWHERE_NOTE
         return out
 
@@ -307,7 +364,7 @@ async def _rule_set_enable(args: RuleSetArguments, call: ToolCall) -> JsonObject
 async def _run_now(args: RuleSetRunArguments, call: ToolCall) -> JsonObject:
     queued = await call.db(
         lambda db: service.run_now(
-            call.ctx, db, call.user_id, args.rule_set_id, args.account_id, via="mcp"
+            call.ctx, db, call.user_id, args.rule_set_id, args.account_id, args.folder, via="mcp"
         )
     )
     if isinstance(queued, list):
@@ -387,7 +444,8 @@ FILTER_TOOLS: Final[tuple[Tool[Any], ...]] = (
             "dry_run it, then rule_set_enable it. With account_id all it runs on INBOX of every "
             "account whose Run filters is on, each on its own: a move to a named folder fails "
             "on an account without that folder (no folder is created); trash and junk without "
-            "a folder go to each account's own."
+            "a folder go to each account's own. With account_id all and sources in place of "
+            "folder it runs on those folders, of any accounts, each on its own."
         ),
         group="filters_write",
         arguments=RuleSetCreateArguments,
@@ -397,7 +455,10 @@ FILTER_TOOLS: Final[tuple[Tool[Any], ...]] = (
     Tool(
         name="rule_set_update",
         title="Update a rule set",
-        description="Change a rule set's name, folder, trigger or marker." + _DISABLED_ONLY,
+        description=(
+            "Change a rule set's name, folder (sources, for one on chosen folders), trigger or "
+            "marker." + _DISABLED_ONLY
+        ),
         group="filters_write",
         arguments=RuleSetUpdateArguments,
         hints=Hints(),
