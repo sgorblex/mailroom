@@ -1032,6 +1032,8 @@ def test_a_token_works_on_mcp_within_its_scope(
         "message_read",
         "thread_read",
         "attachment_read",
+        "views_list",
+        "view_messages",
     }
     with caplog.at_level(logging.INFO):
         accounts = mcp.call(raw, "accounts_list")["accounts"]

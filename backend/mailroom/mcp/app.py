@@ -136,7 +136,9 @@ def instructions(groups: Sequence[ToolGroup]) -> str:
             "starting with a ref; pass a ref to message_read, thread_read or attachment_read "
             "(with the part number message_read lists). More results continue with the "
             "cursor the answer gives. Reading never marks mail as read. Dates are in the user's "
-            "time zone, which each answer states."
+            "time zone, which each answer states. views_list gives the user's views, which read "
+            "several accounts at once (all_inboxes: INBOX of every account); view_messages lists "
+            "or searches one, answering as messages_list does."
         )
     if organizes:
         source = "from messages_list, messages_search or thread_read" if reads else "of messages"

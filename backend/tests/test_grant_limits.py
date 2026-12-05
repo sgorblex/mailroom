@@ -266,6 +266,9 @@ def test_every_tool_naming_an_account_or_a_message_is_tried_above() -> None:
         "filter_add",
         "filter_update",
         "filter_delete",
+        # tests/test_mcp_views.py, with an app narrowed to one account.
+        "views_list",
+        "view_messages",
     }
     assert {tool.name for tool in TOOLS} == tried | elsewhere
 

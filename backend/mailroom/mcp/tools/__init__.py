@@ -14,6 +14,7 @@ from mailroom.mcp.tools.mail_organize import MAIL_ORGANIZE_TOOLS
 from mailroom.mcp.tools.mail_read import MAIL_READ_TOOLS
 from mailroom.mcp.tools.mail_send import MAIL_SEND_TOOLS
 from mailroom.mcp.tools.mail_transfer import MAIL_TRANSFER_TOOLS
+from mailroom.mcp.tools.mail_views import MAIL_VIEWS_TOOLS
 
 if TYPE_CHECKING:
     from mailroom.mcp.tool import Tool
@@ -22,6 +23,7 @@ TOOLS: Final[tuple[Tool[Any], ...]] = (
     *ACCOUNT_TOOLS,
     *FILTER_TOOLS,
     *MAIL_READ_TOOLS,
+    *MAIL_VIEWS_TOOLS,
     *MAIL_ORGANIZE_TOOLS,
     *MAIL_MUTE_TOOLS,
     *MAIL_TRANSFER_TOOLS,

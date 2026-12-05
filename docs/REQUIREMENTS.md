@@ -318,7 +318,8 @@ authorization server with its `/connect` consent screen, connected apps in the s
   [send ceiling](GLOSSARY.md) when the user limited it. Mail tools come
   group by group ([`requirements/mcp.md`](requirements/mcp.md)), `mail_read` with the first
   slice of the [mail client](requirements/mail-client.md), `mail_organize` with the second,
-  `mail_draft` and `mail_send` with the third, and `mail_folders` with folder management. An
+  `mail_draft` and `mail_send` with the third, and `mail_folders` with folder management; agents
+  read the user's views too (*All inboxes* when the user names no account). An
   agent sends only as far as the account's [send mode](GLOSSARY.md) and its send ceiling allow, and a send that is not confirmed is never repeated. It
   attaches parts of existing messages or new files, within the user's limit
   ([*Files from agents*](requirements/mcp.md#files-from-agents)).

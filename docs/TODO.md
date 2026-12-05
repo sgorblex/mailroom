@@ -465,8 +465,8 @@ After this milestone, to design first (to place in a later milestone):
 - [x] **ChatGPT as an MCP client** — its connector's sign-in differs from Claude's and fails today.
       Its callbacks are allowed, its metadata document fetched, its `private_key_jwt` preference
       met with `none`.
-- [ ] **Views over MCP** — agents list *All inboxes*, views by role and saved views, as users often
-      name no account.
+- [x] **Views over MCP** — agents list *All inboxes*, views by role and saved views, as users often
+      name no account. `views_list` and `view_messages` (list or search one).
 - [ ] **Quick actions on phone rows** — one or two icons at a row's end (Handled, Star…) for a
       single message without select mode, alongside swipe and long press.
 - [ ] **Order of the selection's actions** — the user orders the actions on selected messages, so

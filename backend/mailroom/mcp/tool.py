@@ -70,18 +70,19 @@ class Arguments(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
 
-_ACCOUNT_ID_TEXT: Final = re.compile(r"[0-9]{1,16}")
+_ID_TEXT: Final = re.compile(r"[0-9]{1,16}")
 
 
-def _account_id_from_text(value: object) -> object:
-    """``"3"`` as ``3``: a client that cached a schema from when account ids were strings still
-    sends them so. Anything else is left for the strict check to refuse."""
-    if isinstance(value, str) and _ACCOUNT_ID_TEXT.fullmatch(value):
+def id_from_text(value: object) -> object:
+    """``"3"`` as ``3``, for an id argument: a client that cached a schema from when account ids
+    were strings still sends them so, and a view's id reads as text in a list. Anything else is
+    left for the strict check to refuse."""
+    if isinstance(value, str) and _ID_TEXT.fullmatch(value):
         return int(value)
     return value
 
 
-AccountId = Annotated[int, Field(ge=1, le=MAX_SAFE_INTEGER), BeforeValidator(_account_id_from_text)]
+AccountId = Annotated[int, Field(ge=1, le=MAX_SAFE_INTEGER), BeforeValidator(id_from_text)]
 """An account id argument: an integer, also taken as a string of its digits (published as an
 integer)."""
 
