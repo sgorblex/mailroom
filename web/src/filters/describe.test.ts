@@ -41,6 +41,14 @@ describe('describeSpec', () => {
     expect(summary(age(1, 'hours'), 'it')).toContain('ha più di 1 ora')
   })
 
+  it('words a list of senders, the first few by name', () => {
+    const senders = (addrs: string[]) => ({ criterion: { type: 'from_is_any', args: { addrs } }, action: { type: 'junk' } })
+    expect(summary(senders(['a@x.org', 'b@x.org']))).toBe('If the sender is “a@x.org” or “b@x.org”, move to junk')
+    expect(summary(senders(['a@x.org', 'b@x.org', 'c@x.org', 'd@x.org']))).toBe(
+      'If the sender is “a@x.org”, “b@x.org” or 2 others, move to junk',
+    )
+  })
+
   it('tells choices from typed text by the schema, not by their case', () => {
     expect(
       summary({

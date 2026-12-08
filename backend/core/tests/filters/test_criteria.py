@@ -18,6 +18,7 @@ from mailroom_core.filters.criteria.address import (
     FromContains,
     FromDomain,
     FromIs,
+    FromIsAny,
     FromMatches,
     FromMatchesName,
     ToContains,
@@ -177,6 +178,58 @@ class TestAddressCriteria:
         assert criterion.is_efficient is False
         assert sorted(criterion.select(messages)) == [0, 2]
         assert sorted((~criterion).select(messages)) == [1, 3]
+
+    def test_from_is_any_checks_each_address_exactly(self) -> None:
+        """FromIsAny matches any of its addresses, exactly and in any case, after an OR search."""
+        from mailroom_core.filters.message import Message
+
+        criterion = FromIsAny(["ana@x.org", "Bob@y.org", "cy@z.org"])
+        assert criterion.is_efficient is False
+        assert criterion.imap_query.criteria() == [
+            "OR",
+            "FROM",
+            "ana@x.org",
+            "OR",
+            "FROM",
+            "Bob@y.org",
+            "FROM",
+            "cy@z.org",
+        ]
+        # As written: casefolding would search "strasse@x.org" for "Straße@x.org".
+        assert FromIsAny(["Straße@x.org", "STRASSE@x.org"]).imap_query.criteria() == [
+            "FROM",
+            "Straße@x.org",
+        ]
+        messages = {
+            uid: Message(uid, _parsed(sender=(Address(None, address),)), [])
+            for uid, address in enumerate(["ana@x.org", "banana@x.org", "bob@Y.org", "dee@z.org"])
+        }
+        assert sorted(criterion.select(messages)) == [0, 2]
+        assert sorted((~criterion).select(messages)) == [1, 3]
+
+    def test_from_is_any_nests_a_long_search_evenly_and_drops_a_longer_one(self) -> None:
+        """Hundreds of addresses build no deep query; past SEARCHED_SENDERS there is none."""
+        from mailroom_core.filters.criteria.address import MAX_SENDERS, SEARCHED_SENDERS
+
+        searched = FromIsAny([f"a{n}@x.org" for n in range(SEARCHED_SENDERS)])
+        assert searched.imap_query.criteria().count("FROM") == SEARCHED_SENDERS
+        assert FromIsAny([f"a{n}@x.org" for n in range(MAX_SENDERS)]).imap_query.criteria() == [
+            "ALL"
+        ]
+
+    @pytest.mark.parametrize(
+        ("addrs", "error"),
+        [
+            ([], ValueError),
+            ([" "], ValueError),
+            (["a@x.org"] * 2001, ValueError),
+            ("a@x.org", TypeError),
+            ([1], TypeError),
+        ],
+    )
+    def test_from_is_any_rejects_bad_addresses(self, addrs: object, error: type[Exception]) -> None:
+        with pytest.raises(error):
+            FromIsAny(cast("Any", addrs))
 
     @pytest.mark.parametrize("criterion", [FromContains("x"), ToContains("x", incl_cc=True)])
     def test_contains_address_criteria_are_answered_by_the_server(

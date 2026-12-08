@@ -13,7 +13,8 @@ const withFilters: { user: UserJson; features: Feature[] } = { user: ALICE, feat
 const inbox = Array.from({ length: 3 }, (_, index) => messageItem(WORK, 'INBOX', 10 - index))
 const [, spam] = inbox
 const SENDER = 'sender9@example.org'
-const SPEC = { criterion: { type: 'from_is', args: { addr: SENDER } }, action: { type: 'junk' } }
+const SPEC = { criterion: { type: 'from_is_any', args: { addrs: [SENDER] } }, action: { type: 'junk' } }
+const junkFrom = (addr: string) => ({ criterion: { type: 'from_is', args: { addr } }, action: { type: 'junk' } })
 
 const inboxRules: RuleSet = {
   id: 7,
@@ -118,7 +119,7 @@ describe('the filter offered after a report of spam', () => {
 
     await userEvent.click(within(region).getByRole('button', { name: 'Add the filter' }))
     // No inbox rule set: a new one, disabled as any new rule set.
-    expect(await within(region).findByText(/Filter added to the rule set “Inbox”/)).toHaveFocus()
+    expect(await within(region).findByText(/Added to the spam filter of the rule set “Inbox”/)).toHaveFocus()
     // Listed, then made.
     expect(bodiesTo(fetchMock, `/api/v1/accounts/${String(WORK)}/rule-sets`)).toEqual([
       null,
@@ -174,15 +175,34 @@ describe('the filter offered after a report of spam', () => {
 
     fake.refuse = {}
     await userEvent.click(within(region).getByRole('button', { name: 'Add the filter' }))
-    await within(region).findByText(/Filter added to the rule set “Inbox”/)
+    await within(region).findByText(/Added to the spam filter of the rule set “Inbox”/)
     expect(fake.ruleSets).toHaveLength(1)
     expect(fake.filters).toMatchObject([{ rule_set_id: 1000 }])
   })
 
-  it('names a filter for a long sender within the 200 characters a name may have', async () => {
-    const long = `${'x'.repeat(240)}@example.org`
-    const sender = messageItem(WORK, 'INBOX', 9, { from: { name: '', address: long } })
-    const fake = state({ messages: { '1/INBOX': [sender] } })
+  it('keeps one spam filter: a sender joins its list, and filters made one per sender merge into it', async () => {
+    const filter = (id: number, spec: Record<string, unknown>, enabled = true, name = `Filter ${String(id)}`) => ({
+      id,
+      rule_set_id: inboxRules.id,
+      position: id,
+      name,
+      enabled,
+      spec,
+      updated_at: '2026-11-19T10:00:00+00:00',
+      matches_30d: 0,
+    })
+    const listed = { criterion: { type: 'from_is_any', args: { addrs: ['a@x.org', 'Old@y.org'] } }, action: { type: 'junk' } }
+    const fake = state({
+      runFilters: { [WORK]: true },
+      ruleSets: [inboxRules],
+      filters: [
+        filter(1, junkFrom('old@y.org')),
+        filter(2, { criterion: { type: 'from_is', args: { addr: 'b@x.org' } }, action: { type: 'move_to', args: { folder: ['B'] } } }),
+        filter(3, listed, true, 'My spam'),
+        filter(4, junkFrom('c@x.org')),
+        filter(5, junkFrom('off@x.org'), false),
+      ],
+    })
     stubMailApi(fake)
     renderMailApp('/mail', withFilters)
 
@@ -190,11 +210,57 @@ describe('the filter offered after a report of spam', () => {
     await userEvent.click(within(await selection()).getByRole('button', { name: 'Report spam' }))
     const region = await offer()
     await userEvent.click(within(region).getByRole('button', { name: 'Add the filter' }))
-    await within(region).findByText(/Filter added to the rule set “Inbox”/)
-    const [filter] = fake.filters ?? []
-    expect(filter?.name).toHaveLength(200)
-    expect(filter?.name.endsWith('…')).toBe(true)
-    expect(filter?.spec).toEqual({ criterion: { type: 'from_is', args: { addr: long } }, action: { type: 'junk' } })
+    await waitFor(() => {
+      expect(region).toHaveTextContent(/Added to the spam filter of the rule set “Inbox rules”/)
+    })
+    // The list kept its name; the per-sender ones merged in, the list taking the first one's place
+    // so its sender is junked as early as before; the others are left as they were.
+    expect(fake.filters?.map((each) => each.id)).toEqual([3, 2, 5])
+    expect(fake.filters?.[0]).toMatchObject({
+      name: 'My spam',
+      spec: { criterion: { type: 'from_is_any', args: { addrs: ['a@x.org', 'Old@y.org', 'c@x.org', SENDER] } } },
+    })
+  })
+
+  it('turns the first per-sender spam filter into the list when there is none yet', async () => {
+    const long = `${'x'.repeat(240)}@example.org`
+    const sender = messageItem(WORK, 'INBOX', 9, { from: { name: '', address: long } })
+    const fake = state({
+      messages: { '1/INBOX': [sender] },
+      ruleSets: [inboxRules],
+      filters: [
+        { id: 4, rule_set_id: inboxRules.id, position: 0, name: 'Spam from a@x.org', enabled: true, spec: junkFrom('a@x.org'), updated_at: '2026-11-19T10:00:00+00:00', matches_30d: 0 },
+      ],
+    })
+    stubMailApi(fake)
+    renderMailApp('/mail', withFilters)
+
+    await select(await messagesList(), 'Message 9')
+    await userEvent.click(within(await selection()).getByRole('button', { name: 'Report spam' }))
+    const region = await offer()
+    await userEvent.click(within(region).getByRole('button', { name: 'Add the filter' }))
+    await within(region).findByText(/Added to the spam filter/)
+    expect(fake.filters).toMatchObject([
+      { id: 4, name: 'Spam senders', spec: { criterion: { type: 'from_is_any', args: { addrs: ['a@x.org', long] } } } },
+    ])
+  })
+
+  it('says so when the spam filter is full, changing nothing', async () => {
+    const full = Array.from({ length: 2000 }, (_, index) => `s${String(index)}@x.org`)
+    const spec = { criterion: { type: 'from_is_any', args: { addrs: full } }, action: { type: 'junk' } }
+    const fake = state({
+      ruleSets: [inboxRules],
+      filters: [{ id: 1, rule_set_id: inboxRules.id, position: 0, name: 'Spam senders', enabled: true, spec, updated_at: '2026-11-19T10:00:00+00:00', matches_30d: 0 }],
+    })
+    stubMailApi(fake)
+    renderMailApp('/mail', withFilters)
+
+    await select(await messagesList(), 'Message 9')
+    await userEvent.click(within(await selection()).getByRole('button', { name: 'Report spam' }))
+    const region = await offer()
+    await userEvent.click(within(region).getByRole('button', { name: 'Add the filter' }))
+    expect(await within(region).findByRole('alert')).toHaveTextContent('The spam filter holds 2,000 senders')
+    expect(fake.filters?.[0]?.spec).toBe(spec)
   })
 
   it.each([
@@ -209,7 +275,7 @@ describe('the filter offered after a report of spam', () => {
     await userEvent.click(within(await selection()).getByRole('button', { name: 'Report spam' }))
     const region = await offer()
     await userEvent.click(within(region).getByRole('button', { name: 'Add the filter' }))
-    await within(region).findByText(/Filter added to the rule set/)
+    await within(region).findByText(/Added to the spam filter of the rule set/)
     fake.refuse = { [request]: { status: 502, body: { detail: 'Bad gateway' } } }
     await userEvent.click(within(region).getByRole('button', { name: button }))
     expect(await within(region).findByRole('alert')).toHaveTextContent('Could not turn it on.')

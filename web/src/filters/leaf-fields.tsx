@@ -1,6 +1,8 @@
-import { useContext, type ReactElement } from 'react'
+import { X } from 'lucide-react'
+import { useContext, useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
 
 import { argLabel, choiceLabel } from './describe.ts'
@@ -135,6 +137,18 @@ function ArgField({
     )
   }
 
+  if (field.kind === 'textList') {
+    return (
+      <TextListField
+        id={id}
+        label={label}
+        value={Array.isArray(value) ? value.filter((item) => typeof item === 'string') : []}
+        maxItems={field.maxItems}
+        onChange={onChange}
+      />
+    )
+  }
+
   let input: ReactElement
   switch (field.kind) {
     case 'unknown':
@@ -230,6 +244,111 @@ function ArgField({
       </label>
       {input}
     </div>
+  )
+}
+
+/** Entries a list shows before it offers to narrow them by a search. */
+const LIST_SEARCH_FROM = 8
+
+/**
+ * A list of texts (a filter's addresses, say): each removable on its own, more added from a box
+ * that takes several at once, separated by spaces, commas or semicolons; a text already in the
+ * list, in any case, is not added twice. A long list can be narrowed by a search.
+ */
+function TextListField({
+  id,
+  label,
+  value,
+  maxItems,
+  onChange,
+}: {
+  id: string
+  label: string
+  value: string[]
+  maxItems: number | undefined
+  onChange: (value: unknown) => void
+}): ReactElement {
+  const { t } = useTranslation(FILTERS_NS)
+  const [draft, setDraft] = useState('')
+  const [search, setSearch] = useState('')
+  const room = maxItems === undefined ? Infinity : maxItems - value.length
+  const known = new Set(value.map((item) => item.toLowerCase()))
+  const typed = draft.split(/[\s,;]+/).filter((item) => item !== '')
+  const fresh = typed.filter(
+    (item, index) => !known.has(item.toLowerCase()) && typed.findIndex((other) => other.toLowerCase() === item.toLowerCase()) === index,
+  )
+
+  function add(): void {
+    if (fresh.length === 0 || fresh.length > room) {
+      return
+    }
+    onChange([...value, ...fresh])
+    setDraft('')
+  }
+
+  const needle = search.trim().toLowerCase()
+  // By place, so a list holding an item twice (set through the API) still lists and removes each.
+  const indexed = value.map((item, index) => ({ item, index }))
+  const shown = needle === '' ? indexed : indexed.filter(({ item }) => item.toLowerCase().includes(needle))
+  return (
+    <fieldset className="flex flex-col gap-2 sm:col-span-2">
+      <legend className="mb-1 text-sm font-medium">{label}</legend>
+      {value.length > LIST_SEARCH_FROM && (
+        <Input
+          type="search"
+          aria-label={t('filters.list.search', { name: label })}
+          placeholder={t('filters.list.searchPlaceholder')}
+          value={search}
+          onChange={(event) => {
+            setSearch(event.target.value)
+          }}
+        />
+      )}
+      {value.length > 0 && (
+        <ul aria-label={label} className="flex max-h-64 flex-col divide-y overflow-y-auto rounded-md border text-sm">
+          {shown.map(({ item, index }) => (
+            <li key={index} className="flex items-center justify-between gap-2 py-1 pr-1 pl-3">
+              <span className="min-w-0 break-all">{item}</span>
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                aria-label={t('filters.list.remove', { item })}
+                onClick={() => {
+                  onChange(value.filter((_, other) => other !== index))
+                }}
+              >
+                <X aria-hidden />
+              </Button>
+            </li>
+          ))}
+          {shown.length === 0 && <li className="px-3 py-1 text-muted-foreground">{t('filters.list.noMatch')}</li>}
+        </ul>
+      )}
+      <div className="flex gap-2">
+        <Input
+          id={id}
+          autoCapitalize="none"
+          spellCheck={false}
+          aria-label={t('filters.list.addTo', { name: label })}
+          placeholder={t('filters.list.addPlaceholder')}
+          value={draft}
+          onChange={(event) => {
+            setDraft(event.target.value)
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault()
+              add()
+            }
+          }}
+        />
+        <Button type="button" variant="outline" disabled={fresh.length === 0 || fresh.length > room} onClick={add}>
+          {t('filters.list.add')}
+        </Button>
+      </div>
+      {fresh.length > room && <p className="text-sm text-destructive">{t('filters.list.full', { max: maxItems })}</p>}
+    </fieldset>
   )
 }
 

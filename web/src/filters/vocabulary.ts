@@ -7,11 +7,13 @@
 /**
  * How an argument is edited. A folder is a path of segments; `optional` allows none (`null`); in
  * a leaf with an `account`, it is a folder of that account. An `account` is another of the
- * user's accounts, by its id. An argument of a shape the editor does not know is `unknown`: only
+ * user's accounts, by its id. A `textList` is a list of non-empty strings (addresses, say). An
+ * argument of a shape the editor does not know is `unknown`: only
  * the JSON editor sets it.
  */
 export type ArgField =
   | { kind: 'text' }
+  | { kind: 'textList'; maxItems: number | undefined }
   | { kind: 'date' }
   | { kind: 'boolean' }
   | { kind: 'integer'; minimum: number | undefined; maximum: number | undefined }
@@ -147,6 +149,12 @@ export function readVocabulary(schema: unknown): Vocabulary {
         return { kind: 'integer', minimum: number('minimum'), maximum: number('maximum') }
       case 'string':
         return resolved['format'] === 'date' ? { kind: 'date' } : { kind: 'text' }
+      case 'array': {
+        const items = resolve(resolved['items'])
+        return isObject(items) && items['type'] === 'string' && allowedStrings(items) === undefined
+          ? { kind: 'textList', maxItems: number('maxItems') }
+          : { kind: 'unknown' }
+      }
       default:
         return { kind: 'unknown' }
     }
@@ -165,6 +173,8 @@ export function initialArg(arg: ArgDef, today: string): unknown {
   switch (arg.field.kind) {
     case 'text':
       return arg.required ? '' : undefined
+    case 'textList':
+      return []
     case 'date':
       return today
     case 'boolean':

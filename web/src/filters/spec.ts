@@ -244,6 +244,8 @@ export function missingArgs(model: SpecModel, vocabulary: Vocabulary): boolean {
         case 'integer':
         case 'account':
           return typeof value !== 'number' || !Number.isInteger(value)
+        case 'textList':
+          return !Array.isArray(value) || value.length === 0
         default:
           return value === undefined
       }

@@ -166,6 +166,16 @@
       "unknownType": "Questo server non conosce «{{type}}»: cambialo, o modifica il filtro come JSON.",
       "unknownArg": "Questo valore non si può modificare qui: modifica il filtro come JSON."
     },
+    "list": {
+      "search": "Cerca in {{name}}",
+      "searchPlaceholder": "Cerca nell'elenco",
+      "noMatch": "Nessuna voce corrisponde alla ricerca.",
+      "remove": "Rimuovi {{item}}",
+      "addTo": "Aggiungi a {{name}}",
+      "addPlaceholder": "Una o più, separate da spazi o virgole",
+      "add": "Aggiungi",
+      "full": "L'elenco ne contiene al massimo {{max}}."
+    },
     "editor": {
       "add": "Aggiungi un filtro",
       "addButton": "Aggiungi filtro",
@@ -327,6 +337,7 @@
     "is_not_to_sort": "Non ha la keyword Da smistare",
     "from_contains": "Mittente contiene",
     "from_is": "Mittente è",
+    "from_is_any": "Mittente è uno tra",
     "from_matches": "Mittente corrisponde (regex)",
     "from_matches_name": "Nome del mittente corrisponde (regex)",
     "from_domain": "Dominio del mittente è",
@@ -369,6 +380,7 @@
   },
   "filterArgs": {
     "addr": "Indirizzo",
+    "addrs": "Indirizzi",
     "incl_cc": "Includi Cc",
     "incl_bcc": "Includi Ccn",
     "domain": "Dominio",
@@ -432,6 +444,7 @@
     "is_not_to_sort": "non ha la keyword Da smistare",
     "from_contains": "il mittente contiene “{{addr}}”",
     "from_is": "il mittente è “{{addr}}”",
+    "from_is_any": "il mittente è {{addrs}}",
     "from_matches": "il mittente corrisponde a “{{pattern}}”",
     "from_matches_name": "il nome del mittente corrisponde a “{{pattern}}”",
     "from_domain": "il dominio del mittente è “{{domain}}”",
@@ -489,6 +502,8 @@
   },
   "filterPhraseParts": {
     "quoted": "“{{value}}”",
+    "andMore_one": "{{first}} o {{count}} altro",
+    "andMore_other": "{{first}} o altri {{count}}",
     "alsoCc": " (o Cc)",
     "alsoBcc": " (o Ccn)",
     "alsoCcBcc": " (o Cc o Ccn)"

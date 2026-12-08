@@ -63,10 +63,28 @@ function argValue(wording: Wording, field: ArgField | undefined, value: unknown)
     // Before the accounts are loaded, a name is empty.
     return name === undefined || name === '' ? String(value) : name
   }
+  if (Array.isArray(value) && field?.kind === 'textList') {
+    return listValue(wording, value.map(String))
+  }
   if (Array.isArray(value)) {
     return value.length === 0 ? undefined : folderLabel(value.map(String))
   }
   return undefined
+}
+
+/** Texts listed in a phrase, each quoted: the first few, then how many more. */
+const LISTED_IN_PHRASE = 3
+
+function listValue({ t, language }: Wording, items: string[]): string | undefined {
+  if (items.length === 0) {
+    return undefined
+  }
+  const quoted = (item: string): string => t('filterPhraseParts.quoted', { value: item })
+  if (items.length > LISTED_IN_PHRASE) {
+    const first = items.slice(0, LISTED_IN_PHRASE - 1).map(quoted).join(', ')
+    return t('filterPhraseParts.andMore', { first, count: items.length - LISTED_IN_PHRASE + 1 })
+  }
+  return new Intl.ListFormat(language, { type: 'disjunction' }).format(items.map(quoted))
 }
 
 function leafDef(defs: LeafDef[], type: string): LeafDef | undefined {

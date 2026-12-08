@@ -4,7 +4,8 @@ from typing import TYPE_CHECKING
 
 from mailroom_core.filters.criteria.criterion import Criterion
 from mailroom_core.filters.pattern import Pattern
-from mailroom_core.filters.query import All, Q
+from mailroom_core.filters.query import All, IMAPQuery, Q
+from mailroom_core.filters.spec.nodes import STRINGS, codecs
 from mailroom_core.render import ascii_host
 
 if TYPE_CHECKING:
@@ -40,6 +41,69 @@ def _has_address(msg: ParsedMessage, field: str, addr: str) -> bool:
     """
     wanted = addr.casefold()
     return any(wanted == email.casefold() for _, email in _extract_emails(msg, field))
+
+
+MAX_SENDERS = 2000
+"""Most addresses one `FromIsAny` holds."""
+
+SEARCHED_SENDERS = 100
+"""Most addresses `FromIsAny` asks the server's search for; a longer list reads every candidate,
+so the search stays a short command."""
+
+
+class FromIsAny(Criterion):
+    """Matches messages from any of the given exact addresses, in any case (one filter for a list
+    of senders, such as the spam filter's).
+
+    Up to `SEARCHED_SENDERS` addresses are prefiltered by the server's FROM search, an OR of them
+    nested evenly; a longer list has no prefilter, every candidate fetched.
+    """
+
+    spec_type = "from_is_any"
+    spec_codecs = codecs(addrs=STRINGS)
+
+    def __init__(self, addrs: list[str]) -> None:
+        """Initialize a FromIsAny criterion.
+
+        Args:
+            addrs: The addresses, 1 to MAX_SENDERS, none empty.
+
+        Raises:
+            TypeError: addrs is not a list of strings.
+            ValueError: addrs is empty, too long, or holds an empty address.
+
+        """
+        if not isinstance(addrs, list) or not all(isinstance(addr, str) for addr in addrs):
+            raise TypeError("addrs must be a list of strings")
+        if not 1 <= len(addrs) <= MAX_SENDERS:
+            raise ValueError(f"addrs must hold 1 to {MAX_SENDERS} addresses, got {len(addrs)}")
+        if any(not addr.strip() for addr in addrs):
+            raise ValueError("addrs must not hold an empty address")
+        self.addrs = list(addrs)
+        wanted = {addr.casefold() for addr in addrs}
+
+        def func(msg: Message) -> bool:
+            senders = _extract_emails(msg.parsed, "sender")
+            return any(email.casefold() in wanted for _, email in senders)
+
+        # Searched as written, once per address in any case: casefolding can change an address's
+        # text (``ß`` to ``ss``), which the server's FROM search would then not find.
+        spelt = {addr.casefold(): addr for addr in reversed(addrs)}
+        searched = sorted(spelt.values(), key=str.casefold)
+        query = (
+            _any_of([Q(("FROM", addr)) for addr in searched])
+            if len(searched) <= SEARCHED_SENDERS
+            else All
+        )
+        super().__init__(func, imap_query=query)
+
+
+def _any_of(queries: list[IMAPQuery]) -> IMAPQuery:
+    """The OR of ``queries`` (at least one), nested evenly, so its depth grows as their log."""
+    if len(queries) == 1:
+        return queries[0]
+    middle = len(queries) // 2
+    return _any_of(queries[:middle]) | _any_of(queries[middle:])
 
 
 class FromContains(Criterion):

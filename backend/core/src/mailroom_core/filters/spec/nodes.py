@@ -99,6 +99,16 @@ DATE = Codec(lambda v: as_date(v).isoformat(), _decode_date)
 """date / datetime / ``DD-MMM-YYYY`` string → ISO 8601 date string (decoded to a date)."""
 
 
+def _strings(value: object) -> list[str]:
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        raise TypeError("expected a list of strings")
+    return list(value)
+
+
+STRINGS = Codec(_strings, _strings)
+"""A list of strings ↔ the same list, copied."""
+
+
 def codecs(**by_argument: Codec) -> Mapping[str, Codec]:
     """Build a read-only ``spec_codecs`` mapping (argument name → codec)."""
     return MappingProxyType(by_argument)

@@ -759,7 +759,8 @@ or loaded from their data form. Its tests are in `tests/filters`.
   thread id (`gmail_thread`, `X-GM-THRID`, which `fetch_sources` asks for where the server has
   `X-GM-EXT-1`). `from_domain` compares the From addresses' domains in `ascii_host` form,
   prefiltered by `FROM @domain` only for a plain ASCII one, since the server folds no Unicode;
-  `list_is` and `in_thread` search `ALL`, a header search being unreliable (Gmail ignores it, a
+  `from_is_any` searches an OR of `FROM` its addresses (each once, as written) up to 100 of them,
+  `ALL` past that; `list_is` and `in_thread` search `ALL`, a header search being unreliable (Gmail ignores it, a
   full-text index may leave the field out). `&`, `|` and `~` combine both halves,
   efficient only if every operand is. `IMAPQuery.Deferred` builds its query at search time, for
   criteria relative to the run (`OlderThanDays`), whose today is in the zone the host passes

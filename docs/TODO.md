@@ -452,7 +452,7 @@ After this milestone, to design first (to place in a later milestone):
       triggers.
 - [x] **Older than any age** — minutes and hours as well as days; IMAP searches whole days, so the
       finer age is checked after the server's search.
-- [ ] **One spam filter** — *Filter for spam* adds the sender to one filter rather than one filter
+- [x] **One spam filter** — *Filter for spam* adds the sender to one filter rather than one filter
       per address (today's merged into it once); its page removes single addresses.
 - [ ] **Handled as the server allows** — only the handled modes an account's server supports
       offered; and a user setting ordering the modes, the first the server supports applied.

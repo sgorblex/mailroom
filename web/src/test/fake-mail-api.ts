@@ -1178,16 +1178,43 @@ function filterRoutes(state: FakeMailState, path: string, init?: RequestInit): R
         })),
     )
   }
-  match = /^\/api\/v1\/rule-sets\/(\d+)(\/filters)?$/.exec(path)
+  const filterMatch = /^\/api\/v1\/filters\/(\d+)$/.exec(path)
+  if (filterMatch !== null) {
+    const filters = (state.filters ??= [])
+    const index = filters.findIndex((filter) => filter.id === Number(filterMatch[1]))
+    const found = filters[index]
+    if (found === undefined) {
+      return json(404, { detail: 'Not Found' })
+    }
+    if (init?.method === 'DELETE') {
+      filters.splice(index, 1)
+      return new Response(null, { status: 204 })
+    }
+    Object.assign(found, body)
+    return json(200, found)
+  }
+  match = /^\/api\/v1\/rule-sets\/(\d+)(\/filters|\/order)?$/.exec(path)
   const ruleSet = ruleSets.find((each) => each.id === Number(match?.[1]))
   if (match === null || ruleSet === undefined) {
     return null
+  }
+  if (match[2] === '/order') {
+    // The rule set's filters in the order given, each at its new position; the others stay.
+    const ids = (body as { filter_ids: number[] }).filter_ids
+    const all = state.filters ?? []
+    const others = all.filter((filter) => filter.rule_set_id !== ruleSet.id)
+    const ordered = ids.flatMap((id, position) => {
+      const filter = all.find((each) => each.id === id)
+      return filter === undefined ? [] : [{ ...filter, position }]
+    })
+    state.filters = [...others, ...ordered]
+    return json(200, ordered)
   }
   if (match[2] !== undefined) {
     const filters = (state.filters ??= [])
     const filter: Filter = {
       ...(body as Pick<Filter, 'name' | 'enabled' | 'spec'>),
-      id: filters.length + 1,
+      id: Math.max(0, ...filters.map((each) => each.id)) + 1,
       rule_set_id: ruleSet.id,
       position: 0,
       updated_at: '2026-11-19T10:00:00+00:00',
@@ -1195,6 +1222,10 @@ function filterRoutes(state: FakeMailState, path: string, init?: RequestInit): R
     }
     filters.push(filter)
     return json(201, filter)
+  }
+  if ((init?.method ?? 'GET') === 'GET') {
+    const filters = (state.filters ?? []).filter((filter) => filter.rule_set_id === ruleSet.id)
+    return json(200, { ...ruleSet, filters, automatic_misses_marks: false })
   }
   Object.assign(ruleSet, body)
   return json(200, ruleSet)

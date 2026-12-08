@@ -139,6 +139,40 @@
           "properties": {
             "type": {
               "enum": [
+                "from_is_any"
+              ]
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "addrs": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "\\S"
+                  },
+                  "minItems": 1,
+                  "maxItems": 2000
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "addrs"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "args"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "enum": [
                 "to_contains",
                 "to_is"
               ]
