@@ -101,6 +101,11 @@ notifications](#desktop-notifications).
   Handled mark on one starred or marked in part). A source read live is listed message by message.
 - **Message view:** headers, the text body (quotes and signatures collapsed), attachments and a
   calendar note; a **standalone HTML view** when the message has an HTML body; attachment download.
+  The headers are short, leaving the room to the body: the subject, the sender with a mark of
+  its authentication, to whom (summed up as below) and the date; **Details** opens every line in
+  full (From, Authentication, Sent to, To and Cc, Reply to, the full date). The sender mismatch
+  and a failed authentication stay shown closed, and so does the mailing list row. The Text and
+  HTML switch sits with *Original colours* on one row above the body.
 - **Sender checks** in the message view's headers, from the read's `sender_mismatch`, `sent_to` and
   `authentication` (below): a warning under From when the display name names another address or
   site, quoting the real address, never the name; the authentication verdict, *Verified* with the
@@ -170,10 +175,13 @@ a window under 1,024 px, `lg`) always opens a message in place of the list, with
 `u`, whatever the choice.
 
 **On a phone** (any window below `lg`, 1024 px, where the sidebar is no column) the list takes the
-width under a **Mail header**: ☰ (*Folders*), the name of what the list shows (the folder, the
+whole width, edge to edge, under a **Mail header**: ☰ (*Folders*), the name of what the list shows (the folder, the
 view, or *Search results*), *Search mail*, which shows the search form and puts the cursor in it
-(shown anyway while a search is, when it only puts the cursor there), and *Compose*. It stays in
-view as the page scrolls; below `md` it is the screen's only header, the app's giving way to it
+(shown anyway while a search is, when it only puts the cursor there), *Compose*, and a *More
+options* menu with what stood above the list: *Select* (as a long press on a row), *Refresh*
+and *Import*. Under it only the quick filters remain, on one row scrolled sideways when it does
+not fit, and the rows take the rest of the screen, the one thing that scrolls: the page itself
+does not. The header stays in view; below `md` it is the screen's only header, the app's giving way to it
 (the tab bar reaches the other pages), and from `md` it sticks under the app's. While a message
 or the composer takes the screen it hides too, so below `md` neither header shows then. ☰ opens
 the **folders drawer**, the sidebar
@@ -183,7 +191,8 @@ the folders* button or a folder or view picked from it closes it, and the focus 
 so does the composer taking the screen (*Edit* in its *Scheduled* list). A menu opened in it
 (the account switcher's, a folder's) opens inside the dialog, and Escape in a dialog opened from
 it closes that dialog alone. An open
-message takes the screen with Back, its action bar fixed at the foot of the screen, above the
+message takes the screen with Back (an arrow beside its subject), its HTML the screen's whole
+width, and scrolls with the page as one, the HTML frame as tall as its document; its action bar fixed at the foot of the screen, above the
 tab bar and the home indicator, with Reply, Reply all and Forward as icons (their names kept
 for screen readers) and what does not fit in *More actions*, as on desktop, the toasts showing above it; *Back to draft* and the
 sent or scheduled notice stay above the message. The composer takes the screen likewise. The phone has no
@@ -275,8 +284,10 @@ document, with no request and no reload. A message laid out wider than the frame
 built for a desktop column, on a phone) is zoomed out to fit it, and what is still wider, or of
 no known width, scrolls sideways inside the frame
 ([`nonfunctional-requirements.md`](nonfunctional-requirements.md) — *HTML mail*). The HTML view is an
-`<iframe src="/api/v1/mail/messages/{ref}/html">` with `sandbox="allow-popups
-allow-popups-to-escape-sandbox"`, never `allow-scripts` or `allow-same-origin`. Links open
+`<iframe src="/api/v1/mail/messages/{ref}/html">` with `sandbox="allow-scripts allow-popups
+allow-popups-to-escape-sandbox"`, never `allow-same-origin`: the one script that runs is the
+document's height script, admitted by hash, and the frame grows to the height it posts, so the
+message scrolls with the page, never inside a box of its own. Links open
 top-level with `noopener noreferrer`. Security:
 [`nonfunctional-requirements.md`](nonfunctional-requirements.md) — *HTML mail*.
 
@@ -2117,7 +2128,7 @@ sender's styles around it cannot hide it. A message with no HTML body is 404 `no
 
 ```
 Content-Type: text/html; charset=utf-8
-Content-Security-Policy: sandbox allow-popups allow-popups-to-escape-sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'self'; base-uri 'none'
+Content-Security-Policy: sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; default-src 'none'; script-src 'sha256-<the height script's hash>'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'self'; base-uri 'none'
 X-Content-Type-Options: nosniff
 Referrer-Policy: no-referrer
 Cache-Control: private, no-store

@@ -89,7 +89,7 @@ describe('designed mail', () => {
     renderMailApp(`/mail?folder=Drafts&compose=${encodeURIComponent(designed.ref)}`)
     const form = await composer()
     const frame = await within(form).findByTitle('Preview of “Spring news”')
-    expect(frame).toHaveAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox')
+    expect(frame).toHaveAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox')
     expect(frame.getAttribute('src')).not.toContain('dark=1')
 
     await user.click(within(form).getByRole('button', { name: 'Phone' }))

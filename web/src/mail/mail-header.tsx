@@ -1,26 +1,31 @@
 import { createElement, useEffect, useRef, useState, type MouseEvent, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
-import { Menu as MenuIcon, Search, X } from 'lucide-react'
+import { EllipsisVertical, FileUp, ListChecks, Menu as MenuIcon, RefreshCw, Search, X } from 'lucide-react'
 
 import type { Account, AccountId } from '@/api/accounts.ts'
 import { isBuiltInView, type ViewKey } from '@/api/mail.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Dialog } from '@/components/ui/dialog.tsx'
+import { Menu, type MenuItem } from '@/components/ui/menu.tsx'
 import { PaletteButton } from '@/palette/palette-host.tsx'
 
 import { useComposeAction } from './compose-action.ts'
+import { useImportDraft } from './import-draft.tsx'
 import { MAIL_NS } from './i18n.ts'
 import { MailSidebar } from './mail-sidebar.tsx'
 import { folderName } from './messages.ts'
 import { viewsQuery } from './queries.ts'
-import { isSameFolder, useAccountFolders } from './triage-context.ts'
+import { useRefresh } from './refresh-context.ts'
+import { SELECT_MODE_KEY } from './shortcuts.ts'
+import { isSameFolder, useAccountFolders, useTriage } from './triage-context.ts'
 import { builtInViewName } from './views.ts'
 
 /**
  * The Mail header on a narrow screen (below `lg`, where the folder pane is no column): ☰ opening
  * the folders drawer, the name of what the list shows, a button showing the search form
- * (`searchId`), on a phone one opening the command palette, and one starting a message. `hidden` while a message or the composer takes the screen,
+ * (`searchId`), on a phone one opening the command palette, one starting a message, and a menu of
+ * what stood above the list (Select, Refresh, Import), leaving the room to its rows. `hidden` while a message or the composer takes the screen,
  * which closes the drawer too (Edit in its Scheduled list opens the composer, for one). It sticks
  * under the app header, which a phone hides on the mail screen: this one stands in for it there.
  */
@@ -98,6 +103,7 @@ export function MailHeader({
       {/* From `md` up the app header, shown above, has its own. */}
       <PaletteButton className="md:hidden" />
       <ComposeButton accountId={accountId} />
+      <ListMenu accountId={accountId} />
       </header>
       {/* Not within the header, which `hidden` takes off the screen. */}
       {drawer && !hidden && (
@@ -131,6 +137,68 @@ function useShownTitle(accountId: AccountId, folder: string | null, view: ViewKe
   }
   const found = folders?.find((each) => isSameFolder(each.path, folder))
   return found === undefined ? folder : folderName(t, found)
+}
+
+/** The list's own actions, in a menu: Select, Refresh and Import, which takes a built message in as a draft. */
+function ListMenu({ accountId }: { accountId: AccountId }): ReactElement {
+  const { t } = useTranslation(MAIL_NS)
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const triage = useTriage()
+  const { busy, refresh } = useRefresh()
+  const { reason } = useComposeAction(accountId)
+  const importing = useImportDraft(accountId)
+  const items: MenuItem[] = [
+    ...(triage.selectMode
+      ? []
+      : [{
+          label: t('triage.selectMode'),
+          icon: <ListChecks aria-hidden="true" />,
+          shortcut: SELECT_MODE_KEY,
+          onSelect: () => {
+            triage.setSelectMode(true)
+          },
+        }]),
+    {
+      label: t('refresh.label'),
+      icon: <RefreshCw aria-hidden="true" />,
+      disabledReason: busy ? t('refresh.busy') : null,
+      onSelect: refresh,
+    },
+    // As Compose, only where the account can save a draft.
+    ...(reason === null ? [{ label: t('designed.import'), icon: <FileUp aria-hidden="true" />, onSelect: importing.start }] : []),
+  ]
+  return (
+    <>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        aria-label={t('mobile.more')}
+        aria-haspopup="menu"
+        aria-expanded={anchor !== null}
+        // The menu's click-outside does not see this press: a second tap closes the menu.
+        onPointerDown={(event) => {
+          event.stopPropagation()
+        }}
+        onClick={(event) => {
+          setAnchor(anchor === null ? event.currentTarget : null)
+        }}
+      >
+        <EllipsisVertical aria-hidden="true" />
+      </Button>
+      {anchor !== null && (
+        <Menu
+          label={t('mobile.more')}
+          anchor={anchor}
+          items={items}
+          onClose={() => {
+            setAnchor(null)
+          }}
+        />
+      )}
+      {importing.dialog}
+    </>
+  )
 }
 
 /** Starts a message on the account shown, as `c` does; focus comes back to it once the composer closes. */

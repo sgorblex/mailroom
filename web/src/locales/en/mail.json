@@ -30,7 +30,8 @@
   "mobile": {
     "folders": "Folders",
     "closeFolders": "Close the folders",
-    "search": "Search mail"
+    "search": "Search mail",
+    "more": "More options"
   },
   "folderActions": {
     "menu": "Actions for {{name}}",
@@ -403,6 +404,9 @@
     "cc": "Cc",
     "replyTo": "Reply to",
     "date": "Date",
+    "details": "Details",
+    "hideDetails": "Hide details",
+    "toLine": "to {{names}}",
     "senderMismatch": "The sender's name shows another address or site. It was sent from {{address}}.",
     "authentication": "Authentication",
     "authPass": "Verified: sent by {{domain}}",

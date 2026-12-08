@@ -6,6 +6,7 @@ with mailroom-core's testing helpers."""
 from __future__ import annotations
 
 import base64
+import hashlib
 import ipaddress
 import logging
 import os
@@ -25,6 +26,7 @@ from sqlalchemy import select
 from mailroom.accounts.handled import handled_mark, store_handled_mark
 from mailroom.accounts.store import load_accounts, user_store
 from mailroom.api.routes.mail.read import (
+    HEIGHT_SCRIPT,
     ORIGINAL_TARGET,
     PRINT_CSP,
     download_name,
@@ -95,14 +97,18 @@ PDF = b"%PDF-1.4\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n"
 PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
 )
+HEIGHT_HASH = base64.b64encode(hashlib.sha256(HEIGHT_SCRIPT.encode()).digest()).decode()
 NO_REMOTE_CSP = (
-    "sandbox allow-popups allow-popups-to-escape-sandbox; default-src 'none'; "
+    "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; default-src 'none'; "
+    f"script-src 'sha256-{HEIGHT_HASH}'; "
     "style-src 'unsafe-inline'; img-src data:; frame-ancestors 'self'; base-uri 'none'"
 )
 DARK = ":root:not(:has(#mailroom-original:target))"
 """What every dark rule waits for: the dark document's URL fragment is not ``#mailroom-original``."""
 TARGET = '<span id="mailroom-original" hidden></span>'
 FIT = '<div class="mailroom-fit">'
+END = f"<script>{HEIGHT_SCRIPT}</script></body></html>\n"
+"""How the document ends: the height script, the one script it runs."""
 
 pytestmark = pytest.mark.usefixtures("numbered_accounts")
 
@@ -933,7 +939,9 @@ def test_the_html_view_is_a_sanitised_standalone_document(mailbox: Mailbox) -> N
     assert page.startswith("<!doctype html>")
     assert '<meta charset="utf-8">' in page
     assert '<base target="_blank">' in page
-    body = page.split("<body>", 1)[1]
+    # The message, without the height script the document ends with.
+    assert page.endswith(END)
+    body = page.split("<body>", 1)[1].removesuffix(END)
     assert "data:image/png;base64," in body
     for dropped in ("t.example", "<script", "alert(1)", "onclick", "<form", "<input", "evil."):
         assert dropped not in body
@@ -952,7 +960,7 @@ def test_the_html_view_is_a_sanitised_standalone_document(mailbox: Mailbox) -> N
     dark = mailbox.client.get(f"{MAIL}/messages/{ref}/html", params={"dark": "1"})
     assert dark.headers["content-security-policy"] == NO_REMOTE_CSP
     assert "{color-scheme:dark}" in dark.text
-    assert dark.text.split("<body>", 1)[1] == TARGET + body
+    assert dark.text.split("<body>", 1)[1] == TARGET + body + END
 
 
 def test_dark_html_inverts_a_message_that_sets_its_own_colours(mailbox: Mailbox) -> None:
@@ -977,7 +985,9 @@ def test_the_dark_document_is_css_alone() -> None:
     assert f"{DARK} img{{filter:invert(1) hue-rotate(180deg)}}" in inverted
     assert html_document("<p>hi</p>", sets_colours=True) == html_document("<p>hi</p>")
     for page in (plain, inverted):
-        assert "<script" not in page
+        # The height script is its only script: dark mode runs none.
+        assert page.count("<script") == 1
+        assert page.endswith(END)
         assert page.count("<style>") == 1
 
 
@@ -993,7 +1003,7 @@ def test_the_dark_document_holds_the_original_colours_behind_a_fragment() -> Non
         dark_rules = style.removeprefix(light_style).removesuffix("img{max-width:100%;height:auto}")
         assert dark_rules.startswith(DARK)
         assert all(rule.startswith(DARK) for rule in dark_rules.split("}")[:-1])
-        assert page.split("<body>", 1)[1] == f"{TARGET}{FIT}<p>hi</p></div></body></html>\n"
+        assert page.split("<body>", 1)[1] == f"{TARGET}{FIT}<p>hi</p></div>{END}"
     assert ORIGINAL_TARGET not in light
 
 
@@ -1001,13 +1011,13 @@ def test_the_document_fits_a_wide_layout_to_a_narrower_frame() -> None:
     """A layout width zooms the fit block out in steps as the frame narrows, each step's zoom
     fitting its narrowest frame, down to the floor; CSS alone, in light and dark."""
     fluid = html_document("<p>hi</p>")
-    assert fluid.split("<body>", 1)[1] == f"{FIT}<p>hi</p></div></body></html>\n"
+    assert fluid.split("<body>", 1)[1] == f"{FIT}<p>hi</p></div>{END}"
     assert ".mailroom-fit{overflow-x:auto}" in fluid
     assert "@media" not in fluid
     assert "zoom" not in fluid
 
     page = html_document("<p>hi</p>", layout_width=600)
-    assert page.split("<body>", 1)[1] == f"{FIT}<p>hi</p></div></body></html>\n"
+    assert page.split("<body>", 1)[1] == f"{FIT}<p>hi</p></div>{END}"
     style = page.split("<style>", 1)[1].split("</style>", 1)[0]
     assert ".mailroom-fit{min-width:600px}" in style
     steps = [
@@ -1027,7 +1037,7 @@ def test_the_document_fits_a_wide_layout_to_a_narrower_frame() -> None:
         assert edge - lower <= 20
     # On a 390 pixel phone the step below 404 applies: 600 pixels zoomed into 360.
     assert dict(steps)[404] == 0.6
-    assert "<script" not in page
+    assert page.count("<script") == 1  # the height script alone
 
     for sets_colours in (False, True):
         dark = html_document("<p>hi</p>", dark=True, sets_colours=sets_colours, layout_width=600)

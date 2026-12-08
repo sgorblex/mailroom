@@ -30,7 +30,8 @@
   "mobile": {
     "folders": "Cartelle",
     "closeFolders": "Chiudi le cartelle",
-    "search": "Cerca nella posta"
+    "search": "Cerca nella posta",
+    "more": "Altre opzioni"
   },
   "folderActions": {
     "menu": "Azioni per {{name}}",
@@ -403,6 +404,9 @@
     "cc": "Cc",
     "replyTo": "Rispondi a",
     "date": "Data",
+    "details": "Dettagli",
+    "hideDetails": "Nascondi i dettagli",
+    "toLine": "a {{names}}",
     "senderMismatch": "Il nome del mittente mostra un altro indirizzo o sito. È stato inviato da {{address}}.",
     "authentication": "Autenticazione",
     "authPass": "Verificato: inviato da {{domain}}",

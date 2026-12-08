@@ -33,18 +33,22 @@ and may try to run script, track the reader, phish, or — through the MCP — i
   [`mail-client.md`](mail-client.md)) with its own CSP header, not a `srcdoc`: a `srcdoc` iframe
   inherits the SPA's CSP, and an opaque-origin document gets no cookie for its `cid:` images. The
   HTML is sanitised by mailroom-core (`nh3`: allowlist, no script, forms, frames, `base` or event
-  handlers; `cid:` parts inlined as `data:`) before it is served. The iframe has `sandbox`
-  without `allow-scripts` and without `allow-same-origin`, so the message has an opaque origin
-  and can neither run script nor reach the app's cookies, storage or API. Never
+  handlers; `cid:` parts inlined as `data:`) before it is served. The iframe's `sandbox` has
+  `allow-scripts` but never `allow-same-origin`, so the message has an opaque origin and cannot
+  reach the app's cookies, storage or API. The only script that runs is the document's own
+  **height script**, admitted by the CSP by its SHA-256 hash: it posts the document's height to
+  the parent, which grows the frame to it, so the message scrolls with the page as one. The app
+  takes a height only from that frame's window, and only a number. Never
   `dangerouslySetInnerHTML` mail content into the app's own document.
 - The iframe document carries its **own strict CSP** (`default-src 'none'`; images only from
-  `data:` (the inlined `cid:` parts), unless the user reveals remote content; no scripts, no
-  forms, no frames, `base-uri 'none'`), in addition to server-side sanitisation of the HTML.
+  `data:` (the inlined `cid:` parts), unless the user reveals remote content; no script but the
+  height script's hash (no inline handler or `javascript:` URL runs either), no forms, no
+  frames, `base-uri 'none'`), in addition to server-side sanitisation of the HTML.
 - **Dark mode is CSS in that document.** `?dark=1` changes only the served document's own
   `<style>` (dark colours, or an inverting `filter` with images inverted back, both off under the
   `#mailroom-original` fragment, which only the app's own empty element can be), under the same
-  CSP (`style-src 'unsafe-inline'`) and sandbox: no script in the frame or the app touches the
-  message, and nothing of it reaches the app shell, which only picks the URL from its theme and
+  CSP (`style-src 'unsafe-inline'`) and sandbox: no script in the frame (the height script only
+  measures) or the app touches the message, and nothing of it reaches the app shell, which only picks the URL from its theme and
   the reader's toggle.
 - **Wide HTML is fitted with CSS too.** The document wraps the message in a block of its own
   (a `class`, which `safe_html` keeps on no element of the message) that scrolls sideways

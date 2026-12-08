@@ -1,7 +1,8 @@
-import { useEffect, useState, type ReactElement } from 'react'
+import { createElement, useEffect, useId, useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
+import { ChevronDown, ChevronUp } from 'lucide-react'
 
 import { useTimeZone } from '@/auth/auth-context.ts'
 import { Button } from '@/components/ui/button.tsx'
@@ -14,6 +15,7 @@ import { MAIL_NS } from './i18n.ts'
 import { MessageView } from './message-view.tsx'
 import { mailErrorMessage } from './messages.ts'
 import { threadKey, threadQuery } from './queries.ts'
+import { useReadingPane } from './reading-pane.ts'
 import { useToday } from './today.ts'
 import { useTriage, type Target } from './triage-context.ts'
 
@@ -41,6 +43,10 @@ export function ConversationView({
   const { visibleRows, subscribeVisible } = useTriage()
   const queryClient = useQueryClient()
   const thread = useQuery(threadQuery(threadRef))
+  // Its messages listed, until hidden; on a narrow screen hidden until asked for, leaving the room to the message.
+  const { wide } = useReadingPane()
+  const [listShown, setListShown] = useState(wide)
+  const listId = useId()
   // The list's row, which the message stands for while it is the one read: found once the list
   // shows it, which a link followed into the screen may load after this view.
   const [row, setRow] = useState<Target | undefined>(() => conversationRow(visibleRows(), threadRef))
@@ -88,8 +94,19 @@ export function ConversationView({
         )}
         {thread.status === 'success' && (
           <>
-            <p className="text-sm text-muted-foreground">{t('conversation.count', { count: messages.length })}</p>
-            <ol className="flex flex-col divide-y rounded-lg border">
+            <button
+              type="button"
+              aria-expanded={listShown}
+              aria-controls={listId}
+              className="flex items-center gap-1 self-start rounded-sm text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-8"
+              onClick={() => {
+                setListShown(!listShown)
+              }}
+            >
+              {t('conversation.count', { count: messages.length })}
+              {createElement(listShown ? ChevronUp : ChevronDown, { 'aria-hidden': true, className: 'size-4' })}
+            </button>
+            <ol id={listId} hidden={!listShown} className="flex flex-col divide-y rounded-lg border">
               {messages.map((message) => {
                 const sender = addressLabel(message.from)
                 const current = message.ref === messageRef

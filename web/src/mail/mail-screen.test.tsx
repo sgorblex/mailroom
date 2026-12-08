@@ -631,11 +631,15 @@ describe('MailScreen', () => {
     expect(
       await screen.findByText('The sender\'s name shows another address or site. It was sent from x@evil.example.'),
     ).toBeInTheDocument()
+    // Closed, the header says the failure; Details gives the checks and the recipients.
+    expect(screen.getByText('Failed: the sender may be forged')).toBeInTheDocument()
+    expect(screen.queryByText(/^SPF/)).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /Details/, expanded: false }))
     expect(screen.getByText('Failed: the sender may be forged')).toBeInTheDocument()
     expect(screen.getByText('SPF pass (evil.example), DKIM none, DMARC fail')).toBeInTheDocument()
     expect(screen.getByText('Sent to').nextElementSibling).toHaveTextContent('me@example.org')
 
-    expect(screen.getByText(/You and 5 others/)).toBeInTheDocument()
+    expect(screen.getByText(/You and 5 others/, { selector: 'dd' })).toBeInTheDocument()
     expect(screen.queryByText(/p0@example\.org/)).not.toBeInTheDocument()
     const toggle = screen.getByRole('button', { name: 'Show all recipients', expanded: false })
     await userEvent.click(toggle)
@@ -644,7 +648,7 @@ describe('MailScreen', () => {
     expect(screen.getByRole('button', { name: 'Show fewer recipients', expanded: true })).toBe(toggle)
     expect(toggle).toHaveFocus()
     await userEvent.click(toggle)
-    expect(screen.getByText(/You and 5 others/)).toBeInTheDocument()
+    expect(screen.getByText(/You and 5 others/, { selector: 'dd' })).toBeInTheDocument()
     expect(toggle).toHaveFocus()
   })
 
@@ -665,7 +669,8 @@ describe('MailScreen', () => {
     stubMailApi(fake)
     renderMailApp(`/mail?message=${plain.ref}`)
 
-    expect(await screen.findByText('SPF pass, DKIM pass (evil.example), DMARC pass, but not for this From')).toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('button', { name: /Details/, expanded: false }))
+    expect(screen.getByText('SPF pass, DKIM pass (evil.example), DMARC pass, but not for this From')).toBeInTheDocument()
     expect(screen.queryByText('Verified: sent by example.org')).not.toBeInTheDocument()
   })
 
@@ -688,9 +693,11 @@ describe('MailScreen', () => {
 
     expect(await screen.findByText('Verified: sent by example.org')).toBeInTheDocument()
     expect(screen.queryByText(/The sender's name/)).not.toBeInTheDocument()
+    // The header names the recipients; Details, each line in full.
+    expect(screen.getByRole('button', { name: /to me@example\.org/, expanded: false })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /Details/, expanded: false }))
     expect(screen.queryByText('Sent to')).not.toBeInTheDocument()
-    const headers = screen.getByRole('heading', { name: plain.subject }).nextElementSibling as HTMLElement
-    expect(within(headers).getByText('To').nextElementSibling).toHaveTextContent('me@example.org')
+    expect(screen.getByText('To', { selector: 'dt' }).nextElementSibling).toHaveTextContent('me@example.org')
     cleanup()
 
     stubMailApi(state())
@@ -887,14 +894,15 @@ describe('MailScreen', () => {
     expect(screen.getByText(`Body of ${html.subject}`)).toBeInTheDocument()
   })
 
-  it('shows HTML only in an iframe of the HTML document, sandboxed without scripts or same origin', async () => {
+  it('shows HTML only in an iframe of the HTML document, sandboxed without same origin', async () => {
     stubMailApi(state())
     renderMailApp(`/mail?message=${html.ref}`)
 
     const frame = await screen.findByTitle(`HTML version of ${html.subject}`)
     expect(frame.tagName).toBe('IFRAME')
-    expect(frame.getAttribute('sandbox')).toBe('allow-popups allow-popups-to-escape-sandbox')
-    expect(HTML_SANDBOX).not.toMatch(/allow-scripts|allow-same-origin/)
+    // Scripts only for its own height script, which its CSP admits by hash; never the app's origin.
+    expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-popups allow-popups-to-escape-sandbox')
+    expect(HTML_SANDBOX).not.toMatch(/allow-same-origin|allow-top-navigation|allow-forms/)
     expect(frame).toHaveAttribute('referrerpolicy', 'no-referrer')
     expect(frame).toHaveAttribute('src', `/api/v1/mail/messages/${html.ref}/html`)
     expect(frame).not.toHaveAttribute('srcdoc')

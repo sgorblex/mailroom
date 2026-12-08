@@ -471,6 +471,13 @@ After this milestone, to design first (to place in a later milestone):
       the ones they use stay icons on the bar and the rest go to *More*.
 - [ ] **Leave select mode with the last tick** — unticking the only selected message leaves select
       mode.
+- [ ] **Own actions on pushed mail** — the user chooses the buttons a new-mail notification shows
+      (today Archive and Mark read, fixed), such as Trash, Handled or Star.
+- [x] **Room to read, and one scroll** — on a phone the message's headers, the list's buttons and
+      the side margins took most of the screen, and a message scrolled in two places (the page
+      and its HTML frame): short headers with Details, Select, Refresh and Import in the Mail
+      header's menu, edge-to-edge rows and HTML, the list the screen's only scroll, and an HTML
+      frame as tall as its message, so it scrolls with the page.
 
 ### Milestone H: Account sign-in
 

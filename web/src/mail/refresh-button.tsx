@@ -8,7 +8,10 @@ import { cn } from '@/lib/utils.ts'
 import { MAIL_NS } from './i18n.ts'
 import { useRefresh } from './refresh-context.ts'
 
-/** Refreshes the list it stands above (`RefreshProvider`); it turns, and takes no click, meanwhile. */
+/**
+ * Refreshes the list it stands above (`RefreshProvider`); it turns, and takes no click, meanwhile.
+ * On a narrow screen the header's menu has Refresh instead: only what it says is kept.
+ */
 export function RefreshButton(): ReactElement {
   const { t } = useTranslation(MAIL_NS)
   const { busy, refresh } = useRefresh()
@@ -18,7 +21,7 @@ export function RefreshButton(): ReactElement {
         type="button"
         variant="ghost"
         size="icon-sm"
-        className="ml-auto shrink-0 pointer-coarse:size-11"
+        className="ml-auto shrink-0 max-lg:hidden pointer-coarse:size-11"
         aria-label={t('refresh.label')}
         title={`${t('refresh.label')} (${t('shortcuts.refreshKey')})`}
         aria-keyshortcuts="Shift+R"

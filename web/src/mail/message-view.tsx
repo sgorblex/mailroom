@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactElement, type ReactNode } from '
 import { useTranslation } from 'react-i18next'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { ShieldAlert, ShieldCheck, ShieldQuestionMark, TriangleAlert } from 'lucide-react'
+import { ChevronDown, ChevronUp, ShieldAlert, ShieldCheck, ShieldQuestionMark, TriangleAlert } from 'lucide-react'
 
 import { chooseSenderView, readMessage, type MailAddress, type MessageView as MessageData } from '@/api/mail.ts'
 import { useTimeZone } from '@/auth/auth-context.ts'
@@ -12,14 +12,16 @@ import { useUnmountSignal } from '@/lib/use-unmount-signal.ts'
 
 import { Attachments } from './attachments.tsx'
 import { useCompose } from './compose-context.ts'
-import { addressFull } from './format.ts'
+import { addressFull, addressLabel, formatListDate } from './format.ts'
 import { HtmlBody, type RemoteChoice } from './html-body.tsx'
 import { MAIL_NS } from './i18n.ts'
 import { MailingListRow } from './mailing-list.tsx'
 import { MessageActions } from './message-actions.tsx'
 import { mailErrorMessage } from './messages.ts'
 import { fetchPage, messageKey, messageQuery, senderChanged } from './queries.ts'
+import { useReadingBack } from './reading-back.ts'
 import { authenticationState, recipientSummary, resultText } from './sender-checks.ts'
+import { useToday } from './today.ts'
 import { isSameFolder, loadedFolders, roleFolder, useTriage, type Target } from './triage-context.ts'
 
 /**
@@ -201,8 +203,7 @@ function LoadedMessage({
   original: boolean
   onToggleOriginal: () => void
 }): ReactElement {
-  const { t, i18n } = useTranslation(MAIL_NS)
-  const timeZone = useTimeZone()
+  const { t } = useTranslation(MAIL_NS)
   // HTML first, unless the user reads its sender as text; an empty text body opens on the HTML.
   const [html, setHtml] = useState(view.has_html && (view.preferred_view === 'html' || view.text.content === ''))
   const [offer, setOffer] = useState<SenderNotice | null>(null)
@@ -250,22 +251,171 @@ function LoadedMessage({
       })
   }
 
+  const formatSwitch = view.has_html ? (
+    <div role="group" aria-label={t('message.format')} className="flex gap-1 rounded-md border p-0.5">
+      <Button
+        variant={html ? 'ghost' : 'secondary'}
+        size="xs"
+        aria-pressed={!html}
+        onClick={() => {
+          choose(false)
+        }}
+      >
+        {t('message.showText')}
+      </Button>
+      <Button
+        variant={html ? 'secondary' : 'ghost'}
+        size="xs"
+        aria-pressed={html}
+        onClick={() => {
+          choose(true)
+        }}
+      >
+        {t('message.showHtml')}
+      </Button>
+    </div>
+  ) : null
+  // The switch, then what it offers under it.
+  const tools = (
+    <div className="flex min-w-0 flex-col items-start gap-2 empty:hidden">
+      {formatSwitch}
+      {view.has_html && sender !== undefined && (
+        // Always there, and in the accessibility tree while empty (not `display: none`), so what comes into it is announced.
+        <div role="status" className="empty:sr-only">
+          {offer !== null && (
+            <SenderViewOffer
+              offer={offer}
+              sender={sender}
+              answering={answering}
+              onAccept={accept}
+              onDismiss={() => {
+                shownOffer.current += 1
+                setOffer(null)
+                setViewFailure(null)
+              }}
+            />
+          )}
+        </div>
+      )}
+      {viewFailure !== null && (
+        <p role="alert" className="text-sm text-destructive">
+          {viewFailure}
+        </p>
+      )}
+    </div>
+  )
+
   return (
     <>
       <MessageActions account={view.account_id} messageRef={view.ref} />
-      <header className="flex flex-col gap-2">
-        <h2 className="text-xl font-semibold tracking-tight break-words">
+      <MessageHeader view={view} own={own} />
+      {html ? (
+        <HtmlBody
+          messageRef={view.ref}
+          subject={view.subject}
+          remoteImages={view.remote_images}
+          loadableRemoteImages={view.loadable_remote_images}
+          choice={remote}
+          canTrustSender={view.authentication.dmarc_pass}
+          onChoose={onChooseRemote}
+          original={original}
+          onToggleOriginal={onToggleOriginal}
+          tools={tools}
+        />
+      ) : (
+        <TextBody
+          key={String(includeQuoted)}
+          tools={tools}
+          view={view}
+          includeQuoted={includeQuoted}
+          pending={pending}
+          onToggleQuoted={onToggleQuoted}
+        />
+      )}
+      {(view.attachments.length > 0 || view.calendar !== null) && (
+        <Attachments messageRef={view.ref} attachments={view.attachments} calendar={view.calendar} />
+      )}
+    </>
+  )
+}
+
+/**
+ * The message's header, short: the subject (beside the way back, where the message takes the
+ * list's place), the sender with a mark of its authentication, to whom, and the date. Details
+ * opens every line in full (From, Authentication, Sent to, To and Cc, Reply to, the full date);
+ * the mailing list, with its Unsubscribe, stays shown. What warns stays shown closed too: a sender's name hiding another address,
+ * and a failed authentication.
+ */
+function MessageHeader({ view, own }: { view: MessageData; own: boolean }): ReactElement {
+  const { t, i18n } = useTranslation(MAIL_NS)
+  const timeZone = useTimeZone()
+  const today = useToday(timeZone)
+  const back = useReadingBack()
+  const [details, setDetails] = useState(false)
+  const state = own ? null : authenticationState(view.authentication)
+  const recipients = [...view.to, ...view.cc].map(addressLabel)
+  // Many recipients are summed up, as Details does until asked.
+  const summary = recipientSummary(view.to, view.cc, view.sent_to)
+  const names =
+    summary === null
+      ? recipients.join(', ')
+      : summary.you
+        ? t('message.youAndOthers', { count: summary.others })
+        : t('message.recipientCount', { count: summary.others })
+  const DetailsIcon = details ? ChevronUp : ChevronDown
+  return (
+    <header className="flex flex-col gap-1.5">
+      <div className="flex items-start gap-1">
+        {back}
+        <h2 className="min-w-0 flex-1 text-lg leading-snug font-semibold tracking-tight break-words">
           {view.subject === '' ? t('message.noSubject') : view.subject}
         </h2>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm">
-          <AddressRow label={t('message.from')} addresses={view.from === null ? [] : [view.from]}>
-            {view.sender_mismatch && view.from !== null && (
-              <p className="flex items-start gap-1 text-destructive">
-                <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-                {t('message.senderMismatch', { address: view.from.address })}
-              </p>
-            )}
-          </AddressRow>
+      </div>
+      <div className="flex items-start gap-2 text-sm">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <p className="flex min-w-0 items-center gap-1">
+            {/* A failure has its own line, closed, and Details's: the mark is for sight only then. */}
+            {state !== null && <AuthenticationMark state={state} authentication={view.authentication} worded={state !== 'fail'} />}
+            <span className="truncate font-medium" title={view.from === null ? undefined : view.from.address}>
+              {view.from === null ? t('message.noSender') : addressLabel(view.from)}
+            </span>
+          </p>
+          <button
+            type="button"
+            aria-expanded={details}
+            className="flex min-w-0 items-center gap-0.5 self-start rounded-sm text-left text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-8"
+            onClick={() => {
+              setDetails(!details)
+            }}
+          >
+            <span className="truncate">
+              {recipients.length === 0 ? t('message.details') : t('message.toLine', { names })}
+            </span>
+            <DetailsIcon aria-hidden="true" className="size-3.5 shrink-0" />
+            <span className="sr-only">{details ? t('message.hideDetails') : t('message.details')}</span>
+          </button>
+        </div>
+        {view.date !== null && (
+          <time dateTime={view.date} className="shrink-0 text-xs text-muted-foreground tabular-nums">
+            {formatListDate(i18n.language, view.date, timeZone, today)}
+          </time>
+        )}
+      </div>
+      {view.sender_mismatch && view.from !== null && (
+        <p className="flex items-start gap-1 text-sm text-destructive">
+          <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          {t('message.senderMismatch', { address: view.from.address })}
+        </p>
+      )}
+      {state === 'fail' && !details && (
+        <p className="flex items-start gap-1 text-sm text-destructive">
+          <ShieldAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          {t('message.authFail')}
+        </p>
+      )}
+      {details && (
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 rounded-md bg-muted/50 p-2 text-sm">
+          <AddressRow label={t('message.from')} addresses={view.from === null ? [] : [view.from]} />
           {!own && (
             <>
               <dt className="text-muted-foreground">{t('message.authentication')}</dt>
@@ -290,81 +440,43 @@ function LoadedMessage({
               </dd>
             </>
           )}
+        </dl>
+      )}
+      {/* Out of Details: its Unsubscribe stays a tap away. */}
+      {view.headers.mailing_list !== null && (
+        <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-3 text-sm">
           <MailingListRow view={view} />
         </dl>
-      </header>
-      {view.has_html && (
-        <div role="group" aria-label={t('message.format')} className="flex gap-1 self-start rounded-md border p-0.5">
-          <Button
-            variant={html ? 'ghost' : 'secondary'}
-            size="xs"
-            aria-pressed={!html}
-            onClick={() => {
-              choose(false)
-            }}
-          >
-            {t('message.showText')}
-          </Button>
-          <Button
-            variant={html ? 'secondary' : 'ghost'}
-            size="xs"
-            aria-pressed={html}
-            onClick={() => {
-              choose(true)
-            }}
-          >
-            {t('message.showHtml')}
-          </Button>
-        </div>
       )}
-      {view.has_html && sender !== undefined && (
-        // Always there, and in the accessibility tree while empty (not `display: none`), so what comes into it is announced.
-        <div role="status" className="empty:sr-only">
-          {offer !== null && (
-            <SenderViewOffer
-              offer={offer}
-              sender={sender}
-              answering={answering}
-              onAccept={accept}
-              onDismiss={() => {
-                shownOffer.current += 1
-                setOffer(null)
-                setViewFailure(null)
-              }}
-            />
-          )}
-        </div>
-      )}
-      {viewFailure !== null && (
-        <p role="alert" className="text-sm text-destructive">
-          {viewFailure}
-        </p>
-      )}
-      {html ? (
-        <HtmlBody
-          messageRef={view.ref}
-          subject={view.subject}
-          remoteImages={view.remote_images}
-          loadableRemoteImages={view.loadable_remote_images}
-          choice={remote}
-          canTrustSender={view.authentication.dmarc_pass}
-          onChoose={onChooseRemote}
-          original={original}
-          onToggleOriginal={onToggleOriginal}
-        />
-      ) : (
-        <TextBody
-          key={String(includeQuoted)}
-          view={view}
-          includeQuoted={includeQuoted}
-          pending={pending}
-          onToggleQuoted={onToggleQuoted}
-        />
-      )}
-      {(view.attachments.length > 0 || view.calendar !== null) && (
-        <Attachments messageRef={view.ref} attachments={view.attachments} calendar={view.calendar} />
-      )}
-    </>
+    </header>
+  )
+}
+
+/** The authentication's verdict as a mark before the sender's name, worded for a screen reader and on hover. */
+function AuthenticationMark({
+  state,
+  authentication,
+  worded,
+}: {
+  state: ReturnType<typeof authenticationState>
+  authentication: MessageData['authentication']
+  /** Says the verdict to a screen reader; else for sight only. */
+  worded: boolean
+}): ReactElement {
+  const { t } = useTranslation(MAIL_NS)
+  const [Icon, label, tone] =
+    state === 'pass'
+      ? [ShieldCheck, t('message.authPass', { domain: authentication.from_domain ?? '' }), 'text-primary']
+      : state === 'fail'
+        ? [ShieldAlert, t('message.authFail'), 'text-destructive']
+        : state === 'unverified'
+          ? [ShieldQuestionMark, t('message.authUnverified'), 'text-muted-foreground']
+          : [ShieldAlert, t('message.authUnconfirmed'), 'text-muted-foreground']
+  return (
+    <span title={label} className={`shrink-0 ${tone}`}>
+      <Icon aria-hidden="true" className="size-4" />
+      {worded && <span className="sr-only">{label}</span>}
+    </span>
   )
 }
 
@@ -423,15 +535,7 @@ function SenderViewOffer({
   )
 }
 
-function AddressRow({
-  label,
-  addresses,
-  children,
-}: {
-  label: string
-  addresses: MailAddress[]
-  children?: ReactNode
-}): ReactElement | null {
+function AddressRow({ label, addresses }: { label: string; addresses: MailAddress[] }): ReactElement | null {
   if (addresses.length === 0) {
     return null
   }
@@ -440,7 +544,6 @@ function AddressRow({
       <dt className="text-muted-foreground">{label}</dt>
       <dd className="min-w-0 break-words">
         {addresses.map(addressFull).join(', ')}
-        {children}
       </dd>
     </>
   )
@@ -535,11 +638,14 @@ function TextBody({
   includeQuoted,
   pending,
   onToggleQuoted,
+  tools,
 }: {
   view: MessageData
   includeQuoted: boolean
   pending: boolean
   onToggleQuoted: () => void
+  /** Shown above the text: the Text and HTML switch. */
+  tools?: ReactNode
 }): ReactElement {
   const { t } = useTranslation(MAIL_NS)
   const [later, setLater] = useState<{ content: string; next: number | null }[]>([])
@@ -570,6 +676,7 @@ function TextBody({
 
   return (
     <section aria-label={t('message.body')} className="flex flex-col gap-3">
+      {tools}
       {view.text.removed_chars > 0 && (
         <p className="text-xs text-muted-foreground">
           {t('message.removedChars', { count: view.text.removed_chars })}
