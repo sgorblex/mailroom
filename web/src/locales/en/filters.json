@@ -8,7 +8,7 @@
     "runFiltersOff": "Run filters is off: nothing runs on this account until you turn it on.",
     "allAccounts": {
       "title": "All accounts",
-      "intro": "These rule sets sort the inbox of every account whose Run filters is on, each account on its own.",
+      "intro": "These rule sets sort the inbox of every account whose Run filters is on, each account on its own, or the folders chosen of any accounts, each on its own.",
       "noneRunning": "These rule sets sort the inbox of every account whose Run filters is on, and it is off for every account: nothing runs until you turn it on for one.",
       "list": "Rule sets for all accounts",
       "add": "Add a rule set for all accounts",
@@ -321,6 +321,38 @@
       "current": "{{name}} (this one)",
       "allAccounts": "{{name}} (all accounts)",
       "button": "{{position}} of {{count}} on {{folder}}"
+    },
+    "chosen": {
+      "title": "Folders",
+      "none": "No folder chosen yet: add the folders this rule set sorts.",
+      "remove": "Remove {{folder}} of {{account}}",
+      "account": "Account",
+      "folder": "Folder",
+      "add": "Add folder",
+      "already": "That folder is chosen already.",
+      "full": "A rule set runs on {{max}} folders at most.",
+      "hint": "Each folder runs on its own, with its own history, while its account's Run filters is on. New mail is seen at once in an inbox, within 5 minutes in other folders.",
+      "missing": "Add at least one folder this rule set sorts.",
+      "below": "The folders chosen below",
+      "runsOn": "Sorts",
+      "places": {
+        "inboxes": "Every account's inbox",
+        "chosen": "Folders I choose"
+      },
+      "placeHints": {
+        "inboxes": "The inbox of each account whose Run filters is on.",
+        "chosen": "Any folders of any of your accounts: an inbox, a subfolder, a list folder."
+      },
+      "folderOf": "{{folder}} ({{account}})",
+      "named_one": "{{folders}}",
+      "named_other": "{{count}} folders: {{folders}}",
+      "counted_one": "{{count}} folder",
+      "counted_other": "{{count}} folders",
+      "runBlocked": "Run filters is off for every account of its folders: turn it on for one in Accounts to run this rule set.",
+      "runHint_one": "Runs the enabled filters now on the {{count}} folder whose account's Run filters is on, moving and flagging mail for real.",
+      "runHint_other": "Runs the enabled filters now on each of the {{count}} folders whose account's Run filters is on, moving and flagging mail for real.",
+      "queued_one": "Run queued on {{count}} folder: follow it in the run history.",
+      "queued_other": "Runs queued on {{count}} folders: follow them in the run history."
     }
   },
   "filterTypes": {
@@ -428,7 +460,10 @@
     "accountRequired": "Choose the account to dry run this rule set on.",
     "wrongAccount": "This rule set belongs to another account.",
     "moveTargetNotFound": "A filter moves mail to an account that is not one of yours any more: choose another account, or change the filter.",
-    "moveTargetSameAccount": "A filter cannot move mail to the account its rule set runs on (use Move to), nor from a rule set for all accounts."
+    "moveTargetSameAccount": "A filter cannot move mail to the account its rule set runs on (use Move to), nor from a rule set for all accounts.",
+    "folderRequired": "Choose the folder to dry run this rule set on.",
+    "folderNotChosen": "This rule set no longer runs on that folder.",
+    "noChosenFolders": "This rule set has no folder left to run on: choose one first."
   },
   "filterPhrases": {
     "anything": "any message",

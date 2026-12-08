@@ -90,7 +90,14 @@ in the browser, tried with a dry run, and run by the worker. Product scope:
   none is), and answers the list of runs it queued. A run of a folder taken off the list meanwhile
   fails `folder_not_chosen`. An account removed takes its folders off the list (with its last one, the rule set is turned off: `no_chosen_folders`). Listed with the
   rule sets for all accounts, and on MCP as `sources` of `rule_set_create` and
-  `rule_set_update`, with `account_id` and `folder` on `dry_run` and `run_now`.
+  `rule_set_update`, with `account_id` and `folder` on `dry_run` and `run_now`. On the web, a
+  new rule set for all accounts *Sorts* either *Every account's inbox* or *Folders I choose*,
+  picked when it is made and kept after: the folders are listed with their accounts, each
+  removable, and more added by picking an account and one of its folders. The list and its page
+  name its folders (up to three, else how many); its dry run asks which folder to try, *Run now*
+  says how many folders it runs on, and the run history names each run's folder and account. Its
+  page shows no list of the rule sets sharing its folder; an account's rule set counts those on
+  chosen folders that chose its folder among the rule sets there.
 - A rule set holds **ordered filters**, each a filter spec (criteria plus actions), stored as
   the [filter engine](../GLOSSARY.md) serialises it and validated with its `load_filter`, its JSON
   Schema, and every `pattern` compiled as a regular expression (with `regex`, which the engine

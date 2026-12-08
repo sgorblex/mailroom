@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { type FakeState, HOME, sentBody, stubFiltersApi, WORK } from '@/test/fake-filters-api.ts'
-import { renderFiltersApp } from '@/test/filters-app.tsx'
+import { chooseFolder, renderFiltersApp } from '@/test/filters-app.tsx'
 
 const ALL = 'all'
 
@@ -108,6 +108,95 @@ describe('rule sets for all accounts on the Filters screen', () => {
       enabled: false,
     })
     expect(fetchMock.mock.calls.some(([path]) => path === '/api/v1/accounts/all/folders')).toBe(false)
+  })
+})
+
+describe('a rule set on chosen folders', () => {
+  const chosenRuleSet = {
+    id: 3,
+    account_id: ALL as typeof ALL,
+    folder: [],
+    sources: [
+      { account_id: WORK, folder: ['Lists', 'Nerds'] },
+      { account_id: HOME, folder: ['INBOX'] },
+    ],
+    name: 'Lists everywhere',
+    trigger: 'automatic' as const,
+    interval_minutes: null,
+    marker: 'none' as const,
+    enabled: true,
+  }
+
+  it('is made on folders of any accounts, each picked from its account’s', async () => {
+    const fetchMock = stubFiltersApi(state({ accountFolders: { [HOME]: [['INBOX'], ['Receipts']] } }))
+    renderFiltersApp('/filters')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Add a rule set for all accounts' }))
+    const form = screen.getByRole('form', { name: 'Add a rule set' })
+    await userEvent.type(within(form).getByLabelText('Name'), 'Receipts and lists')
+    await userEvent.click(within(form).getByLabelText('Folders I choose'))
+    await userEvent.click(within(form).getByRole('button', { name: 'Add rule set' }))
+    expect(within(form).getByRole('alert')).toHaveTextContent('Add at least one folder this rule set sorts.')
+
+    const add = within(form).getByRole('button', { name: 'Add folder' })
+    const pick = async (path: string): Promise<void> => {
+      const picker = within(form).getByLabelText('Folder', { selector: 'button' })
+      await vi.waitFor(() => {
+        expect(picker).toBeEnabled()
+      })
+      await chooseFolder(picker, path)
+      await userEvent.click(add)
+    }
+    await pick('Archive')
+    await userEvent.selectOptions(within(form).getByLabelText('Account'), 'home')
+    await pick('Receipts')
+    const chosen = within(form).getByRole('list', { name: 'Folders' })
+    expect(within(chosen).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'ArchiveWork mail',
+      'Receiptshome',
+    ])
+    await userEvent.click(within(form).getByRole('button', { name: 'Add rule set' }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Receipts and lists' })).toBeInTheDocument()
+    expect(sentBody(fetchMock, 'POST', '/api/v1/accounts/all/rule-sets')).toEqual({
+      name: 'Receipts and lists',
+      sources: [
+        { account_id: WORK, folder: ['Archive'] },
+        { account_id: HOME, folder: ['Receipts'] },
+      ],
+      trigger: 'automatic',
+      interval_minutes: null,
+      marker: 'none',
+      enabled: false,
+    })
+  })
+
+  it('is listed by its folders, dry-runs on the one picked and runs on each running account’s', async () => {
+    const fetchMock = stubFiltersApi(state({ ruleSets: [chosenRuleSet] }))
+    renderFiltersApp('/filters/3')
+
+    expect(await screen.findByText('All accounts · 2 folders: Lists / Nerds, INBOX · automatic · enabled')).toBeInTheDocument()
+    const tryOn = screen.getByLabelText('Try on')
+    await userEvent.selectOptions(tryOn, 'INBOX (home)')
+    await userEvent.click(screen.getByRole('button', { name: 'Dry run' }))
+    expect(await screen.findByRole('region', { name: 'Dry run on INBOX (home)' })).toBeInTheDocument()
+    expect(
+      fetchMock.mock.calls.some(
+        ([path]) => path === `/api/v1/rule-sets/3/dry-run?account_id=${String(HOME)}&folder=INBOX`,
+      ),
+    ).toBe(true)
+
+    // Run filters is on for Work mail only: its one folder runs.
+    const run = screen.getByRole('button', { name: 'Run now' })
+    expect(run).toHaveAccessibleDescription(/on the 1 folder whose account’s Run filters is on|on the 1 folder whose account's Run filters is on/)
+    await userEvent.click(run)
+    expect(await screen.findByText('Run queued on 1 folder: follow it in the run history.')).toBeInTheDocument()
+    const history = await screen.findByRole('list', { name: 'Run history' })
+    await vi.waitFor(() => {
+      expect(within(history).getAllByRole('listitem')).toHaveLength(2)
+    })
+    expect(within(history).getByText('Lists / Nerds')).toBeInTheDocument()
+    expect(within(history).getByText('INBOX')).toBeInTheDocument()
   })
 })
 

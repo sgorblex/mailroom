@@ -3,7 +3,7 @@ import type { TFunction } from 'i18next'
 import type { FilterBrief, RuleSetListed } from '@/api/filters.ts'
 import { folded } from '@/lib/folded.ts'
 
-import { choiceLabel, folderLabel, triggerSummary, typeLabel } from './describe.ts'
+import { choiceLabel, folderLabel, placeLabel, triggerSummary, typeLabel } from './describe.ts'
 
 /** The words of a search of rule sets, folded: each must occur for a rule set to be found. */
 export function searchWords(query: string): string[] {
@@ -59,7 +59,8 @@ export function searchable(
   const about = [
     ruleSet.name,
     where,
-    folderLabel(ruleSet.folder),
+    placeLabel(t, ruleSet),
+    ...(ruleSet.sources ?? []).map((source) => folderLabel(source.folder)),
     triggerSummary(t, ruleSet),
     t(`filters.triggers.${ruleSet.trigger}`),
     // The palette's words for it too, in common: the palette has no filters namespace.

@@ -14,7 +14,8 @@ import { FILTERS_NS } from './i18n.ts'
 /**
  * The rule sets on the same folder as `ruleSet`, itself among them, oldest first, the order the
  * automatic ones run in when woken together: an account's INBOX takes the rule sets for all
- * accounts too, and those take one another. Not numbered: a disabled or manual one does not run in
+ * accounts too, and those take one another; any folder takes those on chosen folders choosing it.
+ * None for a rule set on chosen folders. Not numbered: a disabled or manual one does not run in
  * its place. Each links to its page, `ruleSet` marked as the current one. Shown only when there are
  * others; on a phone, a button opening them as a menu (a sheet), titled short, its name saying the
  * rest. `listed` (`loadSiblings`, in `siblings.ts`) failed to load, it is left out.
@@ -24,11 +25,19 @@ export function RuleSetSiblings({ ruleSet, listed }: { ruleSet: RuleSet; listed:
   const owner = ruleSet.account_id
   const inbox = isInbox(ruleSet.folder)
   const desktop = useMediaQuery(MD_QUERY, true)
-  if (listed === null) {
+  // One on chosen folders runs among each folder's own: no one list of them.
+  if (listed === null || ruleSet.sources !== null) {
     return null
   }
+  const folder = folderLabel(ruleSet.folder)
   const sameFolder = (other: RuleSet): boolean =>
-    other.account_id === ALL_ACCOUNTS ? inbox : folderLabel(other.folder) === folderLabel(ruleSet.folder)
+    other.sources !== null
+      ? other.sources.some(
+          (source) => source.account_id === owner && (inbox ? isInbox(source.folder) : folderLabel(source.folder) === folder),
+        )
+      : other.account_id === ALL_ACCOUNTS
+        ? inbox
+        : folderLabel(other.folder) === folder
   const siblings: RuleSet[] = [
     ...listed.filter((other) => other.id !== ruleSet.id && sameFolder(other)),
     // Itself as it now stands: renamed since the list was read, say.
@@ -37,7 +46,6 @@ export function RuleSetSiblings({ ruleSet, listed }: { ruleSet: RuleSet; listed:
   if (siblings.length < 2) {
     return null
   }
-  const folder = folderLabel(ruleSet.folder)
   const label = t('filters.siblings.label', { folder })
   const name = (other: RuleSet): string =>
     other.account_id === ALL_ACCOUNTS && owner !== ALL_ACCOUNTS ? t('filters.siblings.allAccounts', { name: other.name }) : other.name

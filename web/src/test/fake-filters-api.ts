@@ -21,6 +21,8 @@ export interface FakeRuleSet {
   /** `all` for a rule set for all accounts. */
   account_id: number | 'all'
   folder: string[]
+  /** The folders of a rule set on chosen folders; none for any other. */
+  sources?: { account_id: number; folder: string[] }[] | null
   name: string
   trigger: 'automatic' | 'scheduled' | 'manual'
   interval_minutes: number | null
@@ -55,6 +57,8 @@ export interface FakeRun {
   rule_set_id: number
   /** Its rule set's account unless it says otherwise. */
   account_id?: number
+  /** The folder of a rule set on chosen folders it ran on. */
+  folder?: string[] | null
   trigger: string
   cause?: string | null
   woken_by_rule_set?: { id: number; name: string } | null
@@ -71,7 +75,7 @@ export interface FakeRun {
 /** A run as the API answers it: on its rule set's account unless it names one. */
 const runOut =
   (ruleSet: FakeRuleSet) =>
-  (run: FakeRun): Body => ({ account_id: ruleSet.account_id === 'all' ? 0 : ruleSet.account_id, ...run })
+  (run: FakeRun): Body => ({ account_id: ruleSet.account_id === 'all' ? 0 : ruleSet.account_id, folder: null, ...run })
 
 export interface FakeState {
   accounts: FakeAccount[]
@@ -143,6 +147,7 @@ export function stubFiltersApi(state: FakeState): Mock {
   const respond = (url: string, init?: RequestInit): Promise<Response> => {
     const [path = url, query = ''] = url.split('?')
     const queryAccount = new URLSearchParams(query).get('account_id')
+    const queryFolder = new URLSearchParams(query).getAll('folder')
     const method = init?.method ?? 'GET'
     const body: unknown = init?.body == null ? undefined : JSON.parse(init.body as string)
     const fields = (body ?? {}) as Body
@@ -206,7 +211,12 @@ export function stubFiltersApi(state: FakeState): Mock {
           }))
         return Promise.resolve(json(200, listed))
       }
-      const created = { ...(fields as unknown as FakeRuleSet), id: (nextId += 1), account_id: accountId }
+      const created = {
+        ...(fields as unknown as FakeRuleSet),
+        ...('sources' in fields ? { folder: [] } : { sources: null }),
+        id: (nextId += 1),
+        account_id: accountId,
+      }
       state.ruleSets.push(created)
       return Promise.resolve(json(201, created))
     }
@@ -275,9 +285,10 @@ export function stubFiltersApi(state: FakeState): Mock {
             json(400, { detail: { code: 'account_required', message: 'Name the account.' } }),
           )
         }
+        const chosen = ruleSet.sources == null ? null : queryFolder
         const report = {
           account: ruleSet.account_id,
-          folder: ruleSet.folder,
+          folder: chosen ?? ruleSet.folder,
           dry_run: true,
           filters: (withFilters(ruleSet)['filters'] as FakeFilter[])
             .filter((filter) => filter.enabled)
@@ -295,6 +306,7 @@ export function stubFiltersApi(state: FakeState): Mock {
           id: (nextId += 1),
           rule_set_id: ruleSet.id,
           account_id: runAccount,
+          folder: chosen,
           trigger: 'manual',
           cause: 'user',
           dry_run: true,
@@ -308,19 +320,25 @@ export function stubFiltersApi(state: FakeState): Mock {
         return Promise.resolve(json(200, runOut(ruleSet)(run)))
       }
       if (rest === '/run' && method === 'POST') {
-        const running = state.accounts
-          .filter((item) => item.run_filters && (ruleSet.account_id === 'all' || item.id === ruleSet.account_id))
-          .map((item) => item.id)
-        if (running.length === 0) {
+        const places: { account: number; folder: string[] | null }[] =
+          ruleSet.sources == null
+            ? state.accounts
+                .filter((item) => item.run_filters && (ruleSet.account_id === 'all' || item.id === ruleSet.account_id))
+                .map((item) => ({ account: item.id, folder: null }))
+            : ruleSet.sources
+                .filter((source) => state.accounts.some((item) => item.run_filters && item.id === source.account_id))
+                .map((source) => ({ account: source.account_id, folder: source.folder }))
+        if (places.length === 0) {
           return Promise.resolve(
             json(400, { detail: { code: 'run_filters_off', message: 'Run filters is off for this account.' } }),
           )
         }
-        const queued = running.map(
-          (accountId): FakeRun => ({
+        const queued = places.map(
+          (place): FakeRun => ({
             id: (nextId += 1),
             rule_set_id: ruleSet.id,
-            account_id: accountId,
+            account_id: place.account,
+            folder: place.folder,
             trigger: 'manual',
             cause: 'user',
             dry_run: false,

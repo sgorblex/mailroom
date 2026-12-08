@@ -23,6 +23,12 @@ function codedMessage(t: TFunction, code: string | undefined, message: string): 
       return t('filterErrors.accountRequired')
     case 'wrong_account':
       return t('filterErrors.wrongAccount')
+    case 'folder_required':
+      return t('filterErrors.folderRequired')
+    case 'folder_not_chosen':
+      return t('filterErrors.folderNotChosen')
+    case 'no_chosen_folders':
+      return t('filterErrors.noChosenFolders')
     case 'run_filters_off':
       return t('filterErrors.runFiltersOff')
     case 'rule_set_disabled':

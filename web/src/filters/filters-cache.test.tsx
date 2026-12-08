@@ -32,7 +32,7 @@ function state(): FakeState {
 }
 
 /** The list cached before the screen opens, as the preload leaves it. */
-const cachedAs = (name: string): RuleSetListed[] => [{ ...NEWSLETTERS, name, schedule_kept: false, filters: [] }]
+const cachedAs = (name: string): RuleSetListed[] => [{ ...NEWSLETTERS, name, sources: null, schedule_kept: false, filters: [] }]
 
 /**
  * The fake API, but `WORK`'s rule sets read (after the first `free` reads) only once the returned
