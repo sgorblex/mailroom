@@ -48,6 +48,7 @@ from mailroom.models import (
     PushSubscription,
     RuleFolderStatus,
     RuleSet,
+    RuleSetFolder,
     UserSession,
 )
 from mailroom.models.mail_index import inbox_rows
@@ -74,12 +75,13 @@ folder's first few one by one, and how many came past them."""
 
 
 def rule_folders(db: Session, user_id: int, account_id: int) -> list[tuple[str, ...]]:
-    """The folders of the runnable ``automatic`` rule sets on the account, as they name them."""
+    """The folders of the runnable ``automatic`` rule sets on the account, as they name them (a
+    rule set on chosen folders, those it chose there)."""
     from mailroom.worker.tasks import runnable_rule_sets
 
     rows = db.scalars(
         runnable_rule_sets("automatic")
-        .with_only_columns(RuleSet.folder)
+        .with_only_columns(func.coalesce(RuleSetFolder.folder, RuleSet.folder))
         .where(RuleSet.user_id == user_id, AccountFilterSettings.account_id == account_id)
         .distinct()
     )

@@ -114,7 +114,8 @@ def execute_run(db: Session, run_id: int, mailboxes: Mailboxes) -> None:
         return
     trigger, user_id, rule_set_id = run.trigger, rule_set.user_id, rule_set.id
     account_id = run.account_id
-    depth, own_folder = run.depth, list(rule_set.folder)
+    chosen = run.folder
+    depth, own_folder = run.depth, list(rule_set.folder if chosen is None else chosen)
     started_at = datetime.now(UTC)
     result: dict[str, Any] | None = None
     names: dict[int, str] = {}
@@ -126,6 +127,11 @@ def execute_run(db: Session, run_id: int, mailboxes: Mailboxes) -> None:
             raise RunRefused("run_filters_off", msg)
         if not rule_set.enabled:
             raise RunRefused("rule_set_disabled", "The rule set is disabled.")
+        if chosen is not None and not any(
+            each.account_id == account_id and each.folder == chosen for each in rule_set.chosen
+        ):
+            msg = "The rule set no longer runs on this folder."
+            raise RunRefused("folder_not_chosen", msg)
         filters = enabled_filters(db, rule_set_id)
         names = {row.id: row.name for row in filters}
         done.actions = [row.spec.get("action") for row in filters]
@@ -135,7 +141,9 @@ def execute_run(db: Session, run_id: int, mailboxes: Mailboxes) -> None:
         db.execute(update(FilterRun).where(FilterRun.id == run_id).values(started_at=started_at))
         # Not idle in a transaction while the mailbox works.
         db.commit()
-        result, error = _run(db, rule_set, account_id, filters, mailboxes, zone, done, joins)
+        result, error = _run(
+            db, rule_set, account_id, filters, mailboxes, zone, done, joins, chosen
+        )
     except RunRefused as refused:
         error = refused.error
     except Exception as exc:
@@ -420,14 +428,15 @@ def _run(
     time_zone: TimeZoneName,
     done: RunDone,
     joins: ThreadJoins | None = None,
+    chosen: Sequence[str] | None = None,
 ) -> tuple[dict[str, Any] | None, str | None]:
-    """The run's ``result`` (``_bounded``) and ``error``: the rule set's filters on its
-    folder of ``account_id``, on the user's connections from the worker's pool, today being
-    ``time_zone``'s, what it did noted in ``done``; a mute rule set's with its ``joins``.
-    The copies a move to another account left in the ledger are not
+    """The run's ``result`` (``_bounded``) and ``error``: the rule set's filters on its folder of
+    ``account_id`` (``chosen`` for a rule set on chosen folders), on the user's connections from
+    the worker's pool, today being ``time_zone``'s, what it did noted in ``done``; a mute rule
+    set's with its ``joins``. The copies a move to another account left in the ledger are not
     matched, and the ones its moves make join it, both on ``db``, which holds no work in between.
-    Raises ``RunRefused`` when it cannot start: ``account_not_found`` for an account
-    that is not the user's."""
+    Raises ``RunRefused`` when it cannot start: ``account_not_found`` for an account that is not
+    the user's."""
     user_id = rule_set.user_id
     store = user_store(mailboxes.engine, user_id)
     try:
@@ -438,7 +447,7 @@ def _run(
         raise RunRefused(*refused)
     loaded_accounts = load_accounts(store)
     with mailboxes.lease(user_id, loaded_accounts.revision) as connections:
-        folder = rule_set_folder(connections, rule_set, account_id)
+        folder = rule_set_folder(connections, rule_set, account_id, chosen)
         targets = RunTargets(
             store,
             mailboxes.subkey,

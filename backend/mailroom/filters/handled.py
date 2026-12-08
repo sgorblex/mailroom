@@ -7,7 +7,7 @@ Specification: ``docs/requirements/filters.md``, *Handled*.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, cast
 
 from pydantic import BaseModel
 from sqlalchemy import or_, select
@@ -18,6 +18,7 @@ from mailroom.errors import Refusal, mail_refusal
 from mailroom.filters.service import ALL_ACCOUNTS, Accounts, check_mark, has_node
 from mailroom.mail import service as mail_service
 from mailroom.models import Filter, RuleSet
+from mailroom.models.filters import on_chosen_folders, runs_on
 from mailroom_core.mail import HandledMark, MailError, parse_handled
 
 if TYPE_CHECKING:
@@ -135,5 +136,6 @@ def _rule_sets(db: Session, user_id: int, account_id: int) -> list[HandledRuleSe
             enabled=row.enabled,
         )
         for row in rows
-        if row.marker == "handled" or row.id in using
+        if (row.marker == "handled" or row.id in using)
+        and (not on_chosen_folders(row) or account_id in cast("frozenset[int]", runs_on(row)))
     ]

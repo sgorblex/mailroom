@@ -23,7 +23,7 @@ from sqlalchemy import (
     true,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from mailroom.models.base import Base
 from mailroom.models.user import User
@@ -40,9 +40,9 @@ _MARKER_CHECK: Final = "mark IN ('none', 'starred', 'handled')"
 
 
 class RuleSet(Base):
-    """Ordered filters for one folder of one of the user's accounts, or for INBOX of each of their
-    accounts, and what triggers them. The account lives in mailroom-core's schema ``core``, keyed
-    by its id there."""
+    """Ordered filters for one folder of one of the user's accounts, for INBOX of each of their
+    accounts, or for folders the user chose of any of their accounts (``RuleSetFolder``), and what
+    triggers them. The account lives in mailroom-core's schema ``core``, keyed by its id there."""
 
     __tablename__ = "rule_set"
     __table_args__ = (
@@ -69,9 +69,10 @@ class RuleSet(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey(User.id, ondelete="CASCADE"), index=True)
     account_id: Mapped[int | None] = mapped_column(BigInteger)
     """None: every account of the user's whose Run filters is on, each run on one of them
-    (``FilterRun.account_id``), on INBOX only."""
+    (``FilterRun.account_id``), on INBOX only; or, with no ``folder``, the chosen folders."""
     folder: Mapped[list[str]] = mapped_column(ARRAY(Text))
-    """Path segments, as the server's delimiter splits them: ``["Archive", "2026"]``."""
+    """Path segments, as the server's delimiter splits them: ``["Archive", "2026"]``. Empty for a
+    rule set on chosen folders (``RuleSetFolder``)."""
     name: Mapped[str] = mapped_column(String(200))
     trigger: Mapped[str] = mapped_column(Text)
     interval_minutes: Mapped[int | None] = mapped_column(Integer)
@@ -91,6 +92,53 @@ class RuleSet(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+    chosen: Mapped[list[RuleSetFolder]] = relationship(
+        lazy="selectin",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by=lambda: (RuleSetFolder.account_id, RuleSetFolder.folder),
+    )
+    """The folders of a rule set on chosen folders; empty for any other."""
+
+
+NO_CHOSEN_FOLDERS: Final = "no_chosen_folders"
+"""A rule set on chosen folders whose every folder's account was removed: turned off with it as its
+``disabled_reason`` (``NO_CHOSEN_FOLDERS_TEXT``), and refused on again until it has a folder."""
+NO_CHOSEN_FOLDERS_TEXT: Final = "The accounts of all its folders were removed: choose a folder."
+
+
+def on_chosen_folders(rule_set: RuleSet) -> bool:
+    """Whether the rule set runs on folders the user chose (``RuleSetFolder``)."""
+    return rule_set.account_id is None and not rule_set.folder
+
+
+def runs_on(rule_set: RuleSet) -> int | frozenset[int] | None:
+    """The accounts the rule set runs on: its own, those of its chosen folders, or None (all)."""
+    if rule_set.account_id is not None:
+        return rule_set.account_id
+    if on_chosen_folders(rule_set):
+        return frozenset(chosen.account_id for chosen in rule_set.chosen)
+    return None
+
+
+class RuleSetFolder(Base):
+    """A folder a rule set on chosen folders runs on: one of the user's accounts, and a path
+    there. Each runs on its own, as an all-accounts rule set runs on each account
+    (``FilterRun.folder``)."""
+
+    __tablename__ = "rule_set_folder"
+    __table_args__ = (
+        CheckConstraint("cardinality(folder) > 0", name="folder_named"),
+        UniqueConstraint("rule_set_id", "account_id", "folder"),
+        Index("ix_app_rule_set_folder_account", "account_id", "folder"),
+    )
+
+    # Its own key: an array in the key would not hash in the session's identity map.
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_set_id: Mapped[int] = mapped_column(ForeignKey(RuleSet.id, ondelete="CASCADE"))
+    account_id: Mapped[int] = mapped_column(BigInteger)
+    folder: Mapped[list[str]] = mapped_column(ARRAY(Text))
+    """Path segments, as ``RuleSet.folder``'s; INBOX in capitals."""
 
 
 class Filter(Base):
@@ -146,6 +194,9 @@ class FilterRun(Base):
     rule_set_id: Mapped[int] = mapped_column(ForeignKey(RuleSet.id, ondelete="CASCADE"), index=True)
     account_id: Mapped[int] = mapped_column(BigInteger)
     """The account the run acted on: its rule set's, or one of an all-accounts rule set's."""
+    folder: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    """The folder of a rule set on chosen folders the run acted on; None for any other rule set,
+    which runs on its own folder."""
     trigger: Mapped[str] = mapped_column(Text)
     cause: Mapped[str | None] = mapped_column(Text)
     """What queued it: ``arrival`` (mail arriving in the folder), ``mark`` (one set or cleared

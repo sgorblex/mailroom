@@ -9,7 +9,8 @@ by a ``move_to_account`` naming that account, in a rule set of any of the user's
 Either counts when it names the folder or one under it. Segments compare exactly, but for a
 leading ``INBOX``, in any case, as IMAP names it. A rule set for all accounts names the folder on
 each account: it holds a delete back, but a rename on one account does not rewrite it, and is
-reported instead. Specification:
+reported instead. A rule set on chosen folders names each of them: it holds a delete back, and a
+rename points it at the new path. Specification:
 ``docs/requirements/filters.md``, *Folders renamed or deleted*.
 """
 
@@ -172,13 +173,29 @@ def _filters(db: Session, rule_sets: Sequence[RuleSet], *, lock: bool) -> list[F
 
 
 def _naming(
-    db: Session, rule_sets: Sequence[RuleSet], segments: Sequence[str], account_id: int
+    db: Session,
+    rule_sets: Sequence[RuleSet],
+    segments: Sequence[str],
+    account_id: int,
+    *,
+    chosen: bool = True,
 ) -> list[RuleSet]:
     """Those of ``rule_sets`` that name the folder ``segments`` of ``account_id`` or one under
-    it, by their own folder or by a filter's action, in their order: a rule set of another
-    account only by a filter's ``move_to_account`` to it."""
+    it, by their own folder, a chosen folder (unless not ``chosen``) or a filter's action, in
+    their order: a rule set of another account only by a filter's ``move_to_account`` to it."""
     own = [r for r in rule_sets if r.account_id in (None, account_id)]
-    naming = {rule_set.id for rule_set in own if under(rule_set.folder, segments)}
+    naming = {
+        rule_set.id
+        for rule_set in own
+        if under(rule_set.folder, segments)
+        or (
+            chosen
+            and any(
+                place.account_id == account_id and under(place.folder, segments)
+                for place in rule_set.chosen
+            )
+        )
+    }
     owned = {rule_set.id for rule_set in own}
     for row in _filters(db, rule_sets, lock=False):
         paths = [*spec_folders(row.spec, account_id)]
@@ -226,6 +243,27 @@ def seen(db: Session, rewritten: Rewritten, reach: Reach) -> Rewritten:
     )
 
 
+def _move_chosen(
+    rule_set: RuleSet, account_id: int, old: Sequence[str], new: Sequence[str]
+) -> bool:
+    """Points the rule set's chosen folders of the account from ``old`` (and every folder under
+    it) to ``new``; one already chosen there is kept once. Whether any moved."""
+    moved_any = False
+    taken = {(chosen.account_id, tuple(chosen.folder)) for chosen in rule_set.chosen}
+    for chosen in list(rule_set.chosen):
+        moved = _moved(chosen.folder, old, new) if chosen.account_id == account_id else None
+        if moved is None:
+            continue
+        moved_any = True
+        taken.discard((account_id, tuple(chosen.folder)))
+        if (account_id, tuple(moved)) in taken:
+            rule_set.chosen.remove(chosen)
+        else:
+            chosen.folder = moved
+            taken.add((account_id, tuple(moved)))
+    return moved_any
+
+
 def rewrite_folder(
     db: Session, user_id: int, account_id: int, old: Sequence[str], new: Sequence[str]
 ) -> Rewritten:
@@ -235,8 +273,9 @@ def rewrite_folder(
     they keep acting on the same folder, under its new name. The rule sets are locked first,
     then their filters, as every change of a filter locks its rule set. The rule sets for all
     accounts keep their own folder and ``move_to`` and ``trash`` paths: those naming ``old`` are
-    reported."""
-    shared = _naming(db, _rule_sets(db, user_id, None, lock=False), old, account_id)
+    reported; a rule set on chosen folders follows its chosen folder of the account, and keeps its
+    filters' paths, as those for all accounts do."""
+    shared = _naming(db, _rule_sets(db, user_id, None, lock=False), old, account_id, chosen=False)
     every = _rule_sets(db, user_id, account_id, lock=True, every=True)
     rule_sets = [rule_set for rule_set in every if rule_set.account_id == account_id]
     own = {rule_set.id for rule_set in rule_sets}
@@ -246,6 +285,9 @@ def rewrite_folder(
         moved = _moved(rule_set.folder, old, new)
         if moved is not None:
             rule_set.folder = moved
+            changed.add(rule_set.id)
+    for rule_set in every:
+        if _move_chosen(rule_set, account_id, old, new):
             changed.add(rule_set.id)
     rewritten_filters: list[int] = []
     for row in filters:

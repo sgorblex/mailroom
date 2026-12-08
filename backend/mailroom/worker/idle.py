@@ -50,6 +50,7 @@ from mailroom.worker.tasks import (
     queue_folder_sync,
     queue_rule_folder_check,
     runnable_rule_sets,
+    runs_on_folder,
 )
 from mailroom_core.mail import IdleWatch, MailError
 
@@ -140,11 +141,12 @@ class Wanted:
 
 def inbox_rule_sets(db: Session) -> frozenset[_Account]:
     """The accounts whose INBOX runnable ``automatic`` rule sets run on, an all-accounts one's on
-    each account it runs on: (user, account)."""
+    each account it runs on, one on chosen folders' on each account it chose INBOX of: (user,
+    account)."""
     rows = db.execute(
         runnable_rule_sets("automatic")
         .with_only_columns(RuleSet.user_id, AccountFilterSettings.account_id)
-        .where(RuleSet.folder == [INBOX])
+        .where(runs_on_folder([INBOX]))
         .distinct()
     )
     return frozenset((user, account) for user, account in rows)

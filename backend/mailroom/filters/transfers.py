@@ -22,6 +22,7 @@ from mailroom.audit import Entry
 from mailroom.errors import Refusal
 from mailroom.mail.connections import unusable
 from mailroom.models import Filter, RuleSet, TransferLedger
+from mailroom.models.filters import runs_on
 from mailroom_core.filters import AccountTarget
 from mailroom_core.mail import MailError, parse_ref
 
@@ -89,10 +90,13 @@ def moving_beyond(db: Session, reach: Reach, rule_set_ids: Sequence[int]) -> set
     }
 
 
-def check_targets(accounts: UserAccounts, spec: Mapping[str, Any], account_id: int | None) -> None:
+def check_targets(
+    accounts: UserAccounts, spec: Mapping[str, Any], account_id: int | frozenset[int] | None
+) -> None:
     """Refuse a filter spec that moves to an account that is none of ``accounts``
-    (``move_target_not_found``), or to its rule set's own, which a rule set for all accounts
-    (``account_id`` None) runs on whatever the target (``move_target_same_account``)."""
+    (``move_target_not_found``), or to an account its rule set runs on
+    (``move_target_same_account``): its own (``account_id``), one of a rule set on chosen folders
+    (a set), or any for a rule set for all accounts (None), which runs on whatever the target."""
     named = targets(spec.get("action"))
     if not named:
         return
@@ -102,8 +106,8 @@ def check_targets(accounts: UserAccounts, spec: Mapping[str, Any], account_id: i
             "move in a rule set of each account instead."
         )
         raise Refusal("invalid", SAME_ACCOUNT, msg)
-    if account_id in named:
-        msg = "A filter cannot move mail to the account its rule set runs on: use move_to."
+    if named & (account_id if isinstance(account_id, frozenset) else {account_id}):
+        msg = "A filter cannot move mail to an account its rule set runs on: use move_to."
         raise Refusal("invalid", SAME_ACCOUNT, msg)
     owned = {account.id for account in accounts.settings.account}
     if not named <= owned:
@@ -118,7 +122,7 @@ def check_rule_set_targets(
     on: a target removed since one was saved."""
     for row in filters:
         if row.enabled:
-            check_targets(accounts, row.spec, rule_set.account_id)
+            check_targets(accounts, row.spec, runs_on(rule_set))
 
 
 class RunTargets:

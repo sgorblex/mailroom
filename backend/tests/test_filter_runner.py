@@ -712,6 +712,80 @@ def test_a_rule_set_for_all_accounts_is_queued_on_each_running_account(
     assert watched == {(user.id, work), (user.id, home)}
 
 
+def test_a_rule_set_on_chosen_folders_runs_on_each_folder_of_a_running_account(
+    user_client: TestClient,
+    db_session: Session,
+    mailboxes: Mailboxes,
+    monkeypatch: pytest.MonkeyPatch,
+    user: User,
+) -> None:
+    work = add_account(user_client)
+    off = add_account(user_client, "off", run_filters=False)
+    sources = [
+        {"account_id": work, "folder": ["Lists"]},
+        {"account_id": work, "folder": ["INBOX"]},
+        {"account_id": off, "folder": ["Lists"]},
+    ]
+    scheduled = add_rule_set(user_client, "all", folder=None, sources=sources, **EVERY_15)
+    now = datetime.now(UTC)
+
+    assert len(queue_scheduled_runs(db_session, now)) == 2
+    placed = [(run.account_id, run.folder) for run in runs(db_session, scheduled)]
+    assert sorted(placed) == [(work, ["INBOX"]), (work, ["Lists"])]
+    # Each folder keeps its own schedule and its own waiting run.
+    assert queue_scheduled_runs(db_session, now + timedelta(minutes=15)) == []
+    locks = [job["queueing_lock"] for job in jobs(db_session)]
+    assert len(set(locks)) == 2
+    assert all(lock.startswith(f"rule_set:{scheduled}:{work}:") for lock in locks)
+
+    automatic = add_rule_set(user_client, "all", folder=None, sources=sources, trigger="automatic")
+    [run_id] = wake_rule_sets(db_session, user.id, work, ["Lists"], ARRIVED)
+    assert [(run.id, run.folder) for run in runs(db_session, automatic)] == [(run_id, ["Lists"])]
+    assert wake_rule_sets(db_session, user.id, work, ["Archive"], ARRIVED) == []
+    assert wake_rule_sets(db_session, user.id, off, ["Lists"], ARRIVED) == []
+    assert (user.id, work) in inbox_rule_sets(db_session)
+    assert (user.id, off) not in inbox_rule_sets(db_session)
+
+    ran_on: list[list[str]] = []
+
+    def run_into(self: Folder, report: Any, *_args: object, **_kwargs: object) -> None:
+        ran_on.append(self.path.segments)
+
+    monkeypatch.setattr(Folder, "run_into", run_into)
+    execute_run(db_session, run_id, mailboxes)
+    assert ran_on == [["Lists"]]
+    assert run_out(user_client, automatic, run_id)["folder"] == ["Lists"]
+
+    # A run of a folder no longer chosen does not run.
+    [lists_run] = [run.id for run in runs(db_session, scheduled) if run.folder == ["Lists"]]
+    path = f"/api/v1/rule-sets/{scheduled}"
+    assert user_client.patch(path, json={"enabled": False}).status_code == 200
+    kept = [{"account_id": work, "folder": ["INBOX"]}]
+    assert user_client.patch(path, json={"sources": kept}).status_code == 200
+    execute_run(db_session, lists_run, mailboxes)
+    assert ran_on == [["Lists"]]
+    assert run_out(user_client, scheduled, lists_run)["error"] is not None
+
+
+def test_a_rule_set_on_chosen_folders_turned_on_runs_once_on_each_folder(
+    user_client: TestClient, db_session: Session
+) -> None:
+    work = add_account(user_client)
+    off = add_account(user_client, "off", run_filters=False)
+    sources = [
+        {"account_id": work, "folder": ["Lists"]},
+        {"account_id": work, "folder": ["INBOX"]},
+        {"account_id": off, "folder": ["INBOX"]},
+    ]
+    automatic = add_rule_set(
+        user_client, "all", folder=None, sources=sources, trigger="automatic", enabled=False
+    )
+    path = f"/api/v1/rule-sets/{automatic}"
+    assert user_client.patch(path, json={"enabled": True}).status_code == 200
+    placed = sorted((run.account_id, run.folder) for run in runs(db_session, automatic))
+    assert placed == [(work, ["INBOX"]), (work, ["Lists"])]
+
+
 def test_a_rule_set_for_all_accounts_failing_on_one_account_runs_on_the_others(
     user_client: TestClient,
     db_session: Session,

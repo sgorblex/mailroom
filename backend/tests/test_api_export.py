@@ -98,7 +98,7 @@ def exported(client: TestClient) -> list[dict[str, Any]]:
     response = downloaded(client.get(RULE_SETS), "rule-sets", "json")
     assert response.headers["content-type"] == "application/json"
     document = response.json()
-    assert (document["format"], document["version"]) == ("mailroom-rule-sets", 1)
+    assert (document["format"], document["version"]) == ("mailroom-rule-sets", 2)
     assert datetime.fromisoformat(document["exported_at"]).tzinfo is not None
     rule_sets: list[dict[str, Any]] = document["rule_sets"]
     return rule_sets
@@ -170,6 +170,7 @@ def test_rule_sets_name_accounts_by_login_and_hold_no_id(
         "name": "Shops",
         "account": work,
         "folder": ["Lists", "Caffè"],
+        "sources": None,
         "trigger": "scheduled",
         "interval_minutes": 30,
         "marker": "starred",

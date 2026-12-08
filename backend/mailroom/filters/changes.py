@@ -337,59 +337,82 @@ def wake_in(
 
     if not changes:
         return set()
-    runnable: dict[int, list[RuleSet]] = defaultdict(list)
+    runnable: dict[int, list[Placed]] = defaultdict(list)
     if features_from_env().filters:
         accounts = {account for account, _ in (*changes.arrived, *changes.marked)}
         statement = runnable_rule_sets("automatic").where(
             RuleSet.user_id == user_id, AccountFilterSettings.account_id.in_(sorted(accounts))
         )
-        for rule_set, account_id in db.execute(statement):
-            runnable[account_id].append(rule_set)
+        for rule_set, account_id, chosen in db.execute(statement):
+            runnable[account_id].append(Placed(rule_set, None if chosen is None else tuple(chosen)))
     if not echo and (runnable or (changes.arrived and has_live_device(db, user_id))):
         # The push tells the app's own arrivals apart too (``mailroom.push.new_mail``).
         record(db, user_id, changes, by=by)
     if not runnable:
         return set()
-    woken: set[tuple[int, int]] = set()
+    woken: set[tuple[int, int, tuple[str, ...] | None]] = set()
     if echo and by is not None and by.run_id is not None:
         woken = {
-            (rule_set_id, account_id)
-            for rule_set_id, account_id in db.execute(
-                select(FilterRun.rule_set_id, FilterRun.account_id).where(
+            (rule_set_id, account_id, None if folder is None else tuple(folder))
+            for rule_set_id, account_id, folder in db.execute(
+                select(FilterRun.rule_set_id, FilterRun.account_id, FilterRun.folder).where(
                     FilterRun.woken_by == by.run_id
                 )
             )
         }
     if by is not None:
-        for rule_sets in runnable.values():
-            rule_sets[:] = [r for r in rule_sets if r.id != by.rule_set_id]
+        for placed in runnable.values():
+            placed[:] = [p for p in placed if p.rule_set.id != by.rule_set_id]
     arrived = changes.arrived.keys() | _handled_labels(db, user_id, changes, runnable.keys())
-    found: dict[tuple[int, int], tuple[RuleSet, bool]] = {}
+    found: dict[tuple[int, int, tuple[str, ...] | None], tuple[Placed, bool]] = {}
     stopped: set[Key] = set()
 
-    def concern(key: Key, rule_sets: list[RuleSet], change: FolderChange) -> None:
-        for rule_set in concerned_by(db, user_id, key[0], rule_sets, change):
-            mail = found.get((rule_set.id, key[0]), (rule_set, False))[1]
-            found[rule_set.id, key[0]] = (rule_set, mail or change.arrived)
+    def concern(key: Key, placed: list[Placed], change: FolderChange) -> None:
+        rule_sets = list({p.rule_set.id: p.rule_set for p in placed}.values())
+        concerned = {r.id for r in concerned_by(db, user_id, key[0], rule_sets, change)}
+        for here in (p for p in placed if p.rule_set.id in concerned):
+            place = (here.rule_set.id, key[0], here.chosen)
+            mail = found.get(place, (here, False))[1]
+            found[place] = (here, mail or change.arrived)
             if by is not None and by.depth >= MAX_DEPTH:
                 stopped.add(key)
 
     for key in arrived:
         account_id, path = key
-        concern(key, [r for r in runnable[account_id] if names(path, r.folder)], ARRIVED)
+        concern(key, [p for p in runnable[account_id] if names(path, p.folder)], ARRIVED)
     for key, marked in changes.marked.items():
         account_id, path = key
-        here = [r for r in runnable[account_id] if names(path, r.folder)]
-        others = [r for r in runnable[account_id] if r not in here]
+        here = [p for p in runnable[account_id] if names(path, p.folder)]
+        others = [p for p in runnable[account_id] if p not in here]
         if others:
             labels = _gmail_labels(db, user_id, key, marked.uids)
-            here += [r for r in others if labels is None or _gmail_label(r.folder) in labels]
+            here += [p for p in others if labels is None or _gmail_label(p.folder) in labels]
         concern(key, here, marked.change)
     # In one order, whoever wakes them: each holds its waiting job.
-    for each, (rule_set, mail) in sorted(found.items(), key=lambda item: item[0]):
+    for each, (where, mail) in sorted(found.items(), key=_place_order):
         if each not in woken:
-            wake(db, rule_set, each[1], arrived=mail, by=by)
+            wake(db, where.rule_set, each[1], arrived=mail, by=by, chosen=where.chosen)
     return stopped
+
+
+@dataclass(frozen=True, slots=True)
+class Placed:
+    """A rule set where a change was found: on its own folder, or on ``chosen``, one of a rule set
+    on chosen folders' folders."""
+
+    rule_set: RuleSet
+    chosen: tuple[str, ...] | None
+
+    @property
+    def folder(self) -> Sequence[str]:
+        return self.rule_set.folder if self.chosen is None else self.chosen
+
+
+def _place_order(
+    item: tuple[tuple[int, int, tuple[str, ...] | None], object],
+) -> tuple[int, int, tuple[str, ...]]:
+    rule_set_id, account_id, chosen = item[0]
+    return (rule_set_id, account_id, chosen or ())
 
 
 def stop_chain(db: Session, user_id: int, cause: Cause) -> None:

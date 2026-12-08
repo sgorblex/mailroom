@@ -148,7 +148,7 @@ def _covered(chosen: Iterable[str], folder: str) -> bool:
 def _open_runs(db: Session, user_id: int, account_id: int) -> list[tuple[int, list[str]]]:
     """The runs on the account not started yet, each with its rule set's folder."""
     query = (
-        select(FilterRun.id, RuleSet.folder)
+        select(FilterRun.id, func.coalesce(FilterRun.folder, RuleSet.folder))
         .join(RuleSet, RuleSet.id == FilterRun.rule_set_id)
         .where(
             RuleSet.user_id == user_id,
@@ -590,7 +590,7 @@ def _joined(db: Session, user_id: int, candidate: _Candidate, chain: Sequence[in
     if not touched:
         return []
     runs = db.execute(
-        select(FilterRun.id, RuleSet.folder)
+        select(FilterRun.id, func.coalesce(FilterRun.folder, RuleSet.folder))
         .join(RuleSet, RuleSet.id == FilterRun.rule_set_id)
         .where(
             RuleSet.user_id == user_id,

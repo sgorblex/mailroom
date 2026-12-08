@@ -84,11 +84,17 @@ def enabled_filters(db: Session, rule_set_id: int) -> list[Filter]:
     )
 
 
-def rule_set_folder(connections: MailConnections, rule_set: RuleSet, account_id: int) -> Folder:
+def rule_set_folder(
+    connections: MailConnections,
+    rule_set: RuleSet,
+    account_id: int,
+    chosen: Sequence[str] | None = None,
+) -> Folder:
     """The filter engine's folder the rule set runs on in ``account_id`` (its own, or one of an
-    all-accounts rule set's), on ``connections``: its segments joined with the delimiter the
-    server reports when it runs."""
-    return Folder(Account(connections, account_id), Path(list(rule_set.folder)))
+    all-accounts rule set's), or ``chosen``, a rule set on chosen folders' folder there, on
+    ``connections``: its segments joined with the delimiter the server reports when it runs."""
+    folder = list(rule_set.folder if chosen is None else chosen)
+    return Folder(Account(connections, account_id), Path(folder))
 
 
 def engine_filters(
@@ -189,9 +195,15 @@ class RunRefused(Exception):  # noqa: N818 -- the outcome of a run, not a bug
 
 
 def dry_run_result(
-    ctx: AppContext, user_id: int, rule_set: RuleSet, filters: Sequence[Filter], account_id: int
+    ctx: AppContext,
+    user_id: int,
+    rule_set: RuleSet,
+    filters: Sequence[Filter],
+    account_id: int,
+    chosen: Sequence[str] | None = None,
 ) -> dict[str, Any]:
-    """The ``result`` of a dry run of ``rule_set``'s ``filters`` in ``account_id``'s folder:
+    """The ``result`` of a dry run of ``rule_set``'s ``filters`` in ``account_id``'s folder (for
+    a rule set on chosen folders, ``chosen``):
     selected read-only, on the folder's newest ``DRY_RUN_MAX_MESSAGES`` messages, on a connection of
     the API's mail pool for ``DRY_RUN_SECONDS`` at most. Raises ``RunRefused``:
     ``account_not_found``, ``invalid_spec``, ``dry_run_timeout``, ``match_timeout`` (a pattern took
@@ -199,7 +211,7 @@ def dry_run_result(
     ``password_missing``, mailroom-core's mail error codes, or ``run_failed`` for anything else,
     whose text is neither kept nor logged (it may quote anything, mail included)."""
     try:
-        return _dry_run_result(ctx, user_id, rule_set, filters, account_id)
+        return _dry_run_result(ctx, user_id, rule_set, filters, account_id, chosen)
     except RunRefused:
         raise
     except Exception as exc:
@@ -209,7 +221,12 @@ def dry_run_result(
 
 
 def _dry_run_result(
-    ctx: AppContext, user_id: int, rule_set: RuleSet, filters: Sequence[Filter], account_id: int
+    ctx: AppContext,
+    user_id: int,
+    rule_set: RuleSet,
+    filters: Sequence[Filter],
+    account_id: int,
+    chosen: Sequence[str] | None,
 ) -> dict[str, Any]:
     store = ctx.store(user_id)
     try:
@@ -222,7 +239,7 @@ def _dry_run_result(
     zone = ctx.time_zone(user_id)
     try:
         with pool.lease(ctx, user_id, load_accounts(store).revision) as connections:
-            folder = rule_set_folder(connections, rule_set, account_id)
+            folder = rule_set_folder(connections, rule_set, account_id, chosen)
             loaded = engine_filters(rule_set, folder, filters)
             report = pool.call(
                 connections,
@@ -316,20 +333,27 @@ def matches_counted(db: Session, filter_ids: Sequence[int]) -> dict[int, int]:
     return {filter_id: int(total) for filter_id, total in rows}
 
 
-def prune_runs(db: Session, rule_set_id: int, account_id: int, keep: int = RUNS_KEPT) -> None:
+def prune_runs(
+    db: Session,
+    rule_set_id: int,
+    account_id: int,
+    keep: int = RUNS_KEPT,
+    *,
+    chosen: Sequence[str] | None = None,
+) -> None:
     """Forget all but the rule set's newest ``keep`` runs on ``account_id`` (each account of an
-    all-accounts rule set keeps its own), a run queued or in progress staying, and its filters'
-    match counts older than ``MATCH_DAYS``."""
-    newest = (
-        select(FilterRun.id)
-        .where(FilterRun.rule_set_id == rule_set_id, FilterRun.account_id == account_id)
-        .order_by(FilterRun.id.desc())
-        .limit(keep)
+    all-accounts rule set keeps its own, each folder of a rule set on chosen folders, ``chosen``,
+    its own), a run queued or in progress staying, and its filters' match counts older than
+    ``MATCH_DAYS``."""
+    place = (
+        FilterRun.rule_set_id == rule_set_id,
+        FilterRun.account_id == account_id,
+        FilterRun.folder.is_(None) if chosen is None else FilterRun.folder == list(chosen),
     )
+    newest = select(FilterRun.id).where(*place).order_by(FilterRun.id.desc()).limit(keep)
     db.execute(
         delete(FilterRun).where(
-            FilterRun.rule_set_id == rule_set_id,
-            FilterRun.account_id == account_id,
+            *place,
             FilterRun.finished_at.is_not(None),
             FilterRun.id.not_in(newest),
         )

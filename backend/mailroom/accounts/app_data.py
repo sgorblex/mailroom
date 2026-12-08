@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, exists, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from mailroom.accounts.store import core_user_id, load_accounts, remove_account
@@ -33,10 +33,12 @@ from mailroom.models import (
     RemoteContentSender,
     RuleFolderStatus,
     RuleSet,
+    RuleSetFolder,
     SavedView,
     SenderViewPreference,
     TransferLedger,
 )
+from mailroom.models.filters import NO_CHOSEN_FOLDERS, NO_CHOSEN_FOLDERS_TEXT
 from mailroom.oauth.models import OAuthGrant
 from mailroom_core.store import forget_user
 
@@ -87,10 +89,11 @@ def forget_account(store: AccountStore, db: Session, user_id: int, account_id: i
             AccountHandled.user_id == user_id, AccountHandled.account_id == account_id
         )
     )
+    _forget_chosen(db, user_id, account_id)
     forget_target(db, user_id, account_id)
     # Its rule sets go too, with their filters and runs, the runs on it of the rule sets for all
-    # accounts (their reports name its mail), its muted threads and its index, whose messages go
-    # with their folders, with the folders its browsers view.
+    # accounts or on chosen folders (their reports name its mail), its muted threads and its
+    # index, whose messages go with their folders, with the folders its browsers view.
     db.execute(delete(RuleSet).where(RuleSet.user_id == user_id, RuleSet.account_id == account_id))
     db.execute(
         delete(FilterRun).where(
@@ -136,6 +139,35 @@ def forget_account(store: AccountStore, db: Session, user_id: int, account_id: i
     forget_vacation(db, user_id, account_id)
     db.commit()
     remove_account(store, account_id)
+
+
+def _forget_chosen(db: Session, user_id: int, account_id: int) -> None:
+    """Forget the account's folders the user's rule sets on chosen folders run on. A rule set the
+    session holds forgets its list of them, read again when next used: holding the rows deleted,
+    it would write them back."""
+    db.execute(
+        delete(RuleSetFolder)
+        .where(
+            RuleSetFolder.account_id == account_id,
+            RuleSetFolder.rule_set_id.in_(select(RuleSet.id).where(RuleSet.user_id == user_id)),
+        )
+        .execution_options(synchronize_session=False)
+    )
+    for held in list(db.identity_map.values()):
+        if isinstance(held, RuleSet):
+            db.expire(held, ["chosen"])
+    # One left without any folder runs nowhere: it is turned off, saying why.
+    emptied = db.scalars(
+        select(RuleSet).where(
+            RuleSet.user_id == user_id,
+            RuleSet.account_id.is_(None),
+            func.cardinality(RuleSet.folder) == 0,
+            ~exists().where(RuleSetFolder.rule_set_id == RuleSet.id),
+        )
+    )
+    for rule_set in emptied:
+        rule_set.enabled = False
+        rule_set.disabled_reason = f"{NO_CHOSEN_FOLDERS}: {NO_CHOSEN_FOLDERS_TEXT}"
 
 
 def _drop_from_grants(db: Session, user_id: int, account_id: int) -> None:

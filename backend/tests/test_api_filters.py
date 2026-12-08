@@ -201,6 +201,7 @@ def test_a_user_adds_edits_and_removes_a_rule_set(
     assert {key: added[key] for key in added if not key.endswith("_at") and key != "id"} == {
         "account_id": account,
         "folder": ["Archive", "2026"],
+        "sources": None,
         "name": "Newsletters",
         "trigger": "scheduled",
         "interval_minutes": 15,
@@ -1211,6 +1212,90 @@ def test_a_rule_set_for_all_accounts_runs_on_inbox_of_each_running_account(
     assert user_client.delete(f"/api/v1/accounts/{home}").status_code == 204
     left = user_client.get(f"{path}/runs").json()
     assert [entry["account_id"] for entry in left] == [work]
+
+
+def test_a_rule_set_on_chosen_folders_runs_on_each_of_them(
+    user_client: TestClient, db_session: Session, user: User
+) -> None:
+    work = added(user_client, new_account("work"))
+    home = added(user_client, new_account("home"))
+    every = "/api/v1/accounts/all/rule-sets"
+    sources = [
+        {"account_id": work, "folder": ["Lists"]},
+        {"account_id": home, "folder": ["inbox"]},
+        {"account_id": work, "folder": ["Lists"]},
+    ]
+    one_account = user_client.post(
+        f"/api/v1/accounts/{work}/rule-sets", json=rule_set(folder=None, sources=sources)
+    )
+    assert code_of(one_account) == (400, "sources_need_all_accounts")
+    assert user_client.post(every, json=rule_set(sources=sources)).status_code == 422
+    assert user_client.post(every, json=rule_set(folder=None)).status_code == 422
+    stranger = [{"account_id": 999, "folder": ["Lists"]}]
+    assert user_client.post(every, json=rule_set(folder=None, sources=stranger)).status_code == 404
+
+    created = user_client.post(every, json=rule_set(folder=None, sources=sources))
+    assert created.status_code == 201, created.json()
+    body = created.json()
+    assert (body["account_id"], body["folder"]) == ("all", [])
+    assert body["sources"] == [
+        {"account_id": work, "folder": ["Lists"]},
+        {"account_id": home, "folder": ["INBOX"]},
+    ]
+    path = f"/api/v1/rule-sets/{body['id']}"
+    assert code_of(user_client.patch(path, json={"folder": ["INBOX"]})) == (
+        400,
+        "on_chosen_folders",
+    )
+    inbox = user_client.post(every, json=rule_set()).json()
+    assert inbox["sources"] is None
+    moved = user_client.patch(f"/api/v1/rule-sets/{inbox['id']}", json={"sources": sources})
+    assert code_of(moved) == (400, "not_on_chosen_folders")
+    changed = user_client.patch(path, json={"sources": [{"account_id": work, "folder": ["Lists"]}]})
+    assert changed.json()["sources"] == [{"account_id": work, "folder": ["Lists"]}]
+    user_client.patch(path, json={"sources": sources})
+    add_filter(user_client, body["id"], "Shop", SHOP_SPEC)
+
+    dry_run = f"{path}/dry-run"
+    assert code_of(user_client.post(dry_run)) == (400, "folder_required")
+    assert code_of(user_client.post(dry_run, params={"folder": ["Lists"]})) == (
+        400,
+        "account_required",
+    )
+    other = {"account_id": work, "folder": ["Other"]}
+    assert code_of(user_client.post(dry_run, params=other)) == (400, "folder_not_chosen")
+    stranger_folder = {"folder": ["INBOX"]} | {"account_id": 999}
+    assert user_client.post(dry_run, params=stranger_folder).status_code == 404
+
+    run = f"{path}/run"
+    assert code_of(user_client.post(run)) == (400, "run_filters_off")
+    settings = f"/api/v1/accounts/{work}/filter-settings"
+    assert user_client.put(settings, json={"run_filters": True}).status_code == 200
+    assert code_of(user_client.post(run)) == (400, "rule_set_disabled")
+    assert user_client.patch(path, json={"enabled": True}).status_code == 200
+    # Only the folder of the account whose Run filters is on.
+    queued = user_client.post(run)
+    assert queued.status_code == 202
+    assert [(entry["account_id"], entry["folder"]) for entry in queued.json()] == [
+        (work, ["Lists"])
+    ]
+    assert code_of(user_client.post(run)) == (409, "run_pending")
+    [lock] = [job["queueing_lock"] for job in jobs(db_session)]
+    assert lock.startswith(f"rule_set:{body['id']}:{work}:")
+    listed = user_client.get(f"{path}/runs").json()
+    assert [(entry["account_id"], entry["folder"]) for entry in listed] == [(work, ["Lists"])]
+
+    # Removing an account forgets its chosen folders, and the runs on it.
+    assert user_client.delete(f"/api/v1/accounts/{work}").status_code == 204
+    left = user_client.get(path).json()
+    assert left["sources"] == [{"account_id": home, "folder": ["INBOX"]}]
+    assert user_client.get(f"{path}/runs").json() == []
+    # With the last one, it has nowhere to run: turned off, and refused on until it has a folder.
+    assert user_client.delete(f"/api/v1/accounts/{home}").status_code == 204
+    emptied = user_client.get(path).json()
+    assert (emptied["sources"], emptied["enabled"]) == ([], False)
+    assert emptied["disabled_reason"].startswith("no_chosen_folders: ")
+    assert code_of(user_client.patch(path, json={"enabled": True})) == (400, "no_chosen_folders")
 
 
 def test_a_rule_set_of_one_account_runs_on_that_account_only(
