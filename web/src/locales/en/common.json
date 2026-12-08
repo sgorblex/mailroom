@@ -435,7 +435,8 @@
       "hints": {
         "star": "The star you also use to pick out messages.",
         "keyword": "A mark of its own, on servers that keep keywords.",
-        "label": "A label of its own, on Gmail: created when first used, and left out of folder pickers."
+        "label": "A label of its own, on Gmail: created when first used, and left out of folder pickers.",
+        "list": "The first mark of your list this account's server can keep."
       },
       "unsupported": {
         "keyword": "This account's server keeps no keywords.",
@@ -448,7 +449,10 @@
       "noRuleSets": "No rule set uses Handled on this account.",
       "loadFailed": "The Handled mark could not be loaded.",
       "saveFailed": "The Handled mark was not saved.",
-      "save": "Save"
+      "save": "Save",
+      "fromList": "(from your list)",
+      "list": "Follow your list",
+      "following": "Your list gives it: {{mark}}"
     },
     "quota": {
       "storage": "Storage",
@@ -468,7 +472,20 @@
     "addressesSigned_one": "{{addresses}}, {{count}} with a signature",
     "addressesSigned_other": "{{addresses}}, {{count}} with a signature",
     "editIdentity": "Edit the name, colour and addresses of {{account}}",
-    "editServer": "Edit the server and password of {{account}}"
+    "editServer": "Edit the server and password of {{account}}",
+    "handledOrder": {
+      "intro": "Accounts that follow your list keep Handled as the first of these their server can keep.",
+      "change": "Change",
+      "loadFailed": "Your list of Handled marks could not be loaded.",
+      "formTitle": "Your list of Handled marks",
+      "formIntro": "Each account that follows the list keeps Handled as the first of these its server can keep. Marks already made stay as they are.",
+      "up": "Move {{kind}} up",
+      "down": "Move {{kind}} down",
+      "accounts": "Saving changes these accounts:",
+      "changes": "{{account}}: {{mark}} becomes {{next}}",
+      "unreachable": "{{account}}: its server could not be asked, so it keeps {{mark}} for now",
+      "saveFailed": "Your list of Handled marks was not saved."
+    }
   },
   "profile": {
     "changePassword": "Change your password",
@@ -1140,6 +1157,10 @@
       "account-identity": {
         "title": "Name, colour and addresses",
         "keywords": "name colour color addresses identities sender from send as sending display"
+      },
+      "handled-order": {
+        "title": "Handled marks",
+        "keywords": "handled mark list order keyword label star"
       },
       "index-age": {
         "title": "Days of mail to index",

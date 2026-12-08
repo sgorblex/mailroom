@@ -54,6 +54,9 @@ class User(Base):
     )
     # How long the web's Send holds a message for an Undo, in seconds; 0 sends at once.
     undo_send_seconds: Mapped[int] = mapped_column(Integer, server_default=text("10"))
+    # The Handled marks in the user's order, each account following it keeping the first its server
+    # can (``mailroom.accounts.handled``); None for the default.
+    handled_order: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
     # How the web looks, on every device: only the choices made (``mailroom.auth.appearance``).
     appearance: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

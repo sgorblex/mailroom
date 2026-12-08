@@ -32,7 +32,17 @@ from mailroom.api.continue_page import continue_to
 from mailroom.api.deps import AccountId, Context, CurrentUser, DbSession
 from mailroom.api.token_access import ACCOUNT_GROUPS, open_to_tokens
 from mailroom.errors import Refusal
-from mailroom.filters.handled import HandledSetting, change_handled, handled_setting
+from mailroom.filters.handled import (
+    HandledOrderSetting,
+    HandledSetting,
+    change_handled,
+    change_handled_order,
+    follow_handled_order,
+    handled_order_setting,
+    handled_setting,
+    planned_handled_order,
+    settle_handled,
+)
 from mailroom.mail import service as mail
 from mailroom.mail import signatures, vacation
 from mailroom_core.config import AccountColour
@@ -165,8 +175,17 @@ class SignatureChange(BaseModel):
 class HandledChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    mark: str = Field(max_length=MAX_HANDLED_NAME + 16)
-    """``star``, ``keyword:<name>`` or ``label:<name>``."""
+    mark: str | None = Field(max_length=MAX_HANDLED_NAME + 16)
+    """``star``, ``keyword:<name>`` or ``label:<name>``; null follows the user's list."""
+    rule_sets: list[int] = Field(default=[], max_length=1000)
+    """The rule sets whose meaning changes, as the user was shown them."""
+
+
+class HandledOrder(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    order: list[Annotated[str, Field(max_length=MAX_HANDLED_NAME + 16)]] = Field(max_length=3)
+    """One ``star``, one ``keyword:<name>`` and one ``label:<name>``, in the user's order."""
     rule_sets: list[int] = Field(default=[], max_length=1000)
     """The rule sets whose meaning changes, as the user was shown them."""
 
@@ -239,11 +258,39 @@ def accounts(ctx: Context, db: DbSession, user: CurrentUser) -> list[ListedAccou
 
 @accounts_router.get("/keywords")
 @open_to_tokens(*ACCOUNT_GROUPS)
-def accounts_keywords(ctx: Context, user: CurrentUser) -> list[AccountKeywords]:
+def accounts_keywords(ctx: Context, db: DbSession, user: CurrentUser) -> list[AccountKeywords]:
     """Whether each of the user's accounts keeps keywords, in the accounts' order: asked of its
-    server (kept while the user's connections last), a few seconds at most."""
+    server (kept while the user's connections last), a few seconds at most. A new account that
+    answers gets the Handled mark of the user's list (``settle_handled``)."""
     found = mail.account_keywords(ctx, user.id)
+    settle_handled(
+        ctx, db, user.id, [account for account, kept in found.items() if kept is not None]
+    )
     return [AccountKeywords(account_id=account, keywords=kept) for account, kept in found.items()]
+
+
+@accounts_router.get("/handled-order")
+def accounts_handled_order(db: DbSession, user: CurrentUser) -> HandledOrderSetting:
+    """The user's list of Handled marks: each account following it keeps the first its server
+    can."""
+    return handled_order_setting(db, user.id)
+
+
+@accounts_router.post("/handled-order/plan")
+def plan_accounts_handled_order(
+    body: HandledOrder, ctx: Context, db: DbSession, user: CurrentUser
+) -> HandledOrderSetting:
+    """What keeping ``order`` would change: the accounts following it, and their rule sets."""
+    return planned_handled_order(ctx, db, user.id, body.order)
+
+
+@accounts_router.put("/handled-order")
+def change_accounts_handled_order(
+    body: HandledOrder, ctx: Context, db: DbSession, user: CurrentUser
+) -> HandledOrderSetting:
+    """Keep ``order``: ``handled_rule_sets`` (409) unless ``rule_sets`` names every rule set whose
+    meaning changes."""
+    return change_handled_order(ctx, db, user.id, body.order, body.rule_sets)
 
 
 @accounts_router.get("/autoconfig")
@@ -371,7 +418,10 @@ def finish_sign_in(
         return _sign_in_redirect(None, sign_in_error="failed")
     except RevisionConflict, SettingsBusy:
         return _sign_in_redirect(None, sign_in_error="busy")
-    if not done.new:
+    if done.new:
+        follow_handled_order(db, user.id, done.account.id)
+        db.commit()
+    else:
         ctx.drop_mail_connections(user.id, done.account.id)
     provider = done.account.auth.provider if done.account.auth.type == "xoauth2" else ""
     return _sign_in_redirect(done.account.id, signed_in=provider)
@@ -383,8 +433,11 @@ def _sign_in_redirect(account_id: int | None, **query: str) -> RedirectResponse:
 
 
 @accounts_router.post("", status_code=201)
-def add_account(body: NewAccount, ctx: Context, user: CurrentUser) -> ListedAccount:
-    return service.add_account(ctx, user.id, _fields(body), body.password)
+def add_account(body: NewAccount, ctx: Context, db: DbSession, user: CurrentUser) -> ListedAccount:
+    added = service.add_account(ctx, user.id, _fields(body), body.password)
+    mark = follow_handled_order(db, user.id, added.id)
+    db.commit()
+    return added.model_copy(update={"handled": str(mark), "handled_follows": True})
 
 
 @accounts_router.put("/{account_id}")

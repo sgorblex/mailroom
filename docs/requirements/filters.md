@@ -316,9 +316,21 @@ that files mail away or marks it read keeps it quiet.
   another case is taken as it is spelt. It [follows a rename](#folders-renamed-or-deleted) of its
   folder.
 
-It is chosen on the account's own settings page (*Settings › Accounts*, then the account), which
-offers only what the account's server can keep (greyed out with the reason, all of them when the
-server could not be asked), or with `PUT /accounts/{id}/handled`:
+**The user's list** orders one mark of each kind, a name for the keyword and the label
+(`$MailroomHandled`, then `Handled`, then the star, unless the user ordered it otherwise). An
+account that **follows the list** keeps the first of them its server can keep, a label as Gmail
+spells it there. A new account follows it: the star until its server is first asked, when the
+web asks the servers' keywords or opens its Handled form (it runs no filters until the user turns
+them on); every account added before the list keeps the mark it had, as its own choice. The list is ordered in *Settings › Accounts* (*Handled marks*), or with
+`PUT /accounts/handled-order`: `invalid_argument` unless it is one mark of each kind. Saving it
+asks the server of each account following it, which keeps its mark where it cannot be asked; the
+form first lists (`POST /accounts/handled-order/plan`) the accounts whose mark changes, those that
+could not be asked, and the rule sets whose meaning changes, which the save names as below.
+
+An account's own mark is chosen on its settings page (*Settings › Accounts*, then the account),
+which offers *Follow your list*, saying what it gives the account, and only the marks the
+account's server can keep (greyed out with the reason, all of them when the server could not be
+asked); or with `PUT /accounts/{id}/handled`, `mark` null to follow the list again:
 `invalid_argument` for a mark that is none of these, `handled_unsupported` where the server cannot
 keep it (it is asked), the mailbox failures when it cannot be asked. A change **leaves the marks
 already made as they are**, and changes what some rule sets mean: the account's, and those for all
@@ -462,7 +474,8 @@ any of the user's accounts. Segments compare exactly, but for a leading `INBOX`,
 - **The label an account keeps [Handled](#handled) as** follows the rename of its folder, or of
   one holding it, in the same transaction, so rule sets keep their meaning; a rename to a path
   that label cannot have, and a delete of either folder, are refused first (`folder_is_handled`).
-  A rename made in another mail client is not followed.
+  The account keeps that label as its own choice from then on, no longer following the list. A
+  rename made in another mail client is not followed.
 - **A delete** is refused while any rule set or filter action of the account, or of a rule set
   for all accounts, a chosen folder of a rule set on them, or a `move_to_account` to it, names the folder or one under it (`folder_in_use`, naming them), so that no rule set is left on a folder that
   is gone. A rule set created between that check and the delete, or a folder deleted by another
@@ -624,8 +637,10 @@ Schema `app`; every row belongs to the user who owns the account.
 | `own_change` | `user_id`, `account_id`, `folder`, `run_id`, `rule_set_id`, `depth` (null but for a run's), `uid_validity`, `uids`, `message_ids` (SHA-256), `arrivals`, `marked`, `cleared`, `marked_uids` (null: every message), `left`, `created_at`, `expires_at`: a change of Mailroom's own, [kept 15 minutes](#automatic-rule-sets) |
 | `rule_folder_status` | `user_id`, `account_id`, `folder` (the key), `uid_validity`, `uid_next`, `highest_modseq`, `checked_at`: what the last [status check](#automatic-rule-sets) of a folder off the index read |
 
-What an account keeps [Handled](#handled) as is `account_handled(user_id, account_id, mark)`, no row
-for the star; it goes with the account or the user. The per-account toggle is `account_filter_settings(user_id, account_id, run_filters bool default
+What an account keeps [Handled](#handled) as is `account_handled(user_id, account_id, mark,
+follows)`, `follows` when the user's list gave it; no row for the star chosen for the account. The
+list is `user.handled_order` (`text[]`, null for the default). Both go with the account or the
+user. The per-account toggle is `account_filter_settings(user_id, account_id, run_filters bool default
 false)`.
 
 ## API
@@ -634,8 +649,11 @@ Under `/api/v1`, signed-in user's own data only (another user's id is a 404).
 
 | Route | Does |
 | --- | --- |
-| `GET /accounts/{id}/handled` | What the account keeps [Handled](#handled) as, what its server can keep it as (`kinds`: `star`, `keyword`, `label`; null when it could not be asked), and the rule sets whose meaning follows it: `{"mark", "kinds", "rule_sets": [{"id", "account_id", "name", "enabled"}]}` |
-| `PUT /accounts/{id}/handled` | `{"mark", "rule_sets": [ids]}`: the mark, and the rule sets the user was shown; not for tokens |
+| `GET /accounts/{id}/handled` | What the account keeps [Handled](#handled) as, whether it follows the user's list and what the list gives it (`following`), what its server can keep (`kinds`: `star`, `keyword`, `label`); both null when it could not be asked; and the rule sets whose meaning follows it: `{"mark", "follows", "following", "kinds", "rule_sets": [{"id", "account_id", "name", "enabled"}]}` |
+| `PUT /accounts/{id}/handled` | `{"mark", "rule_sets": [ids]}`: the mark, null to follow the list, and the rule sets the user was shown; not for tokens |
+| `GET /accounts/handled-order` | The user's list of Handled marks: `{"order": [marks], "accounts": [], "rule_sets": []}` |
+| `POST /accounts/handled-order/plan` | `{"order"}`: what keeping it changes, as the save would: `accounts` (`{"account_id", "mark", "next"}`, `next` null where the server could not be asked) and `rule_sets`; not for tokens |
+| `PUT /accounts/handled-order` | `{"order", "rule_sets": [ids]}`: keeps the list and the marks it gives; not for tokens |
 | `GET /accounts/{id}/folders` | An account's folders, for the folder picker (`[{"path": [segments]}]`) |
 | `GET`, `PUT /accounts/{id}/filter-settings` | Read, set *Run filters* (`{"run_filters": bool}`) |
 | `GET /filters/schema` | The filter spec's JSON Schema (`json_schema()`), without `in_thread` |

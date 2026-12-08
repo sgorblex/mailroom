@@ -23,14 +23,20 @@ class AccountFilterSettings(Base):
 
 class AccountHandled(Base):
     """What one of a user's accounts keeps the Handled mark as (``mailroom.accounts.handled``);
-    no row means the star."""
+    no row means the star, of the user's own choosing."""
 
     __tablename__ = "account_handled"
 
     user_id: Mapped[int] = mapped_column(ForeignKey(User.id, ondelete="CASCADE"), primary_key=True)
     account_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     mark: Mapped[str] = mapped_column(Text)
-    """``keyword:<name>`` or ``label:<name>`` (``mailroom_core.mail.parse_handled``)."""
+    """``star``, ``keyword:<name>`` or ``label:<name>`` (``mailroom_core.mail.parse_handled``)."""
+    follows: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    """Whether ``mark`` is what the user's list gave it (``User.handled_order``), rather than the
+    user's choice for this account."""
+    pending: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    """A new account following the list whose server was not asked yet: ``mark`` is the star
+    until it is (``mailroom.filters.handled.settle_handled``)."""
 
 
 class AccountSignInState(Base):

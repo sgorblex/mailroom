@@ -52,6 +52,8 @@ export const accountSchema = z.object({
   sign_in: z.enum(SIGN_IN_PROVIDERS).optional(),
   /** What the Handled mark is kept as (`readHandled`); absent is the star. */
   handled: z.string().optional(),
+  /** Whether `handled` is what the user's list of marks gave it, rather than their choice. */
+  handled_follows: z.boolean().optional(),
   /** Absent where the instance does not run filters. */
   run_filters: z.boolean().optional(),
   /** The user's limit on a draft's attachments, at most 25; absent from an API older than slice C. */
@@ -185,12 +187,18 @@ export function listAccountKeywords(signal?: AbortSignal): Promise<AccountKeywor
   return apiGetJson(`${base}/keywords`, { init: { signal }, schema: z.array(accountKeywordsSchema) })
 }
 
+const handledRuleSetSchema = z.object({ id: z.number(), account_id: z.union([accountIdSchema, z.literal('all')]), name: z.string(), enabled: z.boolean() })
+
 const handledSettingSchema = z.object({
   mark: z.string(),
+  /** Whether `mark` is what the user's list gave the account. */
+  follows: z.boolean(),
+  /** What the user's list gives the account now; `null` when its server could not be asked. */
+  following: z.string().nullable(),
   /** What the account's server can keep Handled as; `null` when it could not be asked. */
   kinds: z.array(z.enum(HANDLED_KINDS)).nullable(),
   /** The rule sets whose meaning follows it: the account's, and those for all accounts. */
-  rule_sets: z.array(z.object({ id: z.number(), account_id: z.union([accountIdSchema, z.literal('all')]), name: z.string(), enabled: z.boolean() })),
+  rule_sets: z.array(handledRuleSetSchema),
 })
 export type HandledSetting = z.infer<typeof handledSettingSchema>
 
@@ -199,8 +207,8 @@ export function accountHandled(id: AccountId, signal?: AbortSignal): Promise<Han
   return apiGetJson(`${one(id)}/handled`, { init: { signal }, schema: handledSettingSchema })
 }
 
-/** Keeps the mark; `ruleSets`: those whose meaning changes, as the user was shown them. */
-export function saveHandled(id: AccountId, mark: string, ruleSets: number[]): Promise<HandledSetting> {
+/** Keeps the mark, or follows the user's list (`null`); `ruleSets`: those whose meaning changes, as the user was shown them. */
+export function saveHandled(id: AccountId, mark: string | null, ruleSets: number[]): Promise<HandledSetting> {
   return apiPutJson(`${one(id)}/handled`, { mark, rule_sets: ruleSets }, { schema: handledSettingSchema })
 }
 
@@ -267,4 +275,29 @@ export function accountVacation(id: AccountId, signal?: AbortSignal): Promise<Va
 /** Keeps the account's vacation reply, its HTML as the server sanitises it. */
 export function saveVacation(id: AccountId, change: VacationChange): Promise<VacationReply> {
   return apiPutJson(`${one(id)}/vacation`, change, { schema: vacationReplySchema })
+}
+
+const handledOrderSchema = z.object({
+  /** One mark of each kind; each account following the list keeps the first its server can. */
+  order: z.array(z.string()),
+  /** The accounts following the list whose mark it changes (`next`), or whose server could not be asked (`next` null). */
+  accounts: z.array(z.object({ account_id: accountIdSchema, mark: z.string(), next: z.string().nullable() })),
+  /** The rule sets whose meaning changes with those accounts' marks. */
+  rule_sets: z.array(handledRuleSetSchema),
+})
+export type HandledOrder = z.infer<typeof handledOrderSchema>
+
+/** The user's list of Handled marks (`docs/requirements/filters.md`, *Handled*). */
+export function handledOrder(signal?: AbortSignal): Promise<HandledOrder> {
+  return apiGetJson(`${base}/handled-order`, { init: { signal }, schema: handledOrderSchema })
+}
+
+/** What keeping `order` would change, before it is kept. */
+export function planHandledOrder(order: string[]): Promise<HandledOrder> {
+  return apiPostJson(`${base}/handled-order/plan`, { order }, { schema: handledOrderSchema })
+}
+
+/** Keeps `order`; `ruleSets`: those whose meaning changes, as the user was shown them. */
+export function saveHandledOrder(order: string[], ruleSets: number[]): Promise<HandledOrder> {
+  return apiPutJson(`${base}/handled-order`, { order, rule_sets: ruleSets }, { schema: handledOrderSchema })
 }

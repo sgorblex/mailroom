@@ -435,7 +435,8 @@
       "hints": {
         "star": "La stella con cui metti anche in evidenza i messaggi.",
         "keyword": "Un segno a parte, sui server che conservano le keyword.",
-        "label": "Un'etichetta a parte, su Gmail: creata al primo uso e lasciata fuori dalla scelta delle cartelle."
+        "label": "Un'etichetta a parte, su Gmail: creata al primo uso e lasciata fuori dalla scelta delle cartelle.",
+        "list": "Il primo segno del tuo elenco che il server di questo account può conservare."
       },
       "unsupported": {
         "keyword": "Il server di questo account non conserva keyword.",
@@ -448,7 +449,10 @@
       "noRuleSets": "Nessuna regola usa Gestito su questo account.",
       "loadFailed": "Non è stato possibile caricare il segno Gestito.",
       "saveFailed": "Il segno Gestito non è stato salvato.",
-      "save": "Salva"
+      "save": "Salva",
+      "fromList": "(dal tuo elenco)",
+      "list": "Segui il tuo elenco",
+      "following": "Il tuo elenco gli dà: {{mark}}"
     },
     "quota": {
       "storage": "Spazio",
@@ -468,7 +472,20 @@
     "addressesSigned_one": "{{addresses}}, {{count}} con la firma",
     "addressesSigned_other": "{{addresses}}, {{count}} con la firma",
     "editIdentity": "Modifica nome, colore e indirizzi di {{account}}",
-    "editServer": "Modifica server e password di {{account}}"
+    "editServer": "Modifica server e password di {{account}}",
+    "handledOrder": {
+      "intro": "Gli account che seguono il tuo elenco conservano Gestito come il primo di questi che il loro server può conservare.",
+      "change": "Cambia",
+      "loadFailed": "Non è stato possibile caricare il tuo elenco di segni Gestito.",
+      "formTitle": "Il tuo elenco di segni Gestito",
+      "formIntro": "Ogni account che segue l'elenco conserva Gestito come il primo di questi che il suo server può conservare. I segni già messi restano come sono.",
+      "up": "Sposta {{kind}} su",
+      "down": "Sposta {{kind}} giù",
+      "accounts": "Salvando cambiano questi account:",
+      "changes": "{{account}}: {{mark}} diventa {{next}}",
+      "unreachable": "{{account}}: non è stato possibile chiederlo al server, quindi per ora tiene {{mark}}",
+      "saveFailed": "Il tuo elenco di segni Gestito non è stato salvato."
+    }
   },
   "profile": {
     "changePassword": "Cambia la tua password",
@@ -1140,6 +1157,10 @@
       "account-identity": {
         "title": "Nome, colore e indirizzi",
         "keywords": "nome colore indirizzi identità mittente da invia come invio"
+      },
+      "handled-order": {
+        "title": "Segni Gestito",
+        "keywords": "gestito segno elenco ordine keyword etichetta stella"
       },
       "index-age": {
         "title": "Giorni di posta da indicizzare",

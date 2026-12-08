@@ -1,11 +1,12 @@
 import { useEffect, useId, useRef, useState, type ReactElement, type SubmitEvent } from 'react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 
 import { accountHandled, saveHandled, type Account, type HandledSetting } from '@/api/accounts.ts'
 import { ApiRequestError } from '@/api/http.ts'
 import { accountErrorMessage } from '@/accounts/messages.ts'
-import { DEFAULT_HANDLED, HANDLED_KINDS, HANDLED_NAMES, readHandled, writeHandled, type HandledKind } from '@/accounts/handled.ts'
+import { HANDLED_KINDS, HANDLED_NAMES, readHandled, writeHandled, type HandledKind, type HandledMark } from '@/accounts/handled.ts'
 import { useFeature } from '@/auth/auth-context.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
@@ -31,8 +32,11 @@ export function AccountHandled({ account, onChange }: { account: Account; onChan
       title={t('settings.sections.account-handled.title')}
       description={
         <>
-          <p>{t(`accounts.handled.summary.${mark.kind}`, { name: mark.name })}</p>
-          <DefaultHint value={t(`accounts.handled.kinds.${DEFAULT_HANDLED.kind}`)} />
+          <p>
+            {t(`accounts.handled.summary.${mark.kind}`, { name: mark.name })}{' '}
+            {account.handled_follows === true && t('accounts.handled.fromList')}
+          </p>
+          <DefaultHint value={t('accounts.handled.list')} />
         </>
       }
       control={
@@ -79,7 +83,7 @@ function HandledForm({
   const filters = useFeature('filters')
   const prefix = useId()
   const current = readHandled(account.handled)
-  const [kind, setKind] = useState<HandledKind>(current.kind)
+  const [kind, setKind] = useState<HandledKind | 'list'>(account.handled_follows === true ? 'list' : current.kind)
   const [names, setNames] = useState({ ...HANDLED_NAMES, ...(current.kind === 'star' ? {} : { [current.kind]: current.name }) })
   /** The rule sets the change is about, as shown: what a save confirms. */
   const [setting, setSetting] = useState<HandledSetting | null>(null)
@@ -105,8 +109,9 @@ function HandledForm({
     form.current?.querySelector<HTMLInputElement>('input:checked')?.focus()
   }, [])
 
-  const mark = writeHandled({ kind, name: kind === 'star' ? '' : names[kind].trim() })
-  const changes = setting !== null && mark !== setting.mark
+  const mark = kind === 'list' ? null : writeHandled({ kind, name: kind === 'star' ? '' : names[kind].trim() })
+  // Following the list, the mark is what it gives the account: unknown until its server answers.
+  const changes = setting !== null && (mark ?? setting.following) !== setting.mark
 
   async function submit(event: SubmitEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault()
@@ -147,6 +152,27 @@ function HandledForm({
       <p className="text-muted-foreground">{t('accounts.handled.intro')}</p>
       <fieldset className="flex flex-col gap-2">
         <legend className="sr-only">{t('accounts.handled.title')}</legend>
+        <div className="flex items-start gap-2">
+          <input
+            id={id('list')}
+            type="radio"
+            name={id('kind')}
+            value="list"
+            checked={kind === 'list'}
+            aria-describedby={id('list-hint')}
+            className="mt-1"
+            onChange={() => {
+              setKind('list')
+              setError(null)
+            }}
+          />
+          <div className="flex flex-col">
+            <label htmlFor={id('list')}>{t('accounts.handled.list')}</label>
+            <span id={id('list-hint')} className="text-muted-foreground">
+              {setting?.following == null ? t('accounts.handled.hints.list') : followingHint(t, readHandled(setting.following))}
+            </span>
+          </div>
+        </div>
         {HANDLED_KINDS.map((option) => {
           // Not known until the server answers, or when it could not: the save asks it again.
           const kept = setting?.kinds?.includes(option) ?? true
@@ -176,7 +202,7 @@ function HandledForm({
           )
         })}
       </fieldset>
-      {kind !== 'star' && (
+      {kind !== 'star' && kind !== 'list' && (
         <div className="flex max-w-64 flex-col gap-1">
           <label htmlFor={id('name')} className="font-medium">
             {t(kind === 'keyword' ? 'accounts.handled.keywordName' : 'accounts.handled.labelName')}
@@ -225,4 +251,8 @@ function HandledForm({
       </div>
     </form>
   )
+}
+
+function followingHint(t: TFunction, mark: HandledMark): string {
+  return t('accounts.handled.following', { mark: t(`accounts.handled.summary.${mark.kind}`, { name: mark.name }) })
 }
