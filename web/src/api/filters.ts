@@ -225,6 +225,36 @@ export function draftFromSearch(query: SearchQuery, signal?: AbortSignal): Promi
   })
 }
 
+/** Another mail client's filters, as an import reads them: a Sieve script or Thunderbird's `msgFilterRules.dat`. */
+export type ImportFormat = 'sieve' | 'thunderbird'
+
+/** Text an import reads, at most (`MAX_IMPORT_BYTES`). */
+export const MAX_IMPORT_LENGTH = 256 * 1024
+
+const importDraftSchema = z.object({
+  filters: z.array(
+    z.object({
+      name: z.string(),
+      enabled: z.boolean(),
+      spec: specSchema,
+      left_out: z.array(z.string()),
+      missing_folders: z.array(z.array(z.string())),
+    }),
+  ),
+  skipped: z.array(z.object({ name: z.string(), code: z.string(), reason: z.string() })),
+})
+export type ImportDraft = z.infer<typeof importDraftSchema>
+
+/** What importing `text` to the account would create; saves nothing. */
+export function importDraft(accountId: AccountId, format: ImportFormat, text: string): Promise<ImportDraft> {
+  return apiPostJson(`${account(accountId)}/filters/import-draft`, { format, text }, { schema: importDraftSchema })
+}
+
+/** The draft's filters as a new disabled, automatic rule set named `name` on the account's INBOX. */
+export function importFilters(accountId: AccountId, format: ImportFormat, text: string, name: string): Promise<RuleSet> {
+  return apiPostJson(`${account(accountId)}/filters/import`, { format, text, name }, { schema: ruleSetSchema })
+}
+
 /** The rule sets of `accountId`, oldest first (the order they run in on a folder), each with its filters in brief. */
 export function listRuleSets(accountId: RuleSetAccount, signal?: AbortSignal): Promise<RuleSetListed[]> {
   return apiGetJson(accountRuleSets(accountId), { init: { signal }, schema: z.array(ruleSetListedSchema) })

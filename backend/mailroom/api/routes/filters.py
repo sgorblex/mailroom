@@ -17,6 +17,13 @@ from mailroom.api.routes.mail._shared import MatchRequest
 from mailroom.api.token_access import ACCOUNT_GROUPS, open_to_tokens
 from mailroom.filters import service
 from mailroom.filters.drafts import SearchDraft, search_draft
+from mailroom.filters.imports import (
+    ImportDraft,
+    ImportRequest,
+    ImportText,
+    import_draft,
+    import_rule_set,
+)
 from mailroom.filters.service import (
     FilterFields,
     FilterOut,
@@ -85,6 +92,23 @@ def draft_from_search(body: MatchRequest, _user: CurrentUser) -> SearchDraft:
     """A filter the editor starts from, made from a search's body as ``POST /mail/search`` takes
     it; its account, folder and ``subfolders`` are the search's scope, not criteria."""
     return search_draft(body.query())
+
+
+@filters_router.post("/accounts/{account_id}/filters/import-draft")
+def filters_import_draft(
+    account_id: AccountId, body: ImportText, ctx: Context, user: CurrentUser
+) -> ImportDraft:
+    """What importing another client's filters to the account would create: the filters read,
+    and the rules left out with why. Nothing is stored."""
+    return import_draft(ctx, user.id, account_id, body)
+
+
+@filters_router.post("/accounts/{account_id}/filters/import", status_code=201)
+def import_filters(
+    account_id: AccountId, body: ImportRequest, ctx: Context, db: DbSession, user: CurrentUser
+) -> RuleSetDetail:
+    """The draft's filters as a new disabled, automatic rule set on the account's INBOX."""
+    return import_rule_set(ctx, db, user.id, account_id, body, via=ctx.origin.via)
 
 
 @filters_router.get("/accounts/{account_id}/folders")

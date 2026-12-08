@@ -353,6 +353,51 @@
       "runHint_other": "Esegue ora i filtri attivi su ciascuna delle {{count}} cartelle il cui account ha Esegui filtri attivo, spostando e segnando la posta davvero.",
       "queued_one": "Esecuzione in coda su {{count}} cartella: seguila nella cronologia.",
       "queued_other": "Esecuzioni in coda su {{count}} cartelle: seguile nella cronologia."
+    },
+    "import": {
+      "button": "Importa filtri",
+      "buttonLabel": "Importa filtri in {{account}}",
+      "title": "Importa filtri in {{account}}",
+      "hint": "Porta qui i filtri di un altro programma di posta. Non si salva nulla finché non confermi l'anteprima.",
+      "format": "Da",
+      "formats": {
+        "sieve": "Uno script Sieve",
+        "thunderbird": "Thunderbird"
+      },
+      "formatHints": {
+        "sieve": "Roundcube, Fastmail, Proton, Nextcloud Mail e la maggior parte dei server tengono i filtri in Sieve: scarica lo script dalle impostazioni dei filtri, o copialo dall'editor del testo.",
+        "thunderbird": "Il file msgFilterRules.dat nel profilo di Thunderbird, sotto ImapMail e la cartella del server."
+      },
+      "file": "File",
+      "text": "Oppure incollalo qui",
+      "preview": "Anteprima",
+      "reading": "Lettura…",
+      "empty": "Prima scegli un file o incolla i filtri.",
+      "tooLong": "Supera i {{max}} KB: importa meno filtri alla volta.",
+      "readFailed": "Non è stato possibile leggere i filtri.",
+      "filters_one": "{{count}} filtro da importare",
+      "filters_other": "{{count}} filtri da importare",
+      "off": "disabilitato, com'era",
+      "leftOut": "Tralasciato: {{actions}}",
+      "missingFolders_one": "La cartella {{folders}} non c'è ancora: creala prima di abilitare la regola.",
+      "missingFolders_other": "Le cartelle {{folders}} non ci sono ancora: creale prima di abilitare la regola.",
+      "skipped_one": "{{count}} regola non importata",
+      "skipped_other": "{{count}} regole non importate",
+      "unsupported": "Usa {{what}}, che un filtro non sa fare.",
+      "none": "Nessuno di questi filtri si può importare.",
+      "name": "Nome della regola",
+      "nameMissing": "Dai un nome alla regola.",
+      "defaultName": {
+        "sieve": "Importati da Sieve",
+        "thunderbird": "Importati da Thunderbird"
+      },
+      "createsHint": "I filtri arrivano in quest'ordine in un'unica regola sulla posta in arrivo, disabilitata: controllali, prova una simulazione, poi abilitala.",
+      "back": "Indietro",
+      "confirm_one": "Importa {{count}} filtro",
+      "confirm_other": "Importa {{count}} filtri",
+      "importing": "Importazione…",
+      "failed": "Non è stato possibile importare i filtri.",
+      "noAction": "Non fa nulla che un filtro sappia fare."
     }
   },
   "filterTypes": {
@@ -463,7 +508,9 @@
     "moveTargetSameAccount": "Un filtro non può spostare la posta nell'account su cui agisce la sua regola (usa Sposta in), né da una regola per tutti gli account.",
     "folderRequired": "Scegli la cartella su cui simulare questa regola.",
     "folderNotChosen": "Questa regola non agisce più su quella cartella.",
-    "noChosenFolders": "Questa regola non ha più cartelle su cui agire: prima scegline una."
+    "noChosenFolders": "Questa regola non ha più cartelle su cui agire: prima scegline una.",
+    "importUnreadable": "{{message}}",
+    "nothingToImport": "Nessuno di questi filtri si può importare: non c'è nulla da importare."
   },
   "filterPhrases": {
     "anything": "qualsiasi messaggio",

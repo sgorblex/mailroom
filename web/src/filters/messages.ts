@@ -59,10 +59,25 @@ function codedMessage(t: TFunction, code: string | undefined, message: string): 
       return t('filterErrors.moveTargetSameAccount')
     case 'copied_not_removed':
       return t('filterErrors.copiedNotRemoved')
+    case 'import_unreadable':
+      return t('filterErrors.importUnreadable', { message })
+    case 'nothing_to_import':
+      return t('filterErrors.nothingToImport')
     case 'secrets_key_missing':
       return t('accountErrors.secretsKeyMissing')
   }
   return mailboxMessage(t, code, message)
+}
+
+/** Why an import leaves a rule out: what it uses that a filter cannot do, or the app's refusal of it, worded. */
+export function skippedReason(t: TFunction, rule: { code: string; reason: string }): string {
+  if (rule.code === 'unsupported') {
+    return t('filters.import.unsupported', { what: rule.reason })
+  }
+  if (rule.code === 'no_action') {
+    return t('filters.import.noAction')
+  }
+  return codedMessage(t, rule.code, rule.reason) ?? rule.reason
 }
 
 /** The API's coded refusals about filters, in the reader's language; mailbox failures as accounts word them. */

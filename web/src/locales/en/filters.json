@@ -353,6 +353,51 @@
       "runHint_other": "Runs the enabled filters now on each of the {{count}} folders whose account's Run filters is on, moving and flagging mail for real.",
       "queued_one": "Run queued on {{count}} folder: follow it in the run history.",
       "queued_other": "Runs queued on {{count}} folders: follow them in the run history."
+    },
+    "import": {
+      "button": "Import filters",
+      "buttonLabel": "Import filters to {{account}}",
+      "title": "Import filters to {{account}}",
+      "hint": "Bring in the filters of another mail client. Nothing is saved until you confirm the preview.",
+      "format": "From",
+      "formats": {
+        "sieve": "A Sieve script",
+        "thunderbird": "Thunderbird"
+      },
+      "formatHints": {
+        "sieve": "Roundcube, Fastmail, Proton, Nextcloud Mail and most servers keep filters as Sieve: download the script from the filter settings, or copy it from the raw editor.",
+        "thunderbird": "The msgFilterRules.dat file in your Thunderbird profile, under ImapMail and the server's folder."
+      },
+      "file": "File",
+      "text": "Or paste it here",
+      "preview": "Preview",
+      "reading": "Reading…",
+      "empty": "Choose a file or paste the filters first.",
+      "tooLong": "That is more than {{max}} KB: import fewer filters at a time.",
+      "readFailed": "The filters could not be read.",
+      "filters_one": "{{count}} filter to import",
+      "filters_other": "{{count}} filters to import",
+      "off": "disabled, as it was",
+      "leftOut": "Left out: {{actions}}",
+      "missingFolders_one": "No folder {{folders}} yet: create it before enabling the rule set.",
+      "missingFolders_other": "No folders {{folders}} yet: create them before enabling the rule set.",
+      "skipped_one": "{{count}} rule not imported",
+      "skipped_other": "{{count}} rules not imported",
+      "unsupported": "It uses {{what}}, which a filter cannot do.",
+      "none": "None of these filters can be brought in.",
+      "name": "Rule set name",
+      "nameMissing": "Give the rule set a name.",
+      "defaultName": {
+        "sieve": "Imported from Sieve",
+        "thunderbird": "Imported from Thunderbird"
+      },
+      "createsHint": "The filters arrive in this order as one rule set on the inbox, disabled: check them, dry run it, then enable it.",
+      "back": "Back",
+      "confirm_one": "Import {{count}} filter",
+      "confirm_other": "Import {{count}} filters",
+      "importing": "Importing…",
+      "failed": "The filters could not be imported.",
+      "noAction": "It does nothing a filter can do."
     }
   },
   "filterTypes": {
@@ -463,7 +508,9 @@
     "moveTargetSameAccount": "A filter cannot move mail to the account its rule set runs on (use Move to), nor from a rule set for all accounts.",
     "folderRequired": "Choose the folder to dry run this rule set on.",
     "folderNotChosen": "This rule set no longer runs on that folder.",
-    "noChosenFolders": "This rule set has no folder left to run on: choose one first."
+    "noChosenFolders": "This rule set has no folder left to run on: choose one first.",
+    "importUnreadable": "{{message}}",
+    "nothingToImport": "None of these filters can be brought in: there is nothing to import."
   },
   "filterPhrases": {
     "anything": "any message",
