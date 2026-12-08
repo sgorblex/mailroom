@@ -1,7 +1,7 @@
 """Date-based email filtering criteria."""
 
-from datetime import date, datetime, timedelta
-from typing import TYPE_CHECKING
+from datetime import UTC, date, datetime, timedelta
+from typing import TYPE_CHECKING, Final, Literal, get_args
 
 from mailroom_core.filters import clock
 from mailroom_core.filters.criteria.criterion import Criterion
@@ -77,8 +77,74 @@ class OlderThanDays(Criterion):
         )
 
 
+AgeUnit = Literal["minutes", "hours"]
+"""The units `OlderThanAge` counts in."""
+
+MAX_AGE_AMOUNT: Final = 100_000
+"""Largest ``OlderThanAge`` amount, in either unit (100,000 hours is over eleven years)."""
+
+_UNIT_SPAN: Final[dict[AgeUnit, timedelta]] = {
+    "minutes": timedelta(minutes=1),
+    "hours": timedelta(hours=1),
+}
+
+
+class OlderThanAge(Criterion):
+    """Matches messages sent more than ``amount`` minutes or hours before the run.
+
+    Relative to when it runs, as `OlderThanDays` is, but to the minute rather than the calendar
+    day, and in UTC whatever the run's time zone: the age is the time the message is checked less
+    its Date. IMAP searches whole days only, so the
+    server's search (``SENTBEFORE``) only narrows the candidates, by the cutoff's UTC date plus two
+    days (a Date's own day is at most a day either side of its UTC one), and the exact age is
+    checked on the fetched headers. A message without a Date never matches.
+    """
+
+    spec_type = "older_than_age"
+
+    def __init__(self, amount: int, unit: AgeUnit) -> None:
+        """Initialize an OlderThanAge criterion.
+
+        Args:
+            amount: Age, an integer from 1 to MAX_AGE_AMOUNT.
+            unit: ``minutes`` or ``hours``.
+
+        Raises:
+            TypeError: amount is not an int.
+            ValueError: amount is out of range, or unit is not one of the units.
+
+        """
+        if isinstance(amount, bool) or not isinstance(amount, int):
+            raise TypeError(f"amount must be an int, got {type(amount).__name__}")
+        if not 1 <= amount <= MAX_AGE_AMOUNT:
+            raise ValueError(f"amount must be between 1 and {MAX_AGE_AMOUNT}, got {amount}")
+        if unit not in get_args(AgeUnit):
+            raise ValueError(f"unit must be one of {', '.join(get_args(AgeUnit))}, got {unit!r}")
+        self.amount = amount
+        self.unit = unit
+        age = _UNIT_SPAN[unit] * amount
+
+        def cutoff() -> datetime:
+            return _now() - age
+
+        def older(msg: Message) -> bool:
+            sent = msg.parsed.date
+            return sent is not None and sent < cutoff()
+
+        super().__init__(
+            older,
+            imap_query=IMAPQuery(
+                IMAPQuery.Deferred(lambda: _sent_before_query(cutoff().date() + timedelta(days=2)))
+            ),
+        )
+
+
 def _today() -> date:
     return clock.today()
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
 
 
 def _sent_before_query(cutoff: date) -> IMAPQuery:

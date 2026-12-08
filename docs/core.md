@@ -763,7 +763,10 @@ or loaded from their data form. Its tests are in `tests/filters`.
   full-text index may leave the field out). `&`, `|` and `~` combine both halves,
   efficient only if every operand is. `IMAPQuery.Deferred` builds its query at search time, for
   criteria relative to the run (`OlderThanDays`), whose today is in the zone the host passes
-  `Folder.run` as `time_zone` (a checked `TimeZoneName`; the machine's without one).
+  `Folder.run` as `time_zone` (a checked `TimeZoneName`; the machine's without one). `OlderThanAge`
+  counts minutes or hours in UTC, ignoring the zone: its query narrows by whole days (`SENTBEFORE`
+  two days past the cutoff's UTC date), so it is not efficient, and the exact age is checked on
+  each fetched Date.
 - **User patterns** compile when the criterion is built (a bad one is a `SpecError` on load) and
   match with `regex`, never `re`, under the process-wide match timeout (1 s for each match by
   default; past it, `MatchTimeoutError`).

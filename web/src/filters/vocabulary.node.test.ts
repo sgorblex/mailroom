@@ -28,6 +28,10 @@ describe('readVocabulary', () => {
     ])
     expect(criterion('older_than')?.args[0]?.field).toEqual({ kind: 'date' })
     expect(criterion('older_than_days')?.args[0]?.field).toEqual({ kind: 'integer', minimum: 0, maximum: 36500 })
+    expect(criterion('older_than_age')?.args).toEqual([
+      { name: 'amount', required: true, field: { kind: 'integer', minimum: 1, maximum: 100000 } },
+      { name: 'unit', required: true, field: { kind: 'choice', options: ['minutes', 'hours'] } },
+    ])
     expect(criterion('is_read')?.args).toEqual([])
     expect(action('move_to')?.args[0]).toEqual({
       name: 'folder',

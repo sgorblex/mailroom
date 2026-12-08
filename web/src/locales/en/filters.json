@@ -349,6 +349,7 @@
     "lacks_flag": "Lacks flag",
     "older_than": "Older than a date",
     "older_than_days": "Older than (days)",
+    "older_than_age": "Older than (minutes or hours)",
     "delete": "Delete for good",
     "mark_as_read": "Mark as read",
     "mark_as_unread": "Mark as unread",
@@ -379,6 +380,8 @@
     "flag": "Flag",
     "cutoff_date": "Before",
     "days": "Days",
+    "amount": "How many",
+    "unit": "Unit",
     "folder": "Folder",
     "account": "Account"
   },
@@ -386,7 +389,9 @@
     "SEEN": "Read",
     "FLAGGED": "Starred",
     "ANSWERED": "Answered",
-    "TO_SORT": "To sort keyword"
+    "TO_SORT": "To sort keyword",
+    "minutes": "Minutes",
+    "hours": "Hours"
   },
   "filterErrors": {
     "invalidSpec": "The filter is not valid: {{message}}",
@@ -451,6 +456,11 @@
     "older_than": "dated before {{cutoff_date}}",
     "older_than_days_one": "older than {{count}} day",
     "older_than_days_other": "older than {{count}} days",
+    "older_than_age": "older than {{amount}} {{unit}}",
+    "older_than_age_minutes_one": "older than {{count}} minute",
+    "older_than_age_minutes_other": "older than {{count}} minutes",
+    "older_than_age_hours_one": "older than {{count}} hour",
+    "older_than_age_hours_other": "older than {{count}} hours",
     "delete": "delete for good",
     "mark_as_read": "mark as read",
     "mark_as_unread": "mark as unread",
@@ -473,7 +483,9 @@
     "SEEN": "read",
     "FLAGGED": "starred",
     "ANSWERED": "answered",
-    "TO_SORT": "has the To sort keyword"
+    "TO_SORT": "has the To sort keyword",
+    "minutes": "minutes",
+    "hours": "hours"
   },
   "filterPhraseParts": {
     "quoted": "“{{value}}”",

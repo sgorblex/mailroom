@@ -1,6 +1,6 @@
 """Tests for criteria classes."""
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from itertools import pairwise
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast
@@ -26,7 +26,7 @@ from mailroom_core.filters.criteria.address import (
 )
 from mailroom_core.filters.criteria.body import BodyContains, BodyMatches
 from mailroom_core.filters.criteria.criterion import Anything, Criterion
-from mailroom_core.filters.criteria.date import OlderThan, OlderThanDays
+from mailroom_core.filters.criteria.date import OlderThan, OlderThanAge, OlderThanDays
 from mailroom_core.filters.criteria.flags import (
     IsAnswered,
     IsNotToSort,
@@ -394,6 +394,49 @@ class TestDateCriteria:
         """OlderThanDays takes a non-negative int only."""
         with pytest.raises(error):
             OlderThanDays(cast("Any", days))
+
+    def test_older_than_age_checks_the_exact_age_when_run(self) -> None:
+        """OlderThanAge narrows by a whole day on the server and checks the minutes on the Date."""
+        criterion = OlderThanAge(10, "minutes")
+        assert criterion.is_efficient is False
+        now = datetime(2026, 3, 31, 0, 5, tzinfo=UTC)
+        with patch("mailroom_core.filters.criteria.date._now", return_value=now) as clock_now:
+            # The cutoff is 23:55 on 30 March (UTC): mail dated up to a day later in its own zone.
+            assert criterion.imap_query.criteria() == ["SENTBEFORE", date(2026, 4, 1)]
+
+            def sent(at: datetime | None) -> bool:
+                return criterion.func(cast("Any", SimpleNamespace(parsed=SimpleNamespace(date=at))))
+
+            assert sent(datetime(2026, 3, 30, 23, 54, tzinfo=UTC)) is True
+            assert sent(datetime(2026, 3, 30, 23, 56, tzinfo=UTC)) is False
+            assert sent(None) is False
+            clock_now.return_value = now + timedelta(minutes=2)
+            assert sent(datetime(2026, 3, 30, 23, 56, tzinfo=UTC)) is True
+        with patch("mailroom_core.filters.criteria.date._now", return_value=now):
+            hours = OlderThanAge(2, "hours")
+            assert hours.func(
+                cast("Any", SimpleNamespace(parsed=SimpleNamespace(date=now - timedelta(hours=3))))
+            )
+            assert not hours.func(
+                cast("Any", SimpleNamespace(parsed=SimpleNamespace(date=now - timedelta(hours=1))))
+            )
+
+    @pytest.mark.parametrize(
+        ("amount", "unit", "error"),
+        [
+            (0, "minutes", ValueError),
+            (100001, "hours", ValueError),
+            (5, "days", ValueError),
+            (1.5, "hours", TypeError),
+            (True, "hours", TypeError),
+        ],
+    )
+    def test_older_than_age_rejects_bad_args(
+        self, amount: object, unit: str, error: type[Exception]
+    ) -> None:
+        """OlderThanAge takes a positive int of minutes or hours only."""
+        with pytest.raises(error):
+            OlderThanAge(cast("Any", amount), cast("Any", unit))
 
 
 class TestFlagCriteria:

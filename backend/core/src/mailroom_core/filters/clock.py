@@ -1,4 +1,5 @@
-"""The date a run counts from, for criteria relative to it (`OlderThanDays`)."""
+"""The date a run counts from, for criteria relative to its calendar day (`OlderThanDays`);
+`OlderThanAge` counts from the current UTC time instead."""
 
 from contextlib import contextmanager
 from contextvars import ContextVar

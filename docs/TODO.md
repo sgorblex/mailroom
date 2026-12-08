@@ -450,7 +450,7 @@ After this milestone, to design first (to place in a later milestone):
 - [ ] **Rule sets on any folders** — one rule set over a choice of folders of any accounts (an
       INBOX of each, a subfolder…): INBOXes watched over IDLE, the others woken by automatic
       triggers.
-- [ ] **Older than any age** — minutes and hours as well as days; IMAP searches whole days, so the
+- [x] **Older than any age** — minutes and hours as well as days; IMAP searches whole days, so the
       finer age is checked after the server's search.
 - [ ] **One spam filter** — *Filter for spam* adds the sender to one filter rather than one filter
       per address (today's merged into it once); its page removes single addresses.

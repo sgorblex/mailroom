@@ -105,8 +105,14 @@ function fallbackLeaf(wording: Wording, def: LeafDef | undefined, leaf: Leaf): s
   return values.length === 0 ? label : `${label}: ${values.join(', ')}`
 }
 
-/** The phrase a leaf reads with: the trash action names its folder only when it has one. */
+/**
+ * The phrase a leaf reads with: the trash action names its folder only when it has one, and an
+ * age in minutes or hours reads in its unit.
+ */
 function phraseKey(leaf: Leaf, values: Record<string, unknown>): string {
+  if (leaf.type === 'older_than_age' && typeof leaf.args['unit'] === 'string') {
+    return `older_than_age_${leaf.args['unit']}`
+  }
   if (leaf.type === 'trash' && values['folder'] !== undefined) {
     return 'trash_to'
   }

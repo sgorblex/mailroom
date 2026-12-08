@@ -264,7 +264,7 @@ export function missingArgs(model: SpecModel, vocabulary: Vocabulary): boolean {
 }
 
 /** The criteria whose match changes with time alone: a rule set using one needs a schedule. */
-export const AGE_CRITERIA: readonly string[] = ['older_than', 'older_than_days']
+export const AGE_CRITERIA: readonly string[] = ['older_than', 'older_than_days', 'older_than_age']
 
 /** Whether a stored spec's criterion reads a message's age; one it cannot read counts as reading it. */
 export function readsAge(spec: unknown): boolean {

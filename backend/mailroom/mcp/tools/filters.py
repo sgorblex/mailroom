@@ -81,8 +81,8 @@ _TRIGGER = (
     "happens in its folder: new mail at once, a mark (read, star, Handled...) its filters read "
     "after about 10 s, another rule set's moves or marks; changes by other apps or the server "
     "are found within seconds in INBOX, within 5 minutes elsewhere. scheduled: every "
-    "interval_minutes, needed only by filters on a message's age (older_than, older_than_days), "
-    "whose matches change with time alone. manual: only on run_now."
+    "interval_minutes, needed only by filters on a message's age (older_than, older_than_days, "
+    "older_than_age), whose matches change with time alone. manual: only on run_now."
 )
 
 RUN_FILTERS_OFF_NOTE: Final = (
