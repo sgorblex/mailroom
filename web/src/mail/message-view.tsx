@@ -103,11 +103,15 @@ export function MessageView({
     marked.current = { whole: target === conversation, ran: unread }
     const folders = loadedFolders(accountFolders)
     const drafts = roleFolder(folders, 'drafts')
-    // Gmail lists its drafts by their All Mail copy, which the server finds again in Drafts.
+    // Gmail lists its drafts by their All Mail copy, which the server finds again in Drafts. That
+    // copy does not always carry \Draft (a draft written in Gmail's own web may not), so one listed
+    // under Drafts (the folder, or the Drafts of every account) counts as a draft too.
     const allMail = roleFolder(folders, 'all')
+    const listedUnder = listedFolder ?? target.listed_folder ?? undefined
+    const inDrafts = (path: string | undefined): boolean => drafts !== undefined && path !== undefined && isSameFolder(drafts.path, path)
     const draft =
-      (drafts !== undefined && isSameFolder(drafts.path, view.folder)) ||
-      (view.flags.draft && allMail !== undefined && isSameFolder(allMail.path, view.folder))
+      inDrafts(view.folder) ||
+      (allMail !== undefined && isSameFolder(allMail.path, view.folder) && (view.flags.draft || inDrafts(listedUnder)))
     if (draft && canCompose(view.account_id)) {
       void navigate({
         to: '/mail',
