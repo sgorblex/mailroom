@@ -46,6 +46,18 @@ rule set's folder and a `move_to` action take) and `role`; with `counts=true` it
 total (`null` when the server would not say). An account that is not the user's is the same
 refusal ("No such account.") from every tool.
 
+`views_list` and `view_messages` give agents the web's [views](mail-client.md#views), as users
+often name no account. `views_list` answers JSON: the built-in views first (`view` its key,
+`all_inboxes` and the views by role, with `name` and what it `reads`), then the saved ones in the
+sidebar's order (`view` the id, `name`, `folders` as `account_id` and `folder`, `query`,
+`subfolders`; an app limited to some accounts sees only their folders). `view_messages` takes
+`view` (a key, or a saved view's id, as a number or its digits), `limit` and `cursor`: without
+`query`, the view's newest messages as `GET /mail/views/{view}/messages` reads them (no quick or
+default filter); with `query`, a line in the search syntax without `in:` or `account:`, a search
+of the view's folders as `POST /mail/search` with `view` makes it (the view's own search left
+out); `subfolders` for `all_inboxes` only. Its answer is `messages_list`'s text, each line naming
+its folder.
+
 The `mail_organize` tools take 1 to 50 refs (any folders, any of the user's accounts) and are
 the REST organize routes ([`mail-client.md`](mail-client.md)) over the same service functions:
 every ref is checked before anything is written, then each source folder is a group that
@@ -230,7 +242,7 @@ service sees only what is in it:
 | | `rule_set_delete`, `filter_delete` | destructive |
 | `filters_run` (stable, on) | `dry_run` (`account_id` for a rule set for all accounts; `account_id` and `folder` for one on chosen folders with several) | readOnly, openWorld |
 | | `rule_set_enable`, `run_now` (answers the queued run; for a rule set for all accounts, an optional `account_id`, and `{"runs": [...]}`, a run per account without one; on chosen folders, an optional `account_id` and `folder`, a run per folder named), `account_run_filters(account_id, on)` | destructive |
-| `mail_read` (stable, on) | `messages_list`, `messages_search`, `message_read`, `thread_read`, `attachment_read` | readOnly, idempotent, openWorld |
+| `mail_read` (stable, on) | `messages_list`, `messages_search`, `message_read`, `thread_read`, `attachment_read`, `views_list`, `view_messages` | readOnly, idempotent, openWorld |
 | `mail_organize` (stable, on) | `messages_move(refs, folder, source_folder?)`, `messages_flag(refs, seen?, flagged?, handled?)` | openWorld (flag also idempotent) |
 | | `messages_trash(refs, source_folder?)` | destructive, openWorld |
 | | `thread_mute(ref)`, muting the message's conversation ([`filters.md`](filters.md#muted-threads)); the answer is the muted thread, with `run_filters` | idempotent, openWorld |

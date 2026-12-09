@@ -308,6 +308,8 @@ ANNOTATIONS = {
     "rule_set_enable": (False, True, True, False),
     "run_now": (False, True, False, False),
     "messages_list": (True, False, True, True),
+    "views_list": (True, False, True, False),
+    "view_messages": (True, False, True, True),
     "messages_search": (True, False, True, True),
     "message_read": (True, False, True, True),
     "thread_read": (True, False, True, True),
