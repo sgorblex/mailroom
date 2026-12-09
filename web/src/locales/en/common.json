@@ -437,6 +437,10 @@
         "keyword": "A mark of its own, on servers that keep keywords.",
         "label": "A label of its own, on Gmail: created when first used, and left out of folder pickers."
       },
+      "unsupported": {
+        "keyword": "This account's server keeps no keywords.",
+        "label": "Only Gmail keeps labels."
+      },
       "keywordName": "Keyword",
       "labelName": "Label",
       "ruleSets": "Saving changes what these rule sets act on:",

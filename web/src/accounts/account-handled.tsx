@@ -147,29 +147,34 @@ function HandledForm({
       <p className="text-muted-foreground">{t('accounts.handled.intro')}</p>
       <fieldset className="flex flex-col gap-2">
         <legend className="sr-only">{t('accounts.handled.title')}</legend>
-        {HANDLED_KINDS.map((option) => (
-          <div key={option} className="flex items-start gap-2">
-            <input
-              id={id(option)}
-              type="radio"
-              name={id('kind')}
-              value={option}
-              checked={kind === option}
-              aria-describedby={id(`${option}-hint`)}
-              className="mt-1"
-              onChange={() => {
-                setKind(option)
-                setError(null)
-              }}
-            />
-            <div className="flex flex-col">
-              <label htmlFor={id(option)}>{t(`accounts.handled.kinds.${option}`)}</label>
-              <span id={id(`${option}-hint`)} className="text-muted-foreground">
-                {t(`accounts.handled.hints.${option}`)}
-              </span>
+        {HANDLED_KINDS.map((option) => {
+          // Not known until the server answers, or when it could not: the save asks it again.
+          const kept = setting?.kinds?.includes(option) ?? true
+          return (
+            <div key={option} className="flex items-start gap-2">
+              <input
+                id={id(option)}
+                type="radio"
+                name={id('kind')}
+                value={option}
+                checked={kind === option}
+                disabled={!kept}
+                aria-describedby={id(`${option}-hint`)}
+                className="mt-1"
+                onChange={() => {
+                  setKind(option)
+                  setError(null)
+                }}
+              />
+              <div className={kept ? 'flex flex-col' : 'flex flex-col opacity-60'}>
+                <label htmlFor={id(option)}>{t(`accounts.handled.kinds.${option}`)}</label>
+                <span id={id(`${option}-hint`)} className="text-muted-foreground">
+                  {t(kept ? `accounts.handled.hints.${option}` : `accounts.handled.unsupported.${option}`)}
+                </span>
+              </div>
             </div>
-          </div>
-        ))}
+          )
+        })}
       </fieldset>
       {kind !== 'star' && (
         <div className="flex max-w-64 flex-col gap-1">

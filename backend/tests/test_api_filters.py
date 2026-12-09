@@ -345,7 +345,8 @@ def test_an_account_s_handled_mark_is_changed_once_its_rule_sets_are_confirmed(
 ) -> None:
     other = added(user_client, new_account("other"))
     path = f"/api/v1/accounts/{account}/handled"
-    assert user_client.get(path).json() == {"mark": "star", "rule_sets": []}
+    # Its server unreachable, what it can keep Handled as is not known.
+    assert user_client.get(path).json() == {"mark": "star", "kinds": None, "rule_sets": []}
 
     def add(owner: object, **fields: Any) -> int:
         made = user_client.post(f"/api/v1/accounts/{owner}/rule-sets", json=rule_set(**fields))
@@ -382,6 +383,27 @@ def test_an_account_s_handled_mark_is_changed_once_its_rule_sets_are_confirmed(
 
     back = user_client.put(path, json={"mark": "star", "rule_sets": [handled, every]})
     assert back.json()["mark"] == "star"
+
+
+@pytest.mark.parametrize(
+    ("gmail", "keywords", "kinds"),
+    [
+        (True, False, ["star", "label"]),
+        (False, True, ["star", "keyword"]),
+        (False, False, ["star"]),
+    ],
+)
+def test_the_handled_setting_offers_what_the_server_can_keep(
+    user_client: TestClient,
+    account: int,
+    monkeypatch: pytest.MonkeyPatch,
+    gmail: bool,
+    keywords: bool,
+    kinds: list[str],
+) -> None:
+    monkeypatch.setattr(filters_service.mail_service, "gmail", lambda *_, **__: gmail)
+    monkeypatch.setattr(filters_service.mail_service, "keywords", lambda *_, **__: keywords)
+    assert user_client.get(f"/api/v1/accounts/{account}/handled").json()["kinds"] == kinds
 
 
 @pytest.mark.parametrize(
