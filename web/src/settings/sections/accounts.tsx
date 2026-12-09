@@ -7,6 +7,7 @@ import { SettingRow } from '@/settings/setting-row.tsx'
 
 export { AccountHandled as AccountHandledMark } from '@/accounts/account-handled.tsx'
 export { AccountsList } from '@/accounts/accounts-list.tsx'
+export { HandledOrderSetting as HandledOrder } from '@/accounts/handled-order.tsx'
 export { AccountIdentity, AccountRunFilters, AccountServer } from '@/accounts/account-sections.tsx'
 export { IndexAgeLimit as IndexAge, IndexedFolders } from '@/settings/index-settings.tsx'
 export { AccountSignatures as Signatures } from '@/settings/signature-settings.tsx'

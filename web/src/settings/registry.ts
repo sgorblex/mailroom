@@ -149,6 +149,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   { id: 'limits', category: 'writing', scope: 'user', feature: SENDS, keywords: keywords('limits'), node: from(writing, 'Limits') },
   { id: 'notifications', category: 'notifications', scope: 'user', feature: MAIL, keywords: keywords('notifications'), node: from(notifications, 'Notifications') },
   { id: 'accounts', category: 'accounts', scope: 'user', keywords: keywords('accounts'), node: from(accounts, 'AccountsList') },
+  { id: 'handled-order', category: 'accounts', scope: 'user', feature: ['mail', 'filters'], keywords: keywords('handled-order'), node: from(accounts, 'HandledOrder') },
   { id: 'index-age', category: 'accounts', scope: 'user', feature: MAIL, keywords: keywords('index-age'), node: from(accounts, 'IndexAge') },
   { id: 'account-identity', category: 'accounts', scope: 'account', keywords: keywords('account-identity'), node: fromAccount(accounts, 'AccountIdentity') },
   { id: 'signatures', category: 'accounts', scope: 'account', feature: SENDS, keywords: keywords('signatures'), node: fromAccount(accounts, 'Signatures') },

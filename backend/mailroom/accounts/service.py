@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Final, Literal
 from pydantic import BaseModel, Field
 
 from mailroom.accounts import app_data
-from mailroom.accounts.handled import handled_mark, handled_marks
+from mailroom.accounts.handled import handled_follows, handled_mark, handled_marks
 from mailroom.accounts.provider_sign_in import provider_servers, provider_tokens
 from mailroom.accounts.store import (
     ACCOUNT_NAME_TAKEN,
@@ -110,6 +110,8 @@ class ListedAccount(StoredAccount):
     handled: str = "star"
     """What the account keeps the Handled mark as: ``star``, ``keyword:<name>`` or
     ``label:<name>``."""
+    handled_follows: bool = False
+    """Whether ``handled`` is what the user's list of marks gave it, rather than their choice."""
     keywords: bool | None = None
     """Whether the account's server keeps keywords, so Handled can be kept as one (never on
     Gmail); None when not known: not asked (the REST listing and an answer to a change, which
@@ -198,6 +200,7 @@ def _listed(
     has_password: bool,
     run_filters: bool | None,
     handled: HandledMark = STAR,
+    handled_follows: bool = False,
     keywords: bool | None = None,
 ) -> ListedAccount:
     return ListedAccount.model_validate(
@@ -210,6 +213,7 @@ def _listed(
             "attachment_max_mb": attachment_limit_mb(limits),
             "max_recipients": limits.max_recipients,
             "handled": str(handled),
+            "handled_follows": handled_follows,
             "keywords": keywords,
         }
     )
@@ -246,6 +250,7 @@ def listed_accounts(
     settings = ctx.accounts(user_id).settings
     by_account = _run_filters_by_account(ctx, db, user_id)
     marks = handled_marks(db, user_id)
+    follows = handled_follows(db, user_id)
     return [
         _listed(
             account,
@@ -253,6 +258,7 @@ def listed_accounts(
             has_password=account.id in passwords,
             run_filters=_switch(by_account, account.id),
             handled=marks.get(account.id, STAR),
+            handled_follows=account.id in follows,
             keywords=None if keywords is None else keywords.get(account.id),
         )
         for account in settings.account
@@ -337,6 +343,7 @@ def change_account(
         has_password=has_password,
         run_filters=_switch(by_account, account_id),
         handled=handled_mark(db, user_id, account_id),
+        handled_follows=account_id in handled_follows(db, user_id),
     )
 
 

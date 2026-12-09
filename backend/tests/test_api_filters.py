@@ -12,6 +12,7 @@ from sqlalchemy import select, text
 from mailroom.accounts.handled import handled_marks, store_handled_mark
 from mailroom.auth.sessions import SESSION_COOKIE_NAME, create_session
 from mailroom.auth.users import create_user
+from mailroom.errors import Refusal
 from mailroom.filters import runs as filter_runs
 from mailroom.filters import service as filters_service
 from mailroom.filters.runs import (
@@ -345,8 +346,15 @@ def test_an_account_s_handled_mark_is_changed_once_its_rule_sets_are_confirmed(
 ) -> None:
     other = added(user_client, new_account("other"))
     path = f"/api/v1/accounts/{account}/handled"
-    # Its server unreachable, what it can keep Handled as is not known.
-    assert user_client.get(path).json() == {"mark": "star", "kinds": None, "rule_sets": []}
+    # Its server unreachable, what it can keep Handled as is not known: a new account follows the
+    # list, the star until it is asked.
+    assert user_client.get(path).json() == {
+        "mark": "star",
+        "follows": True,
+        "following": None,
+        "kinds": None,
+        "rule_sets": [],
+    }
 
     def add(owner: object, **fields: Any) -> int:
         made = user_client.post(f"/api/v1/accounts/{owner}/rule-sets", json=rule_set(**fields))
@@ -404,6 +412,107 @@ def test_the_handled_setting_offers_what_the_server_can_keep(
     monkeypatch.setattr(filters_service.mail_service, "gmail", lambda *_, **__: gmail)
     monkeypatch.setattr(filters_service.mail_service, "keywords", lambda *_, **__: keywords)
     assert user_client.get(f"/api/v1/accounts/{account}/handled").json()["kinds"] == kinds
+
+
+def servers(
+    monkeypatch: pytest.MonkeyPatch,
+    gmail: set[int],
+    keywords: set[int],
+    down: frozenset[int] = frozenset(),
+) -> None:
+    """Accounts on Gmail, keeping keywords, or unreachable, as the mail service answers."""
+
+    def asked(kept: set[int]) -> Any:
+        def answer(_ctx: object, _user: int, account_id: int, **_: object) -> bool:
+            if account_id in down:
+                raise Refusal("unavailable", "unreachable", "Down.")
+            return account_id in kept
+
+        return answer
+
+    monkeypatch.setattr(filters_service.mail_service, "gmail", asked(gmail))
+    monkeypatch.setattr(filters_service.mail_service, "keywords", asked(keywords))
+    no_folders: list[core.Folder] = []
+    monkeypatch.setattr(filters_service.mail_service, "folders", lambda *_, **__: no_folders)
+
+
+def test_the_handled_list_gives_each_following_account_the_first_mark_its_server_keeps(
+    user_client: TestClient, db_session: Session, user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    order = "/api/v1/accounts/handled-order"
+    default = ["keyword:$MailroomHandled", "label:Handled", "star"]
+    assert user_client.get(order).json() == {"order": default, "accounts": [], "rule_sets": []}
+    gmail, imap, plain, down, pinned = (added(user_client, new_account(n)) for n in "abcde")
+    keep_handled_as(db_session, user.id, pinned, "star")
+    servers(monkeypatch, gmail={gmail}, keywords={imap, pinned}, down={down})
+
+    every = user_client.post("/api/v1/accounts/all/rule-sets", json=rule_set(marker="handled"))
+    mine = user_client.post(f"/api/v1/accounts/{plain}/rule-sets", json=rule_set(marker="handled"))
+    rule_sets = [every.json()["id"], mine.json()["id"]]
+    planned = user_client.post(f"{order}/plan", json={"order": default}).json()
+    assert planned["accounts"] == [
+        {"account_id": gmail, "mark": "star", "next": "label:Handled"},
+        {"account_id": imap, "mark": "star", "next": HANDLED_KEYWORD},
+        {"account_id": down, "mark": "star", "next": None},
+    ]
+    assert [each["id"] for each in planned["rule_sets"]] == rule_sets[:1]
+    refused = user_client.put(order, json={"order": default})
+    assert code_of(refused) == (409, "handled_rule_sets")
+    assert user_client.put(order, json={"order": default, "rule_sets": rule_sets[:1]}).is_success
+    marks = {row["id"]: row["handled"] for row in user_client.get("/api/v1/accounts").json()}
+    assert marks == {
+        gmail: "label:Handled",
+        imap: HANDLED_KEYWORD,
+        plain: "star",
+        down: "star",
+        pinned: "star",
+    }
+
+    star_first = ["star", "label:Done", "keyword:Done"]
+    planned = user_client.post(f"{order}/plan", json={"order": star_first}).json()
+    assert [each["account_id"] for each in planned["accounts"]] == [gmail, imap, down]
+    kept = user_client.put(order, json={"order": star_first, "rule_sets": rule_sets})
+    assert kept.json()["order"] == star_first
+    assert user_client.get(order).json()["order"] == star_first
+    assert all(row["handled"] == "star" for row in user_client.get("/api/v1/accounts").json())
+
+
+@pytest.mark.parametrize(
+    "order",
+    [
+        ["star", "keyword:A", "keyword:B"],
+        ["star", "label:A"],
+        ["star", "label:INBOX", "keyword:A"],
+    ],
+)
+def test_a_handled_list_without_one_mark_of_each_kind_is_refused(
+    user_client: TestClient, order: list[str]
+) -> None:
+    response = user_client.put("/api/v1/accounts/handled-order", json={"order": order})
+    assert code_of(response) == (400, "invalid_argument")
+
+
+def test_an_account_chooses_its_own_handled_mark_and_follows_the_list_again(
+    user_client: TestClient, account: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    servers(monkeypatch, gmail=set(), keywords={account})
+    path = f"/api/v1/accounts/{account}/handled"
+    assert user_client.get(path).json()["following"] == HANDLED_KEYWORD
+    chosen = user_client.put(path, json={"mark": "star"}).json()
+    assert (chosen["mark"], chosen["follows"]) == ("star", False)
+    listed = user_client.get("/api/v1/accounts").json()[0]
+    assert (listed["handled"], listed["handled_follows"]) == ("star", False)
+    # The list moves on without it.
+    user_client.put(
+        "/api/v1/accounts/handled-order", json={"order": ["star", "keyword:A", "label:B"]}
+    )
+    user_client.put(
+        "/api/v1/accounts/handled-order", json={"order": ["keyword:A", "label:B", "star"]}
+    )
+    assert user_client.get(path).json()["mark"] == "star"
+
+    followed = user_client.put(path, json={"mark": None}).json()
+    assert (followed["mark"], followed["follows"]) == ("keyword:A", True)
 
 
 @pytest.mark.parametrize(

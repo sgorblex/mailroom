@@ -26,6 +26,7 @@ interface StoredAccount {
   has_password: boolean
   run_filters?: boolean
   handled?: string
+  handled_follows?: boolean
 }
 
 const WORK: StoredAccount = {
@@ -113,12 +114,20 @@ function stubApi(
   initial: StoredAccount[] = [WORK],
   autoconfig: Autoconfig = NOTHING_FOUND,
   quota: QuotaAnswer = NO_QUOTA,
-  handled: { ruleSets?: HandledRuleSet[]; next?: HandledRuleSet[]; kinds?: string[] } = {},
+  handled: {
+    ruleSets?: HandledRuleSet[]
+    next?: HandledRuleSet[]
+    kinds?: string[]
+    following?: string
+    /** What a new list changes: the accounts following it, and the rule sets. */
+    plan?: { accounts: { account_id: number; mark: string; next: string | null }[]; rule_sets: HandledRuleSet[] }
+  } = {},
 ): ReturnType<typeof vi.fn> {
   let accounts = initial.map((account) => ({ ...account }))
   let ruleSets = handled.ruleSets ?? []
   const nextRuleSets = handled.next
   let lastId = Math.max(0, ...initial.map((account) => account.id))
+  let handledOrder = ['keyword:$MailroomHandled', 'label:Handled', 'star']
   const fetchMock = vi.fn((path: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     const body = init?.body == null ? {} : (JSON.parse(init.body as string) as Body)
@@ -143,6 +152,20 @@ function stubApi(
       const created = { ...fields, id: lastId, has_password: true, run_filters: false } as unknown as StoredAccount
       accounts = [...accounts, created]
       return Promise.resolve(json(201, listed(created)))
+    }
+    if (path === '/api/v1/accounts/handled-order' && method === 'GET') {
+      return Promise.resolve(json(200, { order: handledOrder, accounts: [], rule_sets: [] }))
+    }
+    if (path === '/api/v1/accounts/handled-order/plan' && method === 'POST') {
+      return Promise.resolve(json(200, { order: body['order'], accounts: [], rule_sets: [], ...handled.plan }))
+    }
+    if (path === '/api/v1/accounts/handled-order' && method === 'PUT') {
+      const needed = handled.plan?.rule_sets ?? []
+      if (!needed.every((ruleSet) => (body['rule_sets'] as number[]).includes(ruleSet.id))) {
+        return Promise.resolve(json(409, { detail: { code: 'handled_rule_sets', message: 'Check again.' } }))
+      }
+      handledOrder = body['order'] as string[]
+      return Promise.resolve(json(200, { order: handledOrder, accounts: [], rule_sets: [] }))
     }
     const match = /^\/api\/v1\/accounts\/([^/]+)(\/.*)?$/.exec(path)
     const id = Number(match?.[1])
@@ -181,10 +204,17 @@ function stubApi(
       return Promise.resolve(quota(account))
     }
     if (rest === '/handled' && method === 'GET') {
-      return Promise.resolve(json(200, { mark: account.handled ?? 'star', kinds: handled.kinds ?? null, rule_sets: ruleSets }))
+      return Promise.resolve(json(200, {
+          mark: account.handled ?? 'star',
+          follows: account.handled_follows ?? false,
+          following: handled.following ?? null,
+          kinds: handled.kinds ?? null,
+          rule_sets: ruleSets,
+        }))
     }
     if (rest === '/handled' && method === 'PUT') {
-      const mark = body['mark'] as string
+      const mark = (body['mark'] as string | null) ?? handled.following ?? 'star'
+      account.handled_follows = body['mark'] === null
       if (mark.startsWith('label:')) {
         return Promise.resolve(json(400, { detail: { code: 'handled_unsupported', message: 'No labels.' } }))
       }
@@ -198,7 +228,9 @@ function stubApi(
         return Promise.resolve(json(409, { detail: { code: 'handled_rule_sets', message: 'Check again.' } }))
       }
       account.handled = mark
-      return Promise.resolve(json(200, { mark, kinds: handled.kinds ?? null, rule_sets: ruleSets }))
+      return Promise.resolve(
+        json(200, { mark, follows: account.handled_follows, following: handled.following ?? null, kinds: handled.kinds ?? null, rule_sets: ruleSets }),
+      )
     }
     if (rest === '/filter-settings' && method === 'PUT') {
       account.run_filters = body['run_filters'] as boolean
@@ -415,6 +447,46 @@ describe('Accounts settings', () => {
     expect(within(form).getByRole('radio', { name: 'Keyword' })).toBeEnabled()
     expect(within(form).getByRole('radio', { name: 'Star' })).toBeChecked()
     await expectNoAxeViolations()
+  })
+
+  it('follows the list of Handled marks again, saying what it gives the account', async () => {
+    const fetchMock = stubApi([{ ...WORK, handled: 'star' }], NOTHING_FOUND, NO_QUOTA, { following: 'keyword:$MailroomHandled' })
+    renderSettings('/settings/accounts/1')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Change what work keeps Handled as' }))
+    const form = screen.getByRole('form', { name: 'What work keeps Handled as' })
+    expect(within(form).getByRole('radio', { name: 'Star' })).toBeChecked()
+    const list = within(form).getByRole('radio', { name: 'Follow your list' })
+    expect(await within(form).findByText('Your list gives it: Handled is the keyword $MailroomHandled.')).toBeInTheDocument()
+    await userEvent.click(list)
+    await userEvent.click(within(form).getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('Handled is the keyword $MailroomHandled. (from your list)')).toBeInTheDocument()
+    expect(sent(fetchMock, 'PUT', '/api/v1/accounts/1/handled')).toEqual({ mark: null, rule_sets: [] })
+  })
+
+  it('orders the list of Handled marks, naming first the accounts and rule sets it changes', async () => {
+    const sorting = { id: 7, account_id: 1, name: 'Sorting', enabled: true }
+    const plan = { accounts: [{ account_id: 1, mark: 'keyword:$MailroomHandled', next: 'star' }], rule_sets: [sorting] }
+    const fetchMock = stubApi([WORK], NOTHING_FOUND, NO_QUOTA, { plan })
+    renderSettings('/settings/accounts')
+
+    expect(await screen.findByText('Keyword $MailroomHandled → Gmail label Handled → Star', { selector: 'p' }, { timeout: 10_000 })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Change' }))
+    const form = screen.getByRole('form', { name: 'Your list of Handled marks' })
+    expect(within(form).getByRole('button', { name: 'Move Keyword up' })).toBeDisabled()
+    await userEvent.click(within(form).getByRole('button', { name: 'Move Star up' }))
+    await userEvent.click(within(form).getByRole('button', { name: 'Move Star up' }))
+    const save = within(form).getByRole('button', { name: 'Save' })
+    await userEvent.click(save)
+    expect(await within(form).findByRole('status')).toHaveTextContent('work: Keyword $MailroomHandled becomes Star')
+    expect(within(form).getByText('Sorting')).toBeInTheDocument()
+    await expectNoAxeViolations()
+    await userEvent.click(save)
+    expect(await screen.findByText('Star → Keyword $MailroomHandled → Gmail label Handled', { selector: 'p' })).toBeInTheDocument()
+    expect(sent(fetchMock, 'PUT', '/api/v1/accounts/handled-order')).toEqual({
+      order: ['star', 'keyword:$MailroomHandled', 'label:Handled'],
+      rule_sets: [7],
+    })
   })
 
   it('says when there are no accounts yet', async () => {
@@ -998,7 +1070,7 @@ describe('Accounts settings', () => {
     expect(toggle).toHaveAccessibleDescription(
       'Off: nothing runs on this account until you turn it on. Default: off',
     )
-    expect(screen.getByText('Default: Star')).toBeInTheDocument()
+    expect(screen.getByText('Default: Follow your list')).toBeInTheDocument()
     await userEvent.click(toggle)
     await vi.waitFor(() => {
       expect(toggle).toBeChecked()
