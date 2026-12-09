@@ -8,12 +8,14 @@ import {
   changeIndexMaxAge as saveIndexMaxAge,
   changeMarkReadSubfolders as saveMarkReadSubfolders,
   changeTimeZone as saveTimeZone,
+  changeNotificationActions as saveNotificationActions,
   changeUndoSend as saveUndoSend,
   fetchSession,
   login,
   logout,
   type Appearance,
   type Feature,
+  type NotificationAction,
   type User,
 } from '@/api/auth.ts'
 import { onSessionEnded } from '@/api/http.ts'
@@ -138,6 +140,13 @@ export function AuthProvider({ children }: { children: ReactNode }): ReactElemen
     [updateUser],
   )
 
+  const changeNotificationActions = useCallback(
+    async (actions: readonly NotificationAction[]) => {
+      updateUser(await saveNotificationActions(actions))
+    },
+    [updateUser],
+  )
+
   const changeAppearance = useCallback(
     async (change: Partial<Appearance>) => {
       updateUser(await saveAppearance(change))
@@ -163,8 +172,8 @@ export function AuthProvider({ children }: { children: ReactNode }): ReactElemen
   }, [])
 
   const value = useMemo<AuthContextValue>(
-    () => ({ ...state, features, signIn, signOut, changeTimeZone, changeMarkReadSubfolders, changeIndexMaxAge, changeConversations, changeInboxSubfolders, changeShownViews, changeUndoSend, changeAppearance, recheck }),
-    [state, features, signIn, signOut, changeTimeZone, changeMarkReadSubfolders, changeIndexMaxAge, changeConversations, changeInboxSubfolders, changeShownViews, changeUndoSend, changeAppearance, recheck],
+    () => ({ ...state, features, signIn, signOut, changeTimeZone, changeMarkReadSubfolders, changeIndexMaxAge, changeConversations, changeInboxSubfolders, changeShownViews, changeUndoSend, changeNotificationActions, changeAppearance, recheck }),
+    [state, features, signIn, signOut, changeTimeZone, changeMarkReadSubfolders, changeIndexMaxAge, changeConversations, changeInboxSubfolders, changeShownViews, changeUndoSend, changeNotificationActions, changeAppearance, recheck],
   )
   return <AuthContext value={value}>{children}</AuthContext>
 }

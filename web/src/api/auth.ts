@@ -64,6 +64,7 @@ export function withRowAction(chosen: readonly RowAction[], action: RowAction, i
  * `inbox_subfolders`: whether *All inboxes* takes in INBOX's subfolders; absent from an older API, which does not.
  * `shown_views`: the built-in views the sidebar shows (`BUILT_IN_VIEWS`); absent from an older API, which has *All inboxes* alone.
  * `undo_send_seconds`: how long Send holds a message for an Undo; 0 sends at once.
+ * `notification_actions`: the buttons a new-mail notification offers, in order (`NOTIFICATION_ACTIONS`); absent from an older API, which offers Archive and Mark read.
  * `appearance`: how the app looks, the same on every device; absent from an older API, so its defaults.
  */
 export const userSchema = z.object({
@@ -76,6 +77,7 @@ export const userSchema = z.object({
   inbox_subfolders: z.boolean().default(false),
   shown_views: z.array(z.string()).default(() => ['all_inboxes']),
   undo_send_seconds: z.number(),
+  notification_actions: z.array(z.string()).default(() => ['archive', 'read']),
   appearance: appearanceSchema.catch(() => ({ ...DEFAULT_APPEARANCE })).default(() => ({ ...DEFAULT_APPEARANCE })),
 })
 export type User = z.infer<typeof userSchema>
@@ -167,6 +169,17 @@ export const UNDO_SEND_SECONDS = 30
 /** How long Send holds a message for an Undo, in seconds; 0 sends at once. */
 export function changeUndoSend(seconds: number): Promise<User> {
   return apiPutJson('/api/v1/auth/me/undo-send', { undo_send_seconds: seconds }, { schema: userSchema })
+}
+
+/** What a new-mail notification's buttons can do, in the settings' order (the service worker's `MailAction`). */
+export const NOTIFICATION_ACTIONS = ['archive', 'read', 'handled', 'star', 'trash'] as const
+export type NotificationAction = (typeof NOTIFICATION_ACTIONS)[number]
+/** The buttons a notification offers at most, as the server takes them. */
+export const MAX_NOTIFICATION_ACTIONS = 2
+
+/** The buttons a new-mail notification offers, in order; none for none. */
+export function changeNotificationActions(actions: readonly NotificationAction[]): Promise<User> {
+  return apiPutJson('/api/v1/auth/me/notification-actions', { notification_actions: actions }, { schema: userSchema })
 }
 
 /** Some of the appearance choices, kept over the others; the answer carries them all. */

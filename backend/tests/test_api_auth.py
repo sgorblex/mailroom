@@ -42,6 +42,7 @@ SIGNED_IN = {
         "inbox_subfolders": False,
         "shown_views": ["all_inboxes"],
         "undo_send_seconds": 10,
+        "notification_actions": ["archive", "read"],
         "appearance": APPEARANCE,
     },
     "features": EVERY_FEATURE,
@@ -310,6 +311,34 @@ def test_the_user_picks_which_built_in_views_the_sidebar_shows(
     assert user_client.put(route, json={"shown_views": []}).json()["shown_views"] == []
     api_client.cookies.clear()
     assert api_client.put(route, json={"shown_views": []}).status_code == 401
+
+
+def test_the_user_picks_a_notification_s_buttons(
+    user_client: TestClient, db_session: Session, user: User
+) -> None:
+    route = "/api/v1/auth/me/notification-actions"
+    response = user_client.put(route, json={"notification_actions": ["star", "star"]})
+    assert (response.status_code, response.json()["notification_actions"]) == (200, ["star"])
+    response = user_client.put(route, json={"notification_actions": ["handled", "star"]})
+    assert (response.status_code, response.json()["notification_actions"]) == (
+        200,
+        ["handled", "star"],
+    )
+    db_session.expire_all()
+    stored = db_session.get(User, user.id)
+    assert stored is not None
+    assert stored.notification_actions == ["handled", "star"]
+    for body in (
+        {"notification_actions": ["archive", "read", "trash"]},
+        {"notification_actions": ["delete"]},
+        {"notification_actions": None},
+        {},
+    ):
+        assert user_client.put(route, json=body).status_code == 422, body
+    assert (
+        user_client.put(route, json={"notification_actions": []}).json()["notification_actions"]
+        == []
+    )
 
 
 def test_the_user_picks_how_long_send_waits_for_an_undo(

@@ -1,3 +1,5 @@
+import type { NotificationAction } from '@/api/auth.ts'
+
 /**
  * The defaults of the settings the API gives no defaults for, as the backend has them: the user's
  * columns (`backend/mailroom/models/user.py`), an account's Run filters (`models/account.py`), a
@@ -9,6 +11,7 @@
  */
 export const SETTING_DEFAULTS: Readonly<{
   undo_send_seconds: number
+  notification_actions: readonly NotificationAction[]
   conversations: boolean
   mark_read_subfolders: boolean
   run_filters: boolean
@@ -16,6 +19,7 @@ export const SETTING_DEFAULTS: Readonly<{
   vacation_reply: boolean
 }> = {
   undo_send_seconds: 10,
+  notification_actions: ['archive', 'read'],
   conversations: true,
   mark_read_subfolders: true,
   run_filters: false,

@@ -972,6 +972,7 @@ def test_the_payload_is_read_from_the_index_when_the_push_goes(
         "address": ADA.address,
         "subject": f"{SUBJECT} 1",
         "preview": "Lunch tomorrow?",
+        "actions": ["archive", "read"],
     }
     hidden = encoded(for_device(payload, hide_content=True))
     assert b"Ada" not in hidden
@@ -985,7 +986,19 @@ def test_the_payload_is_read_from_the_index_when_the_push_goes(
     off = payload_for(db_session, user.id, shown(account, "Off", 3))
     assert off is not None
     assert (off.title, off.body) == ("", "")
-    assert off.data == {"account": account, "folder": "Off", "ref": ref(account, "Off", 3)}
+    assert off.data == {
+        "account": account,
+        "folder": "Off",
+        "ref": ref(account, "Off", 3),
+        "actions": ["archive", "read"],
+    }
+    # The buttons the user chose, in their order.
+    user.notification_actions = ["trash", "handled"]
+    db_session.commit()
+    assert payload_for(db_session, user.id, shown(account, "Off", 3)).data["actions"] == [
+        "trash",
+        "handled",
+    ]
 
 
 def test_a_device_that_hides_content_gets_no_sender_or_subject(
