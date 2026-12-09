@@ -27,7 +27,8 @@ MARK: Final = "⚠"
 
 _LABEL: Final = r"[^\W_](?:[\w-]{0,61}[^\W_])?"
 _TOP: Final = r"(?:[^\W\d_]{2,63}|xn--[\w-]+)"
-DOMAIN_LIKE: Final = re.compile(rf"(?<![\w.-])(?:{_LABEL}\.)+{_TOP}(?![\w-])")
+DOMAIN_LIKE: Final = re.compile(rf"(?<![\w.-])(?:{_LABEL}\.)+{_TOP}(?![\w@-])")
+"""A dotted word read as a host; never an address's local part (`ada.lovelace@example.org`)."""
 _C0_OR_SPACE: Final = "".join(map(chr, range(0x21)))
 _TAB_OR_NEWLINE: Final = str.maketrans(dict.fromkeys("\t\n\r"))
 _WEB: Final = re.compile(r"https?:", re.IGNORECASE)
