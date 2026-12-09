@@ -363,6 +363,8 @@ class _Notice:
     folder: str
     ref: str
     received: datetime | None
+    source: int
+    """The candidate it is pushed for."""
     candidate: int | None = None
     """The candidate keeping its sender and subject, for a message off the index."""
 
@@ -724,7 +726,7 @@ def _notice(db: Session, user_id: int, place: _Place, candidate: _Candidate) -> 
     if shown is None or _muted(db, user_id, place):
         return None
     kept = candidate.id if place.text is not None else None
-    return _Notice(place.account_id, shown, place.ref, place.received, kept)
+    return _Notice(place.account_id, shown, place.ref, place.received, candidate.id, kept)
 
 
 def _muted(db: Session, user_id: int, place: _Place) -> bool:
@@ -744,8 +746,10 @@ def _muted(db: Session, user_id: int, place: _Place) -> bool:
 
 def _push(db: Session, user_id: int, notices: Sequence[_Notice]) -> int:
     """Queue the pushes of ``notices`` (the caller commits): per folder, the newest ``SHOWN`` one
-    by one, then how many came when there were more; how many messages."""
-    from mailroom.worker.tasks import defer_push
+    by one, each candidate keeping the ref and folder it is pushed as (``mailroom.push.cleared``,
+    checked once this commits, for a change the index made while settling read it), then how many
+    came when there were more; how many messages."""
+    from mailroom.worker.tasks import defer_push, queue_clear_pushed
 
     folders: dict[tuple[int, str], dict[str, _Notice]] = defaultdict(dict)
     for notice in notices:
@@ -758,6 +762,13 @@ def _push(db: Session, user_id: int, notices: Sequence[_Notice]) -> int:
             if notice.candidate is not None:
                 push["candidate"] = notice.candidate
             defer_push(db, user_id=user_id, push=push)
+            db.execute(
+                update(PushCandidate)
+                .where(PushCandidate.id == notice.source)
+                .values(pushed_ref=notice.ref, pushed_folder=folder)
+            )
+        if newest:
+            queue_clear_pushed(db, user_id, account_id)
         if len(newest) > SHOWN:
             summary: JSONDict = {
                 "kind": "new_mail_summary",
@@ -767,6 +778,21 @@ def _push(db: Session, user_id: int, notices: Sequence[_Notice]) -> int:
             }
             defer_push(db, user_id=user_id, push=summary)
     return sum(len(found) for found in folders.values())
+
+
+def _cleared(db: Session, user_id: int, text_ref: str) -> bool:
+    """Whether the message pushed as ``text_ref`` was cleared already (``mailroom.push.cleared``):
+    marked Handled, say, before its push went."""
+    found = db.scalar(
+        select(PushCandidate.id)
+        .where(
+            PushCandidate.user_id == user_id,
+            PushCandidate.pushed_ref == text_ref,
+            PushCandidate.cleared_at.is_not(None),
+        )
+        .limit(1)
+    )
+    return found is not None
 
 
 def imap_fetch(mailboxes: Mailboxes, user_id: int) -> Fetch:
@@ -801,7 +827,8 @@ def imap_fetch(mailboxes: Mailboxes, user_id: int) -> Fetch:
 
 def payload_of(db: Session, user_id: int, push: Mapping[str, JSONValue]) -> PushPayload | None:
     """The payload of a ``new_mail`` push (a message's ``ref`` and the ``folder`` it is shown in),
-    read from the index now: None once the message is read or gone from an indexed folder; from a
+    read from the index now: None once the message is read or gone from an indexed folder, or
+    cleared (``mailroom.push.cleared``); from a
     folder off the index, the sender, subject and preview its candidate kept, if any; with the
     buttons the user chose (``actions``). Or of a
     ``new_mail_summary`` (``account``, ``folder``, ``count``). ``ValueError`` for anything else."""
@@ -817,7 +844,7 @@ def payload_of(db: Session, user_id: int, push: Mapping[str, JSONValue]) -> Push
         return PushPayload(
             kind="new_mail_summary",
             title=f"{count} new messages",
-            tag=_tag(f"{account_id}:{folder}"),
+            tag=tag_of(f"{account_id}:{folder}"),
             url=_url(account_id, folder),
             data={"account": account_id, "folder": folder, "count": count},
         )
@@ -830,6 +857,8 @@ def payload_of(db: Session, user_id: int, push: Mapping[str, JSONValue]) -> Push
     except MailError:
         msg = "not a new mail push"
         raise ValueError(msg) from None
+    if _cleared(db, user_id, text_ref):
+        return None
     data: dict[str, JSONValue] = {"account": ref.account, "folder": folder, "ref": text_ref}
     title = body = ""
     index_folder = db.scalar(
@@ -869,7 +898,7 @@ def payload_of(db: Session, user_id: int, push: Mapping[str, JSONValue]) -> Push
         kind="new_mail",
         title=title,
         body=body,
-        tag=_tag(text_ref),
+        tag=tag_of(text_ref),
         url=_url(ref.account, folder, text_ref),
         data=data,
     )
@@ -913,7 +942,7 @@ def _sender(people: Sequence[Mapping[str, object]]) -> tuple[str, str]:
     return "", ""
 
 
-def _tag(key: str) -> str:
+def tag_of(key: str) -> str:
     """The notification's tag: the web's own for the same message or folder (``mailroom:`` and
     it), a hash of it when that is too long."""
     tag = f"mailroom:{key}"

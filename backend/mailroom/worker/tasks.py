@@ -66,6 +66,7 @@ from mailroom.models import (
     ScheduledSend,
     Snooze,
 )
+from mailroom.push.cleared import clear as clear_candidates
 from mailroom.push.messages import payload_for
 from mailroom.push.new_mail import imap_fetch
 from mailroom.push.new_mail import prune as prune_candidates
@@ -135,6 +136,9 @@ SETTLE_NEW_MAIL: Final = "settle_new_mail"
 """The job settling an account's new mail for the push (``mailroom.push.new_mail``)."""
 SETTLE_NEW_MAIL_LATER: Final = "settle_new_mail_later"
 """The job queueing ``settle_new_mail`` once its fallback time comes."""
+CLEAR_PUSHED: Final = "clear_pushed"
+"""The job clearing an account's pushed mail read, moved or Handled since
+(``mailroom.push.cleared``)."""
 REFRESH_PRIORITY: Final = 1
 """The priority of a refresh's first share, which the user waits for on the screen; its later ones
 take their turn at ``ASKED_PRIORITY``."""
@@ -450,6 +454,33 @@ def settle_new_mail_later(user_id: int, account_id: int) -> None:
     with worker_context().sessions() as db:
         queue_settle(db, user_id, account_id)
         db.commit()
+
+
+@app.task(name=CLEAR_PUSHED)
+def clear_pushed(user_id: int, account_id: int) -> None:
+    """Clear the account's pushed mail that no longer needs its notification
+    (``mailroom.push.cleared.clear``)."""
+    if not features_from_env().mail:
+        return
+    with worker_context().sessions() as db:
+        clear_candidates(db, user_id, account_id)
+
+
+def queue_clear_pushed(db: Session, user_id: int, account_id: int) -> None:
+    """Queue ``clear_pushed`` for the account (the caller commits), one waiting at a time: it
+    reads the index once it runs, after the change that queued it. No mailbox lock: it reads
+    the index only."""
+    try:
+        with db.begin_nested():
+            _defer(
+                db,
+                CLEAR_PUSHED,
+                lock=None,
+                queueing_lock=f"clear_pushed:{user_id}:{account_id}",
+                arguments={"user_id": user_id, "account_id": account_id},
+            )
+    except AlreadyEnqueued:
+        return  # one waiting reads the index after this change too
 
 
 def queue_settle(db: Session, user_id: int, account_id: int) -> None:

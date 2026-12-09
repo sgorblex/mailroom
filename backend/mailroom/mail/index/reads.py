@@ -368,7 +368,7 @@ def _has(column: InstrumentedAttribute[list[str]], flag: str) -> ColumnElement[b
     return literal(flag) == any_(column)
 
 
-def _is_handled(
+def is_handled(
     mark: HandledMark, message: type[MailIndexMessage] = MailIndexMessage
 ) -> ColumnElement[bool]:
     """Whether a row is marked Handled, kept as ``mark``; a keyword is compared in any case."""
@@ -444,7 +444,7 @@ def _term(
         return message.has_attachments.is_(True)
     if field == "handled":
         assert mark is not None
-        held = _is_handled(mark, message)
+        held = is_handled(mark, message)
     else:  # unread, flagged
         held = _has(message.flags, _FLAGGED if field == "flagged" else _SEEN)
         if field == "unread":
@@ -489,7 +489,7 @@ def _of_sources(
             left = message.labels.overlap(literal(list(source.without), ARRAY(Text)))
             own = and_(own, not_(left))
         if query is not None and query.handled is not None:
-            held = _is_handled(source.handled, message)
+            held = is_handled(source.handled, message)
             own = and_(own, held if query.handled else not_(held))
         if query is not None and query.where is not None and _asks_handled(query.where):
             own = and_(own, _condition(query.where, zone, message, source.handled))
@@ -1427,7 +1427,7 @@ def marked(db: Session, user_id: int, accounts: Sequence[int]) -> tuple[int, int
     for account in sorted(set(accounts)):
         by_mark.setdefault(marks.get(account, STAR), []).append(account)
     held = [
-        and_(MailIndexFolder.account_id.in_(theirs), _is_handled(mark))
+        and_(MailIndexFolder.account_id.in_(theirs), is_handled(mark))
         for mark, theirs in by_mark.items()
     ]
     query = (

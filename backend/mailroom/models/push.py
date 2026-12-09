@@ -95,6 +95,12 @@ class PushCandidate(Base):
         ),
         Index("ix_app_push_candidate_message_id_hash", "user_id", "account_id", "message_id_hash"),
         Index(
+            "ix_app_push_candidate_shown",
+            "user_id",
+            "account_id",
+            postgresql_where=text("pushed_ref IS NOT NULL AND cleared_at IS NULL"),
+        ),
+        Index(
             "ix_app_push_candidate_gm_msgid",
             "user_id",
             "account_id",
@@ -130,3 +136,10 @@ class PushCandidate(Base):
     subject: Mapped[str | None] = mapped_column(Text)
     preview: Mapped[str | None] = mapped_column(Text)
     """Off the index only: the start of its text (the index's snippet), which its push shows."""
+    pushed_ref: Mapped[str | None] = mapped_column(Text)
+    """Pushed one by one: the ref it was pushed as, which its notification's tag names
+    (``mailroom.push.cleared``)."""
+    pushed_folder: Mapped[str | None] = mapped_column(Text)
+    """The folder it was pushed from: on Gmail the label folder, the ref naming All Mail."""
+    cleared_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """When its devices were told to close its notification: read, moved or Handled since."""

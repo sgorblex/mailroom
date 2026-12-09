@@ -231,8 +231,10 @@ the folder being viewed, its changes pushed as server-sent events
 client's counts, lists, flags and indexing line follow, and desktop notifications of new mail
 in the folders each user chooses (*Desktop notifications* there; push notifications to devices
 with no tab open are under way, *Push notifications*: new mail is pushed once filters ran, the
-web's service worker shows it, with *Archive* and *Mark read* buttons, and the Settings'
-*Notifications* section turns each device on and off, tests it and lists them). A
+web's service worker shows it, with the message's preview and the buttons the user chose
+(*Archive* and *Mark read* by default), closes it once the message is read, moved or Handled
+anywhere, and the Settings' *Notifications* section turns each device on and off, tests it and
+lists them). A
 [search syntax](requirements/mail-client.md#search-syntax) (`from:ada is:unread`, with Gmail's
 `OR`, `-` and parentheses) is taken by MCP's
 `messages_search` and the web client's search box, which shows its terms as chips, completes

@@ -2,11 +2,13 @@
 notification.
 
 ``{"kind", "title", "body", "tag", "url", "hidden", "data"}``: ``kind`` says what it is about
-(``test``, ``new_mail``, ``new_mail_summary``), ``tag`` lets a newer notification replace an older
-one, ``url`` is the app's page a click opens (a path, never another site's), and ``data`` is
-anything else the service worker needs. A device that hides content gets ``hidden`` true, an empty
-title and body and no ``data``: only the kind, tag and page, never a sender or subject
-(``for_device``). The service worker words such a notification itself.
+(``test``, ``new_mail``, ``new_mail_summary``, or ``clear``: the notifications whose tags
+``data.tags`` names to close, ``mailroom.push.cleared``), ``tag`` lets a newer notification
+replace an older one, ``url`` is the app's page a click opens (a path, never another site's),
+and ``data`` is anything else the service worker needs. A device that hides content gets
+``hidden`` true, an empty title and body and no ``data``: only the kind, tag and page, never a
+sender or subject (``for_device``), but a ``clear``, whose tags are no more than its
+notifications' own. The service worker words such a notification itself.
 
 The encoded JSON is kept within ``MAX_PLAINTEXT`` (3993 octets, what a 4096-octet push message
 holds after the encryption's header, delimiter and tag): the body is shortened first, then the
@@ -25,7 +27,7 @@ if TYPE_CHECKING:
 
     from procrastinate.types import JSONDict, JSONValue
 
-type PushKind = Literal["test", "new_mail", "new_mail_summary"]
+type PushKind = Literal["test", "new_mail", "new_mail_summary", "clear"]
 MAX_TAG: Final = 64
 MAX_URL: Final = 512
 _ELLIPSIS: Final = "…"
@@ -73,8 +75,9 @@ TEST_PAYLOAD: Final = PushPayload(
 
 
 def for_device(payload: PushPayload, *, hide_content: bool) -> PushPayload:
-    """``payload`` as a device that hides content gets it: no title, body or data."""
-    if not hide_content:
+    """``payload`` as a device that hides content gets it: no title, body or data (but a
+    ``clear``'s tags, which the device's notifications carry already)."""
+    if not hide_content or payload.kind == "clear":
         return payload
     return replace(payload, title="", body="", data={}, hidden=True)
 

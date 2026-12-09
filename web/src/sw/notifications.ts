@@ -13,7 +13,7 @@ import { actedMessage, chosenActions, notificationButtons, type ActedMessage, ty
 export type PushStrings = typeof enStrings
 export const PUSH_STRINGS: Record<Language, PushStrings> = { en: enStrings, it: itStrings }
 
-export type PushKind = 'test' | 'new_mail' | 'new_mail_summary'
+export type PushKind = 'test' | 'new_mail' | 'new_mail_summary' | 'clear'
 
 /** A payload as far as it could be read: anything missing or of the wrong type is left out. */
 export interface PushPayload {
@@ -38,7 +38,7 @@ export interface ShownNotification {
   options: Omit<NotificationOptions, 'data'> & { actions?: NotificationButton[]; data: { url: string; message?: ActedMessage } }
 }
 
-const KINDS: readonly PushKind[] = ['test', 'new_mail', 'new_mail_summary']
+const KINDS: readonly PushKind[] = ['test', 'new_mail', 'new_mail_summary', 'clear']
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '')
 
@@ -182,9 +182,30 @@ export function notificationFor(payload: PushPayload, { strings, icon, staging }
       }
       return shown(fill(strings.summaryIn, { count: String(count), folder: folderName(folder, strings) }), '')
     }
+    case 'clear':
     case null:
       return shown(app, strings.generic)
   }
+}
+
+/** The tags of the notifications a `clear` payload closes (`backend/mailroom/push/cleared.py`):
+ * the app's own (`mailroom:`) only; none for any other payload. */
+export function clearedTags(payload: PushPayload): string[] {
+  const tags = payload.data['tags']
+  if (payload.kind !== 'clear' || !Array.isArray(tags)) {
+    return []
+  }
+  return tags.filter((tag): tag is string => typeof tag === 'string' && tag.startsWith('mailroom:'))
+}
+
+/**
+ * Whether a `clear` push, its notifications closed, must still show something, as every push
+ * must: not while another of the app's notifications stays shown (`remaining`), nor, but on
+ * WebKit (`strict`), while a window of the app's is visible; else a silent notification, closed
+ * at once (`flash`).
+ */
+export function afterClear(remaining: number, visibleWindow: boolean, strict: boolean): 'done' | 'flash' {
+  return remaining > 0 || (visibleWindow && !strict) ? 'done' : 'flash'
 }
 
 /** The folder a payload's notification is about: from its page, which a hidden one keeps too. */

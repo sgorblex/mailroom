@@ -19,6 +19,7 @@ import {
 } from '@/api/mail.ts'
 import { ApiRequestError } from '@/api/http.ts'
 import { useUnmountSignal } from '@/lib/use-unmount-signal.ts'
+import { closeNotifications, closesNotifications } from '@/push/close-notifications.ts'
 
 import { asksFirst, isConversation, listedFolderOf, mixedFlags, newSenderIn, refsOf, shownOnly } from './conversations.ts'
 import { MAIL_NS } from './i18n.ts'
@@ -149,20 +150,28 @@ function request(
     folder: sourceFolder,
     each: Object.fromEntries(targets.flatMap((target) => (target.listed_folder == null ? [] : [[target.ref, target.listed_folder]]))),
   }
-  switch (action.kind) {
-    case 'move':
-      return moveMessages(refs, action.folder.path, signal, source)
-    case 'moveToAccount':
-      return moveToAccount(refs, action.account, action.folder.path, action.removal, signal)
-    case 'archive':
-      return archiveMessages(refs, signal, source)
-    case 'junk':
-      return junkMessages(refs, signal, source)
-    case 'trash':
-      return trashMessages(refs, signal, source)
-    case 'flag':
-      return flagMessages(refs, action.change, signal)
-  }
+  const sent = ((): Promise<OrganizeGroup[]> => {
+    switch (action.kind) {
+      case 'move':
+        return moveMessages(refs, action.folder.path, signal, source)
+      case 'moveToAccount':
+        return moveToAccount(refs, action.account, action.folder.path, action.removal, signal)
+      case 'archive':
+        return archiveMessages(refs, signal, source)
+      case 'junk':
+        return junkMessages(refs, signal, source)
+      case 'trash':
+        return trashMessages(refs, signal, source)
+      case 'flag':
+        return flagMessages(refs, action.change, signal)
+    }
+  })()
+  return sent.then((groups) => {
+    if (closesNotifications(action) && groups.every((group) => group.ok)) {
+      void closeNotifications(refs)
+    }
+    return groups
+  })
 }
 
 /** The one sender of messages all of one account, to offer a filter on; `null` when they have several or none known. */
