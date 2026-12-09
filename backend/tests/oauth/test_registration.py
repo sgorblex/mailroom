@@ -56,6 +56,8 @@ def test_registration_makes_a_public_client_of_the_one_scope(
         "http://127.0.0.1:6274/oauth/callback",
         "http://[::1]:8080/cb",
         "https://claude.com/api/mcp/auth_callback",
+        "https://chatgpt.com/connector_platform_oauth_redirect",
+        "https://chatgpt.com/connector/oauth/AbC-12_x",
     ],
 )
 def test_registration_accepts_the_allowlist(client: TestClient, uri: str) -> None:
@@ -69,6 +71,11 @@ def test_registration_accepts_the_allowlist(client: TestClient, uri: str) -> Non
         "https://claude.ai/api/mcp/auth_callback/../evil",
         "http://claude.ai/api/mcp/auth_callback",
         "http://192.168.1.2:8080/callback",
+        "https://chatgpt.com/connector/oauth/",
+        "https://chatgpt.com/connector/oauth/a/b",
+        "https://chatgpt.com/connector/oauth/a?next=https://evil.example",
+        "https://chatgpt.com/connector/oauth/a#x",
+        "http://chatgpt.com/connector_platform_oauth_redirect",
     ],
 )
 def test_registration_refuses_redirects_off_the_allowlist(client: TestClient, uri: str) -> None:
