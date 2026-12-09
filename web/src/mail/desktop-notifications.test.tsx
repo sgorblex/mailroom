@@ -39,7 +39,7 @@ const newMail = (folder = 'INBOX', count = 2): Record<string, unknown> => ({
   account: WORK,
   folder,
   count,
-  messages: fresh.map((item) => ({ ref: item.ref, sender: item.from.name, subject: item.subject })),
+  messages: fresh.map((item, index) => ({ ref: item.ref, sender: item.from.name, subject: item.subject, ...(index === 0 ? { preview: 'See you' } : {}) })),
 })
 
 /** The mail screen at `path`, its stream open and on the folder shown. */
@@ -106,7 +106,7 @@ afterEach(() => {
 })
 
 describe('desktop notifications', () => {
-  it("shows each new message's sender and subject, tagged by its ref", async () => {
+  it("shows each new message's sender, subject and preview, tagged by its ref", async () => {
     stubNotification('granted')
     stubMailApi(state())
     const source = await streaming('/mail?account=1&folder=Archive')
@@ -114,7 +114,7 @@ describe('desktop notifications', () => {
     send(source, newMail())
     await waitFor(() => {
       expect(shown()).toEqual([
-        { title: 'Sender 12', body: 'Message 12', tag: `mailroom:${fresh[0]?.ref ?? ''}` },
+        { title: 'Sender 12', body: 'Message 12\nSee you', tag: `mailroom:${fresh[0]?.ref ?? ''}` },
         { title: 'Sender 11', body: 'Message 11', tag: `mailroom:${fresh[1]?.ref ?? ''}` },
       ])
     })
@@ -329,7 +329,7 @@ describe('desktop notifications', () => {
       })
       const ref = fresh[0]?.ref ?? ''
       expect(showNotification).toHaveBeenNthCalledWith(1, 'Sender 12', {
-        body: 'Message 12',
+        body: 'Message 12\nSee you',
         tag: `mailroom:${ref}`,
         data: { url: `/mail?account=1&folder=INBOX&message=${encodeURIComponent(ref)}` },
       })

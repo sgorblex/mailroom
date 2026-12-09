@@ -751,7 +751,8 @@ def test_moved_by_a_run_into_a_chosen_folder_off_the_index_it_is_fetched_there(
         asked.append((account_id, folder, sorted(uids), validity))
         fake.uids = tuple(uids)
         fake.letters = {
-            uid: {"message_id": f"<{uid}@x>", "sender": (ADA,), "subject": SUBJECT} for uid in uids
+            uid: {"message_id": f"<{uid}@x>", "sender": (ADA,), "subject": SUBJECT, "snippet": "Hi"}
+            for uid in uids
         }
         fake.letters[30]["message_id"] = "<moved@example.org>"
         return fake.fetched(None, account_id, folder, uids, uid_validity=validity)
@@ -760,10 +761,10 @@ def test_moved_by_a_run_into_a_chosen_folder_off_the_index_it_is_fetched_there(
     [push] = settle(db_session, user, account, fetch=fetch)
     assert push == shown(account, "Off", 30) | {"candidate": candidate.id}
     assert asked == [(account, "Off", [30, 31], VALIDITY)]
-    # Its sender and subject, as fetched, kept on the candidate for the push.
+    # Its sender, subject and preview, as fetched, kept on the candidate for the push.
     payload = payload_for(db_session, user.id, push)
     assert payload is not None
-    assert (payload.title, payload.body) == (ADA.name, SUBJECT)
+    assert (payload.title, payload.body, payload.data["preview"]) == (ADA.name, SUBJECT, "Hi")
 
 
 def test_mail_read_before_settling_or_of_a_muted_thread_is_not_pushed(
@@ -954,7 +955,7 @@ def test_the_payload_is_read_from_the_index_when_the_push_goes(
     db_session: Session, user: User, account: int, server: Server, phone: Browser
 ) -> None:
     inbox = indexed(db_session, user, account)
-    server.arrive(1)
+    server.arrive(1, snippet="Lunch tomorrow?")
     sync(db_session, server, user, account, inbox)
     [push] = settle(db_session, user, account)
     payload = payload_for(db_session, user.id, push)
@@ -970,10 +971,12 @@ def test_the_payload_is_read_from_the_index_when_the_push_goes(
         "sender": ADA.name,
         "address": ADA.address,
         "subject": f"{SUBJECT} 1",
+        "preview": "Lunch tomorrow?",
     }
     hidden = encoded(for_device(payload, hide_content=True))
     assert b"Ada" not in hidden
     assert SUBJECT.encode() not in hidden
+    assert b"Lunch" not in hidden
     # Read meanwhile: nothing to push any more.
     db_session.execute(update(MailIndexMessage).values(flags=["\\Seen"]))
     db_session.commit()

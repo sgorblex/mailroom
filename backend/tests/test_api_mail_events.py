@@ -182,6 +182,7 @@ def test_new_mail_names_the_newest_unread_in_its_range(db_session: Session, user
                 received=datetime(2026, 11, 20, 20, tzinfo=UTC),
                 sender=[{"name": None, "address": "bob@example.org"}],
                 subject=long_subject,
+                snippet="Lunch tomorrow?",
             ),
         ]
     )
@@ -191,6 +192,7 @@ def test_new_mail_names_the_newest_unread_in_its_range(db_session: Session, user
     assert (arrived["account"], arrived["folder"], arrived["count"]) == (ACCOUNT, "INBOX", 4)
     assert [m["subject"] for m in arrived["messages"]] == ["s" * 200, "new 12", "new 11"]
     assert [m["sender"] for m in arrived["messages"]] == ["bob@example.org", "Ann", "Ann"]
+    assert [m["preview"] for m in arrived["messages"]] == ["Lunch tomorrow?", "", ""]
     assert arrived["messages"][0]["ref"] == core.format_ref(
         core.MessageRef(ACCOUNT, "INBOX", 5, 14)
     )

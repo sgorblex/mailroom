@@ -80,14 +80,20 @@ def for_device(payload: PushPayload, *, hide_content: bool) -> PushPayload:
 
 
 def encoded(payload: PushPayload, limit: int = MAX_PLAINTEXT) -> bytes:
-    """``payload`` as compact UTF-8 JSON of at most ``limit`` octets, its body and then its title
-    cut to fit. ``ValueError`` when the rest (tag, url, data) alone is too large."""
-    for cut in ("body", "title"):
+    """``payload`` as compact UTF-8 JSON of at most ``limit`` octets, its ``data.preview``, then
+    its body and then its title cut to fit. ``ValueError`` when the rest (tag, url, the other
+    data) alone is too large."""
+    for cut in ("preview", "body", "title"):
         raw = _dumped(payload)
         excess = len(raw) - limit
         if excess <= 0:
             return raw
-        if cut == "body":
+        if cut == "preview":
+            preview = payload.data.get("preview")
+            if isinstance(preview, str):
+                data = {**payload.data, "preview": _shortened(preview, excess)}
+                payload = replace(payload, data=data)
+        elif cut == "body":
             payload = replace(payload, body=_shortened(payload.body, excess))
         else:
             payload = replace(payload, title=_shortened(payload.title, excess))

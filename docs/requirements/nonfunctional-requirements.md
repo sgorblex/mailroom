@@ -1108,7 +1108,7 @@ on there, and the instance sends nothing but to the devices so turned on.
   the app's. A device
   with *hide content* gets `hidden: true`, an empty title and body and no `data`: never a sender
   or subject. Kept within 3993 octets (a 4096-octet message less the header, the delimiter and
-  the tag): the body is cut first, then the title, each ending with `…`.
+  the tag): `data.preview` is cut first, then the body, then the title, each ending with `…`.
 - **Test push**: `POST /api/v1/me/push/devices/{id}/test` (or `…/devices/current/test`, this
   browser's), the session cookie only, 5 per user per minute (429 `push_test_limited`), 409
   `push_device_signed_out` for a device whose session expired: 202 with the job's id, the device
@@ -1116,13 +1116,15 @@ on there, and the instance sends nothing but to the devices so turned on.
   once later than that.
 - **New mail** (`mailroom.push.new_mail`; behaviour in
   [`mail-client.md`](mail-client.md#push-notifications)). **Candidates**
-  (`app.push_candidate`, revision `202611261400`): the index's sync records the new mail of each
+  (`app.push_candidate`, revisions `202611261400` and `202612082000`): the index's sync records
+  the new mail of each
   batch it stores, in the same transaction, after the rule sets it woke, in a savepoint that never
   fails the sync (`push_candidates_failed`, the exception's type only), and only for a user with a
   device whose session is live: account, folder, UIDVALIDITY and UID, the Message-ID's SHA-256,
   Gmail's `X-GM-MSGID`, the arrival time on the server, the runs it waits for and its state; never
   a sender, subject or Message-ID in clear (but for a message off the index: its sender's name and
-  address and subject, 500 characters each, as settling fetched them, for its push). Who made an
+  address and subject, 500 characters each, and its preview, 200, as settling fetched them, for
+  its push). Who made an
   arrival comes from the record of the app's own changes (`mailroom.filters.own`), which keeps
   the web's and an agent's arrivals for a user with such a device even without the filters
   feature or an automatic rule set: they are not recorded. The rule folders' check (every 5
@@ -1150,10 +1152,11 @@ on there, and the instance sends nothing but to the devices so turned on.
   Each push is a `send_push` job naming the message by ref (`new_mail`) or the folder and a count
   (`new_mail_summary`), at most 3 messages and one summary per folder and settling; the payload
   is read from the index when it runs: the sender's name as the title, the subject as the body,
-  `data` the account, folder, ref, sender's name and address and subject (120 characters each),
+  `data` the account, folder, ref, sender's name and address and subject (120 characters each)
+  and the preview (the index's snippet, when there is one),
   `tag` `mailroom:<ref>` (the desktop notification's own, hashed past 64 characters), `url` the
   web's `/mail?account=…&folder=…&message=…`; nothing once the message is read or gone. A message
-  in a folder off the index is pushed with the sender and subject its candidate keeps (the job
+  in a folder off the index is pushed with the sender, subject and preview its candidate keeps (the job
   names the candidate by id). Candidates go a day after they
   were found (pruned by `dispatch_index`), with their account or user; a decided one stays so
   long to keep the same message from being pushed twice. Logs: `push_new_mail_settled` (counts),

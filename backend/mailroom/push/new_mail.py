@@ -28,15 +28,15 @@ its first commit, so that no way a run ends, and no settle failing, loses one; o
 **At send** it is looked for where it was, else where a run moved it: on its account's index by
 arrival time and Message-ID's hash (on Gmail by ``X-GM-MSGID``), else where it was found when the
 index keeps no such folder, and among the UIDs the runs moved into a chosen folder off the index
-(``MAX_FOLLOW`` at most, one fetch per folder), whose sender and subject the candidate then keeps
-for its push. Pushed once, from where it is, if the user's notifications cover that folder
-(``mailroom.mail.notifications``), it is still unread and its conversation is not muted: up to
-``SHOWN`` per folder, newest first, then one ``N new messages`` for them all, as the web's desktop
-notifications do. The push jobs name the messages by ref (``mailroom.push.messages``): their payload
-is read from the index when they run.
+(``MAX_FOLLOW`` at most, one fetch per folder), whose sender, subject and preview the candidate
+then keeps for its push. Pushed once, from where it is, if the user's notifications cover that
+folder (``mailroom.mail.notifications``), it is still unread and its conversation is not muted: up
+to ``SHOWN`` per folder, newest first, then one ``N new messages`` for them all, as the web's
+desktop notifications do. The push jobs name the messages by ref (``mailroom.push.messages``):
+their payload is read from the index when they run.
 
-Candidates are ids only (but for that sender and subject) and go a day after they were found
-(``prune``), or with their account or user. Nothing of the mail reaches a log.
+Candidates are ids only (but for that sender, subject and preview) and go a day after they were
+found (``prune``), or with their account or user. Nothing of the mail reaches a log.
 """
 
 from __future__ import annotations
@@ -108,6 +108,8 @@ TEXT_KEPT: Final = 120
 TEXT_STORED: Final = 500
 """Characters of a sender's name or address or a subject kept on a candidate found off the index
 at most, for its push's title and body."""
+PREVIEW_KEPT: Final = 200
+"""Characters of a message's preview (the index's snippet) a push's ``data`` carries at most."""
 NEW_MAIL_KINDS: Final = frozenset({"new_mail", "new_mail_summary"})
 _SEEN: Final = "\\Seen"
 _WAITING: Final = "waiting"
@@ -350,8 +352,8 @@ class _Place:
     thread: frozenset[str]
     """Its Message-ID and the ones it answers."""
     gm_thrid: int | None = None
-    text: tuple[str, str, str] | None = None
-    """Off the index, as fetched: the sender's name and address and the subject."""
+    text: tuple[str, str, str, str] | None = None
+    """Off the index, as fetched: the sender's name and address, the subject and the preview."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -461,15 +463,21 @@ def _done(db: Session, ids: Sequence[int], now: datetime) -> None:
 
 
 def _keep_text(db: Session, places: Sequence[tuple[_Candidate, _Place | None]]) -> None:
-    """Keep on each candidate found off the index its sender and subject, which its push shows."""
+    """Keep on each candidate found off the index its sender, subject and preview, which its push
+    shows."""
     for candidate, place in places:
         if place is None or place.text is None:
             continue
-        name, address, subject = (each[:TEXT_STORED] for each in place.text)
+        name, address, subject, preview = place.text
         db.execute(
             update(PushCandidate)
             .where(PushCandidate.id == candidate.id)
-            .values(sender_name=name, sender_address=address, subject=subject)
+            .values(
+                sender_name=name[:TEXT_STORED],
+                sender_address=address[:TEXT_STORED],
+                subject=subject[:TEXT_STORED],
+                preview=preview[:PREVIEW_KEPT],
+            )
         )
 
 
@@ -700,7 +708,7 @@ def _fetched(fetch: Fetch, candidate: _Candidate, follows: Sequence[_Follow]) ->
                     received=each.received,
                     thread=_thread(each.message_id, each.in_reply_to, each.references_root),
                     gm_thrid=each.gmail_thread_id,
-                    text=(*_sender_of(each.sender), each.subject),
+                    text=(*_sender_of(each.sender), each.subject, each.snippet or ""),
                 )
     return None
 
@@ -792,9 +800,9 @@ def imap_fetch(mailboxes: Mailboxes, user_id: int) -> Fetch:
 
 def payload_of(db: Session, user_id: int, push: Mapping[str, JSONValue]) -> PushPayload | None:
     """The payload of a ``new_mail`` push (a message's ``ref`` and the ``folder`` it is shown in),
-    read from the index now: None once the message is read or gone from an indexed folder; without
-    sender or subject from a folder off the index. Or of a ``new_mail_summary`` (``account``,
-    ``folder``, ``count``). ``ValueError`` for anything else."""
+    read from the index now: None once the message is read or gone from an indexed folder; from a
+    folder off the index, the sender, subject and preview its candidate kept, if any. Or of a
+    ``new_mail_summary`` (``account``, ``folder``, ``count``). ``ValueError`` for anything else."""
     kind, folder = push.get("kind"), push.get("folder")
     if not isinstance(folder, str):
         msg = "not a new mail push"
@@ -842,9 +850,9 @@ def payload_of(db: Session, user_id: int, push: Mapping[str, JSONValue]) -> Push
         )
         if row is None or _SEEN in row.flags:
             return None
-        name, address, subject = (*_sender(row.sender), row.subject)
+        name, address, subject, preview = (*_sender(row.sender), row.subject, row.snippet or "")
     else:
-        name, address, subject = _kept_text(db, user_id, push.get("candidate"))
+        name, address, subject, preview = _kept_text(db, user_id, push.get("candidate"))
     if name or address or subject:
         title, body = name or address, subject
         data |= {
@@ -852,6 +860,8 @@ def payload_of(db: Session, user_id: int, push: Mapping[str, JSONValue]) -> Push
             "address": address[:TEXT_KEPT],
             "subject": subject[:TEXT_KEPT],
         }
+    if preview:
+        data["preview"] = preview[:PREVIEW_KEPT]
     return PushPayload(
         kind="new_mail",
         title=title,
@@ -862,19 +872,25 @@ def payload_of(db: Session, user_id: int, push: Mapping[str, JSONValue]) -> Push
     )
 
 
-def _kept_text(db: Session, user_id: int, candidate: JSONValue) -> tuple[str, str, str]:
-    """The sender and subject a candidate found off the index keeps; empty once it is gone."""
+def _kept_text(db: Session, user_id: int, candidate: JSONValue) -> tuple[str, str, str, str]:
+    """The sender, subject and preview a candidate found off the index keeps; empty once it is
+    gone."""
     if not isinstance(candidate, int):
-        return "", "", ""
+        return "", "", "", ""
     kept = PushCandidate
     row = db.execute(
-        select(kept.sender_name, kept.sender_address, kept.subject).where(
+        select(kept.sender_name, kept.sender_address, kept.subject, kept.preview).where(
             kept.id == candidate, kept.user_id == user_id
         )
     ).first()
     if row is None:
-        return "", "", ""
-    return row.sender_name or "", row.sender_address or "", row.subject or ""
+        return "", "", "", ""
+    return (
+        row.sender_name or "",
+        row.sender_address or "",
+        row.subject or "",
+        row.preview or "",
+    )
 
 
 def _sender_of(people: Sequence[Address]) -> tuple[str, str]:

@@ -695,7 +695,7 @@
   },
   "desktopNotifications": {
     "title": "While Mailroom is open",
-    "intro": "Without push on this device, an open Mailroom tab shows new mail as notifications from your browser, with its sender and subject only; not for the folder the tab shows while you are on it.",
+    "intro": "Without push on this device, an open Mailroom tab shows new mail as notifications from your browser, with its sender, subject and the start of its text; not for the folder the tab shows while you are on it.",
     "allow": "Allow desktop notifications",
     "granted": "This browser shows Mailroom's notifications.",
     "denied": "This browser blocks Mailroom's notifications: allow them in its settings for this site.",
@@ -717,7 +717,7 @@
     "thisDevice": "Push on this device",
     "switch": "Push notifications on this device",
     "switchHint": "New mail reaches this device even when Mailroom is closed. While it is on, push takes the place of the open tab's notifications here.",
-    "hideContent": "Hide sender and subject",
+    "hideContent": "Hide sender, subject and preview",
     "hideContentHint": "Notifications on this device only say that new mail came: nothing of it shows on the lock screen.",
     "androidBattery": "On Android, set this browser's battery use to Unrestricted (Settings › Apps › the browser › Battery): otherwise new mail may show only once the browser is opened.",
     "hideFailed": "Could not change this choice.",
@@ -784,7 +784,7 @@
         "other": "Through another push service"
       },
       "signedOut": "Signed out: gets nothing until you sign in there again",
-      "hidden": "Hides sender and subject",
+      "hidden": "Hides sender, subject and preview",
       "lastOk": "Last delivered {{when}}",
       "neverOk": "Nothing delivered yet",
       "lastError": "Last error {{when}}: {{reason}}",

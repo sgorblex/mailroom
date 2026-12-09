@@ -228,7 +228,7 @@ describe('PushSettings', () => {
     setPushWanted('alice', true)
     renderSignedIn(<Settings />, ALICE)
     await openRow('Devices with push')
-    const hide = await screen.findByRole('switch', { name: 'Hide sender and subject' })
+    const hide = await screen.findByRole('switch', { name: 'Hide sender, subject and preview' })
     expect(hide).toHaveAttribute('aria-checked', 'false')
     expect(hide).toHaveAccessibleDescription(/Default: off$/)
     await userEvent.click(hide)
@@ -236,7 +236,7 @@ describe('PushSettings', () => {
       expect(hide).toHaveAttribute('aria-checked', 'true')
     })
     expect(api.changePushDevice).toHaveBeenCalledWith(1, { hide_content: true })
-    expect(within(await deviceList()).getByText('Hides sender and subject')).toBeInTheDocument()
+    expect(within(await deviceList()).getByText('Hides sender, subject and preview')).toBeInTheDocument()
     expect(rememberedChoices('alice')).toEqual({ hide_content: true, label: null })
   })
 
@@ -255,7 +255,7 @@ describe('PushSettings', () => {
     setPushWanted('alice', true)
     renderSignedIn(<Settings />, ALICE)
     await openRow('Devices with push')
-    expect(await screen.findByRole('switch', { name: 'Hide sender and subject' })).toBeInTheDocument()
+    expect(await screen.findByRole('switch', { name: 'Hide sender, subject and preview' })).toBeInTheDocument()
     expect(screen.queryByText(/battery/)).not.toBeInTheDocument()
   })
 

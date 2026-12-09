@@ -830,7 +830,7 @@ const liveEventSchemas = {
     account: accountIdSchema,
     folder: z.string(),
     count: z.number(),
-    messages: z.array(z.object({ ref: z.string(), sender: z.string(), subject: z.string() })),
+    messages: z.array(z.object({ ref: z.string(), sender: z.string(), subject: z.string(), preview: z.string().default('') })),
   }),
 }
 export type LiveEventType = keyof typeof liveEventSchemas

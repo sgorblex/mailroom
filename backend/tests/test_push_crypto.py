@@ -238,6 +238,13 @@ def test_a_long_payload_is_cut_body_first_to_fit_one_message() -> None:
     assert len(encoded(both)) <= MAX_PLAINTEXT
     short = PushPayload(kind="test", title="Hi")
     assert json.loads(encoded(short))["title"] == "Hi"
+    previewed = PushPayload(
+        kind="new_mail", title="Ada", body="Hi", data={"ref": "r" * 3000, "preview": "p" * 3000}
+    )
+    shown = json.loads(encoded(previewed))
+    assert shown["body"] == "Hi"
+    assert shown["data"]["preview"].endswith("…")
+    assert len(encoded(previewed)) <= MAX_PLAINTEXT
     with pytest.raises(ValueError, match="data"):
         encoded(PushPayload(kind="test", title="", data={"x": "y" * 5000}))
 

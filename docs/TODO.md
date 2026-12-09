@@ -482,6 +482,8 @@ After this milestone, to design first (to place in a later milestone):
       and its HTML frame): short headers with Details, Select, Refresh and Import in the Mail
       header's menu, edge-to-edge rows and HTML, the list the screen's only scroll, and an HTML
       frame as tall as its message, so it scrolls with the page.
+- [x] **Preview in notifications** — a new-mail notification shows the start of the message
+      under its subject, pushed or drawn by an open tab; none on a device that hides content.
 
 ### Milestone H: Account sign-in
 
