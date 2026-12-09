@@ -1557,10 +1557,25 @@ describe('select mode', () => {
     expect(row(list, 'Message 9')).toHaveClass('bg-accent', 'before:bg-primary')
     expect(mark(list, 'Message 9')).toHaveClass('bg-primary')
     expect(await selection()).toHaveTextContent('1 selected')
-    // A second click deselects it; select mode stays.
+    // A second click deselects it, and with nothing left selected select mode ends.
     await userEvent.click(rowLink(list, 'Message 9'))
     expect(box(list, 'Message 9')).not.toBeChecked()
-    expect(await selection()).toHaveTextContent('0 selected')
+    expect(screen.queryByRole('group', { name: 'Selected messages' })).not.toBeInTheDocument()
+    expect(mark(list, 'Message 9')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Select' })).toBeInTheDocument()
+  })
+
+  it('stays on while other messages are still selected', async () => {
+    stubMailApi(state())
+    renderMailApp('/mail')
+
+    const list = await messagesList()
+    await userEvent.click(screen.getByRole('button', { name: 'Select' }))
+    await userEvent.click(rowLink(list, 'Message 9'))
+    await userEvent.click(rowLink(list, 'Message 8'))
+    await userEvent.click(rowLink(list, 'Message 9'))
+    expect(await selection()).toHaveTextContent('1 selected')
+    expect(mark(list, 'Message 9')).toHaveClass('border-muted-foreground')
   })
 
   it('starts with *, and Escape leaves it, clearing the selection', async () => {

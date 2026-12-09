@@ -966,7 +966,9 @@ export function TriageProvider({
             selection.delete(target.ref)
           }
         }
-        return { selection, matching: null }
+        // Unticking the last selected message leaves select mode with it.
+        const emptied = !selected && selection.size === 0 && current.selection.size > 0
+        return { selection, matching: null, ...(emptied ? { selectMode: false } : {}) }
       })
     },
     [sourceKey, updateScope],

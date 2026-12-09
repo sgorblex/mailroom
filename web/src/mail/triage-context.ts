@@ -132,8 +132,8 @@ export interface Triage {
   clearSelection: () => void
   /**
    * Select mode: a click on a row selects or deselects it instead of opening it, and the rows show
-   * whether they are. On once started (`setSelectMode`), and while anything is selected; a move
-   * that takes away the last selected rows ends it, as does a new source.
+   * whether they are. On once started (`setSelectMode`), and while anything is selected; unticking
+   * the last selected rows, or a move that takes them away, ends it, as does a new source.
    */
   selectMode: boolean
   /** Starts select mode, or leaves it, the selection cleared. */

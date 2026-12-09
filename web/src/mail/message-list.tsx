@@ -706,10 +706,10 @@ function Failures({ failures }: { failures: SourceFailure[] }): ReactElement {
   )
 }
 
-/** Selects every loaded row, or none once all are. */
+/** Selects every loaded row, or none once all are, select mode staying (unlike a row's last untick). */
 function SelectAll({ messages }: { messages: Target[] }): ReactElement {
   const { t } = useTranslation(MAIL_NS)
-  const { selection, select, matching } = useTriage()
+  const { selection, select, clearSelection, matching } = useTriage()
   const box = useRef<HTMLInputElement>(null)
   const chosen = messages.filter((message) => selection.has(message.ref)).length
   const all = matching !== null || chosen === messages.length
@@ -727,7 +727,11 @@ function SelectAll({ messages }: { messages: Target[] }): ReactElement {
         className="size-4 accent-primary pointer-coarse:size-5"
         checked={all}
         onChange={() => {
-          select(messages, !all)
+          if (all) {
+            clearSelection()
+          } else {
+            select(messages, true)
+          }
         }}
       />
       {t('triage.selectAll')}
