@@ -535,6 +535,7 @@
     "unmarkHandled": "Clear Handled",
     "handledUnsupported": "the mail server cannot keep the Handled mark",
     "starIsHandled": "{{action}} (the star is this account's Handled mark)",
+    "handledIsStar": "{{action}} (this account keeps Handled as the star)",
     "busy": "another action is still running",
     "markRead": "Mark as read",
     "markUnread": "Mark as unread",

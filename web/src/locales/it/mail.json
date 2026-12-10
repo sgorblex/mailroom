@@ -535,6 +535,7 @@
     "unmarkHandled": "Togli Gestito",
     "handledUnsupported": "il server di posta non può conservare il segno Gestito",
     "starIsHandled": "{{action}} (la stella è il segno Gestito di questo account)",
+    "handledIsStar": "{{action}} (questo account tiene Gestito come stella)",
     "busy": "un'altra azione è ancora in corso",
     "markRead": "Segna come letto",
     "markUnread": "Segna come non letto",

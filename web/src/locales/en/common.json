@@ -572,8 +572,8 @@
       "menu": "Show the row actions"
     },
     "swipeTouch": "What swiping a message row sideways does, on a touch screen. A mouse drags the row to a folder instead.",
-    "rowActions": "Row actions",
-    "rowActionsIntro": "The actions a message row shows over its end when you hover or focus it, up to {{max}}. On a touch screen they show where a swipe is set to “Show the row actions”. The row’s context menu always has every action.",
+    "rowActions": "Row actions with a mouse",
+    "rowActionsIntro": "The actions a message row shows over its end when you hover or focus it, up to {{max}}. On a touch screen they show where a swipe is set to “Show the row actions”. The row’s context menu always has every action. Where an account keeps Handled as the star, Star and Handled go on and off together.",
     "selectionActions": "Order of the actions on selected messages",
     "selectionActionsIntro": "The actions on the bar shown while you select messages, in this order. On a phone, those that fit stay as icons, from the first; the others are under More.",
     "selectionActionNames": {
@@ -588,8 +588,8 @@
     },
     "moveUp": "Move up: {{action}}",
     "moveDown": "Move down: {{action}}",
-    "touchRowActions": "Buttons on touch screens",
-    "touchRowActionsIntro": "The actions always on show at the end of a message row on a touch screen, up to {{max}}, beside swiping and the long press. They are hidden while you select messages.",
+    "touchRowActions": "Row actions on a touch screen",
+    "touchRowActionsIntro": "The actions always on show at the end of a message row on a touch screen, up to {{max}}, beside swiping and the long press. They are hidden while you select messages. Where an account keeps Handled as the star, Star and Handled go on and off together.",
     "rowActionNames": {
       "star": "Star",
       "handled": "Handled",

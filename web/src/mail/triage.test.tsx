@@ -428,12 +428,12 @@ describe('triage', () => {
     ])
   })
 
-  it('marks Handled as the star where the account keeps it so, with one toggle and one mark', async () => {
+  it('marks Handled as the star where the account keeps it so, the two toggles going together, with one mark', async () => {
     const fetchMock = stubMailApi(state({ handled: { [WORK]: 'star' }, keywords: { [WORK]: false } }))
     renderMailApp('/mail')
 
     const list = await messagesList()
-    expect(within(row(list, 'Message 9')).queryByRole('button', { name: 'Handled' })).not.toBeInTheDocument()
+    expect(handledToggle(list, 'Message 9')).toHaveAttribute('aria-disabled', 'false')
     expect(starToggle(list, 'Message 9')).toHaveAttribute('title', "Star (the star is this account's Handled mark)")
     const select9 = async (): Promise<HTMLElement> => {
       await userEvent.click(within(list).getByRole('checkbox', { name: 'Select Message 9' }))
@@ -448,6 +448,7 @@ describe('triage', () => {
     expect(within(row(list, 'Message 9')).queryByRole('img', { name: 'Handled' })).not.toBeInTheDocument()
     await stop()
     expect(starToggle(list, 'Message 9')).toHaveAttribute('aria-pressed', 'true')
+    expect(handledToggle(list, 'Message 9')).toHaveAttribute('aria-pressed', 'true')
 
     // Starred, it is Handled.
     await userEvent.click(starToggle(list, 'Message 9'))
@@ -458,6 +459,7 @@ describe('triage', () => {
     await reported('polite', 'Cleared Handled on 1 message.')
     await stop()
     expect(starToggle(list, 'Message 9')).toHaveAttribute('aria-pressed', 'false')
+    expect(handledToggle(list, 'Message 9')).toHaveAttribute('aria-pressed', 'false')
     expect(bodiesTo(fetchMock, FLAG)).toEqual([
       { refs: [second?.ref], handled: true },
       { refs: [second?.ref], flagged: false },

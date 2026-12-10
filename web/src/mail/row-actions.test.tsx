@@ -131,14 +131,23 @@ describe("a row's actions", () => {
     expect(bodiesTo(fetchMock, '/api/v1/mail/messages/flag')).toEqual([])
   })
 
-  it('show the star for Handled where the account keeps it as the star', async () => {
-    stubMailApi(state({ handled: { [WORK]: 'star' } }))
-    renderMailApp('/mail', { user: alice(['handled']) })
+  it('keep Star and Handled apart where the account keeps Handled as the star, the two going together', async () => {
+    const fetchMock = stubMailApi(state({ handled: { [WORK]: 'star' } }))
+    renderMailApp('/mail', { user: alice(['star', 'handled']) })
     const item = await row()
+    const star = within(item).getByRole('button', { name: 'Star' })
+    const handled = within(item).getByRole('button', { name: 'Handled' })
     await waitFor(() => {
-      expect(names(item)).toEqual(['Star'])
+      expect(handled).toHaveAttribute('title', 'Mark Handled (this account keeps Handled as the star)')
     })
-    expect(within(item).getByRole('button')).toHaveAttribute('title', "Star (the star is this account's Handled mark)")
+    expect(star).toHaveAttribute('title', "Star (the star is this account's Handled mark)")
+    expect(handled.querySelector('.lucide-bookmark')).not.toBeNull()
+    await userEvent.click(handled)
+    await waitFor(() => {
+      expect(bodiesTo(fetchMock, '/api/v1/mail/messages/flag')).toEqual([{ refs: [second?.ref], handled: true }])
+    })
+    expect(handled).toHaveAttribute('aria-pressed', 'true')
+    expect(star).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('are none, with nothing over the date, when none is chosen; the context menu has them all', async () => {

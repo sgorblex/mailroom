@@ -661,20 +661,22 @@ MCP `message_read` still never set `\Seen`.
   cannot run is greyed out, its tooltip saying why. They show over the row's end (taking no width,
   the date under them showing none of itself) while the row is hovered or holds the focus; on a
   touch screen only once a swipe set to show them does. They are always there for screen readers.
-- **Buttons on touch screens:** on a touch screen, whatever its width, each row also keeps up to two
+- **Row actions on a touch screen:** on a touch screen, whatever its width, each row also keeps up to two
   of those actions always on show at its end (`touch_row_actions`, chosen in the *Settings*; Handled
   alone unless changed, none when all are unticked), 44 px each, beside the row's text rather than
   over it. They act as the row actions do, and are not there in select mode. One that cannot run on
   the row is left out, as no tooltip could say why. The star's and Handled's small marks by the
-  date do not show on a row whose button there says the same.
+  date do not show on a row whose button there says the same (where the account keeps Handled as the
+  star, either button does).
 - **The star** among them is a toggle button named *Star* whose pressed
   state says whether the message is starred (its tooltip says *Star* or *Unstar*). While another
   action runs it is disabled and looks it, and a click sends nothing. Its result shows as any
   action's (below).
 - **Handled** among them marks that one message Handled or clears the
   mark the same way: a toggle named *Handled*, filled when marked (its tooltip says *Mark Handled*
-  or *Clear Handled*). Where the account keeps Handled as the star, the star is the one toggle (for either choice) and
-  the one mark, its tooltip saying so, and `s` and `t` do the same. A starred or Handled row
+  or *Clear Handled*). Where the account keeps Handled as the star, each keeps its own button, icon
+  and name, as they are used for different things, but the two go on and off together, as `s` and
+  `t` do, their tooltips saying so; the star is the one small mark. A starred or Handled row
   shows it by small marks next to its date (a star in the star colour, a bookmark), named *Starred* and *Handled* for screen readers.
 - Where the account keeps Handled as a keyword its server cannot keep (`GET /api/v1/accounts/keywords`
   says `false`), the toolbar's Handled action and the row's mark are greyed out, their tooltip saying why, and
