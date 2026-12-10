@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from '@tanstack/react-router'
 import { X } from 'lucide-react'
 
+import { accountSignatures, type AccountId, type IdentitySignature } from '@/api/accounts.ts'
 import { ApiRequestError } from '@/api/http.ts'
 import { deleteDraft, draftText, scheduleDraft, type MailAddress } from '@/api/mail.ts'
 import { useTimeZone, useUndoSendSeconds } from '@/auth/auth-context.ts'
@@ -226,7 +227,7 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
   const [scheduling, setScheduling] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const unmountSignal = useUnmountSignal()
-  const { state: folders } = useAccountFolders(start.account)
+  const { state: folders } = useAccountFolders(form.account)
   const titleId = useId()
   const subjectId = useId()
   const bodyId = useId()
@@ -237,9 +238,14 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
   const richInput = useRef<RichEditorHandle>(null)
   const sending = send.kind === 'sending'
   const spent = send.kind === 'sent'
-  const account = compose.account(start.account)
+  const account = compose.account(form.account)
+  // The signature the body was given: what a change of From looks for, to swap it.
+  const signed = useRef(signatureOf(start.signatures, fromAddress(account, start.form.from)))
+  const signatures = useRef(new Map([[start.account, start.signatures]]))
+  // A change of From still reading its signature: a send waits for it.
+  const changing = useRef(Promise.resolve())
   const replying = start.answers !== null && start.ref === null
-  const { attachmentsLost } = view
+  const { attachmentsLost, account: savedIn } = view
   const { refusedBy } = view
   // Keep draft only dismisses the banner: the send still holds the draft.
   // Taken by the worker, the held send goes as scheduled: nothing typed here could follow it.
@@ -278,8 +284,8 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
   }, [replying, richStart])
 
   useEffect(() => {
-    identified(start.composeId, start.account)
-  }, [identified, start.composeId, start.account])
+    identified(start.composeId, savedIn)
+  }, [identified, start.composeId, savedIn])
 
   useEffect(
     () =>
@@ -469,6 +475,7 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
   /** The form saved, `model` busy: its ref, or null when it is not saved (said why). */
   async function savedRef(): Promise<string | null> {
     model.setBusy(true)
+    await changing.current
     const saved = await model.queue.flush(true)
     const ref = model.queue.ref
     if (!saved || ref === null) {
@@ -560,7 +567,7 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
 
   function openSent(path: string): void {
     hide()
-    void navigate({ to: '/mail', search: { account: start.account, folder: path } })
+    void navigate({ to: '/mail', search: { account: form.account, folder: path } })
   }
 
   const sentFolder = roleFolder(loadedFolders(folders), 'sent')
@@ -624,16 +631,38 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
     }
   }
 
-  /** From changes, and the signature with it where the user left it as it was put there. */
-  function changeFrom(address: string): void {
+  /** From changes, the draft moving to its account, and the signature where the user left it as it was put there. */
+  async function changeFrom(to: AccountId, address: string): Promise<void> {
+    const moves = to !== model.getView().form.account
+    model.update({ account: to, from: address })
+    // At once, not after the pause: a reload looks for the draft in the account the URL names.
+    if (moves && model.getView().ref !== null && !model.getView().manual) {
+      void model.queue.flush()
+    }
     if (start.designed) {
-      model.update({ from: address })
       return
     }
+    let known = signatures.current.get(to)
+    if (known === undefined) {
+      const signal = unmountSignal()
+      try {
+        known = await accountSignatures(to, signal)
+        signatures.current.set(to, known)
+      } catch {
+        // Unread, the new address has none: better than leaving the old one's.
+        known = []
+      }
+      if (signal.aborted || model.getView().form.from !== address) {
+        return
+      }
+    }
+    placeSignature(signatureOf(known, address))
+  }
+
+  function placeSignature(after: IdentitySignature | null): void {
+    const before = signed.current
+    signed.current = after
     const current = model.getView().form
-    const before = signatureOf(start.signatures, fromAddress(account, current.from))
-    const after = signatureOf(start.signatures, address)
-    model.update({ from: address })
     if (current.html === null) {
       model.update({ text: swapTextSignature(current.text, before, after) })
     } else {
@@ -679,7 +708,14 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
       <fieldset className="flex min-w-0 flex-1 flex-col gap-3">
         <legend className="sr-only">{title}</legend>
         <fieldset disabled={locked} className="contents">
-          <IdentitySelect account={account} value={form.from} onChange={changeFrom} />
+          <IdentitySelect
+            accounts={compose.accounts}
+            account={account}
+            value={form.from}
+            onChange={(to, address) => {
+              changing.current = changeFrom(to, address)
+            }}
+          />
           {typedRecipient('to', t('message.to'), toInput)}
           {copies ? (
             <>

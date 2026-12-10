@@ -611,8 +611,10 @@ choices:
   `MAX_DRAFT_BYTES`; a Mailroom HTML draft's parts are read up to `MAX_DRAFT_HTML_BYTES`, twice
   the longest HTML `check_fields` admits (room for the entities sanitising writes out), so that one
   reads back whole. A named `.ics` is an attachment, and lists as one.
-  `Draft.answers` is dropped when it names another account: the header is only as trustworthy as
-  whoever wrote the draft.
+- A draft may answer or forward a message of another account (`Draft.answers`, `Draft.forwards`),
+  and a save may replace a draft of another account, which moves it. The header is only as
+  trustworthy as whoever wrote the draft, so the host checks that the account is the caller's
+  before a send marks the original.
 - `remove_draft` tags a failed removal `removed: "failed"`, for an expunge and for a move to Trash,
   however it failed, a refusal before either included. `try_remove_draft` answers `failed` instead
   of raising, for a save that went through or a message delivered.

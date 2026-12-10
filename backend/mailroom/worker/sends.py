@@ -226,7 +226,7 @@ def _send(
             key=held.send_key,
             by=held.by,
             time_zone=zone,
-            resync=partial(index_writes.resync, sessions, held.user_id, held.account_id),
+            resync=partial(index_writes.resync, sessions, held.user_id),
             wake=partial(wake_after, sessions, held.user_id),
             reach=reach,
         )

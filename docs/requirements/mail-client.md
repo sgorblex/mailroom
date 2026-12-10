@@ -1117,11 +1117,16 @@ images, and the web composer writes either ([Web editor](#web-editor)).
   address is not [deliverable](#compose), is 400 `no_unsubscribe_address`. It is sent like any
   draft, by the user, through the send gate. The one-click kind is
   [its own route](#one-click-unsubscribe).
-- **Identity:** the composer's `From` is a choice among the account's
-  [identities](../GLOSSARY.md). A reply, reply all, forward or unsubscribe by mail preselects
+- **Identity:** the composer's `From` is a choice among the [identities](../GLOSSARY.md) of every
+  account that can send (send mode not `off`), under their account's name; an address is one
+  account's only. A reply, reply all, forward or unsubscribe by mail preselects
   the identity the message arrived at (`sent_to`), else the account's default, as MCP's reply and
-  forward do; a new message uses the default.
-  An address outside the identities is `invalid_argument`. The accounts API gives the web
+  forward do; a new message uses the default of the account shown. In the web client, a reply or
+  forward of a message that arrived at none of its account's identities but at another account's
+  (its mail forwarded here: To and Cc count before the delivery headers) goes from that account. Choosing another account's identity
+  [moves the draft](#drafts) there: it is sent through that account and filed in its Sent, still in
+  the thread of the message it answers or forwards, which is marked in its own account.
+  An address outside the account's identities is `invalid_argument`. The accounts API gives the web
   client each account's `identities` (`address`, `name`, `default`), its `send_mode`,
   `attachment_max_mb` (the user's limit, at most 25) and `max_recipients`, so the composer can say
   early what is not possible.
@@ -1228,7 +1233,16 @@ composer to server.
   or `sent`. Such a save is refused, 409 `draft_not_editable`, with `send` (`send_id`, `state`,
   `code`) in its `detail`: its key is its ref, so a new version would stand free of that send. The
   key needs only the ref, so this holds once the draft is gone too, which is how a delivered one
-  normally ends. An own draft has no such limit, as its key survives a save.
+  normally ends. An own draft has no such limit, as its key survives a save in its account.
+- **Between accounts:** a save may name another account than its `ref`'s: the new version goes to
+  that account's Drafts under the same `compose_id`, and the old one is then removed from its own.
+  The key of a send names the account, so a save, a send or a send later also asks about the
+  `compose_id` in the user's other accounts: while a send there is `sending`, `unknown` or `sent`
+  it is refused, as above (a send over an `unknown` one is `delivery_unknown`, which *Send anyway*
+  passes). `answers`, `forwards` and `keep` may name messages of any of the user's accounts, within
+  an app's reach; a stored draft naming one outside it reads without it, and an edit keeps it. The
+  account of what a draft answers or forwards need not be usable for a save, nor still exist for
+  the save of a later version.
 - **Fields:** the draft keeps `From`, To, Cc, Bcc (Bcc is kept in the draft and in the Sent copy,
   never on the wire), subject, the plain text or the HTML with its inline images, and the
   attachments. A header
@@ -1339,7 +1353,8 @@ These bind every code path that sends.
   counts.
 - **No double delivery.** A web send is keyed by its account and `compose_id`. The same key is
   claimed once (a unique index per user), so a repeated click, a retried request or two tabs
-  deliver once.
+  deliver once; a draft that changed account is looked for in the others too
+  ([Drafts](#drafts)).
 - **One connection, verified TLS:** one SMTP connection per send, certificate and
   host name checked, implicit TLS or STARTTLS as the account says; a server that does not offer
   a required STARTTLS fails the send.

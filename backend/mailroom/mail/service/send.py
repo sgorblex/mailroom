@@ -54,10 +54,13 @@ from mailroom.mail.service.compose import (
     _compose_key,
     _deliverable,
     _holding_send,
+    _refuse_held,
     _send_key,
     _send_view,
     _subject_cut,
     _writable,
+    sent_elsewhere,
+    within_reach,
 )
 from mailroom_core import mail as core
 from mailroom_core import send as gate
@@ -174,12 +177,12 @@ class Delivery:
 
 def settled_folders(
     account_id: int, sent_in: str | None, changed: Iterable[MessageRef | None]
-) -> list[str]:
-    """The account's folders a delivered send changed, for the mail index to sync again: Sent
-    (``sent_in``, None when it could not be found), and the folders of ``changed`` in the account
-    (the draft sent, what it answers or forwards)."""
-    folders = {ref.folder for ref in changed if ref is not None and ref.account == account_id}
-    return sorted(folders | ({sent_in} if sent_in is not None else set()))
+) -> list[tuple[int, str]]:
+    """The folders a delivered send changed, each with its account, for the mail index to sync
+    again: the account's Sent (``sent_in``, None when it could not be found), and those of
+    ``changed`` (the draft sent, what it answers or forwards, maybe in another account)."""
+    folders = {(ref.account, ref.folder) for ref in changed if ref is not None}
+    return sorted(folders | ({(account_id, sent_in)} if sent_in is not None else set()))
 
 
 def sent_changes(
@@ -232,7 +235,7 @@ def _after_delivery[T](
     user_id: int,
     accounts: _Accounts,
     event: str,
-    account_id: int,
+    used: Sequence[int],
     work: Callable[[MailConnections], T],
     fallback: T,
 ) -> T:
@@ -246,7 +249,7 @@ def _after_delivery[T](
             user_id,
             accounts,
             event,
-            [account_id],
+            used,
             lambda connections: work(cast("MailConnections", _Stoppable(connections, stop))),
             on_deadline=stop.set,
         )
@@ -280,7 +283,7 @@ def _run_send(
             user_id,
             accounts,
             "mail_send_not_filed",
-            account_id,
+            [account_id],
             lambda connections: gate.file_sent(
                 replace(deps, connections=connections), sent, trail.note
             ),
@@ -291,7 +294,7 @@ def _run_send(
             user_id,
             accounts,
             "mail_send_not_settled",
-            account_id,
+            sorted({account_id, *(ref.account for ref in outgoing.changes if ref is not None)}),
             lambda connections: outgoing.after(connections, filed),
             outgoing.unsettled(filed),
         ),
@@ -299,8 +302,8 @@ def _run_send(
     )
     if delivered.state == "sent":
         sent_in = _find_special_path(ctx, user_id, accounts, account_id, "sent")
-        folders = settled_folders(account_id, sent_in, outgoing.changes)
-        index_writes.resync(ctx.session_maker, user_id, account_id, folders)
+        for account, path in settled_folders(account_id, sent_in, outgoing.changes):
+            index_writes.resync(ctx.session_maker, user_id, account, [path])
         changed = sent_changes(account_id, sent_in, outgoing.answers, delivered)
         changes.wake_after(ctx.session_maker, user_id, changed)
     logger.info(
@@ -435,7 +438,8 @@ def send_draft(
     """Sends the draft ``ref`` as it is stored, and answers once it is admitted: ``sending``
     (follow it with ``read_send``), or ``sent`` when this draft was delivered before. Its key is
     claimed once, so asking twice delivers once. ``delivery_unknown`` when an earlier attempt
-    may have gone out, unless ``confirm_resend`` says the user knows; ``by`` an agent, a send
+    may have gone out, unless ``confirm_resend`` says the user knows; ``draft_not_editable`` when
+    the same draft went out from another account (``sent_elsewhere``); ``by`` an agent, a send
     mode that would only draft it again is refused (``gate.admit``)."""
     accounts = _accounts(ctx, user_id)
     message = _message_ref(ctx, user_id, accounts, ref)
@@ -444,7 +448,14 @@ def send_draft(
 
     def stored(connections: MailConnections) -> _Outgoing:
         ready = gate.prepare_draft(connections, account, message, accounts.write_limits)
+        ready = replace(ready, draft=within_reach(accounts, ready.draft))
         _deliverable((*ready.message.to, *ready.message.cc, *ready.message.bcc))
+        elsewhere = sent_elsewhere(ctx.store(user_id), account.id, ready.draft.compose_id)
+        if elsewhere is not None and elsewhere.state == "unknown":
+            if not confirm_resend:
+                raise MailError("delivery_unknown")
+        else:
+            _refuse_held(elsewhere)
         return _Outgoing(
             ready.message,
             ready.prepared,

@@ -29,7 +29,15 @@ from mailroom_core import send as gate
 from mailroom_core.mail import parse_ref
 from mailroom_core.testing import SmtpTestServer, create_folders, raw_client
 from tests.support.mail import mail_servers_ssl_context
-from tests.test_api_compose import MAIL, Composer, add_account, address, detail, smtp_endpoint
+from tests.test_api_compose import (
+    MAIL,
+    Composer,
+    add_account,
+    add_home,
+    address,
+    detail,
+    smtp_endpoint,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -262,6 +270,30 @@ def test_a_draft_sent_at_once_while_held_leaves_the_held_send_nothing_to_do(
 
     assert len(smtp_server.delivered_to(to)) == 1
     assert row(db_session, held.scheduled_id) is None
+
+
+def test_a_draft_sent_from_another_account_leaves_the_held_send_nothing_to_do(
+    composer: Composer,
+    user: User,
+    sessions: sessionmaker[Session],
+    mailboxes: Mailboxes,
+    smtp_server: SmtpTestServer,
+) -> None:
+    """The copy a move left behind when its removal failed."""
+    add_home(composer, smtp_endpoint(smtp_server))
+    to = stranger()
+    body = {"compose_id": str(uuid.uuid4()), "to": [address(to)], "text": "Hello"}
+    ref = composer.save(**body)["ref"]
+    moved = composer.save(account=2, **body)["ref"]
+    in_an_hour = datetime.now(UTC) + timedelta(hours=1)
+    held = service.schedule_send(context(composer), user.id, ref, in_an_hour)
+    assert composer.sent(moved)["state"] == "sent"
+
+    with pytest.raises(Refusal) as refused:
+        service.schedule_send(context(composer), user.id, ref, in_an_hour)
+    assert refused.value.code == "send_started"
+    assert send_scheduled(sessions, mailboxes, int(held.scheduled_id)) == "ok"
+    assert len(smtp_server.delivered_to(to)) == 1
 
 
 def test_an_unexpected_error_leaves_the_held_send_failed(

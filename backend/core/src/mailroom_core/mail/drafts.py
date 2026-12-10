@@ -40,7 +40,7 @@ from mailroom_core.mail.outgoing import (
 )
 from mailroom_core.mail.read import fetch_structure, fetched_headers
 from mailroom_core.mail.recipients import envelope_mailboxes
-from mailroom_core.mail.ref import MessageRef, check_fresh, format_ref, parse_ref
+from mailroom_core.mail.ref import MessageRef, check_fresh, format_ref
 from mailroom_core.mail.reply import references_in
 from mailroom_core.mail.selected import (
     abandon_read_back,
@@ -108,8 +108,9 @@ class Draft:
     in_reply_to: str | None = None
     references: tuple[str, ...] = ()
     answers: MessageRef | None = None
-    """The message a send is to mark `\\Answered`, in this draft's account or None: the header is
-    only as trustworthy as whoever wrote the draft."""
+    """The message a send is to mark `\\Answered`, in this draft's account or another: the header is
+    only as trustworthy as whoever wrote the draft, so a host checks that the account is the
+    caller's before acting on it."""
     forwards: MessageRef | None = None
     """The message a send is to mark `FORWARDED`, the same way."""
     text: str = ""
@@ -338,8 +339,8 @@ def read_draft(connections: MailConnections, ref: MessageRef) -> Draft:
             subject=header_text(getattr(envelope, "subject", None)),
             in_reply_to=None if in_reply_to is None else header_text(in_reply_to) or None,
             references=references_in(headers),
-            answers=answers if answers is None or answers.account == ref.account else None,
-            forwards=forwards if forwards is None or forwards.account == ref.account else None,
+            answers=answers,
+            forwards=forwards,
             text=text.replace("\r\n", "\n"),
             html=html,
             inline=inline,
@@ -475,7 +476,8 @@ def save_draft(
     replaces: MessageRef | None = None,
     keep: Iterable[AttachmentSource] = (),
 ) -> SavedDraft:
-    """Saves `message` in Drafts, as a new draft or as the next version of `replaces`.
+    """Saves `message` in Drafts, as a new draft or as the next version of `replaces`, which may be
+    in another account: the draft then moves to this one.
 
     `message.attachments` are new files, inline parts included; `keep` names parts of existing
     messages, the draft being replaced included (its inline parts as `inline` sources), and the
@@ -490,12 +492,6 @@ def save_draft(
     caller's. `send_disabled` when the account's `send_mode` is `off`.
     """
     check_sendable(account)
-    if replaces is not None and replaces.account != account.id:
-        raise MailError("invalid_argument", "That draft belongs to another account.")
-    if message.answers is not None and parse_ref(message.answers).account != account.id:
-        raise MailError("invalid_argument", "The message answered belongs to another account.")
-    if message.forwards is not None and parse_ref(message.forwards).account != account.id:
-        raise MailError("invalid_argument", "The message forwarded belongs to another account.")
     if compose_id is not None:
         _check_compose_id(compose_id)
     uploads = [len(attachment.content) for attachment in message.attachments]

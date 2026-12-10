@@ -47,6 +47,7 @@ export interface Compose {
   /** Reveals the editor from a control that goes away with that, handing it the focus. */
   backToDraft: () => void
   hide: () => void
+  accounts: Account[]
   account: (id: AccountId) => Account | undefined
   /** The account's send mode is not `off`. */
   canCompose: (id: AccountId) => boolean

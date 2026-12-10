@@ -498,7 +498,13 @@ async def _attachment(
 @open_to_tokens("mail_draft")
 def prefill_draft(request: PrefillRequest, ctx: Context, user: CurrentUser) -> PrefillAnswer:
     prefilled = service.prefill(
-        ctx, user.id, request.ref, request.mode, quote=request.quote, via=ctx.origin.via
+        ctx,
+        user.id,
+        request.ref,
+        request.mode,
+        quote=request.quote,
+        any_account=not ctx.origin.agent,
+        via=ctx.origin.via,
     )
     return PrefillAnswer.of(prefilled)
 

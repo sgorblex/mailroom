@@ -11,6 +11,7 @@ import {
   saveDraft,
   type Draft,
   type DraftSend,
+  type FoundDraft,
   type ImportedDraft,
   type ImportFields,
   type ImportSource,
@@ -35,6 +36,7 @@ import { fromAddress, newMessageHtml, signatureOf } from './signature.ts'
 
 /** What an editor opens on. */
 export interface ComposeStart {
+  /** The account it starts on; `form.account` follows From to another. */
   account: AccountId
   composeId: string
   ref: string | null
@@ -49,15 +51,15 @@ export interface ComposeStart {
   send: Draft['send']
   /** Its held send still to go, opened from Drafts: the first change cancels it. */
   scheduled: ScheduledSend | null
-  /** The account's identities with their signatures, to swap one for another when From changes. */
+  /** The identities of `account` with their signatures, to swap one for another when From changes. */
   signatures: IdentitySignature[]
 }
 
-const BLANK_FORM: ComposeForm = { from: null, to: [], cc: [], bcc: [], subject: '', text: '', html: '', inline: [], tray: [] }
+const BLANK_FORM: Omit<ComposeForm, 'account'> = { from: null, to: [], cc: [], bcc: [], subject: '', text: '', html: '', inline: [], tray: [] }
 
 /** An identity of the account, or `null` (the default) when `from` is none of them. */
 function knownFrom(account: Account | undefined, from: string | null): string | null {
-  return account?.identities.some((identity) => identity.address === from) === true ? from : null
+  return account?.identities.find((identity) => identity.address.toLowerCase() === from?.toLowerCase())?.address ?? null
 }
 
 function draftStart(draft: Draft, composeId: string, account: Account | undefined, signatures: IdentitySignature[]): ComposeStart {
@@ -69,6 +71,7 @@ function draftStart(draft: Draft, composeId: string, account: Account | undefine
     forwards: draft.forwards,
     elsewhere: draft.compose_id === null,
     form: {
+      account: draft.account,
       from: knownFrom(account, draft.from),
       to: draft.to,
       cc: draft.cc,
@@ -114,7 +117,7 @@ export async function loadStart(
         answers: null,
         forwards: null,
         elsewhere: false,
-        form: { ...BLANK_FORM, html: newMessageHtml(signature) },
+        form: { ...BLANK_FORM, account: source.account, html: newMessageHtml(signature) },
         lossy: false,
         designed: false,
         send: null,
@@ -148,6 +151,7 @@ export async function loadStart(
         forwards: prefill.forwards,
         elsewhere: false,
         form: {
+          account: prefill.account,
           from: knownFrom(accountOf(prefill.account), prefill.from),
           to: prefill.to,
           cc: prefill.cc,
@@ -182,6 +186,8 @@ export interface HeldSchedule {
 export interface DraftView {
   form: ComposeForm
   ref: string | null
+  /** The account the version held is in: `form.account`, once a change of From is saved. */
+  account: AccountId
   state: SaveState
   error: unknown
   dirty: boolean
@@ -204,6 +210,10 @@ export class DraftModel {
   private readonly listeners = new Set<() => void>()
   private sending = false
   private attachmentsLost = false
+  private savedIn: AccountId
+  private savedFrom: string | null
+  /** Where the save that ran last was to leave the draft. */
+  private savingIn: AccountId
   private readonly writtenElsewhere: string | null
   private readonly scheduledId: string | null
   private schedule: HeldSchedule | null
@@ -213,6 +223,9 @@ export class DraftModel {
   constructor(start: ComposeStart, onSaved: () => void) {
     this.start = start
     this.form = start.form
+    this.savedIn = start.account
+    this.savedFrom = start.form.from
+    this.savingIn = start.account
     this.writtenElsewhere = start.elsewhere ? start.ref : null
     const held = start.scheduled
     this.scheduledId = held?.scheduled_id ?? null
@@ -226,14 +239,17 @@ export class DraftModel {
             : { ...this.form, inline }
         },
         bytes: () => trayBytes([...this.form.tray, ...shownImages(this.form.html, this.form.inline)]),
-        save: (form, ref, keepalive) => {
+        save: async (form, ref, keepalive) => {
+          this.savingIn = form.account
           if (start.designed && ref !== null) {
-            return keepDesigned({ ...this.importFields(form, ref), ref }, { keepalive })
+            const kept = await keepDesigned({ ...this.importFields(form, ref), ref }, { keepalive })
+            this.settle(form)
+            return kept
           }
           const uploads = form.inline.filter(isFile)
-          return saveDraft(
+          const saved = await saveDraft(
             {
-              account: start.account,
+              account: form.account,
               compose_id: start.composeId,
               ref,
               answers: start.answers,
@@ -254,8 +270,10 @@ export class DraftModel {
             [...uploads, ...form.tray.filter(isFile)].map((item) => item.file),
             { keepalive },
           )
+          this.settle(form)
+          return saved
         },
-        find: () => findDraft(start.account, start.composeId),
+        find: () => this.find(),
         landed: (form, ref, { parts, inline: shown }) => {
           // A designed draft's files are its own, never changed here: what it holds is what it shows.
           const tray = start.designed
@@ -279,6 +297,10 @@ export class DraftModel {
           this.refresh()
         },
         changed: () => {
+          // A move the server refused, for a send that holds the draft: it is still where it was.
+          if (this.queue.holding !== null && this.form.account !== this.savedIn) {
+            this.form = { ...this.form, account: this.savedIn, from: this.savedFrom }
+          }
           this.refresh()
         },
       },
@@ -287,10 +309,27 @@ export class DraftModel {
     this.view = this.currentView()
   }
 
+  private settle(form: ComposeForm): void {
+    this.savedIn = form.account
+    this.savedFrom = form.from
+  }
+
+  /** The version the server holds: of a draft a save was moving, where that was to leave it first. */
+  private async find(): Promise<FoundDraft | null> {
+    const { composeId } = this.start
+    for (const account of new Set([this.savingIn, this.savedIn])) {
+      const found = await findDraft(account, composeId)
+      if (found !== null) {
+        this.savedIn = account
+        return found
+      }
+    }
+    return null
+  }
+
   /** An import's fields from `form`: everything as the composer holds it. */
   private importFields(form: ComposeForm, ref: string | null): ImportFields {
-    const { account, composeId } = this.start
-    return { account, compose_id: composeId, ref, from: form.from, to: form.to, cc: form.cc, bcc: form.bcc, subject: form.subject }
+    return { account: form.account, compose_id: this.start.composeId, ref, from: form.from, to: form.to, cc: form.cc, bcc: form.bcc, subject: form.subject }
   }
 
   /**
@@ -300,7 +339,10 @@ export class DraftModel {
   async replace(source: ImportSource): Promise<ImportedDraft> {
     const ref = await this.queue.stop()
     try {
-      const imported = await importDraft(this.importFields(this.form, ref), source)
+      const { form } = this
+      this.savingIn = form.account
+      const imported = await importDraft(this.importFields(form, ref), source)
+      this.settle(form)
       await this.queue.took(imported)
       return imported
     } finally {
@@ -412,6 +454,7 @@ export class DraftModel {
     return {
       form: this.form,
       ref,
+      account: this.savedIn,
       state,
       error,
       dirty,
