@@ -209,6 +209,29 @@ describe('AppearanceSettings', () => {
     expect(group.getByRole('checkbox', { name: 'Archive' })).toBeDisabled()
   })
 
+  it("saves the order of the actions on selected messages, an action's button keeping the focus", async () => {
+    const fetchMock = stubApi(200)
+    renderSignedIn(<AppearanceSettings />, ALICE)
+    const list = within(screen.getByRole('list', { name: 'Order of the actions on selected messages' }))
+    const names = (): (string | null)[] => list.getAllByRole('listitem').map((item) => item.textContent)
+    expect(names()[7]).toBe('8.Mark Handled or clear the mark')
+
+    const up = list.getByRole('button', { name: 'Move up: Move to Trash' })
+    await userEvent.click(up)
+    const saved = ['trash', 'archive', 'star', 'read', 'move', 'move_to_account', 'report_spam', 'handled']
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      PATH,
+      expect.objectContaining({ body: JSON.stringify({ selection_actions: saved }) }),
+    )
+    expect(names().slice(0, 2)).toEqual(['1.Move to Trash', '2.Archive'])
+    // First now: it goes no further, and keeps the focus.
+    expect(up).toHaveFocus()
+    expect(up).toHaveAttribute('aria-disabled', 'true')
+    const before = fetchMock.mock.calls.length
+    await userEvent.click(up)
+    expect(fetchMock.mock.calls).toHaveLength(before)
+  })
+
   it('puts the saved look back when the choice could not be saved', async () => {
     stubApi(500)
     renderSignedIn(<AppearanceSettings />, ALICE)

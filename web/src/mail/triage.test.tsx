@@ -256,6 +256,39 @@ describe('triage', () => {
     expect(within(list).queryByRole('link', { name: /Message 8Preview/ })).not.toBeInTheDocument()
   })
 
+  it("offers the actions in the user's order, on the bar and, on a phone, under More", async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: !query.includes('min-width'),
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }))
+    stubMailApi(state())
+    renderMailApp('/mail', {
+      user: {
+        username: 'alice',
+        is_admin: false,
+        time_zone: null,
+        mark_read_subfolders: true,
+        index_max_age_days: null,
+        conversations: true,
+        undo_send_seconds: 10,
+        appearance: { ...DEFAULT_APPEARANCE, selection_actions: ['handled', 'move', 'archive'] },
+      },
+    })
+
+    const list = await messagesList()
+    await userEvent.click(within(list).getByRole('checkbox', { name: 'Select Message 8' }))
+    const order = ['Mark Handled', 'Move to…', 'Archive', 'Move to Trash', 'Star', 'Mark as unread', 'Move to another account…']
+    const bar = await selection()
+    expect(within(bar).getAllByRole('button').map((button) => button.getAttribute('aria-label') ?? button.textContent)).toEqual([
+      'Stop selecting',
+      ...order,
+      'More',
+    ])
+    await userEvent.click(within(bar).getByRole('button', { name: 'More' }))
+    expect(within(screen.getByRole('menu')).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(order)
+  })
+
   it('moves once on a double tap of a picker entry on a phone, going back once', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: !query.includes('min-width'),
