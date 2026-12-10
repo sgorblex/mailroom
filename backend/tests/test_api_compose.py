@@ -232,6 +232,7 @@ def test_signed_out_browsers_are_refused_uncached(api_client: TestClient) -> Non
         api_client.get(f"{MAIL}/drafts/find", params={"account": 1, "compose_id": "b"}),
         api_client.delete(f"{MAIL}/drafts/x"),
         api_client.post(f"{MAIL}/drafts/x/send", json={}),
+        api_client.post(f"{MAIL}/messages/x/invite/answer", json={}),
         api_client.get(f"{MAIL}/sends/1"),
     ]
     for response in refused:
@@ -249,6 +250,7 @@ def test_cross_site_writes_are_refused(composer: Composer) -> None:
         ),
         composer.client.delete(f"{MAIL}/drafts/{ref}", headers=cross_site),
         composer.client.post(f"{MAIL}/drafts/{ref}/send", json={}, headers=cross_site),
+        composer.client.post(f"{MAIL}/messages/{ref}/invite/answer", json={}, headers=cross_site),
     ]
     for response in refused:
         assert response.status_code == 403
@@ -2335,3 +2337,88 @@ def test_closing_the_runner_cuts_what_is_still_running() -> None:
     runner.reserve(1).start(stuck)
     runner.close()
     assert cut.wait(5)
+
+
+def invitation(organizer: str, *, subject: str = "Invitation", method: str = "REQUEST") -> str:
+    """A mail to ``ALIAS`` that invites it to an event of ``organizer``."""
+    return (
+        f"From: Ana <{organizer}>\r\nTo: {ALIAS}\r\nSubject: {subject}\r\n"
+        "Message-ID: <invitation@example.org>\r\nMIME-Version: 1.0\r\n"
+        f"Content-Type: text/calendar; charset=utf-8; method={method}\r\n\r\n"
+        f"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:{method}\r\nBEGIN:VEVENT\r\n"
+        "UID:e1@example.org\r\nSEQUENCE:3\r\nSUMMARY:Planning\r\n"
+        "DTSTART:20261214T100000Z\r\nDTEND:20261214T113000Z\r\n"
+        f"ORGANIZER;CN=Ana:mailto:{organizer}\r\n"
+        f"ATTENDEE;PARTSTAT=TENTATIVE:mailto:{ALIAS}\r\n"
+        "END:VEVENT\r\nEND:VCALENDAR\r\n"
+    )
+
+
+def test_an_invitation_is_answered_to_its_organizer_by_the_identity_invited(
+    composer: Composer, audited: Callable[[int], list[AuditRecord]], user: User
+) -> None:
+    organizer = stranger()
+    ref = composer.seed(invitation(organizer))
+    shown = composer.client.get(f"{MAIL}/messages/{ref}").json()["invite"]
+    assert (shown["answers_as"], shown["answered"]) == (ALIAS, "tentative")
+
+    url = f"{MAIL}/messages/{ref}/invite/answer"
+    click = {"answer": "accepted", "answer_id": str(uuid.uuid4())}
+    response = composer.client.post(url, json=click)
+    assert response.status_code == 202, response.text
+    composer.settled()
+    assert composer.follow(response.json()["send_id"])["state"] == "sent"
+
+    smtp = SmtpTestServer.from_env()
+    assert smtp is not None
+    [delivered] = smtp.delivered_to(organizer)
+    wire = parsed(delivered.raw)
+    assert (wire["From"], wire["To"]) == (f"Alias <{ALIAS}>", f"Ana <{organizer}>")
+    assert wire["Subject"] == "Accepted: Planning"
+    assert wire["In-Reply-To"] == "<invitation@example.org>"
+    assert wire.get_content_type() == "multipart/alternative"
+    said, reply = wire.iter_parts()
+    assert "Alias accepted this invitation." in cast("EmailMessage", said).get_content()
+    assert reply.get_content_type() == "text/calendar"
+    assert reply.get_param("method") == "REPLY"
+    calendar = cast("EmailMessage", reply).get_content().replace("\r\n ", "")
+    for line in ("METHOD:REPLY", "UID:e1@example.org", "SEQUENCE:3"):
+        assert line in calendar.splitlines()
+    assert f'ATTENDEE;PARTSTAT=ACCEPTED;CN="Alias":mailto:{ALIAS}' in calendar.splitlines()
+    assert "\\Answered" in composer.contents("INBOX")[0].flags
+    assert len(composer.contents("Sent")) == 1
+    [record] = [r for r in audited(user.id) if r.detail.get("delivery") == "sent"]
+    assert (record.actor, record.action, record.detail["to"]) == ("user", "send", [organizer])
+
+    # The same click again is the send it made; a change of mind is another message.
+    again = composer.client.post(url, json=click)
+    assert again.json()["send_id"] == response.json()["send_id"]
+    changed = composer.client.post(url, json={"answer": "declined", "answer_id": str(uuid.uuid4())})
+    assert changed.status_code == 202, changed.text
+    composer.settled()
+    subjects = [parsed(m.raw)["Subject"] for m in smtp.delivered_to(organizer)]
+    assert sorted(subjects) == ["Accepted: Planning", "Declined: Planning"]
+
+
+def test_what_takes_no_answer_is_refused_and_sends_nothing(composer: Composer) -> None:
+    organizer = stranger()
+    cancelled = composer.seed(invitation(organizer, method="CANCEL"))
+    own = composer.seed(invitation(ME))
+    plain = composer.seed(mime("Hello", sender=f"Ana <{organizer}>", to=ME))
+    click = {"answer": "accepted", "answer_id": str(uuid.uuid4())}
+    for ref in (cancelled, own, plain):
+        refused = composer.client.post(f"{MAIL}/messages/{ref}/invite/answer", json=click)
+        assert detail(refused) == (400, "invalid_argument")
+    for body in (
+        click | {"answer": "maybe"},
+        click | {"answer_id": "not an id"},
+        {"answer": "accepted"},
+        click | {"to": [organizer]},
+    ):
+        wrong = composer.client.post(f"{MAIL}/messages/{own}/invite/answer", json=body)
+        assert wrong.status_code == 422, body
+    composer.settled()
+    assert composer.contents("Sent") == []
+    smtp = SmtpTestServer.from_env()
+    assert smtp is not None
+    assert smtp.delivered_to(organizer) == []

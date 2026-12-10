@@ -452,7 +452,9 @@ class MessageDetail(BaseModel):
             loadable_remote_images=view.loadable_remote_images or 0,
             attachments=[MessagePart.of(info) for info in view.attachments],
             calendar=None if view.calendar is None else MessagePart.of(view.calendar),
-            invite=None if view.invite is None else InviteInfo.of(view.invite, zone),
+            invite=None
+            if view.invite is None
+            else InviteInfo.of(view.invite, view.answers_invite, zone),
             headers=HeaderInfo.model_validate(view.headers),
             sender_mismatch=view.sender_mismatch,
             sent_to=view.sent_to,

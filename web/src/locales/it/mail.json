@@ -523,7 +523,22 @@
       "tentative": "{{name}} forse parteciperà.",
       "declined": "{{name}} ha rifiutato.",
       "none": "{{name}} ha risposto."
-    }
+    },
+    "yourAnswer": "La tua risposta",
+    "answer": {
+      "accepted": "Accetta",
+      "tentative": "Forse",
+      "declined": "Rifiuta"
+    },
+    "answersAs": "La risposta va all'organizzatore per email, da {{address}}. Non viene aggiunta a un calendario.",
+    "sending": "Invio della risposta…",
+    "sent": {
+      "accepted": "Hai accettato. L'organizzatore è stato avvisato.",
+      "tentative": "Hai risposto forse. L'organizzatore è stato avvisato.",
+      "declined": "Hai rifiutato. L'organizzatore è stato avvisato."
+    },
+    "notSent": "La risposta non è stata inviata.",
+    "unknown": "Non è possibile confermare l'invio della risposta. Controlla in Inviati prima di rispondere di nuovo."
   },
   "attachments": {
     "label": "Allegati",

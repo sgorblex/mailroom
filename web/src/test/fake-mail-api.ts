@@ -90,6 +90,8 @@ export interface FakeMailState {
   importRefusal?: string
   /** The refs of the drafts sent as a test, in order. */
   tested?: string[]
+  /** The answers to invitations posted, in order. */
+  invitesAnswered?: { ref: string; answer: string; answer_id: string }[]
   /** `false`: the server lacks UIDPLUS. */
   autosave?: boolean
   /**
@@ -658,8 +660,12 @@ function importAnswer(state: FakeMailState, mode: string, form: FormData): Respo
 /** `POST /drafts/{ref}/test`: a send to the default identity, the draft left where it is. */
 function testAnswer(state: FakeMailState, draft: Draft): Response {
   const to = defaultIdentity(state, draft.account) ?? `me@${String(draft.account)}.example`
-  const key = `test-${String(nextUid++)}`
   state.tested = [...(state.tested ?? []), draft.ref]
+  return json(202, { send_id: startedSend(state, `test-${String(nextUid++)}`), to })
+}
+
+/** A send of no draft, under `key`, that ends as `sendOutcome` says: its id. */
+function startedSend(state: FakeMailState, key: string): string {
   state.sends ??= {}
   const outcome = state.sendOutcome ?? { state: 'sent' }
   state.sends[key] = {
@@ -673,7 +679,7 @@ function testAnswer(state: FakeMailState, draft: Draft): Response {
     ...outcome,
     polls: state.sendingPolls ?? 0,
   }
-  return json(202, { send_id: `send-${key}`, to })
+  return `send-${key}`
 }
 
 function prefillAnswer(state: FakeMailState, body: { ref: string; mode: string; quote?: string }): Response {
@@ -1751,6 +1757,16 @@ export function stubMailApi(state: FakeMailState): Mock {
         return refuse(400, 'unsubscribe_not_signed')
       }
       return json(200, { outcome: 'ok', status: 200, list_id: view.headers.mailing_list?.id ?? null })
+    }
+    match = /^\/api\/v1\/mail\/messages\/([^/]+)\/invite\/answer$/.exec(path)
+    if (match !== null && init?.method === 'POST') {
+      const ref = decodeURIComponent(match[1] ?? '')
+      const body = JSON.parse(init.body as string) as { answer: string; answer_id: string }
+      if (state.views[ref]?.invite?.answers_as == null) {
+        return refuse(400, 'invalid_argument')
+      }
+      state.invitesAnswered = [...(state.invitesAnswered ?? []), { ref, ...body }]
+      return json(202, { send_id: startedSend(state, body.answer_id) })
     }
     if (path === '/api/v1/mail/search') {
       const found = state.searchResult ?? { messages: [], next_cursor: null, failures: [] }

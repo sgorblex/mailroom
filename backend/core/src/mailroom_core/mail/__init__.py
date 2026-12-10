@@ -53,6 +53,7 @@ from mailroom_core.mail.compose import (
     Envelope,
     MessageInput,
     OutgoingAttachment,
+    OutgoingCalendar,
     compose,
     draft_answers,
     draft_designed,
@@ -165,6 +166,7 @@ from mailroom_core.mail.index import (
     indexed_messages,
     plan_index,
 )
+from mailroom_core.mail.invite_answer import MAX_COMMENT_CHARS, invite_answer, read_invite
 from mailroom_core.mail.invites import (
     Answer,
     Frequency,
@@ -372,6 +374,7 @@ __all__ = [
     "MAIL_ERROR_CODES",
     "MAX_ADDRESSES",
     "MAX_BODY_BYTES",
+    "MAX_COMMENT_CHARS",
     "MAX_DRAFT_BYTES",
     "MAX_DRAFT_HTML_BYTES",
     "MAX_FOLDER_DEPTH",
@@ -476,6 +479,7 @@ __all__ = [
     "OrganizeResult",
     "Original",
     "OutgoingAttachment",
+    "OutgoingCalendar",
     "Page",
     "PageFailure",
     "ParsedMessage",
@@ -580,6 +584,7 @@ __all__ = [
     "import_html",
     "incoming_message",
     "indexed_messages",
+    "invite_answer",
     "is_own_draft",
     "is_text_type",
     "junk_messages",
@@ -622,6 +627,7 @@ __all__ = [
     "read_attachment",
     "read_draft",
     "read_folders",
+    "read_invite",
     "read_message",
     "read_page",
     "read_source",

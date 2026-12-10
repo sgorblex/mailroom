@@ -75,6 +75,7 @@ if TYPE_CHECKING:
     from mailroom_core.config import AccountConfig
     from mailroom_core.crypto import SecretsSubkey
     from mailroom_core.mail import (
+        Answer,
         AttachmentSource,
         Authoriser,
         Draft,
@@ -778,6 +779,71 @@ def send_reply(
         )
 
     return _dispatch(ctx, user_id, accounts, account, origin, build, on=used)
+
+
+def _invite_answer(
+    ctx: AppContext,
+    user_id: int,
+    ref: str,
+    answer: Answer,
+    comment: str,
+    origin: Origin,
+    key: Callable[[int], str] | None = None,
+) -> tuple[_Accounts, AccountConfig, Callable[[MailConnections], _Outgoing]]:
+    """The answer to the invitation in the message ``ref``, for ``_admit`` or ``_dispatch``, with
+    what they take beside it: it marks the message ``\\Answered`` once delivered, as a reply
+    does. ``key`` makes the send's key from its account."""
+    accounts = _accounts(ctx, user_id)
+    original_ref = _message_ref(ctx, user_id, accounts, ref)
+    account, _used = _written(ctx, user_id, accounts, original_ref.account, [ref])
+
+    def build(connections: MailConnections) -> _Outgoing:
+        invite = core.read_invite(connections, original_ref)
+        original = core.original_message(connections, original_ref)
+        message = core.invite_answer(account, original, invite, answer, comment=comment)
+
+        def mark(settling: MailConnections, _filed: bool) -> tuple[gate.SendNote, ...]:
+            note = gate.mark_original(settling, original_ref, _sending(ctx, user_id, origin).note)
+            return () if note is None else (note,)
+
+        return _Outgoing(
+            replace(message, subject=_subject_cut(message.subject), answers=ref),
+            None,
+            None if key is None else key(account.id),
+            mark,
+            lambda _filed: (gate.ORIGINAL_NOT_MARKED,),
+            (original_ref,),
+            original_ref,
+        )
+
+    return accounts, account, build
+
+
+def answer_invite(
+    ctx: AppContext, user_id: int, ref: str, answer: Answer, answer_id: str, *, origin: Origin = WEB
+) -> SendView:
+    """Sends the user's ``answer`` to the invitation in the message ``ref`` to its organizer,
+    through the gate, and answers once it is admitted (follow it with ``read_send``). Its key is
+    the client's ``answer_id``, one per click: a retry of that click answers the send it made,
+    while another click, the same answer or another, is another message."""
+    accounts, account, build = _invite_answer(
+        ctx, user_id, ref, answer, "", origin, lambda account_id: f"invite/{account_id}/{answer_id}"
+    )
+    started = _admit(
+        ctx, user_id, accounts, account, origin, build, by="user", confirm_resend=False
+    )
+    if isinstance(started, gate.Drafted):  # the user's own send is never only drafted
+        raise mail_refusal("invalid_argument", MESSAGES["invalid_argument"])
+    return started
+
+
+def send_invite_answer(
+    ctx: AppContext, user_id: int, ref: str, answer: Answer, *, comment: str = "", origin: Origin
+) -> Dispatched:
+    """An agent's ``answer`` to the invitation in the message ``ref``, with a ``comment`` for the
+    organizer, as far as the account's send mode lets it."""
+    accounts, account, build = _invite_answer(ctx, user_id, ref, answer, comment, origin)
+    return _dispatch(ctx, user_id, accounts, account, origin, build, on=[account.id])
 
 
 def send_forward(

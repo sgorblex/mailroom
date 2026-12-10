@@ -14,6 +14,9 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from mailroom_core.mail._mime import decode_bytes
 from mailroom_core.mail.download import part_content
+from mailroom_core.mail.errors import MailError
+from mailroom_core.mail.identity import Addressed, from_identity
+from mailroom_core.mail.recipients import Mailbox, deliverable_address
 from mailroom_core.render import Address, clean_header, format_addresses, format_date
 
 if TYPE_CHECKING:
@@ -21,6 +24,7 @@ if TYPE_CHECKING:
 
     from imapclient import IMAPClient
 
+    from mailroom_core.config import AccountConfig
     from mailroom_core.mail.structure import MimePart, Structure
 
 MAX_INVITE_BYTES: Final = 256 * 1024
@@ -41,6 +45,8 @@ _DURATION: Final = re.compile(
     r"\+?P(?:(\d{1,4})W|(?:(\d{1,5})D)?(?:T(?:(\d{1,5})H)?(?:(\d{1,6})M)?(?:(\d{1,7})S)?)?)",
     re.ASCII,
 )
+_UID: Final = re.compile(r"[^\x00-\x1f\x7f]{1,1000}")
+"""A UID an answer can repeat on one line."""
 _ZONE: Final = re.compile(r"[A-Za-z0-9_+/-]{1,64}")
 _WEEKDAY: Final = re.compile(r"([+-]?[1-5])(MO|TU|WE|TH|FR|SA|SU)")
 _WEEKDAYS: Final = ("MO", "TU", "WE", "TH", "FR", "SA", "SU")
@@ -434,6 +440,40 @@ def fetch_invite(client: IMAPClient, uid: int, structure: Structure) -> Invite |
     if len(data) > MAX_INVITE_BYTES:
         return None
     return parse_invite(decode_bytes(data, part.charset or "utf-8"))
+
+
+def organizer_address(invite: Invite) -> str | None:
+    """Where an answer to `invite` goes; None when it takes none: it asks for none, is cancelled,
+    or lacks what an answer must name (an answer about one date of a series that cannot be read
+    would be taken for the whole series)."""
+    if (
+        invite.method != "request"
+        or invite.cancelled
+        or invite.organizer is None
+        or not _UID.fullmatch(invite.uid)
+        or (invite.one_of_series and invite.occurrence is None)
+    ):
+        return None
+    try:
+        return deliverable_address(invite.organizer.address)
+    except MailError:
+        return None
+
+
+def answering_identity(
+    account: AccountConfig, invite: Invite, addressed: Addressed
+) -> Mailbox | None:
+    """The account's identity that answers `invite`: the one invited, else the one its message
+    was sent to, else the default. None when it takes no answer, or the account organizes it."""
+    organizer = organizer_address(invite)
+    identities = {identity.address.lower() for identity in account.identities}
+    if organizer is None or organizer in identities:
+        return None
+    invited = next(
+        (p.address for p in invite.people if p.address.lower() in identities),
+        None,
+    )
+    return from_identity(account, invited, addressed)
 
 
 def moment_in(moment: datetime, time_zone: str) -> datetime:

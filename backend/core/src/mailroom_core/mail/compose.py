@@ -79,6 +79,15 @@ class OutgoingAttachment:
     record then names it, as it never does what came from mail."""
 
 
+@dataclass(frozen=True, slots=True)
+class OutgoingCalendar:
+    """An iCalendar object a message carries as an alternative to its text (iMIP, RFC 6047)."""
+
+    method: str
+    """Its METHOD, which the part's Content-Type repeats: `REPLY`."""
+    content: str
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class MessageInput:
     """What a message is composed from: identity, recipients, subject, text or HTML, and
@@ -106,6 +115,8 @@ class MessageInput:
     auto_replied: bool = False
     """Marks an automatic reply (`Auto-Submitted: auto-replied`, RFC 3834), which no other
     responder answers."""
+    calendar: OutgoingCalendar | None = None
+    """Beside a plain-text body only."""
     designed: tuple[tuple[str, int], ...] | None = None
     """On a draft imported as built (`mail.designed`): what its import changed, by kind and
     count, which its marker keeps for the checks."""
@@ -274,6 +285,14 @@ def _body(message: MessageInput) -> bytes:
     body = EmailMessage(policy=_POLICY)
     if message.html is None:
         body.set_content(well_formed(message.text), charset="utf-8", cte="quoted-printable")
+        if message.calendar is not None:
+            body.add_alternative(
+                message.calendar.content,
+                subtype="calendar",
+                charset="utf-8",
+                cte="base64",
+                params={"method": message.calendar.method},
+            )
     else:
         _html_body(body, message.html, message)
     for attachment in message.attachments:

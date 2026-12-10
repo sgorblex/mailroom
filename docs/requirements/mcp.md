@@ -106,7 +106,7 @@ both accounts. Repeating a move cut short copies nothing twice.
 The `mail_draft` and `mail_send` tools write mail, over the same service functions and the same
 send gate as the web client ([`mail-client.md`](mail-client.md), *Slice C*). `draft_create`,
 `draft_update` and `draft_delete` keep drafts in the account's Drafts folder. `message_send`,
-`message_reply`, `message_forward` and `draft_send` send, each as far as the account's
+`message_reply`, `message_forward`, `invite_answer` and `draft_send` send, each as far as the account's
 [send mode](../GLOSSARY.md) lets an agent: `off` refuses them (and the draft tools), `drafts`
 saves what they would send as a draft, `approval` sends only if every recipient is
 auto-approved and otherwise saves the whole message as a draft (nobody gets it), `direct` sends. The result says plainly which happened (sent,
@@ -128,7 +128,9 @@ name inside the envelope; `draft_update` refuses such a draft (import it again).
 from below the text and above a quote, in text and in HTML; `include_signature: false` leaves it
 out. A draft or a reply takes its recipients and
 quoted text from a message the agent read, so the server instructions name `message_read` as
-where refs come from. The hourly send limit and the recipient cap apply to every send.
+where refs come from. `invite_answer` answers the [calendar invitation](mail-client.md#calendar-invitations) of a
+message (`accepted`, `tentative` or `declined`, with an optional `comment` of at most 2000
+characters) to its organizer alone, only as the user said to. The hourly send limit and the recipient cap apply to every send.
 `accounts_list` also lists each account's `identities` (the addresses it can send as, and the
 default), and both it and `folders_list` are served with these groups. An agent never gets the
 human's override of the send mode: only the web *Send* does.
@@ -253,7 +255,7 @@ service sees only what is in it:
 | `mail_transfer` (preview, off) | `messages_move_to_account(refs, account_id, folder)`, `messages_move_to_account_for_good(refs, account_id, folder)` | destructive, openWorld |
 | `mail_draft` (stable, on) | `draft_create`, `draft_import` | openWorld |
 | | `draft_update`, `draft_delete` | destructive, openWorld |
-| `mail_send` (stable, on) | `message_send`, `message_reply`, `message_forward`, `draft_send` | destructive, openWorld |
+| `mail_send` (stable, on) | `message_send`, `message_reply`, `message_forward`, `invite_answer(ref, answer, comment?)`, `draft_send` | destructive, openWorld |
 | `mail_folders` (stable, on) | `folder_create(account_id, parent, name)`, `folder_rename(account_id, folder, parent, name)` | openWorld |
 | | `folder_delete(account_id, folder, messages)` | destructive, openWorld |
 | `audit_read` (stable, on) | `audit_list(cursor?, limit?, account_id?, action?, actor?, result?, client_id?, grant_id?, token_id?)`: the user's audit trail, newest first, the addresses and `Message-ID` in the envelope | readOnly, idempotent |

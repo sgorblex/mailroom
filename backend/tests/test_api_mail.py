@@ -833,6 +833,9 @@ def test_a_message_reads_with_the_invitation_it_carries(
         ],
         "people_count": 2,
         "cancelled": False,
+        # No identity of the account was invited by name, so the default one answers.
+        "answers_as": "work@example.org",
+        "answered": None,
     }
     todo = mailbox.get(f"/messages/{plain}")
     assert (todo["calendar"]["part"], todo["invite"]) == ("2", None)

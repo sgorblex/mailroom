@@ -297,6 +297,11 @@ expands no recurrence rule but a time zone's yearly one, around the one date ask
 in UTC by its zone's IANA name, else by the message's VTIMEZONE (Outlook names zones as Windows
 does); in neither, it is None.
 
+`invite_answer` composes the answer to one (`read_invite`): a message to its organizer from
+`answering_identity` with an `OutgoingCalendar`, the iCalendar REPLY a `MessageInput` carries beside
+its plain text, which the host sends through the gate as any other. `MessageView.answers_invite` is
+that identity, None when the invitation takes no answer.
+
 ### Folder changes
 
 `mailroom_core.mail.changes` reads what a host keeping its own copy of a folder needs, under

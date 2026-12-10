@@ -122,7 +122,10 @@ export type MessagePage = Omit<z.infer<typeof messagePageSchema>, 'conversations
 const partSchema = z.object({ part: z.string(), name: z.string(), type: z.string(), size: z.number() })
 export type MessagePart = z.infer<typeof partSchema>
 
-const invitePersonSchema = addressSchema.extend({ answer: z.enum(['accepted', 'tentative', 'declined']).nullable() })
+const inviteAnswerSchema = z.enum(['accepted', 'tentative', 'declined'])
+export type InviteAnswer = z.infer<typeof inviteAnswerSchema>
+
+const invitePersonSchema = addressSchema.extend({ answer: inviteAnswerSchema.nullable() })
 export type InvitePerson = z.infer<typeof invitePersonSchema>
 
 /** The event a message invites to, cancels or answers: the sender's words. */
@@ -143,6 +146,10 @@ const inviteSchema = z.object({
   people: z.array(invitePersonSchema),
   people_count: z.number().int().nonnegative(),
   cancelled: z.boolean(),
+  /** The identity `answerInvite` answers from; null when it takes no answer. */
+  answers_as: z.string().nullable(),
+  /** What that identity answered, as the sender had it: not an answer sent since. */
+  answered: inviteAnswerSchema.nullable(),
 })
 export type Invite = z.infer<typeof inviteSchema>
 
@@ -1346,6 +1353,18 @@ export async function draftFindings(ref: string, signal?: AbortSignal): Promise<
  */
 export function sendTest(ref: string, testId: string): Promise<{ send_id: string; to: string }> {
   return apiPostJson(`${draftPath(ref)}/test`, { test_id: testId }, { schema: z.object({ send_id: z.string(), to: z.string() }) })
+}
+
+/**
+ * Mails the user's answer to the invitation in the message `ref` to its organizer. `answerId` is
+ * one per click: the same one again answers the send it made.
+ */
+export function answerInvite(ref: string, answer: InviteAnswer, answerId: string): Promise<{ send_id: string }> {
+  return apiPostJson(
+    `${base}/messages/${encodeURIComponent(ref)}/invite/answer`,
+    { answer, answer_id: answerId },
+    { schema: z.object({ send_id: z.string() }) },
+  )
 }
 
 /** Send later: the draft `ref` held for the worker to send at `sendAt`, which must still be to come. */

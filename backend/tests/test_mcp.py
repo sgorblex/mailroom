@@ -331,6 +331,7 @@ ANNOTATIONS = {
     "message_send": (False, True, False, True),
     "message_reply": (False, True, False, True),
     "message_forward": (False, True, False, True),
+    "invite_answer": (False, True, False, True),
     "draft_send": (False, True, False, True),
     "audit_list": (True, False, True, False),
 }
@@ -2050,6 +2051,7 @@ def test_the_write_groups_are_registered_stable_and_enveloped(mcp: Mcp, token: s
     names = {tool["name"] for tool in mcp.tools(token)}
     assert {"draft_create", "draft_update", "draft_import", "draft_delete"} <= names
     assert {"message_send", "message_reply", "message_forward", "draft_send"} <= names
+    assert "invite_answer" in names
     tools = {tool["name"]: tool for tool in mcp.tools(token)}
     properties = tools["message_send"]["inputSchema"]["properties"]
     assert "from" in properties
@@ -2198,6 +2200,7 @@ def test_refs_outside_drafts_and_accounts_with_sending_off_are_refused(
         ("message_send", {"to": [stranger()], "subject": "s", "text": "t"}),
         ("message_reply", {"ref": inbox, "text": "t"}),
         ("message_forward", {"ref": inbox, "to": [stranger()]}),
+        ("invite_answer", {"ref": inbox, "answer": "accepted"}),
         ("draft_send", {"ref": held}),
     ):
         refusal = mcp.error(token, tool, **arguments)
@@ -2856,6 +2859,7 @@ def test_refs_of_unknown_accounts_are_not_found_by_the_write_tools(
         ("draft_send", {"ref": unknown}),
         ("message_reply", {"ref": unknown, "text": "x"}),
         ("message_forward", {"ref": unknown, "to": [stranger()]}),
+        ("invite_answer", {"ref": unknown, "answer": "accepted"}),
         ("draft_create", {"reply_to": unknown, "text": "x"}),
         ("draft_create", {"text": "x", "attachments": attached}),
         ("message_send", {"subject": "s", "text": "x", "attachments": attached}),
@@ -2942,6 +2946,7 @@ def test_a_direct_send_that_timed_out_is_not_confirmed(
         ("send_message", "message_send", {"to": [stranger()], "subject": "s", "text": "t"}),
         ("send_reply", "message_reply", {"ref": ref, "text": "t"}),
         ("send_forward", "message_forward", {"ref": ref, "to": [stranger()]}),
+        ("send_invite_answer", "invite_answer", {"ref": ref, "answer": "accepted"}),
     ):
         monkeypatch.setattr(mail_service, service_call, refused("timeout"))
         assert mcp.text(token, tool, **arguments) == mail_send.UNCONFIRMED, tool
@@ -3106,6 +3111,48 @@ def test_a_forward_draft_an_agent_updates_still_marks_the_original_once_sent(
         time.sleep(0.05)
     assert view.state == "sent"
     assert "$Forwarded" in writer.contents("INBOX")[0].flags
+
+
+def test_an_invitation_is_answered_or_the_answer_held_as_a_draft_that_still_carries_it(
+    mcp: Mcp, token: str, writer: Writer, ctx: AppContext, user: User, smtp_server: Any
+) -> None:
+    ana = stranger()
+    writer.mail.seed(
+        writer.login,
+        f"From: Ana <{ana}>\r\nTo: {writer.me}\r\nSubject: Invitation\r\nMIME-Version: 1.0\r\n"
+        "Content-Type: text/calendar; charset=utf-8; method=REQUEST\r\n\r\n"
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\n"
+        "UID:e1@example.org\r\nSUMMARY:Planning\r\nDTSTART:20261214T100000Z\r\n"
+        f"ORGANIZER:mailto:{ana}\r\nATTENDEE:mailto:{writer.me}\r\n"
+        "END:VEVENT\r\nEND:VCALENDAR\r\n",
+    )
+    ref = inbox_ref(mcp, token)
+    sent = mcp.text(token, "invite_answer", ref=ref, answer="tentative", comment="Maybe late")
+    assert "Sent" in sent
+    assert ana in sent
+    [delivered] = smtp_server.delivered_to(ana)
+    said, reply = parsed(delivered.raw).iter_parts()
+    assert "Maybe late" in said.get_content()
+    assert "PARTSTAT=TENTATIVE" in reply.get_content()
+    assert "COMMENT:Maybe late" in reply.get_content()
+    assert "\\Answered" in writer.contents("INBOX")[0].flags
+
+    set_mode(ctx, user, "drafts")
+    drafted = mcp.text(token, "invite_answer", ref=ref, answer="declined")
+    found = re.search(r"Draft: ([\w-]{20,})\.$", drafted)
+    assert found, drafted
+    assert len(smtp_server.delivered_to(ana)) == 1
+    view = mail_service.send_draft(ctx, user.id, found.group(1), by="user")
+    for _ in range(300):
+        view = mail_service.read_send(ctx, user.id, view.send_id)
+        if view.settled:
+            break
+        time.sleep(0.05)
+    assert view.state == "sent"
+    _first, second = smtp_server.delivered_to(ana)
+    _said, reply = parsed(second.raw).iter_parts()
+    assert reply.get_param("method") == "REPLY"
+    assert "PARTSTAT=DECLINED" in reply.get_content()
 
 
 @pytest.mark.parametrize("state", ["sending", "unknown", "sent"])
