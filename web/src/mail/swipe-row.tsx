@@ -4,7 +4,6 @@ import { Ellipsis, type LucideIcon } from 'lucide-react'
 
 import type { Appearance } from '@/api/auth.ts'
 import type { MessageItem } from '@/api/mail.ts'
-import { useAccountHandled } from '@/accounts/accounts-context.ts'
 import { useAppearance } from '@/auth/auth-context.ts'
 import { matchesMedia, REDUCED_MOTION_QUERY, TOUCH_QUERY, useMediaQuery } from '@/lib/media-query.ts'
 import { cn } from '@/lib/utils.ts'
@@ -146,11 +145,10 @@ export function SwipeRow({
     muting,
     snoozing,
   }
-  const handledIsStar = useAccountHandled()(message.account_id).kind === 'star'
-  const items = rowActions(row_actions, context, handledIsStar)
+  const items = rowActions(row_actions, context)
   // No tooltip on a touch screen to say why one is greyed out: one that cannot run here is left out.
   const inReach = touch
-    ? rowActions(touch_row_actions, context, handledIsStar).filter((action) => unavailableReason(action, context) === null)
+    ? rowActions(touch_row_actions, context).filter((action) => unavailableReason(action, context) === null)
     : []
   const [revealed, setRevealed] = useState(false)
   const closeActions = (): void => {

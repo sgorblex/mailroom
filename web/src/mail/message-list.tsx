@@ -812,7 +812,15 @@ function MessageRow({
           <Bookmark role="img" aria-label={t('list.handled')} className="size-3 shrink-0 self-center fill-current text-primary group-has-[[data-touch-row-actions]_[data-row-action=handled]]/row:sr-only" />
         )}
         {flags.flagged && (
-          <Star role="img" aria-label={t('list.flagged')} className="size-3 shrink-0 self-center fill-current text-star group-has-[[data-touch-row-actions]_[data-row-action=star]]/row:sr-only" />
+          <Star
+            role="img"
+            aria-label={t('list.flagged')}
+            className={cn(
+              'size-3 shrink-0 self-center fill-current text-star group-has-[[data-touch-row-actions]_[data-row-action=star]]/row:sr-only',
+              // Where the star is the Handled mark, the Handled button says it as well.
+              handledMark.kind === 'star' && 'group-has-[[data-touch-row-actions]_[data-row-action=handled]]/row:sr-only',
+            )}
+          />
         )}
         {/* Under the row's actions, if any, while they show: none of it shows past their edge, though
             a screen reader still reads it. */}

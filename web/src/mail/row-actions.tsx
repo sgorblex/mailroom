@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils.ts'
 
 import { unavailableReason, type ActionContext, type MailAction } from './action-registry.ts'
 import { MAIL_NS } from './i18n.ts'
-import { useTriage } from './triage-context.ts'
+import { isHandled, useTriage } from './triage-context.ts'
 
 /**
  * The actions the user chose for message rows, on this message alone, whatever is selected or open.
@@ -132,7 +132,7 @@ function RowActionButton({
 }): ReactElement {
   const { t } = useTranslation(MAIL_NS)
   const { busy, flagsOf } = useTriage()
-  const handledIsStar = useAccountHandled()(message.account_id).kind === 'star'
+  const handledMark = useAccountHandled()(message.account_id)
   const flags = flagsOf(message)
   const label = t(action.label(context))
   const reason = unavailableReason(action, context)
@@ -141,10 +141,13 @@ function RowActionButton({
     action.id === 'star'
       ? { name: t('triage.star'), pressed: flags.flagged, icon: Star, set: 'fill-current text-star' }
       : action.id === 'handled'
-        ? { name: t('list.handled'), pressed: flags.handled, icon: Bookmark, set: 'fill-current text-primary' }
+        ? { name: t('list.handled'), pressed: isHandled(flags, handledMark), icon: Bookmark, set: 'fill-current text-primary' }
         : null
-  // The tooltip says what a click does.
-  const title = action.id === 'star' && handledIsStar ? t('triage.starIsHandled', { action: label }) : label
+  // The tooltip says what a click does, the other button's mark too where the two are one.
+  const title =
+    toggle !== null && handledMark.kind === 'star'
+      ? t(action.id === 'star' ? 'triage.starIsHandled' : 'triage.handledIsStar', { action: label })
+      : label
   return (
     <Button
       data-row-action={action.id}

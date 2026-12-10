@@ -65,7 +65,7 @@ describe('AppearanceSettings', () => {
     expect(screen.getByRole('group', { name: 'Swipe actions' })).toHaveAccessibleDescription(
       /Default: Move to Trash to the left, Archive to the right$/,
     )
-    expect(screen.getByRole('group', { name: 'Row actions' })).toHaveAccessibleDescription(/Default: Star, Handled$/)
+    expect(screen.getByRole('group', { name: 'Row actions with a mouse' })).toHaveAccessibleDescription(/Default: Star, Handled$/)
   })
 
   it('names every accent', () => {
@@ -181,7 +181,7 @@ describe('AppearanceSettings', () => {
   it('saves the actions a row shows, three at most', async () => {
     const fetchMock = stubApi(200)
     renderSignedIn(<AppearanceSettings />, ALICE)
-    const group = within(screen.getByRole('group', { name: 'Row actions' }))
+    const group = within(screen.getByRole('group', { name: 'Row actions with a mouse' }))
     expect(group.getByRole('checkbox', { name: 'Star' })).toBeChecked()
     expect(group.getByRole('checkbox', { name: 'Handled' })).toBeChecked()
 
@@ -198,7 +198,7 @@ describe('AppearanceSettings', () => {
   it('saves the buttons a row shows on a touch screen, two at most', async () => {
     const fetchMock = stubApi(200)
     renderSignedIn(<AppearanceSettings />, ALICE)
-    const group = within(screen.getByRole('group', { name: 'Buttons on touch screens' }))
+    const group = within(screen.getByRole('group', { name: 'Row actions on a touch screen' }))
     expect(group.getByRole('checkbox', { name: 'Handled' })).toBeChecked()
 
     await userEvent.click(group.getByRole('checkbox', { name: 'Star' }))
