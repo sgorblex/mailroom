@@ -7,7 +7,7 @@ import { askRefresh, refreshRunning, type RefreshScope } from '@/api/mail.ts'
 
 import { MAIL_NS } from './i18n.ts'
 import { ACCOUNT_NOT_FOUND, mailErrorMessage } from './messages.ts'
-import { messagesKey } from './queries.ts'
+import { messagesKey, QUICK_VIEWS_KEY } from './queries.ts'
 import { RefreshContext } from './refresh-context.ts'
 import { useToast } from './toast-context.ts'
 
@@ -81,6 +81,8 @@ export function RefreshProvider({
     const { signal } = controller
     current.current = controller
     setRunning(source)
+    // One edited on another device applies from here.
+    void queryClient.invalidateQueries({ queryKey: QUICK_VIEWS_KEY })
     const run = async (): Promise<void> => {
       try {
         const refreshId = await askRefresh(latest.current.scope, signal)

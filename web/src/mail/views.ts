@@ -305,3 +305,8 @@ export function viewScopes(
     delimiter: delimiter(id),
   }))
 }
+
+/** Whether `sources` names the folder `folder` of `account`. */
+export function namesFolder(sources: readonly ViewSource[], account: AccountId, folder: string): boolean {
+  return sources.some((source) => source.account_id === account && isSameFolder(source.folder, folder))
+}

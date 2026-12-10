@@ -37,9 +37,9 @@ notifications](#desktop-notifications).
   a new search starts without them. A row the user changed so it no longer matches (opened, and
   so read, under *Unread*; unstarred under *Starred*) stays in place, live updates reading the
   list again too, until the folder, the search or the filters change; `j` and `k` go on from it.
-- **Default filter** of a folder or a saved view (*Default filter…* in its menu, off until set):
-  its list, and a search started there, show only what it matches, a removable chip above the
-  list saying so and how many it hides ([below](#default-filters)).
+- **Quick views** before the quick filters, which narrow them further: one button at a time on,
+  *All* (the list whole) or one of the user's, each a filter, an order or both under a name, made
+  with the + beside them ([below](#quick-views)). A folder or a view may open with one.
 - **Scheduled** below the views in the sidebar: the user's [scheduled sends](#send-later).
 - **Account switcher** at the top of the sidebar: a button with the account shown, its name and
   colour, opening a menu of the user's accounts (the ARIA menu pattern, the one shown checked).
@@ -79,7 +79,7 @@ notifications](#desktop-notifications).
   words; a refusal is said on that field). Each saved view's menu (its ⋯ button) edits a view of
   folders, its name, folders and search in the same dialog, or renames a search; moves it up or down, or deletes it (its mail
   stays). A view whose folders are all gone (deleted, or their account removed) says so in place
-  of its list and its quick filters, with *Edit view*.
+  of its list, its quick views and its quick filters, with *Edit view*.
 - **Conversations** in the list, when the user groups them (the Settings' *Conversations*, on by
   default; [below](#conversations)): a folder, search or view read from the index shows each
   conversation of several messages as one row, its latest message's, with its first writers in
@@ -179,8 +179,8 @@ whole width, edge to edge, under a **Mail header**: ☰ (*Folders*), the name of
 view, or *Search results*), *Search mail*, which shows the search form and puts the cursor in it
 (shown anyway while a search is, when it only puts the cursor there), *Compose*, and a *More
 options* menu with what stood above the list: *Select* (as a long press on a row), *Refresh*
-and *Import*. Under it only the quick filters remain, on one row scrolled sideways when it does
-not fit, and the rows take the rest of the screen, the one thing that scrolls: the page itself
+and *Import*. Under it only the quick views and the quick filters remain, on one row scrolled sideways when it
+does not fit, and the rows take the rest of the screen, the one thing that scrolls: the page itself
 does not. The header stays in view; below `md` it is the screen's only header, the app's giving way to it
 (the tab bar reaches the other pages), and from `md` it sticks under the app's. While a message
 or the composer takes the screen it hides too, so below `md` neither header shows then. ☰ opens
@@ -2935,53 +2935,6 @@ junk* and *All trash*, while some accounts' folders are read live, a notice offe
 switched on already, still being built, is named as such instead of offered, and the notice goes
 once nothing is read live.
 
-### Default filters
-
-A folder or a saved view may have a default filter: a line of the [search syntax](#search-syntax),
-criteria only (no `in:` or `account:`, and no words, which the index cannot answer), such as
-`-is:handled`, applied whenever its list opens. Off by default: without one the list is as
-before. Kept per user (`app.default_filter`: the user, an account and a folder path or a saved
-view, exactly one, and the line), each folder's or view's own; a folder's follows it renamed in
-Mailroom and goes with it deleted or with its account, as the [views'](#views) folders do (the
-same best-effort step, `folder_views_failed`); a view's goes with the view.
-
-- The web sets it from the folder's or the view's menu (*Default filter…*: the line, checked as
-  typed with the web's parser, *Save*, and *Clear filter* when one is set), or from a search shown
-  in a folder or a saved view (*Use as default filter*, the dialog filled with its terms). Built-in
-  views have none.
-- Above a list read under it, a chip says what it keeps and, for a folder or a view, how many it
-  hides (*Filter: Not handled · 12 hidden*): messages, or conversations when the list groups them
-  and reads the index; a folder off the index is counted on the mail server, each message alone,
-  as its live list shows them. The count ignores the quick filters (it is of the list without
-  them) and is read with the list, again when a minute old, at *Refresh* and after a bulk action,
-  not at each live update. When the default filters cannot be read, the list shows whole and
-  says so (*The default filter couldn't load*, with *Try again*). Removing the chip shows the whole list for this visit only (the
-  URL's `unfiltered`; another folder or view, then back, applies it again); the setting stays, and
-  *Apply the default filter* puts it back.
-- A search started in that folder or view keeps it (ANDed with the search's own terms: asking for
-  what it leaves out finds nothing, never a conflict), as do *Select all matching*'s count and
-  action there; a search of every account or every folder (*Search all mail*) and one in folders
-  picked have none.
-- A row that stops matching (marked Handled here, or on another device, a [live
-  update](#live-updates) reading the list again) stays where it was until the user leaves the
-  list, refreshes it ([*Refresh*](#index)) or a bulk action there ends (*Select all matching*),
-  whose rows go; a message moved away elsewhere stays so too. New mail that does not match is not
-  added. A row kept so no longer matches: *Select all matching* leaves it out of the selection and
-  of the rows it counts as loaded.
-- `GET /api/v1/mail/default-filters` gives `{"filters": [{"account_id", "folder", "view_id",
-  "query"}]}`, folders' first. `PUT /api/v1/mail/accounts/{id}/default-filter` `{"folder",
-  "query"}` and `PUT /api/v1/mail/views/{id}/default-filter` `{"query"}` set one, in place of the
-  one it had (a line that does not parse, names a scope, asks nothing or asks for words: 400
-  `invalid_argument`; an account or view not the user's: 404; past 500 of them: 400
-  `too_many_default_filters`); `DELETE` on the same paths (a folder's with `?folder=`) clears it,
-  `204` (an account or view not the user's: 404). `GET …/default-filter/hidden` (a folder's with `folder`, `subfolders`; both with
-  `group=thread`) gives `{"hidden"}`, 0 without one. The lists apply it when asked:
-  `default_filter=true` on [a folder's messages](#get-accountsaccount_idmessagesfolderinboxlimit25cursorsubfoldersfalse)
-  (read then as a search of it) and a view's, `"default_filter": true` in the body of `POST
-  /search`, `/messages/count` and `/messages/bulk` (the folder's, or the `view`'s), on those
-  routes whichever way they are reached, a token's included. The default-filter routes themselves
-  are cookie only, as the views; MCP has none.
-
 ### Quick views
 
 A view says which mail is listed; a quick view, how it is looked at: a name, a filter (a line of
@@ -2996,6 +2949,34 @@ folder chosen follows it renamed in Mailroom and goes with it deleted or with it
 with the view; a quick view limited to lists that are all gone is deleted, as nothing would offer
 it any more.
 
+- In the web, *All* and the quick views offered are buttons above the list; on a wide screen those
+  past the first four are in *More*, but the one on. The one chosen stays for this visit (the
+  URL's `quick`, an id or `all`), a search started there included; another list opens with its
+  default, or whole. *Search all mail* and a search in folders picked have no default, and are
+  offered those not limited to chosen lists.
+- The + opens the form: name, filter (checked as typed with the web's parser), sort, where it is
+  offered, and whether the list open then opens with it. *Save as quick view*, on a search
+  shown, opens it with the filter filled in (the search's terms and those of the quick view it is
+  under), and then the list searched with it. Each button's
+  menu (the ⋯ of the one on, a right click, a long press) edits it, makes it the *Default here* or
+  no longer, moves it left or right, or deletes it, once confirmed, naming the lists that open
+  with it. *Default quick view…*, in a folder's or a saved view's menu, chooses the list's.
+- Under the buttons, a line says what a filter keeps and how many messages it leaves out
+  (*Filter: Not handled · 12 hidden*; conversations when the list groups them and reads the
+  index), not counted for a search or a view by role. The count ignores the quick filters and is
+  read with the list, again when a minute old, at *Refresh* and after a bulk action, not at each
+  live update. The line says too when a list asked oldest first is not: it needs every folder in
+  the index. New mail arriving at the end of a list oldest first, past its first page, shows once
+  the list is refreshed. When the quick views cannot be read, the list shows whole and says so,
+  with *Try again*. One deleted or given another filter on another device is noticed when a list,
+  a count or an action is refused for it, and at *Refresh*: the quick views are read again, and a
+  list whose quick view is gone shows its default, or whole.
+- *Select all matching* counts and acts on what the quick view keeps. A row that stops matching
+  (marked Handled here, or on another device, a [live update](#live-updates) reading the list
+  again) stays where it was until the user leaves the list, refreshes it ([*Refresh*](#index)) or
+  a bulk action there ends, whose rows go; a message moved away elsewhere stays so too. New mail
+  that does not match is not added. A row kept so is left out of *Select all matching* and of the
+  rows it counts as loaded.
 - `GET /api/v1/mail/quick-views` gives `{"quick_views": [{"id", "name", "query", "order",
   "hidden", "places", "default_in"}]}` in the user's order: `query` the line or null, `order`
   `newest` or `oldest`, `hidden` any of `sender`, `preview`, `date`, `folder` (the account and

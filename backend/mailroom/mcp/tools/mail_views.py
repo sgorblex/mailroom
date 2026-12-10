@@ -150,8 +150,8 @@ def _search(call: ToolCall, db: Session, args: ViewMessagesArguments, query: Sea
 
 
 def _read(call: ToolCall, db: Session, args: ViewMessagesArguments) -> Page:
-    """The view's newest messages, as the REST view list reads them (no quick filter, no default
-    filter: an agent narrows with ``query``)."""
+    """The view's newest messages, as the REST view list reads them (no quick filter, no quick
+    view: an agent narrows with ``query``)."""
     view = saved_views.shown_view(db, call.user_id, args.view, subfolders=args.subfolders)
     role = view.role if isinstance(view, saved_views.RoleView) else None
     sources, query = (

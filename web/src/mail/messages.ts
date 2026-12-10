@@ -40,6 +40,12 @@ export function mailErrorMessage(t: TFunction, failure: unknown, fallback: strin
     if (code === undefined) {
       return fallback
     }
+    if (code === 'quick_view_changed') {
+      return t('quickViews.errors.changed')
+    }
+    if (code === 'quick_view_not_found') {
+      return t('quickViews.errors.gone')
+    }
     if (code in MAIL_CODES) {
       return mailCodeMessage(t, code, notFound, failure.message)
     }

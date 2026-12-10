@@ -5,9 +5,9 @@ import type { Account } from '@/api/accounts.ts'
 import { MAX_VIEW_FOLDERS, type ViewSource } from '@/api/mail.ts'
 import { ResponsiveDialog } from '@/components/ui/responsive-dialog.tsx'
 
-import { Buttons } from './folder-dialogs.tsx'
+import { Buttons } from './dialog-buttons.tsx'
 import { MAIL_NS } from './i18n.ts'
-import { FolderSourcesField } from './saved-views.tsx'
+import { FolderSourcesField } from './folder-sources.tsx'
 
 /**
  * *Search in*: folders of any of the accounts picked from their trees, an account's every folder

@@ -24,6 +24,7 @@ import { useMuting } from './mute-context.ts'
 import { useSnoozing } from './snooze-context.ts'
 import { addressLabel, formatListDate } from './format.ts'
 import { MAIL_NS } from './i18n.ts'
+import { noteQuickViewError } from './quick-views.ts'
 import { endMessageDrag, startMessageDrag } from './message-drag.ts'
 import { ACCOUNT_NOT_FOUND, folderName, mailCodeMessage, mailErrorMessage } from './messages.ts'
 import { keptRows, keptTail, withKept, type Kept, type Tail } from './list-tail.ts'
@@ -48,16 +49,16 @@ const READ_AHEAD = 10
 const HOVER_PREFETCH_MS = 100
 
 /**
- * A folder's messages or a search's, newest first, a page at a time, in a virtualised list (only
+ * A folder's messages or a search's, in the order it is read, a page at a time, in a virtualised list (only
  * the rows in view and a few around them are in the page): the next page is read, with the
  * cursor the last page gave, as the view nears the last row loaded. Mounted anew (by key) for each
  * source; its first page is kept a while (`LIST_KEPT`), shown again at once and read again behind
  * it. Each row names where it is: its account and folder in a search, its folder in a folder's
  * subfolders. A page grouped by conversation shows each one as a row (`listRow`), which actions
  * take whole. Invalidating its first page (`messagesKey`) reads the list again, keeping it on show
- * meanwhile: new rows come in at the top, and the rows loaded below it stay, as do the rows in
+ * meanwhile: new rows come in at their end, and the rows loaded below it stay, as do the rows in
  * view unless it was at the very top. Under quick filters, a row this screen changed so it no
- * longer matches stays too, until the source changes; under a default filter (`holdRows`), every
+ * longer matches stays too, until the source changes; under a quick view's filter (`holdRows`), every
  * row gone from the list read again stays, changed here or elsewhere, until the list is left,
  * refreshed (the Refresh button) or a bulk action here ends (`bulkActions`). A row kept is no longer
  * one the list matches: it is not among "all matching", nor selected with them.
@@ -80,7 +81,7 @@ export const MessageList = memo(function MessageList({
   searching: boolean
   /** Narrowed by quick filters: an empty list is no match, not an empty folder. */
   filtered?: boolean
-  /** Under a default filter: a row gone from a read of the list again stays until it is left or refreshed. */
+  /** Under a quick view's filter: a row gone from a read of the list again stays until it is left or refreshed. */
   holdRows?: boolean
   /** Read with its subfolders. */
   subfolders?: boolean
@@ -93,6 +94,10 @@ export const MessageList = memo(function MessageList({
   const { t } = useTranslation(MAIL_NS)
   const queryClient = useQueryClient()
   const first = useQuery(firstPageQuery(source, loadPage))
+  const failure = first.error
+  useEffect(() => {
+    noteQuickViewError(queryClient, failure)
+  }, [queryClient, failure])
   const [tail, setTail] = useState<Tail | null>(null)
   const [more, setMore] = useState<More>({ kind: 'idle' })
   const triage = useTriage()
@@ -290,6 +295,7 @@ export const MessageList = memo(function MessageList({
       setMore({ kind: 'idle' })
     } catch (error) {
       if (!signal.aborted) {
+        noteQuickViewError(queryClient, error)
         setMore({ kind: 'failed', message: mailErrorMessage(t, error, t('list.loadFailed'), ACCOUNT_NOT_FOUND) })
       }
     }

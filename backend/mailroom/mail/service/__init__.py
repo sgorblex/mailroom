@@ -22,11 +22,10 @@ matches), ``folder_writes`` (creating, renaming and deleting folders, marking on
 ``folders`` is the listing, re-exported here), ``compose`` (drafts with it), ``send``,
 ``scheduled`` (held sends, which the worker sends), ``snooze`` (snoozed messages, which the
 worker brings back), ``views`` (a view's messages, from the index only), ``hidden`` (what a
-list's default filter hides), ``refresh`` (the
-syncs of what a list reads, which the worker runs) and ``addresses`` (a
-recipient field's suggestions, from the index too), with what more than one of them uses in
-``_shared``. This facade re-exports what the front ends call, so they
-keep calling ``service.X``.
+quick view hides of a list), ``refresh`` (the syncs of what a list reads, which the worker runs)
+and ``addresses`` (a recipient field's suggestions, from the index too), with what more than one
+of them uses in ``_shared``. This facade re-exports what the front ends call, so they keep calling
+``service.X``.
 """
 
 from mailroom.mail.index.reads import Conversation, ConversationPage, IndexPage, ListedSummary

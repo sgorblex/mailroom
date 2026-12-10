@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from starlette.datastructures import MutableHeaders
 
 from mailroom.errors import Refusal
-from mailroom.mail import default_filters, filter_lines, quick_views, saved_views, service
+from mailroom.mail import filter_lines, quick_views, saved_views, service
 from mailroom.mail.search_syntax import ParsedSearch, SearchSyntaxError, combined, parse_search
 from mailroom_core.config import MAX_SAFE_INTEGER
 from mailroom_core.mail import SearchQuery, Source
@@ -22,7 +22,6 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session
     from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-    from mailroom.auth.users import BuiltInView
     from mailroom_core.render import Address, PartInfo
 
 _NO_STORE: Final = "private, no-store"
@@ -127,9 +126,6 @@ class MatchRequest(BaseModel):
     sources: FolderSources | None = None
     """Folders of any of the user's accounts searched together, in place of ``account`` and
     ``folder``; with ``subfolders``, each one's subfolders too (but ``*``'s)."""
-    default_filter: bool = False
-    """Apply the default filter of the folder searched (of the saved view, a search's
-    ``view``), if it has one; not over ``sources``, every account or every folder."""
     quick_view: Annotated[int, Field(ge=1, le=MAX_SAFE_INTEGER)] | None = None
     """One of the user's quick views: its filter, ANDed, and for a search its order."""
     quick_view_query: Annotated[str | None, Field(max_length=service.MAX_LINE)] = None
@@ -171,29 +167,14 @@ class MatchRequest(BaseModel):
             raise Refusal("invalid", "invalid_argument", _SCOPE_IN_LINE)
         return parsed.query(given.gmail_query)
 
-    def filtered_query(
-        self, db: Session, user_id: int, view: int | BuiltInView | None = None
-    ) -> SearchQuery:
-        """``query()``, with the filter of ``quick_view``, and with ``default_filter`` the default
-        filter of the folder searched, or of ``view`` (a search's) when it is a saved view's id."""
-        query = self.query()
+    def filtered_query(self, db: Session, user_id: int) -> SearchQuery:
+        """``query()``, with the filter of ``quick_view``."""
         chosen = quick_views.asked(db, user_id, self.quick_view)
-        if chosen is not None:
-            if (
-                "quick_view_query" in self.model_fields_set
-                and self.quick_view_query != chosen.query
-            ):
-                raise Refusal("conflict", "quick_view_changed", _QUICK_VIEW_CHANGED)
-            query = filter_lines.applied(query, chosen.query)
-        if not self.default_filter or self.sources is not None:
-            return query
-        line = None
-        if view is not None:
-            if isinstance(view, int):
-                line = default_filters.view_filter(db, user_id, view)
-        elif isinstance(self.account, int) and self.folder != service.ALL_FOLDERS:
-            line = default_filters.folder_filter(db, user_id, self.account, self.folder)
-        return filter_lines.applied(query, line)
+        if chosen is None:
+            return self.query()
+        if "quick_view_query" in self.model_fields_set and self.quick_view_query != chosen.query:
+            raise Refusal("conflict", "quick_view_changed", _QUICK_VIEW_CHANGED)
+        return filter_lines.applied(self.query(), chosen.query)
 
 
 _QUICK_VIEW_CHANGED: Final = "The quick view's filter was changed: read the list again."

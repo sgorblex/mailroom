@@ -9,7 +9,7 @@ import type { MailFolder, MoveRemoval } from '@/api/mail.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Dialog } from '@/components/ui/dialog.tsx'
 
-import { Buttons } from './folder-dialogs.tsx'
+import { Buttons } from './dialog-buttons.tsx'
 import { folderOption } from './folder-options.ts'
 import { FolderSearch } from './folder-search.tsx'
 import { systemContainers } from './folder-tree.ts'

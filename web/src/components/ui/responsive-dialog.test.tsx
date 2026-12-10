@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { Menu } from '@/components/ui/menu.tsx'
 import { ResponsiveDialog } from '@/components/ui/responsive-dialog.tsx'
-import { Buttons } from '@/mail/folder-dialogs.tsx'
+import { Buttons } from '@/mail/dialog-buttons.tsx'
 
 function Harness({ onPick = () => undefined }: { onPick?: () => void }): ReactElement {
   const [open, setOpen] = useState(false)

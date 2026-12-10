@@ -24,7 +24,7 @@ from mailroom.api.routes.mail.read import (
 )
 from mailroom.auth.users import BuiltInView
 from mailroom.database import release_connection
-from mailroom.mail import default_filters, filter_lines, quick_views, saved_views, service
+from mailroom.mail import filter_lines, quick_views, saved_views, service
 from mailroom.models import SavedView
 from mailroom_core.config import MAX_SAFE_INTEGER
 from mailroom_core.mail import SearchQuery
@@ -218,9 +218,6 @@ def view_messages(
     unread: Annotated[bool, Query(description="Unread messages only (a quick filter).")] = False,
     flagged: Annotated[bool, Query(description="Starred messages only.")] = False,
     has_attachment: Annotated[bool, Query(description="Messages with attachments only.")] = False,
-    default_filter: Annotated[
-        bool, Query(description="Apply the saved view's default filter, if it has one.")
-    ] = False,
 ) -> ViewPage:
     """The view's messages, newest or oldest first, from the mail index (a view by role reads its
     folders off it live, newest first then); narrowed by the quick filters on, as a folder's
@@ -236,16 +233,10 @@ def view_messages(
     narrowed = saved_views.narrowed(
         query, unread=unread, flagged=flagged, has_attachment=has_attachment
     )
-    line = (
-        default_filters.view_filter(db, user.id, view.id)
-        if default_filter and isinstance(view, SavedView)
-        else None
-    )
     chosen = quick_views.asked(db, user.id, quick_view)
     oldest = oldest_first(order, chosen)
-    for kept in (None if chosen is None else chosen.query, line):
-        if kept is not None and (narrowed is not None or query is None):
-            narrowed = filter_lines.applied(narrowed or SearchQuery(), kept)
+    if chosen is not None and chosen.query is not None and (narrowed is not None or query is None):
+        narrowed = filter_lines.applied(narrowed or SearchQuery(), chosen.query)
     if narrowed is None and query is not None:
         conversations: list[Any] | None = [] if group == "thread" else None
         return ViewPage(

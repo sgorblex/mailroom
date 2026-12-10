@@ -3,7 +3,6 @@ import { vi, type Mock } from 'vitest'
 import type { AccountId, AccountColour, Identity, Signature, SignatureChange, VacationChange, VacationReply } from '@/api/accounts.ts'
 import type { Filter, RuleSet } from '@/api/filters.ts'
 import type {
-  DefaultFilter,
   Draft,
   DraftFields,
   Finding,
@@ -137,14 +136,16 @@ export interface FakeMailState {
   mutedBy?: Record<string, number>
   /** The snoozed messages the snooze routes keep; a snoozed message leaves its folder's list. */
   snoozes?: Snooze[]
-  /** The default filters the default-filter routes keep; none unless it says so. */
-  defaultFilters?: DefaultFilter[]
-  /** `GET /mail/default-filters` fails while this is true. */
-  defaultFiltersFail?: boolean
-  /** What a list read under its default filter keeps (`default_filter`): every row unless it says otherwise. */
-  matchesDefault?: (row: MessageItem) => boolean
-  /** What a default filter's count of hidden messages answers; 0 unless it says otherwise. */
-  hidden?: number
+  /** The quick views the quick-view routes keep; none unless it says so. */
+  quickViews?: QuickViewRow[]
+  /** `GET /mail/quick-views` fails while this is true. */
+  quickViewsFail?: boolean
+  /** What a list read with a quick view keeps (`quick_view`) where it has a filter: every row unless it says otherwise. */
+  matchesQuick?: (row: MessageItem) => boolean
+  /** What a quick view's count of messages left out answers; 0 unless it says otherwise. */
+  leftOut?: number
+  /** Lists answer newest first whatever the quick view asks, as a folder off the index does. */
+  newestOnly?: boolean
   /** What `POST /mail/addresses` suggests from, in its order: those whose address or a word of the name starts with what was typed; none unless it says so. */
   addressBook?: SuggestedAddress[]
   /** Each account's folders as the index settings list them; an account without is 404 there. */
@@ -1232,33 +1233,113 @@ function filterRoutes(state: FakeMailState, path: string, init?: RequestInit): R
   return json(200, ruleSet)
 }
 
-/** The default-filter routes over `state.defaultFilters`: listing, setting and clearing them, and the count of hidden messages. */
-function defaultFilterRoutes(state: FakeMailState, url: URL, init?: RequestInit): Response | null {
-  if (url.pathname === '/api/v1/mail/default-filters') {
-    return state.defaultFiltersFail === true ? json(500, { detail: 'Internal Server Error' }) : json(200, { filters: state.defaultFilters ?? [] })
+/** A list as the quick-view routes name it. */
+interface PlaceRow {
+  account_id: AccountId | null
+  folder: string | null
+  view: number | string | null
+}
+
+/** A quick view as the API answers it. */
+export interface QuickViewRow {
+  id: number
+  name: string
+  query: string | null
+  order: 'newest' | 'oldest'
+  hidden: string[]
+  places: PlaceRow[] | null
+  default_in: PlaceRow[]
+}
+
+export function folderPlace(account: AccountId, folder: string): PlaceRow {
+  return { account_id: account, folder, view: null }
+}
+
+export function viewPlace(view: number | string): PlaceRow {
+  return { account_id: null, folder: null, view }
+}
+
+export function quickViewRow(id: number, name: string, fields: Partial<QuickViewRow> = {}): QuickViewRow {
+  return { id, name, query: null, order: 'newest', hidden: [], places: null, default_in: [], ...fields }
+}
+
+const isPlace =
+  (a: PlaceRow) =>
+  (b: PlaceRow): boolean =>
+    a.account_id === b.account_id && a.folder === b.folder && a.view === b.view
+
+/** The quick-view routes over `state.quickViews`: listing, making, changing, ordering and deleting them, a list's default, and the count left out. */
+function quickViewRoutes(state: FakeMailState, url: URL, init?: RequestInit): Response | null {
+  if (/^\/api\/v1\/mail\/(accounts|views)\/[^/]+\/quick-views\/\d+\/left-out$/.test(url.pathname)) {
+    return json(200, { left_out: state.leftOut ?? 0 })
   }
-  const match = /^\/api\/v1\/mail\/(accounts|views)\/(\d+)\/default-filter(\/hidden)?$/.exec(url.pathname)
+  const match = /^\/api\/v1\/mail\/quick-views(?:\/(\d+|order|default))?$/.exec(url.pathname)
   if (match === null) {
     return null
   }
-  if (match[3] !== undefined) {
-    return json(200, { hidden: state.hidden ?? 0 })
+  const method = init?.method ?? 'GET'
+  const rows = (state.quickViews ??= [])
+  const placed = ({ account_id = null, folder = null, view = null }: Partial<PlaceRow>): PlaceRow => ({ account_id, folder, view })
+  const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : {}
+  const setDefault = (place: PlaceRow, id: number | null): void => {
+    for (const row of rows) {
+      row.default_in = [...row.default_in.filter((each) => !isPlace(place)(each)), ...(row.id === id ? [place] : [])]
+      if (row.id === id && row.places !== null && !row.places.some(isPlace(place))) {
+        row.places.push(place)
+      }
+    }
   }
-  const id = Number(match[2])
-  const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as { folder?: string; query: string }) : null
-  const folder = body?.folder ?? url.searchParams.get('folder')
-  const mine = (each: DefaultFilter): boolean => (match[1] === 'views' ? each.view_id === id : each.account_id === id && each.folder === folder)
-  const kept = (state.defaultFilters ?? []).filter((each) => !mine(each))
-  if (init?.method === 'DELETE') {
-    state.defaultFilters = kept
+  const apply = (row: QuickViewRow): QuickViewRow => {
+    const { default_here: here, places, ...fields } = body as {
+      default_here?: { place: Partial<PlaceRow>; on: boolean }
+      places?: Partial<PlaceRow>[] | null
+    }
+    Object.assign(row, fields)
+    if (places !== undefined) {
+      row.places = places?.map(placed) ?? null
+    }
+    if (here !== undefined) {
+      setDefault(placed(here.place), here.on ? row.id : null)
+    }
+    return row
+  }
+  if (match[1] === undefined && method === 'GET') {
+    return state.quickViewsFail === true ? json(500, { detail: 'Internal Server Error' }) : json(200, { quick_views: rows })
+  }
+  if (match[1] === 'order') {
+    state.quickViews = (body['quick_view_ids'] as number[]).flatMap((id) => rows.filter((row) => row.id === id))
+    return json(200, { quick_views: state.quickViews })
+  }
+  if (match[1] === 'default') {
+    setDefault(placed(body['place'] as Partial<PlaceRow>), body['quick_view_id'] as number | null)
+    return json(200, { quick_views: rows })
+  }
+  const id = match[1] === undefined ? null : Number(match[1])
+  if (rows.some((row) => row.id !== id && row.name === body['name'])) {
+    return refuse(409, 'quick_view_name_taken')
+  }
+  if (id === null) {
+    const row = quickViewRow(Math.max(0, ...rows.map((each) => each.id)) + 1, '')
+    rows.push(row)
+    return json(201, apply(row))
+  }
+  const row = rows.find((each) => each.id === id)
+  if (row === undefined) {
+    return json(404, { detail: { code: 'quick_view_not_found', message: 'No such quick view.' } })
+  }
+  if (method === 'DELETE') {
+    state.quickViews = rows.filter((each) => each !== row)
     return new Response(null, { status: 204 })
   }
-  const row: DefaultFilter =
-    match[1] === 'views'
-      ? { account_id: null, folder: null, view_id: id, query: body?.query ?? '' }
-      : { account_id: id, folder, view_id: null, query: body?.query ?? '' }
-  state.defaultFilters = [...kept, row]
-  return json(200, row)
+  return json(200, apply(row))
+}
+
+/** `rows` (newest first) read with the quick view of `id` (`null`: none): what its filter keeps, in its order. */
+function quickly(state: FakeMailState, id: string | number | null | undefined, rows: readonly MessageItem[]): { messages: MessageItem[]; order: 'newest' | 'oldest' } {
+  const quickView = state.quickViews?.find((each) => String(each.id) === String(id))
+  const kept = quickView?.query == null ? [...rows] : rows.filter(state.matchesQuick ?? (() => true))
+  const oldest = quickView?.order === 'oldest' && state.newestOnly !== true
+  return { messages: oldest ? kept.reverse() : kept, order: oldest ? 'oldest' : 'newest' }
 }
 
 /** The view routes over `state.savedViews`, as `docs/requirements/mail-client.md` (*Views*) words them. */
@@ -1327,18 +1408,17 @@ function viewRoutes(state: FakeMailState, url: URL, init?: RequestInit): Respons
         ),
       )
     const only = (name: string): boolean => url.searchParams.get(name) === 'true'
-    const kept = only('default_filter') ? (state.matchesDefault ?? (() => true)) : () => true
     const rows = sources
       .flatMap((source) => state.messages[`${String(source.account_id)}/${source.folder}`] ?? [])
       .filter(
         (row) =>
           (!only('unread') || !row.flags.seen) &&
           (!only('flagged') || row.flags.flagged) &&
-          (!only('has_attachment') || row.has_attachments) &&
-          kept(row),
+          (!only('has_attachment') || row.has_attachments),
       )
       .sort((a, b) => uidOf(b) - uidOf(a))
-    return json(200, { messages: rows, ...(grouped ? byConversation(state, rows) : {}), next_cursor: null, failures: [], not_indexed: [] })
+    const { messages: shown, order } = quickly(state, url.searchParams.get('quick_view'), rows)
+    return json(200, { messages: shown, ...(grouped ? byConversation(state, shown) : {}), order, next_cursor: null, failures: [], not_indexed: [] })
   }
   if (view === undefined) {
     return notFound()
@@ -1481,9 +1561,9 @@ export function stubMailApi(state: FakeMailState): Mock {
     if (composed !== null) {
       return composed
     }
-    const defaultFilter = defaultFilterRoutes(state, url, init)
-    if (defaultFilter !== null) {
-      return defaultFilter
+    const quickView = quickViewRoutes(state, url, init)
+    if (quickView !== null) {
+      return quickView
     }
     const folderWrite = folderRoutes(state, url, init)
     if (folderWrite !== null) {
@@ -1514,8 +1594,11 @@ export function stubMailApi(state: FakeMailState): Mock {
       const limit = Number(query.get('limit') ?? '25')
       const cursor = query.get('cursor')
       const before = cursor === null ? Number.POSITIVE_INFINITY : Number(cursor.slice('before:'.length))
-      const matches = query.get('default_filter') === 'true' ? (state.matchesDefault ?? (() => true)) : () => true
-      const after = all.filter((item) => uidOf(item) < before && matches(item))
+      const quick = query.get('quick_view')
+      if (quick !== null && state.quickViews?.some((each) => String(each.id) === quick) !== true) {
+        return refuse(404, 'quick_view_not_found')
+      }
+      const { messages: after, order } = quickly(state, quick, all.filter((item) => uidOf(item) < before))
       // By conversation: a page of their latest messages.
       const grouped = query.get('group') === 'thread' ? byConversation(state, after) : null
       const rest = grouped?.messages ?? after
@@ -1525,6 +1608,7 @@ export function stubMailApi(state: FakeMailState): Mock {
         messages: shown,
         next_cursor: rest.length > limit && last !== undefined ? `before:${String(uidOf(last))}` : null,
         failures: [],
+        order,
         ...(grouped === null ? {} : { conversations: grouped.conversations?.slice(0, limit) }),
       })
     }
@@ -1537,6 +1621,11 @@ export function stubMailApi(state: FakeMailState): Mock {
       return organize(state, match[1] ?? '', JSON.parse(init.body) as Parameters<typeof organize>[2])
     }
     if (path === '/api/v1/mail/messages/count' || path === '/api/v1/mail/messages/bulk') {
+      const asked = JSON.parse(init?.body as string) as { quick_view?: number; quick_view_query?: string | null }
+      const quickView = state.quickViews?.find((each) => each.id === asked.quick_view)
+      if (quickView !== undefined && quickView.query !== asked.quick_view_query) {
+        return refuse(409, 'quick_view_changed')
+      }
       return matchingRoutes(state, path.endsWith('bulk'), JSON.parse(init?.body as string) as { expected?: number; action?: { kind: string } })
     }
     if (path === '/api/v1/mail/addresses' && init?.method === 'POST') {
@@ -1664,8 +1753,8 @@ export function stubMailApi(state: FakeMailState): Mock {
     }
     if (path === '/api/v1/mail/search') {
       const found = state.searchResult ?? { messages: [], next_cursor: null, failures: [] }
-      const { group, default_filter: filtered } = JSON.parse(init?.body as string) as { group?: string; default_filter?: boolean }
-      const result = filtered === true ? { ...found, messages: found.messages.filter(state.matchesDefault ?? (() => true)) } : found
+      const { group, quick_view: quick } = JSON.parse(init?.body as string) as { group?: string; quick_view?: number }
+      const result = { ...found, ...quickly(state, quick, found.messages) }
       return json(200, group === 'thread' ? { ...result, ...byConversation(state, result.messages) } : result)
     }
     match = /^\/api\/v1\/mail\/messages\/([^/]+)\/thread$/.exec(path)
