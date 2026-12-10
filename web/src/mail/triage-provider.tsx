@@ -22,6 +22,7 @@ import { useUnmountSignal } from '@/lib/use-unmount-signal.ts'
 import { closeNotifications, closesNotifications } from '@/push/close-notifications.ts'
 
 import { asksFirst, isConversation, listedFolderOf, mixedFlags, newSenderIn, refsOf, shownOnly } from './conversations.ts'
+import { noteGone, recentlyGone } from './gone-rows.ts'
 import { MAIL_NS } from './i18n.ts'
 import { useLiveEvents } from './live-context.ts'
 import { isLiveCountNewer, liveCountClock, liveCountReach, recordLiveCount } from './live-counts.ts'
@@ -232,13 +233,23 @@ function uniqueFailures(failures: Failure[]): Failure[] {
 }
 
 /** A value kept in state for rendering and in a ref for the async code that reads it after an await. */
-function useMirrored<T>(initial: T): [T, RefObject<T>, (update: (value: T) => T) => void] {
+function useMirrored<T>(
+  initial: T,
+  changed?: (before: T, after: T) => void,
+): [T, RefObject<T>, (update: (value: T) => T) => void] {
   const [value, setValue] = useState(initial)
   const ref = useRef(initial)
-  const set = useCallback((update: (value: T) => T) => {
-    ref.current = update(ref.current)
-    setValue(ref.current)
-  }, [])
+  // The first render's: the setter stays the same function throughout.
+  const [onChange] = useState(() => changed)
+  const set = useCallback(
+    (update: (value: T) => T) => {
+      const before = ref.current
+      ref.current = update(before)
+      onChange?.(before, ref.current)
+      setValue(ref.current)
+    },
+    [onChange],
+  )
   return [value, ref, set]
 }
 
@@ -272,7 +283,11 @@ export function TriageProvider({
     [wanted],
   )
   const folders = useQueries({ queries: wanted.map((account) => foldersQuery(account)), combine: combineFolders })
-  const [removed, , setRemoved] = useMirrored<ReadonlySet<string>>(new Set())
+  // Rows moved away: hidden at once, and still when the screen is opened again (`gone-rows.ts`).
+  const [initiallyGone] = useState(() => recentlyGone(queryClient))
+  const [removed, , setRemoved] = useMirrored<ReadonlySet<string>>(initiallyGone, (before, after) => {
+    noteGone(queryClient, before, after)
+  })
   const [open, openRef, setOpenState] = useMirrored<Target | null>(null)
   const [scoped, scopedRef, setScoped] = useMirrored<Scope>(freshScope(sourceKey))
   const [busy, setBusy] = useState(false)
