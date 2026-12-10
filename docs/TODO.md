@@ -473,7 +473,7 @@ After this milestone, to design first (to place in a later milestone):
       single message without select mode, alongside swipe and long press.
 - [ ] **Order of the selection's actions** — the user orders the actions on selected messages, so
       the ones they use stay icons on the bar and the rest go to *More*.
-- [ ] **Leave select mode with the last tick** — unticking the only selected message leaves select
+- [x] **Leave select mode with the last tick** — unticking the only selected message leaves select
       mode.
 - [x] **Own buttons on pushed mail** — the user chooses the buttons a new-mail notification
       shows (two at most, as Chrome shows): Archive, Mark read, Handled, Star or Trash.

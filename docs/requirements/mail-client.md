@@ -573,8 +573,9 @@ MCP `message_read` still never set `\Seen`.
   its right end; the others an empty circle there; the tick takes no height. Each row keeps a real
   checkbox, visually hidden (the row outlined while it has the focus), named for its subject. The
   toolbar shows ✕, the count and, once something is selected, the actions. ✕ or Escape leaves select
-  mode, clearing the selection; deselecting the last row does not, but a move that takes away the
-  last selected rows does (not one made with nothing selected), as does another folder or search.
+  mode, clearing the selection; so does deselecting the last selected rows (a tap, `x` or a
+  Shift+click; not *Select all* unticked, nor merely starting with none), a move that takes them
+  away (not one made with nothing selected), and another folder or search.
   Rows do not swipe meanwhile, nor show their own actions (they would cover the tick). Entering it
   from the *Select* button moves the focus to *Select all*, leaving it from ✕ back to *Select*;
   in it each row's link is described as selected or not. `*` does nothing on an empty list,
