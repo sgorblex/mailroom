@@ -311,6 +311,7 @@ def test_does_not_mark_the_same_host_a_parent_or_a_child():
         '<a href="https://paypal.com/">www.PayPal.com</a>'
         '<a href="https://example.org/">Read more</a>'
         '<a href="mailto:help@example.org">help@example.org</a>'
+        '<a href="mailto:ada.lovelace@example.org">ada.lovelace@example.org</a>'
         '<a href="https://xn--bcher-kva.example/">bücher.example</a>'
         '<a href="https://example.org/"><img src="cid:x" alt="evil.example"></a>'
     )
