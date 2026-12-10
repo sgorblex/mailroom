@@ -30,7 +30,8 @@ return mailroom-core's text, its hints naming the app's tools (`message_read`, `
 `attachment_read`): one line per message, dates in the user's time zone (UTC until they set
 one), each answer ending with the line that names it (`Dates are in Europe/Rome.`), a collapsed
 quote as a marker line naming `include_quoted`, everything mail-derived inside the envelope.
-`message_read` writes the REST read's checks after
+`message_read` shows the event of a [calendar invitation](mail-client.md#calendar-invitations) as text
+after the headers, and writes the REST read's checks after
 the envelope, as Mailroom's own lines holding no text of the message: `Sent to:` the identity it
 arrived at; a `Sender warning:` that the From display name names another address or domain than
 the From address shown, quoting neither; and `Authentication:` the account's server's `spf`,

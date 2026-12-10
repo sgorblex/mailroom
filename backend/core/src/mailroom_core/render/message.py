@@ -185,7 +185,5 @@ def header_block(view: HeaderView, time_zone: str) -> str:
     ]
     lines.extend(f"Attachment {_part_line(attachment)}" for attachment in view.attachments)
     if view.calendar is not None:
-        lines.append(
-            f"Calendar invite {_part_line(view.calendar)}; invite parsing comes in a later version."
-        )
+        lines.append(f"Calendar invite {_part_line(view.calendar)}")
     return "\n".join(lines)

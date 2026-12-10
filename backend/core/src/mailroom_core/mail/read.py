@@ -12,6 +12,7 @@ from mailroom_core.mail.content_type import content_type
 from mailroom_core.mail.download import body_text, part_content
 from mailroom_core.mail.errors import MailError
 from mailroom_core.mail.identity import Addressed, sent_to
+from mailroom_core.mail.invites import Invite, fetch_invite
 from mailroom_core.mail.message_headers import (
     FETCH_ITEM,
     NOT_VERIFIED,
@@ -142,6 +143,8 @@ class MessageView:
     inline_parts: tuple[PartInfo, ...]
     """What the HTML shows in place (`Structure.inline_parts`): not attachments."""
     calendar: PartInfo | None
+    invite: Invite | None
+    """The invitation in that part, or in an attached .ics file (`mail.invites`)."""
     headers: MessageHeaders
     """List links, authentication results and delivery addresses, parsed from at most
     `message_headers.MAX_BYTES` of those fields: unverified until a host checks them."""
@@ -292,6 +295,7 @@ def read_message(
             attachments=structure.attachments,
             inline_parts=structure.inline_parts,
             calendar=structure.calendar,
+            invite=fetch_invite(client, message.uid, structure),
             headers=headers,
             raw_headers=(text_value(header) if raw_headers and isinstance(header, bytes) else None),
             sender_mismatch=any(sender_mismatch(a.name, a.address) for a in sender),

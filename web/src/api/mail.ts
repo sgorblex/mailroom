@@ -122,6 +122,30 @@ export type MessagePage = Omit<z.infer<typeof messagePageSchema>, 'conversations
 const partSchema = z.object({ part: z.string(), name: z.string(), type: z.string(), size: z.number() })
 export type MessagePart = z.infer<typeof partSchema>
 
+const invitePersonSchema = addressSchema.extend({ answer: z.enum(['accepted', 'tentative', 'declined']).nullable() })
+export type InvitePerson = z.infer<typeof invitePersonSchema>
+
+/** The event a message invites to, cancels or answers: the sender's words. */
+const inviteSchema = z.object({
+  method: z.enum(['request', 'cancel', 'reply', 'other']),
+  summary: z.string(),
+  location: z.string(),
+  all_day: z.boolean(),
+  /** An instant, or with `all_day` a day (`2026-12-24`); null when its time could not be told. */
+  start: z.string().nullable(),
+  /** Likewise; with `all_day` the last day. */
+  end: z.string().nullable(),
+  repeats: z.object({ frequency: z.enum(['daily', 'weekly', 'monthly', 'yearly']), every: z.number().int().positive() }).nullable(),
+  /** About one date of a repeating event only. */
+  one_of_series: z.boolean(),
+  organizer: invitePersonSchema.nullable(),
+  /** The first of them: `people_count` counts them all. */
+  people: z.array(invitePersonSchema),
+  people_count: z.number().int().nonnegative(),
+  cancelled: z.boolean(),
+})
+export type Invite = z.infer<typeof inviteSchema>
+
 /** The list, authentication and delivery fields as the server parsed them: the sender's or a relay's words, unverified. */
 const headerInfoSchema = z.object({
   mailing_list: z
@@ -185,6 +209,7 @@ const messageViewSchema = z.object({
   loadable_remote_images: z.number().int().nonnegative(),
   attachments: z.array(partSchema),
   calendar: partSchema.nullable(),
+  invite: inviteSchema.nullable(),
   headers: headerInfoSchema,
   /** The From display name names another address or domain than `from.address`. */
   sender_mismatch: z.boolean(),

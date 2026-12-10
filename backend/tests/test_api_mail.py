@@ -790,6 +790,54 @@ def test_one_click_unsubscribe_says_how_the_list_answered_or_why_not(
     ]
 
 
+INVITE = (
+    "From: Ana <ana@example.org>\r\nTo: charles@example.org\r\nSubject: Invitation\r\n"
+    "Message-ID: <inv1@example.org>\r\nMIME-Version: 1.0\r\n"
+    "Content-Type: multipart/alternative; boundary=b\r\n\r\n"
+    "--b\r\nContent-Type: text/plain\r\n\r\nYou are invited.\r\n"
+    "--b\r\nContent-Type: text/calendar; charset=utf-8; method=REQUEST\r\n\r\n"
+    "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\n"
+    "UID:e1@example.org\r\nSEQUENCE:1\r\nSUMMARY:Planning\r\nLOCATION:Room 2\r\n"
+    "DTSTART:20261214T100000\r\nDTEND:20261214T113000\r\nRRULE:FREQ=WEEKLY;INTERVAL=2\r\n"
+    "ORGANIZER;CN=Ana:mailto:ana@example.org\r\n"
+    "ATTENDEE;PARTSTAT=ACCEPTED:mailto:bo@example.org\r\n"
+    "ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:charles@example.org\r\n"
+    "END:VEVENT\r\nEND:VCALENDAR\r\n--b--\r\n"
+)
+
+
+def test_a_message_reads_with_the_invitation_it_carries(
+    mailbox: Mailbox, user: User, db_session: Session
+) -> None:
+    user.time_zone = "Europe/Rome"
+    db_session.commit()
+    mailbox.seed(INVITE)
+    mailbox.seed(INVITE.replace("BEGIN:VEVENT", "BEGIN:VTODO").replace("<inv1", "<inv2"))
+    plain, ref = mailbox.refs()
+    view = mailbox.get(f"/messages/{ref}")
+    assert view["calendar"]["part"] == "2"
+    # Its times name no zone, so they are the reader's own.
+    assert view["invite"] == {
+        "method": "request",
+        "summary": "Planning",
+        "location": "Room 2",
+        "all_day": False,
+        "start": "2026-12-14T09:00:00+00:00",
+        "end": "2026-12-14T10:30:00+00:00",
+        "repeats": {"frequency": "weekly", "every": 2},
+        "one_of_series": False,
+        "organizer": {"name": "Ana", "address": "ana@example.org", "answer": None},
+        "people": [
+            {"name": "", "address": "bo@example.org", "answer": "accepted"},
+            {"name": "", "address": "charles@example.org", "answer": None},
+        ],
+        "people_count": 2,
+        "cancelled": False,
+    }
+    todo = mailbox.get(f"/messages/{plain}")
+    assert (todo["calendar"]["part"], todo["invite"]) == ("2", None)
+
+
 def test_a_message_reads_without_marking_it_seen(
     mailbox: Mailbox, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -824,6 +872,7 @@ def test_a_message_reads_without_marking_it_seen(
     assert "> old quoted text" in full["text"]["content"]
     assert full["text"]["quoted_omitted"] is False
     assert (view["has_html"], view["remote_images"], view["calendar"]) == (False, 0, None)
+    assert view["invite"] is None
     assert view["loadable_remote_images"] == 0
     assert view["headers"] == {
         "mailing_list": None,

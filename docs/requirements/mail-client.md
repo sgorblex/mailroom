@@ -99,8 +99,8 @@ notifications](#desktop-notifications).
   of it goes from the label folder it was listed under (`listed_folders`). Undo takes back a move as always, and a flag change where the
   row said each message's flag (not a read mark over a partly read conversation, nor a star or
   Handled mark on one starred or marked in part). A source read live is listed message by message.
-- **Message view:** headers, the text body (quotes and signatures collapsed), attachments and a
-  calendar note; a **standalone HTML view** when the message has an HTML body; attachment download.
+- **Message view:** headers, the text body (quotes and signatures collapsed) and attachments; a **standalone HTML view** when the message has an HTML body; attachment download.
+  The event of a [calendar invitation](#calendar-invitations) is a card above the body.
   The headers are short, leaving the room to the body: the subject, the sender with a mark of
   its authentication, to whom (summed up as below) and the date; **Details** opens every line in
   full (From, Authentication, Sent to, To and Cc, Reply to, the full date). The sender mismatch
@@ -431,6 +431,21 @@ names them (*In: Inbox (work), Archive (home) and 2 more*), in place of the scop
 the box, its ✕ going back to the line's scope; *Search all mail* and *Back to* leave them too. Such
 a search is saved as a view of those folders keeping its other terms as its search (none: a view
 of folders alone), refused, as any, for words or Gmail search.
+
+### Calendar invitations
+
+**Maturity: Partial** — shown; answering comes next. A message that carries an iCalendar event
+(a `text/calendar` part, or an attached `.ics` file) shows it as a card above its body: what the
+message does (an invitation, a cancelled event, someone's answer), the title, when, how often it
+repeats, where, the organizer and the people invited with what each answered. **No calendar is
+kept:** the event is read from the message each time, so the card says what that message says, not
+what a later one changed.
+
+- All of it is the sender's text, shown as plain text. An event whose time zone can be told
+  neither by name nor from the message's own description of it shows no time rather than a wrong
+  one; a time that names no zone is the reader's own.
+- A series sent with the dates of it that differ shows the series.
+- A calendar part over 256 KiB (files inside the event) shows no card; it can still be downloaded.
 
 ## Slice B: organize
 
@@ -2069,6 +2084,7 @@ a failure too, with the app's code `password_missing`.
   "loadable_remote_images": 1,
   "attachments": [ { "part": "2", "name": "notes.pdf", "type": "application/pdf", "size": 40211 } ],
   "calendar": null,
+  "invite": null,
   "headers": {
     "mailing_list": {                                                       // null without List-* fields
       "id": "engine.example.org", "name": "Engine notes",
@@ -2118,8 +2134,25 @@ a failure too, with the app's code `password_missing`.
   `Content-ID`) are not attachments. `type` is the declared type, `name` is `""` when unnamed.
   `size` is the decoded size in bytes, estimated from the encoded one (base64 at 57 in 78), so it
   may differ a little from the download's.
-- `calendar` is `null` or one `{part, name, type, size}` of the `text/calendar` part (an invite;
-  downloadable, not parsed yet).
+- `calendar` is `null` or one `{part, name, type, size}` of the `text/calendar` part (downloadable).
+- `invite` is the event it holds ([calendar invitations](#calendar-invitations)), or the one in an
+  attached `.ics` file; `null` when there is none or it cannot be read:
+
+  ```jsonc
+  {
+    "method": "request",                          // "request", "cancel", "reply" or "other"
+    "summary": "Planning", "location": "Room 2",  // "" when absent
+    "all_day": false,
+    "start": "2026-12-14T09:00:00+00:00",         // a day ("2026-12-24") with all_day; null when unknown
+    "end": "2026-12-14T10:30:00+00:00",           // the last day with all_day; null when absent
+    "repeats": { "frequency": "weekly", "every": 2 },  // null when it does not
+    "one_of_series": false,                       // about one date of a repeating event
+    "organizer": { "name": "Ana", "address": "ana@example.org", "answer": null },  // or null
+    "people": [ { "name": "", "address": "bo@example.org", "answer": "accepted" } ],  // the first 50
+    "people_count": 1,
+    "cancelled": false
+  }
+  ```
 - `headers` is what mailroom-core parsed from From, the List-* fields, Authentication-Results,
   DKIM-Signature, Delivered-To and X-Original-To (*Read* in [`core.md`](../core.md)), from at most
   64 KiB of them (`truncated` when cut). **None of it is verified:** any field may be forged, and

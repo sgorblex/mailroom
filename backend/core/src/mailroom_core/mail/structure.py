@@ -71,7 +71,7 @@ class Structure:
     """Parts of a multipart/related with a Content-ID and no attachment disposition: what the
     HTML shows in place (`cid:` images), not attachments (the TypeScript lists them as such)."""
     calendar: PartInfo | None
-    """The first text/calendar part: an invite, not parsed yet."""
+    """The first text/calendar part: an invite, which `mail.invites` reads."""
     parts: Mapping[str, MimePart]
     """Every leaf by part number."""
 

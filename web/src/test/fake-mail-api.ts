@@ -277,6 +277,7 @@ export function messageView(item: MessageItem, fields: Partial<MessageView> = {}
     loadable_remote_images: 0,
     attachments: [],
     calendar: null,
+    invite: null,
     headers: {
       mailing_list: null,
       authentication: [],
