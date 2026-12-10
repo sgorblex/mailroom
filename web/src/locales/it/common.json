@@ -574,6 +574,8 @@
     "swipeTouch": "Cosa fa scorrere di lato la riga di un messaggio, su uno schermo touch. Con il mouse la riga si trascina invece su una cartella.",
     "rowActions": "Azioni della riga",
     "rowActionsIntro": "Le azioni che la riga di un messaggio mostra alla sua estremità quando ci passi sopra o la raggiungi da tastiera, al massimo {{max}}. Su uno schermo touch compaiono dove uno scorrimento è impostato su “Mostra le azioni della riga”. Il menu contestuale della riga le ha sempre tutte.",
+    "touchRowActions": "Pulsanti sugli schermi touch",
+    "touchRowActionsIntro": "Le azioni sempre visibili alla fine della riga di un messaggio su uno schermo touch, al massimo {{max}}, oltre allo scorrimento e alla pressione prolungata. Sono nascoste mentre selezioni i messaggi.",
     "rowActionNames": {
       "star": "Speciali",
       "handled": "Gestito",
@@ -1080,7 +1082,7 @@
       },
       "appearance": {
         "title": "Tema e disposizione",
-        "keywords": "tema scuro scura chiaro chiara colore testo densità riquadro di lettura scorrimento azioni apri su home modalità notte"
+        "keywords": "tema scuro scura chiaro chiara colore testo densità riquadro di lettura scorrimento azioni pulsanti touch apri su home modalità notte"
       },
       "mark-read": {
         "title": "Segna tutti come letti",

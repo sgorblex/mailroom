@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactElement } from 'react'
+import { createElement, useEffect, useRef, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bookmark, Star } from 'lucide-react'
 
@@ -32,10 +32,6 @@ export function RowActions({
   revealed: boolean
   onClose: () => void
 }): ReactElement | null {
-  const { t } = useTranslation(MAIL_NS)
-  const { busy, flagsOf } = useTriage()
-  const handledIsStar = useAccountHandled()(message.account_id).kind === 'star'
-  const flags = flagsOf(message)
   const bar = useRef<HTMLSpanElement>(null)
   useEffect(() => {
     if (!revealed) {
@@ -77,44 +73,103 @@ export function RowActions({
         ],
       )}
     >
-      {items.map((action) => {
-        const label = t(action.label(context))
-        const reason = unavailableReason(action, context)
-        const disabled = reason !== null || (action.group === 'triage' && busy)
-        // A toggle keeps one name; its state is aria-pressed. The tooltip says what a click does.
-        const toggle =
-          action.id === 'star'
-            ? { name: t('triage.star'), pressed: flags.flagged, icon: Star, set: 'fill-current text-star' }
-            : action.id === 'handled'
-              ? { name: t('list.handled'), pressed: flags.handled, icon: Bookmark, set: 'fill-current text-primary' }
-              : null
-        const title = action.id === 'star' && handledIsStar ? t('triage.starIsHandled', { action: label }) : label
-        const Icon = toggle?.icon ?? action.icon(context)
-        return (
-          <Button
-            key={action.id}
-            variant="ghost"
-            size="icon-xs"
-            aria-label={toggle?.name ?? label}
-            title={reason === null ? title : `${label}: ${t(reason)}`}
-            aria-pressed={toggle?.pressed}
-            aria-disabled={disabled}
-            className={cn(
-              'shrink-0 text-muted-foreground hover:text-foreground',
-              'aria-disabled:cursor-not-allowed aria-disabled:text-muted-foreground/50 aria-disabled:hover:text-muted-foreground/50',
-              revealed && 'pointer-coarse:size-11',
-            )}
-            onClick={() => {
-              if (!disabled) {
-                onClose()
-                action.run(context)
-              }
-            }}
-          >
-            <Icon aria-hidden="true" className={cn('size-3.5', toggle?.pressed === true && toggle.set)} />
-          </Button>
-        )
-      })}
+      {items.map((action) => (
+        <RowActionButton
+          key={action.id}
+          action={action}
+          message={message}
+          context={context}
+          className={cn(revealed && 'pointer-coarse:size-11')}
+          onRun={onClose}
+        />
+      ))}
     </span>
+  )
+}
+
+/**
+ * On a touch screen, the actions the user chose to keep in reach at a message row's end
+ * (`appearance.touch_row_actions`), a finger's size each, beside the row's link rather than over
+ * it. A tap acts on this message alone and opens nothing.
+ */
+export function TouchRowActions({
+  message,
+  items,
+  context,
+}: {
+  message: MessageItem
+  items: readonly MailAction[]
+  context: ActionContext
+}): ReactElement | null {
+  if (items.length === 0) {
+    return null
+  }
+  return (
+    <span data-touch-row-actions className="flex shrink-0 items-center self-center pr-1">
+      {items.map((action) => (
+        <RowActionButton key={action.id} action={action} message={message} context={context} className="size-11" iconClassName="size-4.5" />
+      ))}
+    </span>
+  )
+}
+
+/** One action on a row's message: a toggle keeps one name, its state being `aria-pressed`. */
+function RowActionButton({
+  action,
+  message,
+  context,
+  className,
+  iconClassName = 'size-3.5',
+  onRun,
+}: {
+  action: MailAction
+  message: MessageItem
+  context: ActionContext
+  className?: string
+  iconClassName?: string
+  /** Called as the action runs. */
+  onRun?: () => void
+}): ReactElement {
+  const { t } = useTranslation(MAIL_NS)
+  const { busy, flagsOf } = useTriage()
+  const handledIsStar = useAccountHandled()(message.account_id).kind === 'star'
+  const flags = flagsOf(message)
+  const label = t(action.label(context))
+  const reason = unavailableReason(action, context)
+  const disabled = reason !== null || (action.group === 'triage' && busy)
+  const toggle =
+    action.id === 'star'
+      ? { name: t('triage.star'), pressed: flags.flagged, icon: Star, set: 'fill-current text-star' }
+      : action.id === 'handled'
+        ? { name: t('list.handled'), pressed: flags.handled, icon: Bookmark, set: 'fill-current text-primary' }
+        : null
+  // The tooltip says what a click does.
+  const title = action.id === 'star' && handledIsStar ? t('triage.starIsHandled', { action: label }) : label
+  return (
+    <Button
+      data-row-action={action.id}
+      variant="ghost"
+      size="icon-xs"
+      aria-label={toggle?.name ?? label}
+      title={reason === null ? title : `${label}: ${t(reason)}`}
+      aria-pressed={toggle?.pressed}
+      aria-disabled={disabled}
+      className={cn(
+        'shrink-0 text-muted-foreground hover:text-foreground',
+        'aria-disabled:cursor-not-allowed aria-disabled:text-muted-foreground/50 aria-disabled:hover:text-muted-foreground/50',
+        className,
+      )}
+      onClick={() => {
+        if (!disabled) {
+          onRun?.()
+          action.run(context)
+        }
+      }}
+    >
+      {createElement(toggle?.icon ?? action.icon(context), {
+        'aria-hidden': true,
+        className: cn(iconClassName, toggle?.pressed === true && toggle.set),
+      })}
+    </Button>
   )
 }

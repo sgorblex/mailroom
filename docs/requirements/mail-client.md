@@ -658,6 +658,12 @@ MCP `message_read` still never set `\Seen`.
   cannot run is greyed out, its tooltip saying why. They show over the row's end (taking no width,
   the date under them showing none of itself) while the row is hovered or holds the focus; on a
   touch screen only once a swipe set to show them does. They are always there for screen readers.
+- **Buttons on touch screens:** on a touch screen, whatever its width, each row also keeps up to two
+  of those actions always on show at its end (`touch_row_actions`, chosen in the *Settings*; Handled
+  alone unless changed, none when all are unticked), 44 px each, beside the row's text rather than
+  over it. They act as the row actions do, and are not there in select mode. One that cannot run on
+  the row is left out, as no tooltip could say why. The star's and Handled's small marks by the
+  date do not show on a row whose button there says the same.
 - **The star** among them is a toggle button named *Star* whose pressed
   state says whether the message is starred (its tooltip says *Star* or *Unstar*). While another
   action runs it is disabled and looks it, and a click sends nothing. Its result shows as any

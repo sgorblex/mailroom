@@ -6,7 +6,7 @@ import type { Appearance } from '@/api/auth.ts'
 import type { MessageItem } from '@/api/mail.ts'
 import { useAccountHandled } from '@/accounts/accounts-context.ts'
 import { useAppearance } from '@/auth/auth-context.ts'
-import { matchesMedia, REDUCED_MOTION_QUERY } from '@/lib/media-query.ts'
+import { matchesMedia, REDUCED_MOTION_QUERY, TOUCH_QUERY, useMediaQuery } from '@/lib/media-query.ts'
 import { cn } from '@/lib/utils.ts'
 
 import { MAIL_ACTIONS, unavailableReason, type ActionContext } from './action-registry.ts'
@@ -14,7 +14,7 @@ import { ComposeContext } from './compose-context.ts'
 import { MAIL_NS } from './i18n.ts'
 import { useMuting } from './mute-context.ts'
 import { rowActions } from './row-action-items.ts'
-import { RowActions } from './row-actions.tsx'
+import { RowActions, TouchRowActions } from './row-actions.tsx'
 import { useSnoozing } from './snooze-context.ts'
 import { useTriageActions, type TriageActions } from './triage-actions.ts'
 import { useTriage, type Action } from './triage-context.ts'
@@ -38,6 +38,10 @@ const CLOSE_MS = 200
  * while an action runs (`triage.busy`), which would turn it away unsaid once its row had gone.
  */
 let leavingRows = 0
+
+function countLeaving(by: 1 | -1): void {
+  leavingRows += by
+}
 
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => {
@@ -105,7 +109,8 @@ function swipeOf(kind: Exclude<SwipeKind, 'menu'>, actions: TriageActions): { id
  * Short of that the row goes back. A row the action takes away slides off and closes up over that
  * colour before the action runs. A side whose action is none, or unavailable here, does not move.
  * Over the row's end come its `RowActions`, on hover or focus, and where a side's action is `menu`,
- * once swiped to it. In select mode, no swipe and no row actions.
+ * once swiped to it. On a touch screen, beside the row come its `TouchRowActions`. In select mode,
+ * no swipe and no row actions.
  */
 export function SwipeRow({
   message,
@@ -120,10 +125,11 @@ export function SwipeRow({
   children: ReactNode
 }): ReactElement {
   const { t } = useTranslation(MAIL_NS)
-  const { swipe_left, swipe_right, row_actions } = useAppearance().appearance
+  const { swipe_left, swipe_right, row_actions, touch_row_actions } = useAppearance().appearance
   const triage = useTriage()
   const actions = useTriageActions([message])
-  const composes = row_actions.some((kind) => kind === 'reply' || kind === 'forward')
+  const touch = useMediaQuery(TOUCH_QUERY, false)
+  const composes = [...row_actions, ...(touch ? touch_row_actions : [])].some((kind) => kind === 'reply' || kind === 'forward')
   const compose = composes ? use(ComposeContext) : null
   const muting = useMuting()
   const snoozing = useSnoozing()
@@ -140,7 +146,12 @@ export function SwipeRow({
     muting,
     snoozing,
   }
-  const items = rowActions(row_actions, context, useAccountHandled()(message.account_id).kind === 'star')
+  const handledIsStar = useAccountHandled()(message.account_id).kind === 'star'
+  const items = rowActions(row_actions, context, handledIsStar)
+  // No tooltip on a touch screen to say why one is greyed out: one that cannot run here is left out.
+  const inReach = touch
+    ? rowActions(touch_row_actions, context, handledIsStar).filter((action) => unavailableReason(action, context) === null)
+    : []
   const [revealed, setRevealed] = useState(false)
   const closeActions = (): void => {
     setRevealed(false)
@@ -290,7 +301,7 @@ export function SwipeRow({
   async function leave(action: Action): Promise<void> {
     const box = outer.current
     const moving = !matchesMedia(REDUCED_MOTION_QUERY, false)
-    leavingRows += 1
+    countLeaving(1)
     try {
       if (moving && box !== null) {
         await wait(SLIDE_MS)
@@ -303,7 +314,7 @@ export function SwipeRow({
       }
       await triage.run(action, [message])
     } finally {
-      leavingRows -= 1
+      countLeaving(-1)
       if (box !== null) {
         box.style.height = ''
         box.style.transition = ''
@@ -362,7 +373,18 @@ export function SwipeRow({
         {children}
         {/* Not in select mode: they would cover the row's tick, and act on this row alone. */}
         {!selecting && (
-          <RowActions message={message} items={items} context={context} compact={compact} revealed={revealed} onClose={closeActions} />
+          <>
+            <TouchRowActions message={message} items={inReach} context={context} />
+            <RowActions
+              message={message}
+              // Until a swipe shows them, they are there for screen readers: not twice.
+              items={revealed ? items : items.filter((action) => !inReach.includes(action))}
+              context={context}
+              compact={compact}
+              revealed={revealed}
+              onClose={closeActions}
+            />
+          </>
         )}
       </div>
     </div>

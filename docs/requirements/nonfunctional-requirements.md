@@ -603,10 +603,12 @@ bounded to one minor because the server relies on its handlers.
   ([`mail-client.md`](mail-client.md#conversations)). `auth/me`'s `user` carries it; logged as
   `conversations_changed`.
 - **Own appearance** (`PUT /api/v1/auth/me/appearance`, some of `{"theme", "accent",
-  "density", "text_size", "reading_pane", "home", "swipe_left", "swipe_right", "row_actions"}`, at least one;
+  "density", "text_size", "reading_pane", "home", "swipe_left", "swipe_right", "row_actions",
+  "touch_row_actions"}`, at least one;
   null leaves one as it is): how the web looks, the same on every device
   (`mailroom.auth.appearance`); `home` is the page the app opening on `/` shows (`dashboard`, or `mail`, `filters`,
-  `accounts`, `activity`: the dashboard where the instance does not offer it); `row_actions` is a list of at most three distinct actions, empty for none. `app.user.appearance` (JSONB) keeps only the choices the user
+  `accounts`, `activity`: the dashboard where the instance does not offer it); `row_actions` is a list of at most three distinct actions, empty for none, and
+  `touch_row_actions` one of at most two. `app.user.appearance` (JSONB) keeps only the choices the user
   made, merged over the earlier ones, so a later change of a default reaches whoever never chose;
   `auth/me`'s `user` carries every choice, a default where none was made or where a stored one is
   no longer an option. An unknown choice or option is a 422; logged as `appearance_changed`. The
@@ -1539,7 +1541,7 @@ WCAG 2.2 AA is the aim; what is enforced:
 - **Reduced motion:** with `prefers-reduced-motion`, transitions and animations stop (the drawer,
   a phone's sheets and swipe, smooth scrolling in the Settings).
 - **Touch targets:** a phone's menu entries are 44 px high at least (a sheet's, `min-h-11` in `web/src/components/ui/menu.tsx`);
-  on a touch screen (`pointer-coarse:`) the selection toolbar's buttons, *Refresh*, a row's actions
+  on a touch screen (`pointer-coarse:`) the selection toolbar's buttons, *Refresh*, a row's buttons and its actions
   once swiped into view, *Select*, select mode's ✕ and its whole rows (a tap anywhere on one
   toggles it), *Select all*, a picker's entries and a filter row's switch (its touch area), Up,
   Down, Edit and Remove (icons alone below `sm`), a rule set's Remove on `/filters` and the user

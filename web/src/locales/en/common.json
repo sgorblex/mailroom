@@ -574,6 +574,8 @@
     "swipeTouch": "What swiping a message row sideways does, on a touch screen. A mouse drags the row to a folder instead.",
     "rowActions": "Row actions",
     "rowActionsIntro": "The actions a message row shows over its end when you hover or focus it, up to {{max}}. On a touch screen they show where a swipe is set to “Show the row actions”. The row’s context menu always has every action.",
+    "touchRowActions": "Buttons on touch screens",
+    "touchRowActionsIntro": "The actions always on show at the end of a message row on a touch screen, up to {{max}}, beside swiping and the long press. They are hidden while you select messages.",
     "rowActionNames": {
       "star": "Star",
       "handled": "Handled",
@@ -1080,7 +1082,7 @@
       },
       "appearance": {
         "title": "Look and layout",
-        "keywords": "theme dark light accent colour text size density reading pane swipe row actions open on home mode night"
+        "keywords": "theme dark light accent colour text size density reading pane swipe row actions touch buttons open on home mode night"
       },
       "mark-read": {
         "title": "Mark all as read",

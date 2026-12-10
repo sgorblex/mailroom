@@ -738,8 +738,9 @@ function SelectAll({ messages }: { messages: Target[] }): ReactElement {
 /**
  * A message's row, or a conversation's: its first writers, how many messages it has, and its
  * latest message's subject, date and opening (not in a compact row). A star and a Handled mark
- * by the date say the row's flags. An unread row has a dot before its subject, bold text and the
- * date in the accent; a read row's text is dimmed.
+ * by the date say the row's flags, unless a button at its end on a touch screen shows the same. An
+ * unread row has a dot before its subject, bold text and the date in the accent; a read row's text
+ * is dimmed.
  */
 function MessageRow({
   message,
@@ -808,10 +809,10 @@ function MessageRow({
           <Paperclip role="img" aria-label={t('list.hasAttachments')} className="size-3.5 shrink-0 self-center" />
         )}
         {flags.handled && handledMark.kind !== 'star' && (
-          <Bookmark role="img" aria-label={t('list.handled')} className="size-3 shrink-0 self-center fill-current text-primary" />
+          <Bookmark role="img" aria-label={t('list.handled')} className="size-3 shrink-0 self-center fill-current text-primary group-has-[[data-touch-row-actions]_[data-row-action=handled]]/row:sr-only" />
         )}
         {flags.flagged && (
-          <Star role="img" aria-label={t('list.flagged')} className="size-3 shrink-0 self-center fill-current text-star" />
+          <Star role="img" aria-label={t('list.flagged')} className="size-3 shrink-0 self-center fill-current text-star group-has-[[data-touch-row-actions]_[data-row-action=star]]/row:sr-only" />
         )}
         {/* Under the row's actions, if any, while they show: none of it shows past their edge, though
             a screen reader still reads it. */}
