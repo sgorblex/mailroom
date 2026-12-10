@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.19.0](https://github.com/sgorblex/mailroom/compare/v0.18.0...v0.19.0) (2026-12-10)
+
+
+### Features
+
+* **accounts:** sign accounts in through Google and Microsoft ([#289](https://github.com/sgorblex/mailroom/issues/289)) ([8733d9b](https://github.com/sgorblex/mailroom/commit/8733d9bb59b3ef43c36afa4510fe2c3c02307109))
+* **api:** run a rule set on folders chosen across accounts ([#305](https://github.com/sgorblex/mailroom/issues/305)) ([0bc8dcf](https://github.com/sgorblex/mailroom/commit/0bc8dcffc0fac2f7de96e838af5d52ea4b0814e8))
+* **core:** log in by XOAUTH2 for accounts signed in through their provider ([#288](https://github.com/sgorblex/mailroom/issues/288)) ([2601e13](https://github.com/sgorblex/mailroom/commit/2601e136a1caee833675c0a6a72289c464e4ba89))
+* **filters:** import Sieve scripts and Thunderbird filters as a rule set ([#307](https://github.com/sgorblex/mailroom/issues/307)) ([5381880](https://github.com/sgorblex/mailroom/commit/53818800fb8c0231a883e3aa353007a41ea6ca45))
+* **filters:** older than a number of minutes or hours ([#303](https://github.com/sgorblex/mailroom/issues/303)) ([3c68083](https://github.com/sgorblex/mailroom/commit/3c6808338560b54116370d8420e836e169bae49e))
+* **filters:** one spam filter, a list of senders ([#304](https://github.com/sgorblex/mailroom/issues/304)) ([c305ac0](https://github.com/sgorblex/mailroom/commit/c305ac011232875f90e391b1e1682569991d2199))
+* **mcp:** let agents list and read the user's views ([#298](https://github.com/sgorblex/mailroom/issues/298)) ([3ef3a50](https://github.com/sgorblex/mailroom/commit/3ef3a500c326c54512c48841de6bcf0d9db9f4cb))
+* **push:** close a notification once its message is read, moved or Handled ([#311](https://github.com/sgorblex/mailroom/issues/311)) ([e672e22](https://github.com/sgorblex/mailroom/commit/e672e22077efde81a7cf8433aa3a24619e91c257))
+* **push:** let the user choose a notification's buttons ([#310](https://github.com/sgorblex/mailroom/issues/310)) ([02834ec](https://github.com/sgorblex/mailroom/commit/02834ec08303e9274f5d8062a52494cd8df42cd2))
+* **push:** show the message's preview in new-mail notifications ([#309](https://github.com/sgorblex/mailroom/issues/309)) ([474fb05](https://github.com/sgorblex/mailroom/commit/474fb0531a27e337756d8a30ad0cea42119feb57))
+* **web:** leave the room to the mail on phones, and scroll a message as one ([#300](https://github.com/sgorblex/mailroom/issues/300)) ([b7ee4ac](https://github.com/sgorblex/mailroom/commit/b7ee4acadc3b26f068d462f580d095d606821a7e))
+* **web:** link each provider's app password page from the Accounts form ([#291](https://github.com/sgorblex/mailroom/issues/291)) ([afb5add](https://github.com/sgorblex/mailroom/commit/afb5add0d806a5f074e7bac98fb8bceaf721602d))
+* **web:** offer only the Handled modes the account's server can keep ([#296](https://github.com/sgorblex/mailroom/issues/296)) ([1f86bab](https://github.com/sgorblex/mailroom/commit/1f86babb947c589cfffbdba42838b91102445f25))
+* **web:** order the Handled marks once, for every account that follows the list ([#301](https://github.com/sgorblex/mailroom/issues/301)) ([097bbbd](https://github.com/sgorblex/mailroom/commit/097bbbdfeb29e6a80141fc1c508ec47b6ac1c621))
+* **web:** pick the folders a rule set for all accounts runs on ([#306](https://github.com/sgorblex/mailroom/issues/306)) ([9fa0a0e](https://github.com/sgorblex/mailroom/commit/9fa0a0eabfcec47bcbe75ae66d96fc0f13a1e0d1))
+* **web:** sign in with Google or Microsoft from the Accounts form ([#290](https://github.com/sgorblex/mailroom/issues/290)) ([eaa4d88](https://github.com/sgorblex/mailroom/commit/eaa4d88031fa90ea99af1a1467057043c0392971))
+
+
+### Bug Fixes
+
+* **api:** keep database connections within a shared server's slots ([#294](https://github.com/sgorblex/mailroom/issues/294)) ([9def5a0](https://github.com/sgorblex/mailroom/commit/9def5a05078d660e1d29a3eae5687ab80c0cabea))
+* **api:** never take a second connection while a request's session holds one ([#295](https://github.com/sgorblex/mailroom/issues/295)) ([3c461c7](https://github.com/sgorblex/mailroom/commit/3c461c7fe7f3b7ba684d0e2ea0a32b13ed554d83))
+* **core:** no link warning for an address whose local part is dotted ([#315](https://github.com/sgorblex/mailroom/issues/315)) ([bb117dd](https://github.com/sgorblex/mailroom/commit/bb117dd5425fb2feeea0da8b4df413c658bc9d7e))
+* **mail:** keep a moved message's row hidden when Mail is opened again ([#316](https://github.com/sgorblex/mailroom/issues/316)) ([08a4830](https://github.com/sgorblex/mailroom/commit/08a4830fd5fe43d455671d0cd6ab27f2b72ee502))
+* **mail:** open a Gmail draft listed under Drafts in the composer, also without \Draft ([#314](https://github.com/sgorblex/mailroom/issues/314)) ([8f117ac](https://github.com/sgorblex/mailroom/commit/8f117ac0364d9454f0e9c85e4d71749151696c4b))
+* **mail:** stop refusing calls as busy when many accounts are read at once ([#318](https://github.com/sgorblex/mailroom/issues/318)) ([89a0e7a](https://github.com/sgorblex/mailroom/commit/89a0e7a10f80b3abdc36c9f40da95d9018d326a2))
+* **mcp:** let ChatGPT connect through the built-in OAuth server ([#297](https://github.com/sgorblex/mailroom/issues/297)) ([51aea55](https://github.com/sgorblex/mailroom/commit/51aea55b0c19734e3d1d6cffd3d17f7d8ccfbde5))
+* **web:** leave select mode when the last selected message is unticked ([#313](https://github.com/sgorblex/mailroom/issues/313)) ([2cb632b](https://github.com/sgorblex/mailroom/commit/2cb632b982ad51f9ad9340a2b3a0586cc8df1fdd))
+
 ## [0.18.0](https://github.com/sgorblex/mailroom/compare/v0.17.0...v0.18.0) (2026-12-03)
 
 
