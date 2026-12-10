@@ -1,4 +1,4 @@
-import { useQueries, type QueryClient, type UseQueryOptions } from '@tanstack/react-query'
+import { useQueries, type QueryClient, type QueryFunctionContext, type UseQueryOptions } from '@tanstack/react-query'
 
 import type { AccountId } from '@/api/accounts.ts'
 import {
@@ -14,6 +14,7 @@ import {
   type MessageView,
   type SavedView,
 } from '@/api/mail.ts'
+import { serverReadsOf } from '@/lib/server-reads.ts'
 
 /** The keys the mail screen's reads are cached under. */
 export const ACCOUNTS_KEY = ['accounts'] as const
@@ -132,6 +133,28 @@ export const LIST_KEPT = {
   refetchOnMount: (query: ListQuery) => (justReadAhead(query) ? false : 'always'),
 } as const
 
+/** The lists' first pages: a list read again and again is read at most twice at once. */
+const listReads = serverReadsOf(2)
+
+/**
+ * The accounts' folder lists. Every account's is asked for as the screen opens: three at a time
+ * leave room among the server's calls for the list and the message being opened.
+ */
+const folderReads = serverReadsOf(2, 3)
+
+/** The first page of the list `source` names, as every part of the screen showing it reads it. */
+export function firstPageQuery<T>(
+  source: string,
+  loadPage: (cursor: null, signal: AbortSignal) => Promise<T>,
+): typeof LIST_KEPT & { queryKey: readonly unknown[]; queryFn: (context: QueryFunctionContext) => Promise<T> } {
+  return {
+    queryKey: messagesKey(source, null),
+    queryFn: ({ client, signal }: QueryFunctionContext): Promise<T> =>
+      listReads(client).run(source, (request) => loadPage(null, request), signal),
+    ...LIST_KEPT,
+  }
+}
+
 /** How long a first page read ahead (`readListAhead`) is shown as it is when its list comes up. */
 const AHEAD_MS = 10_000
 
@@ -161,7 +184,9 @@ export async function readListAhead(
 ): Promise<void> {
   const queryKey = messagesKey(source, null)
   // A failure is the list's to show, once it reads the page itself.
-  await queryClient.query({ queryKey, queryFn: ({ signal }) => read(signal), gcTime: READ_GC_MS }).catch(() => undefined)
+  await queryClient
+    .query({ queryKey, queryFn: ({ client, signal }) => listReads(client).run(source, read, signal), gcTime: READ_GC_MS })
+    .catch(() => undefined)
   const query = queryClient.getQueryCache().find({ queryKey, exact: true })
   if (query?.state.status === 'success') {
     readAhead.set(query, query.state.dataUpdatedAt)
@@ -267,7 +292,8 @@ export function threadQuery(ref: string): UseQueryOptions<MessagePage, Error, Me
 export function foldersQuery(account: AccountId): UseQueryOptions<MailFolder[], Error, MailFolder[]> {
   return {
     queryKey: foldersKey(account),
-    queryFn: ({ signal }) => listMailFolders(account, signal),
+    queryFn: ({ client, signal }) =>
+      folderReads(client).run(String(account), (request) => listMailFolders(account, request), signal),
     refetchOnMount: false,
     retryOnMount: false,
   }

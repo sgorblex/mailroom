@@ -51,9 +51,9 @@ import {
   ALL_MESSAGES_KEY,
   DEFAULT_FILTERS_KEY,
   defaultFiltersQuery,
+  firstPageQuery,
   foldersUnreadKey,
   indexStatusKey,
-  LIST_KEPT,
   messagesKey,
   useListedFolders,
   VIEWS_KEY,
@@ -1275,11 +1275,9 @@ export function NotIndexedNotice({
   const { t } = useTranslation(MAIL_NS)
   const accountName = useAccountName()
   const first = useQuery({
-    queryKey: messagesKey(source, null),
-    queryFn: ({ signal }) => loadPage(null, signal),
+    ...firstPageQuery(source, loadPage),
     // The list's triage and live merges may write the cached page again without it.
     select: (page: Partial<ViewPage>) => ({ left: page.not_indexed ?? [], limited: page.age_limited ?? [] }),
-    ...LIST_KEPT,
   })
   const left = first.data?.left ?? []
   const limited = first.data?.limited ?? []
@@ -1317,11 +1315,9 @@ export function IndexOffer({
   const [busy, setBusy] = useState(false)
   const [outcome, setOutcome] = useState<{ text: string; alert: boolean } | null>(null)
   const first = useQuery({
-    queryKey: messagesKey(source, null),
-    queryFn: ({ signal }) => loadPage(null, signal),
+    ...firstPageQuery(source, loadPage),
     // The list's triage and live merges may write the cached page again without it.
     select: (page: Partial<ViewPage>) => page.read_live ?? [],
-    ...LIST_KEPT,
   })
   const read = first.data ?? []
   const live = read.filter((each) => !each.building)

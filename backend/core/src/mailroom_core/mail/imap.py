@@ -85,14 +85,18 @@ class Timeouts:
     """Seconds: opening a connection, waiting for any one server reply, waiting for a free
     connection of the account before failing with `busy`, how long a connection may sit
     unused before it is closed rather than reused (imapflow's socket timeout: a connection a
-    NAT dropped silently would otherwise hang the next command for `read`), and the bound on
-    each connect and reply of a `reachability` probe."""
+    NAT dropped silently would otherwise hang the next command for `read`), the bound on
+    each connect and reply of a `reachability` probe, and how long a connection may sit unused
+    before it has to answer a NOOP within `check` to be reused (one gone silent sooner than
+    `idle` is replaced after `check`, not waited on for `read`)."""
 
     connect: float = 15.0
     read: float = 300.0
     lock: float = 30.0
     idle: float = 300.0
     probe: float = 10.0
+    unused: float = 30.0
+    check: float = 5.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -678,8 +682,19 @@ class MailConnections:
     def _client(
         self, account_id: int, state: _Account, slot: _Slot, *, read: float | None = None
     ) -> IMAPClient:
-        """The slot's connection, opened if it has none; `read` bounds the opening's replies
-        instead of `Timeouts.read`, and stays set on the new connection."""
+        """The slot's connection, opened if it has none or if the one it has, unused for
+        `Timeouts.unused`, no longer answers; `read` bounds the opening's replies instead of
+        `Timeouts.read`, and stays set on the new connection."""
+        if (
+            slot.client is not None
+            and time.monotonic() - slot.last_used > self._timeouts.unused
+            and not _answers(slot.client, self._timeouts.check)
+        ):
+            self._discard(slot)
+            if slot.interrupted:
+                raise MailError("unreachable")
+            # The account's other idle connections most likely went the same way (`_mapped`).
+            self._discard_idle(state)
         if slot.client is None:
             generation = state.generation
             slot.client = self._open(account_id, state, generation, read)
@@ -1029,6 +1044,22 @@ def _still_examined(kept: MailboxContext, client: IMAPClient, path: str) -> bool
         return False
     client.noop()
     return not _announced(client)
+
+
+def _answers(client: IMAPClient, within: float) -> bool:
+    """Whether the connection answers a NOOP `within` seconds; what that announces is kept for
+    `_announced`."""
+    try:
+        sock = client.socket()
+        usual = sock.gettimeout()
+        sock.settimeout(within)
+        client.noop()
+        sock.settimeout(usual)
+    except Exception as error:
+        extra = {"event": "imap_unanswered", "error_type": type(error).__name__}
+        _log.info("imap_unanswered", extra=extra)
+        return False
+    return True
 
 
 def _drop(client: IMAPClient) -> None:
