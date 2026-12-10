@@ -46,14 +46,10 @@ const STATE: FakeState = {
   messages: [],
 }
 
-/** The filters API, and the Home summary; every request it was sent. */
+/** The filters API; every request it was sent. */
 function stubApi(): () => string[] {
   const filtersApi = stubFiltersApi(STATE)
-  const fetchMock = vi.fn((url: string, init?: RequestInit) =>
-    url === '/api/v1/home'
-      ? Promise.resolve(Response.json({ mail: null, filters: null }))
-      : (filtersApi(url, init) as Promise<Response>),
-  )
+  const fetchMock = vi.fn((url: string, init?: RequestInit) => filtersApi(url, init) as Promise<Response>)
   vi.stubGlobal('fetch', fetchMock)
   return () => fetchMock.mock.calls.map(([url]) => url)
 }
@@ -233,7 +229,6 @@ describe('prefetchScreenData', () => {
     await prefetchScreenData(createQueryClient(), ALL_FEATURES)
     expect(new Set(sent())).toEqual(
       new Set([
-        '/api/v1/home',
         '/api/v1/accounts',
         '/api/v1/mail/muted',
         `/api/v1/accounts/${String(WORK)}/rule-sets`,
@@ -247,9 +242,9 @@ describe('prefetchScreenData', () => {
     const sent = stubApi()
     const queryClient = createQueryClient()
     await prefetchScreenData(queryClient, new Set(['mail']))
-    expect(sent()).toEqual(['/api/v1/home', '/api/v1/accounts'])
+    expect(sent()).toEqual(['/api/v1/accounts'])
     await prefetchScreenData(queryClient, new Set(['mail']))
-    expect(sent()).toHaveLength(2)
+    expect(sent()).toHaveLength(1)
   })
 })
 
@@ -259,7 +254,6 @@ describe('what the preload read', () => {
     const queryClient = createQueryClient()
     await prefetchScreenData(queryClient, ALL_FEATURES)
     await vi.advanceTimersByTimeAsync(10 * 60_000)
-    expect(queryClient.getQueryData(['home'])).toBeDefined()
     expect(queryClient.getQueryData(['mutedThreads'])).toBeDefined()
     expect(queryClient.getQueryData(['ruleSets', 'all'])).toBeDefined()
   })

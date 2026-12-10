@@ -26,7 +26,7 @@ APPEARANCE = {
     "density": "comfortable",
     "text_size": "default",
     "reading_pane": "right",
-    "home": "dashboard",
+    "home": "all_inboxes",
     "swipe_left": "trash",
     "swipe_right": "archive",
     "row_actions": ["star", "handled"],

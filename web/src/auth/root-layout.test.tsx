@@ -157,7 +157,7 @@ describe('RootLayout', () => {
     renderApp()
 
     expect(await screen.findByText('Home page')).toBeInTheDocument()
-    expect(linkNames(navs().header)).toEqual(['Home', 'Mail', 'Accounts', 'Filters', 'Activity'])
+    expect(linkNames(navs().header)).toEqual(['Mail', 'Accounts', 'Filters', 'Activity'])
     const menu = await openUserMenu()
     expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Settings', 'API status', 'Sign out'])
     await userEvent.click(within(menu).getByRole('menuitem', { name: 'Sign out' }))
@@ -226,8 +226,8 @@ describe('RootLayout', () => {
     expect(linkNames(header).includes('Filters')).toBe(filters)
     expect(linkNames(header).includes('Activity')).toBe(activity)
     expect(linkNames(header)).not.toContain('Settings')
-    // On phones: a tab for each of Home, Mail and Filters the instance has, then More.
-    expect(linkNames(tabs)).toEqual(['Home', ...(mail ? ['Mail'] : []), ...(filters ? ['Filters'] : [])])
+    // On phones: a tab for each of Mail and Filters the instance has, then More.
+    expect(linkNames(tabs)).toEqual([...(mail ? ['Mail'] : []), ...(filters ? ['Filters'] : [])])
     expect(within(tabs).getByRole('button', { name: 'More' })).toHaveAttribute('aria-haspopup', 'menu')
   })
 
@@ -296,7 +296,7 @@ describe('RootLayout', () => {
     const current = within(header).getByRole('link', { name: 'Filters' })
     expect(current).toHaveAttribute('aria-current', 'page')
     expect(current).toHaveClass('bg-accent-soft', 'text-accent-soft-foreground')
-    expect(within(header).getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current')
+    expect(within(header).getByRole('link', { name: 'Accounts' })).not.toHaveAttribute('aria-current')
     expect(within(tabs).getByRole('link', { name: 'Filters' })).toHaveAttribute('aria-current', 'page')
   })
 
@@ -320,7 +320,7 @@ describe('RootLayout', () => {
     renderApp('/mail')
 
     expect(await screen.findByText('Mail page')).toBeInTheDocument()
-    // `max-md:hidden`: below `md` only, where the tab bar holds Home and More the user menu's pages.
+    // `max-md:hidden`: below `md` only, where the tab bar holds Mail and More the user menu's pages.
     expect(screen.getByRole('banner')).toHaveClass('sticky', 'max-md:hidden')
     expect(within(navs().tabs).getByRole('link', { name: 'Mail' })).toHaveAttribute('aria-current', 'page')
   })
@@ -401,8 +401,8 @@ describe('RootLayout', () => {
     await userEvent.click(within(menu).getByRole('menuitem', { name: 'Settings' }))
     expect(await screen.findByText('Settings page')).toBeInTheDocument()
     expect(more).toHaveClass('text-foreground')
-    await userEvent.click(within(navs().tabs).getByRole('link', { name: 'Home' }))
-    expect(await screen.findByText('Home page')).toBeInTheDocument()
+    await userEvent.click(within(navs().tabs).getByRole('link', { name: 'Mail' }))
+    expect(await screen.findByText('Mail page')).toBeInTheDocument()
     expect(more).toHaveClass('text-muted-foreground')
   })
 

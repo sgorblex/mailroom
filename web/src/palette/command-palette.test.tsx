@@ -106,7 +106,6 @@ describe('the command palette on any page', () => {
     const dialog = await palette()
 
     expect(optionsIn(dialog, 'Navigation')).toEqual([
-      'Home',
       'Accounts',
       'Filters',
       'Activity',

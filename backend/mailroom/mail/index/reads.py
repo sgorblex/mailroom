@@ -40,7 +40,6 @@ from sqlalchemy import (
     and_,
     any_,
     func,
-    join,
     literal,
     not_,
     or_,
@@ -73,7 +72,7 @@ from mailroom_core.render import Address
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
 
-    from sqlalchemy import ColumnElement, Join
+    from sqlalchemy import ColumnElement
     from sqlalchemy.orm import InstrumentedAttribute, Session
 
     from mailroom_core.config import TimeZoneName
@@ -1343,17 +1342,6 @@ def _whole(user_id: int, accounts: Sequence[int]) -> list[ColumnElement[bool]]:
     ]
 
 
-def _rows_with_folders() -> Join:
-    return join(
-        MailIndexMessage,
-        MailIndexFolder,
-        and_(
-            MailIndexMessage.folder_id == MailIndexFolder.id,
-            MailIndexMessage.user_id == MailIndexFolder.user_id,
-        ),
-    )
-
-
 def labels_unread(
     db: Session, user_id: int, account_id: int, path: str, labels: Sequence[str] | None
 ) -> int | None:
@@ -1374,69 +1362,3 @@ def labels_unread(
     if labels is not None:
         query = query.where(MailIndexMessage.labels.overlap(sorted(set(labels))))
     return int(db.scalar(query) or 0)
-
-
-def inbox_unread(db: Session, user_id: int, accounts: Sequence[int]) -> dict[int, int]:
-    """Each account's unread INBOX count as the index holds it: its INBOX row's count, else on
-    Gmail (rows with a Gmail id) All Mail's unread rows carrying INBOX's label. Only a folder held
-    whole counts, as in ``counted_folders``: one indexed under an age limit leaves out the older
-    unread mail. An account with neither is left out."""
-    if not accounts:
-        return {}
-    inboxes = select(MailIndexFolder.account_id, MailIndexFolder.unread_count).where(
-        *_whole(user_id, accounts), MailIndexFolder.path == "INBOX"
-    )
-    # A Result has keys(): dict() would read it as a mapping.
-    counts: dict[int, int] = dict(db.execute(inboxes).all())
-    rest = [account for account in accounts if account not in counts]
-    if rest:
-        unread = _has(MailIndexMessage.labels, INBOX_LABEL) & not_(
-            _has(MailIndexMessage.flags, _SEEN)
-        )
-        gmail = (
-            select(MailIndexFolder.account_id, func.count().filter(unread))
-            .select_from(_rows_with_folders())
-            .where(
-                *_whole(user_id, rest),
-                MailIndexMessage.gm_msgid.is_not(None),
-                # Spam and Trash, indexed apart, are not All Mail.
-                func.coalesce(MailIndexFolder.role, "").not_in(("junk", "trash")),
-            )
-            .group_by(MailIndexFolder.account_id)
-        )
-        counts.update(db.execute(gmail).all())
-    return counts
-
-
-def inbox_subfolders_unread(db: Session, user_id: int, accounts: Sequence[int]) -> int:
-    """The unread messages in INBOX's subfolders of ``accounts`` that the index holds whole, as
-    ``inbox_unread`` counts the inboxes."""
-    query = select(func.coalesce(func.sum(MailIndexFolder.unread_count), 0)).where(
-        *_whole(user_id, accounts), MailIndexFolder.inbox_subfolder.is_(True)
-    )
-    return int(db.scalar(query) or 0)
-
-
-def marked(db: Session, user_id: int, accounts: Sequence[int]) -> tuple[int, int]:
-    """Messages starred, and marked Handled, among the rows of the readable folders of
-    ``accounts`` (under an age limit, those since its day)."""
-    if not accounts:
-        return 0, 0
-    marks = handled_marks(db, user_id)
-    by_mark: dict[HandledMark, list[int]] = {}
-    for account in sorted(set(accounts)):
-        by_mark.setdefault(marks.get(account, STAR), []).append(account)
-    held = [
-        and_(MailIndexFolder.account_id.in_(theirs), is_handled(mark))
-        for mark, theirs in by_mark.items()
-    ]
-    query = (
-        select(
-            func.count().filter(_has(MailIndexMessage.flags, _FLAGGED)),
-            func.count().filter(or_(*held)),
-        )
-        .select_from(_rows_with_folders())
-        .where(*_ready(user_id), MailIndexFolder.account_id.in_(sorted(set(accounts))))
-    )
-    starred, handled = db.execute(query).one()
-    return starred, handled

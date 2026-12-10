@@ -489,6 +489,9 @@ After this milestone, to design first (to place in a later milestone):
 - [x] **Preview in notifications** — a new-mail notification shows the start of the message
       under its subject, pushed or drawn by an open tab; none on a device that hides content.
 
+- [x] **Drop the Home page** — its summary mostly repeated the mail screen; the app opens on *All
+      inboxes*, or the page *Open on* names.
+
 ### Milestone H: Account sign-in
 
 Sign-in through the provider instead of an app password

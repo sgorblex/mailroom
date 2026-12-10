@@ -26,7 +26,7 @@ if (!rootElement) {
 startLook()
 
 // The mail screen's code, fetched alongside /me when this load opens on it rather than after.
-preloadMailOpening(window.location.pathname, !router.history.canGoBack())
+preloadMailOpening(window.location.pathname)
 
 const queryClient = createQueryClient()
 

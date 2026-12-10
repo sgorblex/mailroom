@@ -6,7 +6,7 @@ import { ACCENTS, DEFAULT_APPEARANCE, DENSITIES, HOMES, MAX_ROW_ACTIONS, MAX_TOU
 import { apiErrorMessage } from '@/api/http.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { useAppearance, useAuth } from '@/auth/auth-context.ts'
-import { HOME_PAGES, navPages } from '@/auth/nav-pages.ts'
+import { HOME_PAGES, navPages, offeredHome } from '@/auth/nav-pages.ts'
 import { DefaultHint } from '@/settings/setting-parts.tsx'
 import { RowNote, SaveOutcome, SELECT, SettingRow, SettingRows } from '@/settings/setting-row.tsx'
 import { lookOf, setLook, type Look } from '@/theme/look.ts'
@@ -41,8 +41,8 @@ const shownOf = (appearance: Appearance): Shown => ({
 /**
  * The user's home page, theme, accent, text size, density, reading pane, swipe and row actions, the
  * same on every device. A choice shows at once and is saved; a home page the instance does not
- * offer is not one of the options (the dashboard opens instead); when the save fails the saved
- * look comes back and the section says so.
+ * offer is not one of the options, the one opened instead (`offeredHome`) shown as chosen; when the
+ * save fails the saved look comes back and the section says so.
  */
 export function AppearanceSettings(): ReactElement {
   const { t } = useTranslation()
@@ -54,8 +54,9 @@ export function AppearanceSettings(): ReactElement {
   const [pending, setPending] = useState(0)
   const newest = useRef(0)
   const latest = useRef(appearance)
-  const offered = new Set<string>(navPages(useAuth().features, false).map((page) => page.to))
-  const homes = HOMES.filter((home) => home === 'dashboard' || offered.has(HOME_PAGES[home]) || home === shown.home)
+  const { features } = useAuth()
+  const offered = new Set<string>(navPages(features, false).map((page) => page.to))
+  const homes = HOMES.filter((home) => offered.has(HOME_PAGES[home]))
   if (pending === 0 && saved !== appearance) {
     // The saved look changed (a save answered, or the session was read again): show it. Not while a
     // choice is still being saved, which is what the user wants to see meanwhile.
@@ -110,7 +111,7 @@ export function AppearanceSettings(): ReactElement {
               name="appearance-home"
               aria-describedby="appearance-home-default"
               className={SELECT}
-              value={shown.home}
+              value={offeredHome(shown.home, features)}
               onChange={(event) => {
                 const choice = HOMES.find((home) => home === event.target.value)
                 if (choice !== undefined) {

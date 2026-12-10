@@ -5,7 +5,7 @@ import { Ellipsis, LogOut } from 'lucide-react'
 
 import type { Feature } from '@/api/auth.ts'
 import { useAuth } from '@/auth/auth-context.ts'
-import { navPages, type NavPage, type NavPath } from '@/auth/nav-pages.ts'
+import { navPages, type NavPage } from '@/auth/nav-pages.ts'
 import { usePreloadScreens } from '@/auth/preload-screens.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Menu, type MenuItem } from '@/components/ui/menu.tsx'
@@ -22,7 +22,7 @@ const measureHeader = heightVariable('--app-header')
  * The signed-in frame: a header with the mark, the nav (from `md` up) and the user menu, staying in
  * view under the deploy banner as the page scrolls, its height `--app-header`; on phones a tab bar
  * fixed at the bottom instead of the nav, its height left free by `--tab-bar`. On a phone's mail the
- * header gives way to the mail screen's own, the tab bar reaching the rest (Home, and Profile and
+ * header gives way to the mail screen's own, the tab bar reaching the rest (the Settings and
  * Sign out under More), so one header tops the screen. The command palette (`PaletteHost`) opens
  * on every page, from the header's button (the mail screen's own on a phone) or Ctrl/⌘+K. The page
  * draws under the notch (`viewport-fit=cover`), so the shell and the tab bar keep clear of the
@@ -139,9 +139,6 @@ export function AppShell({
   )
 }
 
-// A rule set's page (/filters/…) still sits under Filters; only Home is matched exactly.
-const activeOptions = (to: NavPath): { exact: boolean } => ({ exact: to === '/' })
-
 function HeaderLink({ page }: { page: NavPage }): ReactElement {
   const { t } = useTranslation()
   const Icon = page.icon
@@ -151,7 +148,6 @@ function HeaderLink({ page }: { page: NavPage }): ReactElement {
       className="flex items-center gap-1.5 rounded-md px-2.5 py-1.5"
       inactiveProps={{ className: 'text-muted-foreground hover:bg-accent hover:text-foreground' }}
       activeProps={{ className: 'bg-accent-soft font-medium text-accent-soft-foreground', 'aria-current': 'page' }}
-      activeOptions={activeOptions(page.to)}
     >
       <Icon aria-hidden="true" className="size-4" />
       {t(page.label)}
@@ -250,7 +246,7 @@ function TabIcon({ icon: Icon, active }: { icon: NavPage['icon']; active: boolea
 }
 
 /**
- * Phones only (below `md`): Home, Mail and Filters as the instance has them, then More with the
+ * Phones only (below `md`): Mail and Filters as the instance has them, then More with the
  * other pages, Profile and Sign out. Over the home indicator's and the side safe areas.
  */
 function TabBar({ pages, signOut }: { pages: NavPage[]; signOut: MenuItem }): ReactElement {
@@ -260,8 +256,8 @@ function TabBar({ pages, signOut }: { pages: NavPage[]; signOut: MenuItem }): Re
   const tabs = pages.filter((page) => page.place === 'tab')
   const more = pages.filter((page) => page.place !== 'tab')
   const items = useMenuItems(more, signOut)
-  // The links' own matching (`activeOptions`): a page's subpaths count, and only Home is exact.
-  const onMorePage = more.some((page) => matchRoute({ to: page.to, fuzzy: page.to !== '/' }) !== false)
+  // As the links match: a page's subpaths count (a rule set's, /filters/…, under Filters).
+  const onMorePage = more.some((page) => matchRoute({ to: page.to, fuzzy: true }) !== false)
   return (
     <nav
       aria-label={t('nav.label')}
@@ -275,7 +271,6 @@ function TabBar({ pages, signOut }: { pages: NavPage[]; signOut: MenuItem }): Re
               className={TAB}
               activeProps={{ className: 'text-foreground', 'aria-current': 'page' }}
               inactiveProps={{ className: 'text-muted-foreground' }}
-              activeOptions={activeOptions(page.to)}
             >
               {({ isActive }) => (
                 <>
