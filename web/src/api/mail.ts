@@ -1266,7 +1266,8 @@ export interface DraftFields {
   html: string | null
   /** The Content-ID of each upload the HTML shows in place, in order; the files after them are attachments. */
   content_ids: string[]
-  keep: { ref: string; part: string; inline?: boolean }[]
+  /** `name`: an attachment's new name, instead of its own. */
+  keep: { ref: string; part: string; inline?: boolean; name?: string }[]
 }
 
 const draftPath = (ref: string): string => `${base}/drafts/${encodeURIComponent(ref)}`

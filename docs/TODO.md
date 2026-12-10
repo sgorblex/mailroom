@@ -461,7 +461,7 @@ After this milestone, to design first (to place in a later milestone):
         following it unless it chooses its own.
 - [x] **Sending address from any account** — the composer's From lists every account's identities,
       defaulting to the one the replied message was sent to, else the selected account's.
-- [ ] **Rename an attachment** — in the composer, without uploading it again.
+- [x] **Rename an attachment** — in the composer, without uploading it again.
 - [x] **Draft from the Drafts folder** — reported not opening in the composer on a desktop;
       opening a draft there should open the composer: check on staging, fix if it still fails.
       Gmail's drafts listed by their All Mail copy opened read-only; they open in the composer now.

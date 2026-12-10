@@ -30,7 +30,7 @@ class AttachmentSource:
     """The part is one the message's HTML shows in place (`Structure.inline`), carried as such
     with its Content-ID: for a forward or a draft's next version that keeps that HTML."""
     name: str | None = None
-    """The name to attach it under, an agent's, instead of the part's own."""
+    """The name to attach it under, whoever chose it, instead of the part's own."""
 
 
 def attachments_from(

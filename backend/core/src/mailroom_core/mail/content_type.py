@@ -58,7 +58,7 @@ def upload_type(data: bytes, declared: str, name: str | None = None) -> str:
 
 
 def named_type(data: bytes, declared: str, name: str) -> str:
-    """`content_type` under a name an agent chose, which makes no text of binary bytes."""
+    """`content_type` under a name a user or an agent chose, which makes no text of binary bytes."""
     found = content_type(data, declared, name)
     if found != declared.lower() and is_text_type(found) and _is_binary(data):
         return "application/octet-stream"

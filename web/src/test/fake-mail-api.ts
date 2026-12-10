@@ -491,10 +491,11 @@ function unlistDraft(state: FakeMailState, draft: Draft): void {
 }
 
 /** The attachment a `keep` entry names: a part of another draft or of a message view. */
-function keptPart(state: FakeMailState, keep: { ref: string; part: string; inline?: boolean }): MessagePart | undefined {
+function keptPart(state: FakeMailState, keep: { ref: string; part: string; inline?: boolean; name?: string }): MessagePart | undefined {
   const draft = state.drafts?.find((each) => each.ref === keep.ref)
   const parts = keep.inline === true ? (draft?.inline ?? state.inline?.[keep.ref]) : (draft?.parts ?? state.views[keep.ref]?.attachments)
-  return parts?.find((part) => part.part === keep.part)
+  const found = parts?.find((part) => part.part === keep.part)
+  return found === undefined ? undefined : { ...found, name: keep.name ?? found.name }
 }
 
 function escapeHtml(text: string): string {

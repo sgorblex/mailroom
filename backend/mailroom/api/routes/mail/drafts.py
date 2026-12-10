@@ -56,6 +56,8 @@ if TYPE_CHECKING:
 _MAX_KEPT: Final = 50
 _MAX_ADDRESS: Final = 1024
 _MAX_NAME: Final = 1024
+_MAX_FILE_NAME: Final = 200
+"""As much of a name as a message carries."""
 _COMPOSE_ID: Final = r"^[A-Za-z0-9_-]{1,64}$"
 _UPLOAD_TYPE: Final = "application/octet-stream"
 _MAX_CONTENT_ID: Final = 250
@@ -157,6 +159,8 @@ class KeepRequest(BaseModel):
     part: Annotated[str, StringConstraints(pattern=_PART, max_length=64)]
     inline: bool = False
     """The part is one the HTML shows as ``cid:``: the previous version's, or a forward's."""
+    name: Annotated[str | None, Field(min_length=1, max_length=_MAX_FILE_NAME)] = None
+    """An attachment's new name, instead of its own."""
 
 
 ContentId = Annotated[str, StringConstraints(min_length=1, max_length=_MAX_CONTENT_ID)]
@@ -199,7 +203,7 @@ class DraftRequest(BaseModel):
             subject=self.subject,
             text=self.text,
             html=html,
-            keep=[service.KeptPart(k.ref, k.part) for k in self.keep if not k.inline],
+            keep=[service.KeptPart(k.ref, k.part, k.name) for k in self.keep if not k.inline],
             keep_inline=[service.KeptPart(k.ref, k.part) for k in self.keep if k.inline],
         )
 

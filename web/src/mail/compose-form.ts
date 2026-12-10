@@ -9,7 +9,13 @@ export interface TrayFile {
 }
 
 /** A part kept from another message, or from the draft's own saved version. */
-export type TrayPart = { kind: 'part'; id: string } & KeptPart
+export type TrayPart = {
+  kind: 'part'
+  /** Its own for as long as the composer is open: a file keeps it as the part it is saved as. */
+  id: string
+  /** The name the next save gives it, instead of its own. */
+  newName?: string
+} & KeptPart
 
 export type TrayItem = TrayFile | TrayPart
 
@@ -94,7 +100,31 @@ export function reconcileInline(current: InlineItem[], ref: string, shown: Shown
 }
 
 export function itemName(item: TrayItem): string {
-  return isFile(item) ? item.file.name : item.name
+  return isFile(item) ? item.file.name : (item.newName ?? item.name)
+}
+
+/** `item` under `name`: nothing is uploaded again for it. */
+export function renamed<T extends TrayItem>(item: T, name: string): T {
+  if (isFile(item)) {
+    return { ...item, file: new File([item.file], name, { type: item.file.type, lastModified: item.file.lastModified }) }
+  }
+  return { ...item, newName: name }
+}
+
+/** As much of an attachment's name as the server takes, in characters. */
+const MAX_FILE_NAME = 200
+
+/**
+ * The name `typed` gives `item`, without what would make it a path and cut before its extension;
+ * `null` when that is none, or the one it has.
+ */
+export function newNameOf(item: TrayItem, typed: string): string | null {
+  const name = Array.from(typed.trim().replace(/[/\\]/g, '-'))
+  const dot = name.lastIndexOf('.')
+  const extension = dot > 0 && name.length - dot < MAX_FILE_NAME ? name.slice(dot) : []
+  const cut = name.length > MAX_FILE_NAME ? [...name.slice(0, MAX_FILE_NAME - extension.length), ...extension] : name
+  const chosen = cut.join('')
+  return /^\.*$/.test(chosen) || chosen === itemName(item) ? null : chosen
 }
 
 export function itemSize(item: TrayItem): number {
@@ -133,17 +163,44 @@ function withoutNamed(parts: MessagePart[], saved: TrayItem[], now: Set<string>)
 
 /**
  * The tray once a version with `parts` is saved: its parts stand for everything that version
- * carried (`saved`). What the user removed meanwhile stays removed, and what they added stays,
- * for the next save to carry.
+ * carried (`saved`). What the user removed meanwhile stays removed, what they renamed keeps that
+ * name, and what they added stays, for the next save to carry.
  */
 export function reconcileTray(current: TrayItem[], saved: TrayItem[], ref: string, parts: MessagePart[]): TrayItem[] {
-  const now = new Set(current.map((item) => item.id))
+  const now = new Map(current.map((item) => [item.id, item]))
   const then = new Set(saved.map((item) => item.id))
   // The server lists what was kept, then the uploads, so position tells parts apart: names repeat,
   // and it may have changed one.
   const sent = [...saved.filter(isPart), ...saved.filter(isFile)]
-  const remaining = sent.length === parts.length ? parts.filter((_, at) => now.has(sent[at]?.id ?? '')) : withoutNamed(parts, saved, now)
-  return [...remaining.map((part) => trayPart({ ...part, ref })), ...current.filter((item) => !then.has(item.id))]
+  const stored =
+    sent.length === parts.length
+      ? sent.flatMap((before, at) => {
+          const [after, part] = [now.get(before.id), parts[at]]
+          if (after === undefined || part === undefined) {
+            return []
+          }
+          const kept = { ...trayPart({ ...part, ref }), id: before.id }
+          return [itemName(after) === itemName(before) ? kept : renamed(kept, itemName(after))]
+        })
+      : withoutNamed(parts, saved, new Set(now.keys())).map((part) => trayPart({ ...part, ref }))
+  return [...stored, ...current.filter((item) => !then.has(item.id))]
+}
+
+/**
+ * The tray over a version with `parts` another save wrote: those, and the files still to upload. A
+ * part the user renamed keeps that name where its own and its size tell which it is.
+ */
+export function adoptTray(current: TrayItem[], ref: string, parts: MessagePart[]): TrayItem[] {
+  const alike = <T extends MessagePart>(among: T[], part: MessagePart): T[] =>
+    among.filter((each) => each.name === part.name && each.size === part.size)
+  const held = current.filter(isPart)
+  const adopted = parts.map((part) => {
+    const taken = trayPart({ ...part, ref })
+    const [before, ...more] = alike(held, part)
+    const same = before !== undefined && more.length === 0 && alike(parts, part).length === 1
+    return same ? { ...taken, id: before.id, newName: before.newName } : taken
+  })
+  return [...adopted, ...current.filter(isFile)]
 }
 
 /** Nothing typed or attached: closing it leaves no draft behind. */

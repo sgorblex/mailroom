@@ -116,7 +116,7 @@ class KeptPart(NamedTuple):
     ref: str
     part: str
     name: str | None = None
-    """The name to attach it under, an agent's, instead of its own."""
+    """The name to attach it under, the user's or an agent's, instead of its own."""
     content_id: str | None = None
     """On an import, what makes it an inline part of the HTML."""
 

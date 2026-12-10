@@ -804,6 +804,42 @@ describe('attachments', () => {
     expect(two?.fields.keep).toEqual([{ ref: two?.fields.ref, part: '2' }])
   })
 
+  it('are renamed in place, without uploading them again', async () => {
+    const user = userEvent.setup()
+    const fake = state()
+    const fetchMock = stubMailApi(fake)
+    renderMailApp('/mail')
+    const form = await compose(user)
+    await user.upload(within(form).getByLabelText('Attach files'), new File(['hello'], 'notes.txt', { type: 'text/plain' }))
+    await user.click(within(form).getByRole('button', { name: 'Rename notes.txt' }))
+    const name = within(form).getByRole('textbox', { name: 'New name for notes.txt' })
+    expect(name).toHaveFocus()
+    // The extension stays: only the name before it is selected.
+    await user.keyboard('plan')
+    expect(name).toHaveValue('plan.txt')
+    await user.keyboard('{Enter}')
+    await waitFor(() => {
+      expect(within(form).getByRole('button', { name: 'Rename plan.txt' })).toHaveFocus()
+    })
+    await within(form).findByText('Saved', {}, { timeout: 5_000 })
+
+    // Saved, it is the draft's own part, whose field a save under way leaves open.
+    await user.click(within(form).getByRole('button', { name: 'Rename plan.txt' }))
+    await user.keyboard('final{Enter}')
+    await waitFor(
+      () => {
+        expect(fake.drafts?.at(-1)?.parts).toMatchObject([{ name: 'final.txt' }])
+      },
+      { timeout: 5_000 },
+    )
+    expect(savesOf(fetchMock).map((save) => save.files)).toEqual([['plan.txt'], []])
+
+    await user.click(within(form).getByRole('button', { name: 'Rename final.txt' }))
+    await user.keyboard('other{Escape}')
+    expect(within(form).getByText('final.txt')).toBeInTheDocument()
+    expect(form).toBeInTheDocument()
+  })
+
   it('says early what is over the limits', async () => {
     const user = userEvent.setup()
     stubMailApi(state({ attachmentMaxMb: 1 }))

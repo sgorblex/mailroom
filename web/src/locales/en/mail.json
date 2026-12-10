@@ -680,6 +680,8 @@
     "invalidRecipient": "That is not an address mail can reach, or the field already holds 50.",
     "noRecipients": "Name at least one recipient.",
     "attach": "Attach files",
+    "renameAttachment": "Rename {{name}}",
+    "attachmentName": "New name for {{name}}",
     "removeAttachment": "Remove {{name}}",
     "tooManyFiles_one": "At most {{count}} new file.",
     "tooManyFiles_other": "At most {{count}} new files.",

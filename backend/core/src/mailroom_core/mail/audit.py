@@ -193,7 +193,7 @@ def message_item(
 
 
 def given_files(attachments: Iterable[OutgoingAttachment]) -> tuple[AuditFile, ...]:
-    """Those of `attachments` an agent gave or renamed, as an audit record names them."""
+    """Those of `attachments` an agent gave or anyone renamed, as an audit record names them."""
     return tuple(
         AuditFile(clean_header(well_formed(a.filename), 200), len(a.content))
         for a in attachments

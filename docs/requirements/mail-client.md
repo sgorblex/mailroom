@@ -1206,6 +1206,9 @@ images, and the web composer writes either ([Web editor](#web-editor)).
 - **Attachments** are new uploads (`files[]`) or parts of existing messages (`keep`: `ref` and
   `part`); an agent's are in [`mcp.md`](mcp.md#files-from-agents). Only attachment and calendar parts of a
   message can be kept as attachments, inline parts only as inline parts, never the body parts.
+  The composer renames either in place (the pencil, the extension left out of the selection), with
+  no new upload: a kept part goes under its `name`, at most 200 characters, its type found again
+  under it as an agent's is. A `/` or `\` in it becomes `-`.
   Limits are in [Limits](#limits).
 - **Headers** are one line: CR and LF are stripped from every header value built from user input
   or mail (subject, names, addresses), so a header cannot be injected.
@@ -1719,7 +1722,7 @@ English sentence; `items` the Content-IDs or file names involved, at most 20.
   "subject": "Re: Notes on the engine",
   "text": "Thanks, …",                          // unused with an html part, e.g. <p>Thanks, <img src="cid:a1@mailroom"></p>
   "content_ids": ["a1@mailroom", null],          // per files[] in order: the Content-ID of an inline image, null for an attachment
-  "keep": [ { "ref": "WzIsMSwiSU5CT1gi…", "part": "2" },     // parts of existing messages, or of the draft itself
+  "keep": [ { "ref": "WzIsMSwiSU5CT1gi…", "part": "2", "name": "Invoice.pdf" }, // parts of existing messages, or of the draft itself; "name": a new name for it
             { "ref": "WzIsMSwiSU5CT1gi…", "part": "1.2", "inline": true } ]   // an inline part the HTML shows
 }
 // 201

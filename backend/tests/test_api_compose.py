@@ -560,6 +560,18 @@ def test_an_html_body_converts_to_the_text_it_is_sent_with(composer: Composer) -
     assert other.status_code == 422
 
 
+def test_a_kept_attachment_takes_a_new_name(composer: Composer) -> None:
+    ref = composer.seed(
+        mime("files", attachments=[MimeAttachment("a.pdf", "application/pdf", b"%PDF-1.4 x")])
+    )
+    keep = {"ref": ref, "part": "2"}
+    saved = composer.save(text="x", keep=[keep | {"name": "Invoice\r\nX: 1.pdf"}])
+    [part] = saved["parts"]
+    assert (part["name"], part["type"]) == ("Invoice X: 1.pdf", "application/pdf")
+    assert b"\r\nX: 1" not in composer.contents("Drafts")[0].source
+    assert composer.post_draft(text="x", keep=[keep | {"name": ""}]).status_code == 422
+
+
 def test_more_content_ids_than_files_are_refused(composer: Composer) -> None:
     refused = composer.post_draft(
         html="<p>x</p>", content_ids=["a@x", "b@x"], files=(("a.png", PNG, "image/png"),)
