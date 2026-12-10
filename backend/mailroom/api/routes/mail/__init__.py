@@ -11,9 +11,10 @@ folders and views; and the refresh of what a list shows. Only the signed-in user
 The package is split by concern: ``folders`` (the listing, and creating, renaming and deleting
 folders), ``read``, ``organize``, ``bulk``, ``drafts`` (sends with them), ``addresses``,
 ``remote_senders``, ``sender_views``, ``unsubscribe``, ``mute``, ``snooze``, ``index``,
-``events``, ``notifications``, ``views``, ``default_filters`` and ``refresh``, each registering
-its routes on ``mail_router``, which ``_shared`` holds with what more than one of them uses. The
-order they are imported in is the order the routes are listed in, the OpenAPI document's."""
+``events``, ``notifications``, ``views``, ``default_filters``, ``quick_views`` and ``refresh``,
+each registering its routes on ``mail_router``, which ``_shared`` holds with what more than one of
+them uses. The order they are imported in is the order the routes are listed in, the OpenAPI
+document's."""
 
 # isort: off
 from mailroom.api.routes.mail import (  # noqa: F401 -- each registers its routes on mail_router
@@ -33,6 +34,7 @@ from mailroom.api.routes.mail import (  # noqa: F401 -- each registers its route
     notifications,
     views,
     default_filters,
+    quick_views,
     refresh,
 )
 

@@ -23,6 +23,7 @@ from mailroom.models.instance import InstanceSetting
 from mailroom.models.mail_index import MailIndexFolder, MailIndexMessage, MailViewInterest
 from mailroom.models.notifications import MailNotificationFolders
 from mailroom.models.push import PushCandidate, PushKey, PushSubscription
+from mailroom.models.quick_views import QuickView, QuickViewPlace
 from mailroom.models.remote_content import RemoteContentSender
 from mailroom.models.sender_view import SenderViewPreference
 from mailroom.models.sends import ScheduledSend
@@ -57,6 +58,8 @@ __all__ = [
     "PushCandidate",
     "PushKey",
     "PushSubscription",
+    "QuickView",
+    "QuickViewPlace",
     "RemoteContentSender",
     "RuleFolderStatus",
     "RuleSet",

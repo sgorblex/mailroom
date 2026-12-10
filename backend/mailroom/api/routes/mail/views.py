@@ -12,10 +12,19 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from mailroom.api.deps import Context, CurrentUser, DbSession
 from mailroom.api.routes.mail._shared import mail_router
 from mailroom.api.routes.mail.folders import FolderPath
-from mailroom.api.routes.mail.read import PAGE_SIZE, Cursor, Group, Limit, MessagePage, Order
+from mailroom.api.routes.mail.read import (
+    PAGE_SIZE,
+    Cursor,
+    Group,
+    Limit,
+    MessagePage,
+    Order,
+    QuickViewAsked,
+    oldest_first,
+)
 from mailroom.auth.users import BuiltInView
 from mailroom.database import release_connection
-from mailroom.mail import default_filters, saved_views, service
+from mailroom.mail import default_filters, filter_lines, quick_views, saved_views, service
 from mailroom.models import SavedView
 from mailroom_core.config import MAX_SAFE_INTEGER
 from mailroom_core.mail import SearchQuery
@@ -201,7 +210,8 @@ def view_messages(
     limit: Limit = PAGE_SIZE,
     cursor: Cursor = None,
     group: Group = None,
-    order: Order = "newest",
+    order: Order = None,
+    quick_view: QuickViewAsked = None,
     subfolders: Annotated[
         bool, Query(description="All inboxes only: INBOX's subfolders too.")
     ] = False,
@@ -231,8 +241,11 @@ def view_messages(
         if default_filter and isinstance(view, SavedView)
         else None
     )
-    if line is not None and (narrowed is not None or query is None):
-        narrowed = default_filters.applied(narrowed or SearchQuery(), line)
+    chosen = quick_views.asked(db, user.id, quick_view)
+    oldest = oldest_first(order, chosen)
+    for kept in (None if chosen is None else chosen.query, line):
+        if kept is not None and (narrowed is not None or query is None):
+            narrowed = filter_lines.applied(narrowed or SearchQuery(), kept)
     if narrowed is None and query is not None:
         conversations: list[Any] | None = [] if group == "thread" else None
         return ViewPage(
@@ -240,7 +253,7 @@ def view_messages(
             next_cursor=None,
             failures=[],
             conversations=conversations,
-            order=order,
+            order="oldest" if oldest else "newest",
             not_indexed=[],
         )
     release_connection(db)
@@ -254,7 +267,7 @@ def view_messages(
         limit=limit,
         cursor=cursor,
         group=group == "thread",
-        oldest=order == "oldest",
+        oldest=oldest,
         subfolders=isinstance(view, SavedView) and view.subfolders,
         via=ctx.origin.via,
     )

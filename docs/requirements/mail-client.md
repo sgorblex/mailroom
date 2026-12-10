@@ -2982,6 +2982,51 @@ same best-effort step, `folder_views_failed`); a view's goes with the view.
   routes whichever way they are reached, a token's included. The default-filter routes themselves
   are cookie only, as the views; MCP has none.
 
+### Quick views
+
+A view says which mail is listed; a quick view, how it is looked at: a name, a filter (a line of
+the [search syntax](#search-syntax), criteria only: no `in:` or `account:`, and no words, which
+the index cannot answer), an order (newest or oldest first) and the parts its rows leave out. Any
+one can be applied to any list of mail: a folder, a saved or built-in view, a search. It is
+offered above every list, unless limited to chosen folders and views; a folder or a view may have
+one as its default, which its list opens with (and is then offered there). Kept per user
+(`app.quick_view`, and `app.quick_view_place` for the lists), nothing of them made by Mailroom. A
+folder chosen follows it renamed in Mailroom and goes with it deleted or with its account, as the
+[views'](#views) folders do (the same best-effort step, `folder_views_failed`), a saved view goes
+with the view; a quick view limited to lists that are all gone is deleted, as nothing would offer
+it any more.
+
+- `GET /api/v1/mail/quick-views` gives `{"quick_views": [{"id", "name", "query", "order",
+  "hidden", "places", "default_in"}]}` in the user's order: `query` the line or null, `order`
+  `newest` or `oldest`, `hidden` any of `sender`, `preview`, `date`, `folder` (the account and
+  folder a row of several names), `attachment`, `answered` (replied and forwarded), `star` and
+  `handled`; `places` the lists it is limited to, null for none, and `default_in` those that open
+  with it, each `{"account_id", "folder", "view"}`: an account and a folder, or a view (a saved
+  one's id, or a built-in one's key), the rest null.
+- `POST /api/v1/mail/quick-views` (`name`, and any of `query`, `order`, `hidden`, `places`)
+  creates one, last, `201`; `PATCH …/{id}` replaces what it gives (`query` null: no filter;
+  `places` null: offered everywhere, a list taken out of them losing it as its default); both take
+  `default_here` (`{"place", "on"}`) to make it a list's default, or no longer, in the same step.
+  `DELETE …/{id}`, `204`. `PUT …/order` `{"quick_view_ids": [...]}`, each once, orders them (else
+  400 `invalid_order`); `PUT …/default` `{"place", "quick_view_id"}` sets a list's default, null
+  for none. A name is 1-100 characters, trimmed, one per user (else 409 `quick_view_name_taken`);
+  a line refused is 400 `invalid_argument`; 1-100 `places`, an account or view not the user's 404;
+  at most 100 quick views (else 400 `too_many_quick_views`), and a default that would be a
+  limited one's 101st list is 400 `too_many_places`.
+- The lists read with one when asked: `quick_view=<id>` on [a folder's
+  messages](#get-accountsaccount_idmessagesfolderinboxlimit25cursorsubfoldersfalse) and a view's,
+  `"quick_view"` in the body of `POST /search`, `/messages/count` and `/messages/bulk`. Its filter
+  is ANDed with the criteria given (asking for what it leaves out finds nothing, never a
+  conflict); its order is the list's unless `order` is given, and is newest first where the index
+  cannot give the other. One that is not the user's is 404 `quick_view_not_found`. With
+  `quick_view_query`, the filter it had when the client read the list, a count or a bulk action
+  under one changed since (on another device) is 409 `quick_view_changed`.
+- `GET /accounts/{id}/quick-views/{id}/left-out` (`folder`, `subfolders`) and
+  `/views/{id}/quick-views/{id}/left-out` (a saved view, or `all_inboxes` with `subfolders`), both
+  with `group=thread`, give `{"left_out"}`: how many of the list's messages its filter leaves out.
+
+The quick-view routes are cookie only, as the views; MCP has none.
+
 ## Conversations
 
 A list, a search or a view read from the [index](#index) can be grouped by conversation with

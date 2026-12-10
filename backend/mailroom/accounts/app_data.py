@@ -15,7 +15,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from mailroom.accounts.store import core_user_id, load_accounts, remove_account
 from mailroom.filters.transfers import forget_target
-from mailroom.mail import default_filters, view_scopes
+from mailroom.mail import default_filters, quick_views, view_scopes
 from mailroom.mail.vacation import forget_vacation
 from mailroom.models import (
     AccountFilterSettings,
@@ -30,6 +30,7 @@ from mailroom.models import (
     MutedThread,
     OwnChange,
     PushCandidate,
+    QuickView,
     RemoteContentSender,
     RuleFolderStatus,
     RuleSet,
@@ -134,6 +135,7 @@ def forget_account(store: AccountStore, db: Session, user_id: int, account_id: i
     _drop_from_grants(db, user_id, account_id)
     view_scopes.forget_account(db, user_id, account_id, loaded.settings.account)
     default_filters.forget_account(db, user_id, account_id)
+    quick_views.forget_account(db, user_id, account_id)
     _forget_scheduled(db, user_id, account_id)
     _forget_snoozes(db, user_id, account_id)
     forget_vacation(db, user_id, account_id)
@@ -213,6 +215,7 @@ def forget_user_accounts(db: Session, user_id: int) -> None:
     db.execute(delete(RemoteContentSender).where(RemoteContentSender.user_id == user_id))
     db.execute(delete(SenderViewPreference).where(SenderViewPreference.user_id == user_id))
     db.execute(delete(DefaultFilter).where(DefaultFilter.user_id == user_id))
+    db.execute(delete(QuickView).where(QuickView.user_id == user_id))
     db.execute(delete(SavedView).where(SavedView.user_id == user_id))
     db.execute(delete(IdentitySignature).where(IdentitySignature.user_id == user_id))
     _forget_scheduled(db, user_id)

@@ -13,7 +13,7 @@ import pytest
 from sqlalchemy import select
 
 from mailroom.auth.sessions import SESSION_COOKIE_NAME, create_session
-from mailroom.mail import default_filters
+from mailroom.mail import default_filters, filter_lines
 from mailroom.models import DefaultFilter, MailIndexMessage
 from mailroom_core.mail import AllOf, Negated, SearchQuery, SearchTerm
 from mailroom_core.testing import create_folders, folder_contents, mime
@@ -215,12 +215,12 @@ def test_the_filters_follow_a_folder_renamed_or_deleted(
 def test_a_filter_is_anded_as_one_group() -> None:
     line = "is:unread -is:handled"
     unread, not_handled = SearchTerm("unread", True), Negated(SearchTerm("handled", True))
-    assert default_filters.condition(line) == AllOf((unread, not_handled))
-    assert default_filters.applied(SearchQuery(), None) == SearchQuery()
-    assert default_filters.applied(SearchQuery(), "-is:handled") == SearchQuery(where=not_handled)
+    assert filter_lines.condition(line) == AllOf((unread, not_handled))
+    assert filter_lines.applied(SearchQuery(), None) == SearchQuery()
+    assert filter_lines.applied(SearchQuery(), "-is:handled") == SearchQuery(where=not_handled)
     # Read mail searched under an unread-only filter: nothing, not a conflict.
     read = SearchQuery(unread=False, where=SearchTerm("flagged", True))
-    assert default_filters.applied(read, line) == SearchQuery(
+    assert filter_lines.applied(read, line) == SearchQuery(
         unread=False, where=AllOf((SearchTerm("flagged", True), AllOf((unread, not_handled))))
     )
 
