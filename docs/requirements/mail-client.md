@@ -1130,23 +1130,35 @@ images, and the web composer writes either ([Web editor](#web-editor)).
   client each account's `identities` (`address`, `name`, `default`), its `send_mode`,
   `attachment_max_mb` (the user's limit, at most 25) and `max_recipients`, so the composer can say
   early what is not possible.
-- **Signatures:** <a id="signatures"></a>each identity can have one, written on its account's
-  *Settings* page (*Signatures*, its *Edit* opening an editor per address) in the same rich editor (no images: they are dropped) and kept per user, account and
-  address (`app.identity_signature`) as HTML sanitised as a send is, with its text part; one
-  without text is removed. They are forgotten with the account and with the user. A message starts
-  with the signature of the identity it goes from, in a marked block: in HTML a
-  `<div data-mailroom-signature>` (the one attribute `render.outgoing_html` keeps for it, dropped
-  from a quoted or forwarded original), in text below a `-- ` line. A new message in the web
-  composer has it at its end, below an empty paragraph; a prefill has it below the empty
-  paragraph and above the quote or the forwarded message (its HTML has the block even without a
-  signature, empty, so one can go there; an unsubscribe by mail has none). Changing `From` swaps
-  it for the new identity's while the block holds the old one as it was put there; one the user
-  edited stays, and in plain text only a `-- ` block standing whole is swapped. An agent's draft
-  or send ([MCP](#mcp-1)) gets it too, unless `include_signature` is false. Routes:
-  `GET /api/v1/accounts/{id}/signatures` lists each of the account's identities, in its order,
-  as `{address, html, text}` (both empty for none); `PUT` the same path with `{address, html}`
-  (at most 20,000 characters, 422 beyond) keeps one and answers it, 404 `identity_not_found` for
-  an address that is none of the account's identities. Neither is under `/api/v1/mail`.
+- **Signatures:** <a id="signatures"></a>each identity can have up to 20, each with a name of its
+  own (at most 60 characters, case aside), at most one of them the **default**. They are written
+  on their account's *Settings* page (*Signatures*, its *Edit* listing them per address) in the
+  same rich editor (no images: they are dropped) and kept per user, account and address
+  (`app.identity_signature`) as HTML sanitised as a send is, with its text part. Removing the
+  default, or unticking it, leaves the identity without one. They are forgotten with the account
+  and with the user. A message starts with the default signature of the identity it goes from, in
+  a marked block: in HTML a `<div data-mailroom-signature>` (the one attribute
+  `render.outgoing_html` keeps for it, dropped from a quoted or forwarded original), in text below
+  a `-- ` line. A new message in the web composer has it at its end, below an empty paragraph; a
+  prefill has it below the empty paragraph and above the quote or the forwarded message (its HTML
+  has the block even without a signature, empty, so one can go there; an unsubscribe by mail has
+  none). Changing `From` swaps it for the new identity's default while the block holds the old one
+  as it was put there; one the user edited stays. In plain text the block is what follows the `-- `
+  line up to a blank line, above a forwarded message, and a switch between rich and plain text
+  keeps it one. Beside the body, *Signature* picks another of the identity's, or *None*, which a
+  change of `From` then keeps: a pick takes the place of whatever the block holds, edited or not,
+  and with no block goes at the end of a new message, otherwise below the cursor's paragraph or, in
+  plain text, above the quote or the forwarded message. A draft opened again shows the one its
+  body holds (*Edited* for none of them). An agent's draft or send ([MCP](#mcp-1)) gets the default
+  too, unless `include_signature` is false. Routes, none under `/api/v1/mail`:
+  `GET /api/v1/accounts/{id}/signatures` lists each of the account's identities, in its order, as
+  `{address, signatures: [{id, name, html, text, default}]}`, oldest first; `POST` the same path
+  with `{address, name, html, default}` adds one, `PUT …/signatures/{signature_id}` with `{name,
+  html, default}` changes it, each answering the signature as kept, and `DELETE` removes it.
+  `default: true` takes the place of the one there was. 404 `identity_not_found` for an address
+  that is none of the account's identities, `signature_not_found` for none of the account's
+  signatures; 409 `signature_name_taken` and `too_many_signatures`; 400 `signature_empty` for one
+  without text; 422 beyond 20,000 characters or for a control character in the name.
 - **Recipients** are To, Cc and Bcc: each at most 50 addresses, together at most the user's
   `max_recipients` (mailroom-core settings, default 10). An address must be deliverable: one `@`,
   an ASCII local part, a domain that is ASCII or punycode. Anything else is 422
@@ -1677,7 +1689,7 @@ CSRF check apply. Bodies are JSON except `POST /drafts`. Unknown fields are 422.
 | `POST /drafts/prefill` | `{"ref", "mode": "reply" \| "reply_all" \| "forward" \| "unsubscribe", "quote"?}` | 200 the fields below; writes nothing |
 | `POST /addresses` | `{"q", "limit"?}` (`q` 1–200 characters, `limit` 1–10, default 10) | 200 `{addresses: [{name, address, sent}]}` ([suggestions](#address-suggestions)); writes nothing |
 | `POST /drafts` | multipart: `draft` (JSON), `html` (optional, the HTML body as is) and `files[]` | 201 `{ref, parts, inline, replaced, autosave}` |
-| `POST /drafts?convert=text` | multipart: `html` alone | 200 `{text}`: the text part `html` would be sent with; writes nothing |
+| `POST /drafts?convert=text` | multipart: `html` alone | 200 `{text}`: the text part `html` would be sent with, its [signature](#signatures) below a `-- ` line; writes nothing |
 | `POST /drafts?import=eml` | multipart: `draft` (JSON, below) and `eml` (the file) | 201 a save's answer and `findings` ([designed mail](#drafts)) |
 | `POST /drafts?import=html` | multipart: `draft` (JSON, with `content_ids`), `html` (raw) and `files[]` | 201 the same |
 | `POST /drafts?import=kept` | multipart: `draft` (JSON, with `ref`) alone | 201 the same: the imported draft `ref` saved again as built under the part's fields; 409 `not_as_built` for another draft, or one whose HTML is not as an import leaves it |
@@ -1744,7 +1756,7 @@ English sentence; `items` the Content-IDs or file names involved, at most 20.
 - A draft with no recipient is a valid draft; a send needs at least one.
 - `POST /drafts/prefill` answers `{account, from, to, cc, bcc, subject, text, html, answers,
   forwards, attachments, inline}`, the fields of the draft it would start (`html` the same body in
-  HTML, an empty paragraph and the [signature](#signatures)'s block above the quote or the
+  HTML, an empty paragraph and the default [signature](#signatures)'s block above the quote or the
   forwarded message, null for an unsubscribe;
   `answers` the ref for a reply, `forwards` the ref for a forward, else null; `attachments`, for a
   forward, the original's `{ref, part, name, type, size}` that the composer offers as `keep`;
@@ -1785,7 +1797,7 @@ behind the same gate, with the agent as the one acting: the send mode limits the
 Attachments are parts of existing messages by `ref` and `part`, or new files in the call, their
 types checked against their content ([`mcp.md`](mcp.md#files-from-agents)). A body is
 `text` or `html`, sanitised as the web's is, its text part made from it. `draft_create`,
-`message_send`, `message_reply` and `message_forward` add the identity's
+`message_send`, `message_reply` and `message_forward` add the identity's default
 [signature](#signatures) below the text and above a quote (in text and in HTML), unless
 `include_signature` is false; `draft_update` and `draft_send` leave the body as it is.
 

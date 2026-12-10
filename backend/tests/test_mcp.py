@@ -2553,8 +2553,14 @@ def test_drafts_and_sends_carry_the_identitys_signature_unless_told_not_to(
     user: User,
     smtp_server: Any,
 ) -> None:
-    signatures.set_signature(db_session, user.id, 1, writer.me, "<p>Ada <b>L</b></p>")
-    signatures.set_signature(db_session, user.id, 1, writer.alias, "<p>Alias sig</p>")
+    for address, name, html, default in (
+        (writer.me, "Full", "<p>Ada <b>L</b></p>", True),
+        (writer.me, "Short", "<p>A.</p>", False),
+        (writer.alias, "Alias", "<p>Alias sig</p>", True),
+    ):
+        signatures.add_signature(
+            db_session, user.id, 1, address, name=name, html=html, default=default
+        )
     to = stranger()
     mcp.text(token, "message_send", to=[to], subject="Plain", text="Hi")
     mcp.text(token, "message_send", to=[to], subject="Rich", html="<p>Hi</p>")

@@ -1,16 +1,25 @@
 import { describe, expect, it } from 'vitest'
 
-import { fromAddress, newMessageHtml, signatureOf, swapTextSignature } from './signature.ts'
+import type { Signature } from '@/api/accounts.ts'
 
-const ME = { address: 'Me@work.example', html: '<p>Me</p>', text: 'Me' }
-const ALIAS = { address: 'alias@work.example', html: '<p>Alias $&</p>', text: 'Alias $&' }
-const BARE = { address: 'bare@work.example', html: '', text: '' }
+import { defaultSignature, fromAddress, heldSignature, newMessageHtml, placeTextSignature, signaturesOf, signedHtml } from './signature.ts'
+
+function signature(id: number, text: string, fields: Partial<Signature> = {}): Signature {
+  return { id, name: text, html: `<p>${text}</p>`, text, default: false, ...fields }
+}
+
+const ME = signature(1, 'Me', { default: true })
+const FULL = signature(2, 'Me, myself')
+const ALIAS = signature(3, 'Alias $&')
 
 describe('a signature', () => {
-  it('is the identity\'s, by address in any case, none when empty', () => {
-    expect(signatureOf([ME, ALIAS, BARE], 'me@WORK.example')).toBe(ME)
-    expect(signatureOf([ME, ALIAS, BARE], 'bare@work.example')).toBeNull()
-    expect(signatureOf([ME], null)).toBeNull()
+  it('is one of the address\'s, in any case, its default the one marked so', () => {
+    const all = [{ address: 'Me@work.example', signatures: [FULL, ME] }]
+    expect(signaturesOf(all, 'me@WORK.example')).toEqual([FULL, ME])
+    expect(signaturesOf(all, 'bare@work.example')).toEqual([])
+    expect(signaturesOf(all, null)).toEqual([])
+    expect(defaultSignature([FULL, ME])).toBe(ME)
+    expect(defaultSignature([FULL])).toBeNull()
   })
 
   it('goes from the default identity unless From names one', () => {
@@ -24,11 +33,44 @@ describe('a signature', () => {
     expect(newMessageHtml(null)).toBe('')
   })
 
-  it('is swapped in plain text only where it is as it was put', () => {
-    const text = 'Hi\n\n-- \nMe\n\nOn Friday, Ana wrote:\n> Hello'
-    expect(swapTextSignature(text, ME, ALIAS)).toBe('Hi\n\n-- \nAlias $&\n\nOn Friday, Ana wrote:\n> Hello')
-    expect(swapTextSignature(text, ME, null)).toBe('Hi\n\nOn Friday, Ana wrote:\n> Hello')
-    expect(swapTextSignature('Hi\n\n-- \nMe, edited', ME, ALIAS)).toBe('Hi\n\n-- \nMe, edited')
-    expect(swapTextSignature('Hi', null, ALIAS)).toBe('Hi')
+  it('takes the place of the one in plain text, known or edited, up to a blank line', () => {
+    const rest = '\n\nOn Friday, Ana wrote:\n> Hello\n'
+    for (const own of ['Me', 'Me, edited\nby hand']) {
+      const text = `Hi\n\n-- \n${own}${rest}`
+      expect(placeTextSignature(text, [ME], ALIAS, false)).toBe(`Hi\n\n-- \nAlias $&${rest}`)
+      expect(placeTextSignature(text, [ME], null, false)).toBe(`Hi${rest}`)
+    }
+    expect(placeTextSignature('Hi\n\n-- \nMe\n', [ME], ALIAS, true)).toBe('Hi\n\n-- \nAlias $&\n')
+  })
+
+  it('goes above the quote or the forwarded message where plain text has none, else at the end', () => {
+    const quote = 'On Friday, Ana wrote:\n> Hello\n> -- \n> Ana'
+    const forwarded = '---------- Forwarded message ---------\nFrom: Ana\n\nHello\n\n-- \nAna'
+    for (const original of [quote, forwarded]) {
+      expect(placeTextSignature(`Hi\n\n${original}`, [], ME, false)).toBe(`Hi\n\n-- \nMe\n\n${original}`)
+      expect(placeTextSignature(`Hi\n\n${original}`, [], null, false)).toBe(`Hi\n\n${original}`)
+    }
+    expect(placeTextSignature('Hi\n> there\n', [], ME, true)).toBe('Hi\n> there\n\n-- \nMe')
+    expect(placeTextSignature('', [], ME, true)).toBe('\n\n-- \nMe')
+  })
+})
+
+describe('what a body holds', () => {
+  it('is told in plain text by the block standing whole, the longest', () => {
+    const all = [ME, FULL]
+    expect(heldSignature(all, { html: null, text: 'Hi\n\n-- \nMe, myself' })).toBe(FULL)
+    expect(heldSignature(all, { html: null, text: 'Hi\n\n-- \nMe\n\nOn Friday' })).toBe(ME)
+    expect(heldSignature(all, { html: null, text: 'Hi\n\n-- \nMe\n' })).toBe(ME)
+    expect(heldSignature(all, { html: null, text: 'Hi\n\n-- \nMe, edited' })).toBe('edited')
+    expect(heldSignature(all, { html: null, text: 'Hi\n\n> -- \n> Me' })).toBeNull()
+  })
+
+  it('goes from plain text to HTML in its block', () => {
+    const text = 'Hi\n\n-- \nMe\n\nOn Friday'
+    const block = '<div data-mailroom-signature=""><p>Me</p></div>'
+    expect(signedHtml(text, [ME])).toBe(`<p>Hi</p><p></p>${block}<p></p><p>On Friday</p>`)
+    expect(signedHtml('Hi\n\n-- \nMe', [ME])).toBe(`<p>Hi</p><p></p>${block}`)
+    expect(signedHtml('Hi', [ME])).toBe('<p>Hi</p>')
+    expect(signedHtml('Hi\n\n-- \nMe, edited', [ME])).toBe('<p>Hi</p><p></p><div data-mailroom-signature=""><p>Me, edited</p></div>')
   })
 })

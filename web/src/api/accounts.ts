@@ -229,23 +229,37 @@ export function accountQuota(id: AccountId, signal?: AbortSignal): Promise<Accou
   return apiGetJson(`${one(id)}/quota`, { init: { signal }, schema: accountQuotaSchema })
 }
 
-const identitySignatureSchema = z.object({
-  address: z.string(),
-  /** Sanitised as an outgoing message's HTML is, without images; empty for none. */
+const signatureSchema = z.object({
+  id: z.number(),
+  name: z.string(),
+  /** Sanitised as an outgoing message's HTML is, without images. */
   html: z.string(),
-  /** `html` as a message's text part has it; empty for none. */
+  /** `html` as a message's text part has it. */
   text: z.string(),
+  /** Messages from the address start with it; at most one of an address's. */
+  default: z.boolean(),
 })
-export type IdentitySignature = z.infer<typeof identitySignatureSchema>
+export type Signature = z.infer<typeof signatureSchema>
+export type SignatureChange = Pick<Signature, 'name' | 'html' | 'default'>
 
-/** Each of the account's identities, in its order, with its signature. */
-export function accountSignatures(id: AccountId, signal?: AbortSignal): Promise<IdentitySignature[]> {
-  return apiGetJson(`${one(id)}/signatures`, { init: { signal }, schema: z.array(identitySignatureSchema) })
+const identitySignaturesSchema = z.object({ address: z.string(), signatures: z.array(signatureSchema) })
+export type IdentitySignatures = z.infer<typeof identitySignaturesSchema>
+
+/** Each of the account's identities, in its order, with its signatures, oldest first. */
+export function accountSignatures(id: AccountId, signal?: AbortSignal): Promise<IdentitySignatures[]> {
+  return apiGetJson(`${one(id)}/signatures`, { init: { signal }, schema: z.array(identitySignaturesSchema) })
 }
 
-/** Keeps the identity's signature as the server sanitises it; one without text is removed. */
-export function saveSignature(id: AccountId, address: string, html: string): Promise<IdentitySignature> {
-  return apiPutJson(`${one(id)}/signatures`, { address, html }, { schema: identitySignatureSchema })
+export function addSignature(id: AccountId, address: string, change: SignatureChange): Promise<Signature> {
+  return apiPostJson(`${one(id)}/signatures`, { address, ...change }, { schema: signatureSchema })
+}
+
+export function changeSignature(id: AccountId, signature: number, change: SignatureChange): Promise<Signature> {
+  return apiPutJson(`${one(id)}/signatures/${String(signature)}`, change, { schema: signatureSchema })
+}
+
+export function removeSignature(id: AccountId, signature: number): Promise<null> {
+  return apiDelete(`${one(id)}/signatures/${String(signature)}`)
 }
 
 const vacationReplySchema = z.object({

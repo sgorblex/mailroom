@@ -123,7 +123,7 @@ it was built ([designed mail](mail-client.md#drafts)): an .eml as `eml` (its tex
 inline image; To, Cc and subject default to the .eml's, From to the default identity. Its answer
 is the draft's ref and the checks to show the user before it is sent, each Content-ID or file
 name inside the envelope; `draft_update` refuses such a draft (import it again). `draft_create`, `message_send`, `message_reply` and
-`message_forward` add the [signature](mail-client.md#signatures) of the identity the message goes
+`message_forward` add the default [signature](mail-client.md#signatures) of the identity the message goes
 from below the text and above a quote, in text and in HTML; `include_signature: false` leaves it
 out. A draft or a reply takes its recipients and
 quoted text from a message the agent read, so the server instructions name `message_read` as

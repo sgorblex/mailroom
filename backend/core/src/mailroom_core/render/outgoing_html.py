@@ -120,13 +120,34 @@ def _normalised(html: str, attribute_filter: _Filter) -> str:
     return lxml.html.tostring(body, encoding="unicode")
 
 
-def _referred(cleaned: str) -> frozenset[str]:
-    """The Content-IDs the cleaned markup's images refer to, read as a reader's parser would."""
+def _fragment(cleaned: str) -> lxml.html.HtmlElement | None:
+    """The cleaned markup in a ``div``, read as a reader's parser would."""
     try:
-        fragment = lxml.html.fragment_fromstring(
+        return lxml.html.fragment_fromstring(
             cleaned.encode("utf-8"), create_parent="div", parser=parser()
         )
     except lxml.etree.ParserError:
+        return None
+
+
+def with_signature_line(cleaned: str, line: str) -> str:
+    """`cleaned` (`outgoing_html`'s) with `line` above the owner's signature, if it has one."""
+    fragment = _fragment(cleaned)
+    if fragment is None:
+        return cleaned
+    for block in fragment.iter("div"):
+        if SIGNATURE_MARK in block.attrib and block.text_content().strip():
+            above = lxml.html.Element("div")
+            above.text = line
+            block.addprevious(above)
+            return lxml.html.tostring(fragment, encoding="unicode")
+    return cleaned
+
+
+def _referred(cleaned: str) -> frozenset[str]:
+    """The Content-IDs the cleaned markup's images refer to."""
+    fragment = _fragment(cleaned)
+    if fragment is None:
         return frozenset()
     sources = (image.get("src", "") for image in fragment.iter("img"))
     return frozenset(src[4:] for src in sources if src.startswith("cid:"))

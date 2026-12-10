@@ -428,7 +428,7 @@ def test_a_reply_quotes_only_the_selected_text(composer: Composer) -> None:
     assert composer.client.post(f"{MAIL}/drafts/prefill", json=too_long).status_code == 422
 
 
-def test_a_prefill_carries_the_signature_of_the_identity_it_goes_from(
+def test_a_prefill_carries_the_default_signature_of_the_identity_it_goes_from(
     composer: Composer,
     application: FastAPI,
     sessions: sessionmaker[Session],
@@ -436,10 +436,10 @@ def test_a_prefill_carries_the_signature_of_the_identity_it_goes_from(
 ) -> None:
     # The prefill reads the signature in a session of its own: inside the test's transaction.
     monkeypatch.setattr(application.state, "session_maker", sessions)
-    signed = composer.client.put(
-        "/api/v1/accounts/1/signatures", json={"address": ALIAS, "html": "<p>Ada <b>L</b></p>"}
-    )
-    assert signed.status_code == 200, signed.text
+    for name, html in (("Short", "<p>A.</p>"), ("Full", "<p>Ada <b>L</b></p>")):
+        new = {"address": ALIAS, "name": name, "html": html, "default": name == "Full"}
+        signed = composer.client.post("/api/v1/accounts/1/signatures", json=new)
+        assert signed.status_code == 201, signed.text
     ref = composer.seed(mime("Plans", sender="Ana <ana@x.org>", to=ALIAS, text="Friday?"))
 
     def started(mode: str) -> Any:

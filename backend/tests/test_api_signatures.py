@@ -1,11 +1,11 @@
-"""Each identity's signature (``docs/requirements/mail-client.md``, *Compose*): kept sanitised with
-its text, only for the account's identities, only the user's own accounts, and forgotten with the
+"""Each identity's signatures (``docs/requirements/mail-client.md``, *Compose*): kept sanitised with
+their text, only for the account's identities, only the user's own accounts, and forgotten with the
 account and the user."""
 
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import select
 
@@ -42,18 +42,42 @@ def _rows(db_session: Session, user_id: int) -> list[IdentitySignature]:
     )
 
 
+def _add(
+    client: TestClient, account_id: int, address: str, name: str, text: str, *, default: bool = True
+) -> Any:
+    new = {"address": address, "name": name, "html": f"<p>{text}</p>", "default": default}
+    answer = client.post(_url(account_id), json=new)
+    assert answer.status_code == 201, answer.text
+    return answer.json()
+
+
+def _code(answer: Any, status: int) -> str:
+    assert answer.status_code == status, answer.text
+    code: str = answer.json()["detail"]["code"]
+    return code
+
+
+def _defaults(client: TestClient, account_id: int) -> list[tuple[str, bool]]:
+    first = client.get(_url(account_id)).json()[0]
+    return [(each["name"], each["default"]) for each in first["signatures"]]
+
+
 def test_signed_out_browsers_are_refused(api_client: TestClient) -> None:
+    new = {"address": "a@x.org", "name": "n", "html": "x", "default": True}
     assert api_client.get(_url(1)).status_code == 401
-    assert api_client.put(_url(1), json={"address": "a@x.org", "html": "x"}).status_code == 401
+    assert api_client.post(_url(1), json=new).status_code == 401
+    change = {"name": "n", "html": "x", "default": True}
+    assert api_client.put(f"{_url(1)}/1", json=change).status_code == 401
+    assert api_client.delete(f"{_url(1)}/1").status_code == 401
 
 
-def test_each_identity_keeps_a_sanitised_signature_with_its_text(
+def test_a_signature_is_kept_sanitised_with_its_text(
     user_client: TestClient, caplog: pytest.LogCaptureFixture
 ) -> None:
     work = _two_identities(user_client)
     assert user_client.get(_url(work)).json() == [
-        {"address": "me@example.org", "html": "", "text": ""},
-        {"address": "Alias@example.org", "html": "", "text": ""},
+        {"address": "me@example.org", "signatures": []},
+        {"address": "Alias@example.org", "signatures": []},
     ]
 
     caplog.set_level(logging.INFO)
@@ -63,22 +87,84 @@ def test_each_identity_keeps_a_sanitised_signature_with_its_text(
         '<img src="https://tracker.example/p.gif"></p>'
         "<div data-mailroom-signature><p>nested</p></div>"
     )
-    answer = user_client.put(_url(work), json={"address": "alias@EXAMPLE.org", "html": html})
-    assert answer.status_code == 200, answer.text
+    new = {"address": "alias@EXAMPLE.org", "name": " Formal ", "html": html, "default": True}
+    answer = user_client.post(_url(work), json=new)
+    assert answer.status_code == 201, answer.text
     kept = answer.json()
-    assert kept["address"] == "Alias@example.org"
+    assert (kept["name"], kept["default"]) == ("Formal", True)
     assert kept["html"] == (
         '<p>Ada <b>Lovelace</b></p><p><a href="https://ada.example">site</a> <a>j</a></p>'
         "<div><p>nested</p></div>"
     )
     assert kept["text"].split() == ["Ada", "Lovelace", "[site](https://ada.example)", "j", "nested"]
-    assert user_client.get(_url(work)).json()[1] == kept
-    assert "Lovelace" not in caplog.text
-    assert "example.org" not in caplog.text
+    assert user_client.get(_url(work)).json() == [
+        {"address": "me@example.org", "signatures": []},
+        {"address": "Alias@example.org", "signatures": [kept]},
+    ]
 
-    cleared = user_client.put(_url(work), json={"address": "Alias@example.org", "html": "<p> </p>"})
-    assert cleared.json() == {"address": "Alias@example.org", "html": "", "text": ""}
-    assert user_client.get(_url(work)).json()[1]["html"] == ""
+    changed = user_client.put(
+        f"{_url(work)}/{kept['id']}",
+        json={"name": "Formal", "html": "<p onclick='x()'>Ada L.</p>", "default": True},
+    )
+    assert changed.json() == {**kept, "html": "<p>Ada L.</p>", "text": "Ada L."}
+    for word in ("Lovelace", "Ada", "Formal", "example.org"):
+        assert word not in caplog.text
+
+
+def test_an_identity_has_at_most_one_default(user_client: TestClient) -> None:
+    work = _two_identities(user_client)
+    full = _add(user_client, work, "me@example.org", "Full", "Ada Lovelace")
+    short = _add(user_client, work, "me@example.org", "Short", "A.", default=False)
+    # Another identity's default is its own.
+    assert _add(user_client, work, "alias@example.org", "Full", "Alias")["default"]
+    assert _defaults(user_client, work) == [("Full", True), ("Short", False)]
+
+    def change(signature: Any, *, default: bool) -> None:
+        fields = {"name": signature["name"], "html": signature["html"], "default": default}
+        answer = user_client.put(f"{_url(work)}/{signature['id']}", json=fields)
+        assert answer.status_code == 200, answer.text
+
+    change(short, default=True)
+    assert _defaults(user_client, work) == [("Full", False), ("Short", True)]
+    change(short, default=False)
+    assert _defaults(user_client, work) == [("Full", False), ("Short", False)]
+    change(full, default=True)
+    assert user_client.delete(f"{_url(work)}/{full['id']}").status_code == 204
+    assert _defaults(user_client, work) == [("Short", False)]
+    _add(user_client, work, "me@example.org", "Full", "Ada Lovelace")
+    _add(user_client, work, "me@example.org", "Formal", "Ada, Countess of Lovelace")
+    assert _defaults(user_client, work) == [("Short", False), ("Full", False), ("Formal", True)]
+    assert user_client.get(_url(work)).json()[1]["signatures"][0]["default"]
+
+
+def test_a_signature_needs_text_and_a_name_of_its_own(user_client: TestClient) -> None:
+    work = _two_identities(user_client)
+    full = _add(user_client, work, "me@example.org", "Full", "Ada")
+    short = _add(user_client, work, "me@example.org", "Short", "A.", default=False)
+    _add(user_client, work, "alias@example.org", "full", "The alias has its own names")
+
+    def new(**fields: str) -> Any:
+        body = {"address": "me@example.org", "name": "New", "html": "<p>x</p>", **fields}
+        return user_client.post(_url(work), json={**body, "default": False})
+
+    assert _code(new(name="FULL"), 409) == "signature_name_taken"
+    assert _code(new(html="<p> </p>"), 400) == "signature_empty"
+    for wrong in ({"name": " "}, {"name": "x" * 61}, {"name": "a\x00b"}, {"html": "x" * 20_001}):
+        assert new(**wrong).status_code == 422
+
+    def change(name: str, html: str) -> Any:
+        return user_client.put(
+            f"{_url(work)}/{short['id']}", json={"name": name, "html": html, "default": True}
+        )
+
+    assert _code(change("full", "<p>x</p>"), 409) == "signature_name_taken"
+    assert _code(change("Short", "<p> </p>"), 400) == "signature_empty"
+    assert change("SHORT", "<p>x</p>").json()["name"] == "SHORT"
+    assert user_client.get(_url(work)).json()[0]["signatures"][0] == {**full, "default": False}
+
+    for each in range(signatures.MAX_SIGNATURES - 2):
+        assert new(name=f"More {each}").status_code == 201
+    assert _code(new(), 409) == "too_many_signatures"
 
 
 def test_only_the_accounts_identities_of_the_users_own_accounts(
@@ -86,20 +172,26 @@ def test_only_the_accounts_identities_of_the_users_own_accounts(
 ) -> None:
     api_client.cookies.set(SESSION_COOKIE_NAME, create_session(db_session, admin))
     others = added(api_client, new_account("admin"))
+    theirs = _add(api_client, others, "admin@example.org", "Theirs", "Admin")
     api_client.cookies.set(SESSION_COOKIE_NAME, create_session(db_session, user))
     mine = added(api_client, new_account("work"))
+    home = added(api_client, new_account("home"))
+    own = _add(api_client, mine, "work@example.org", "Mine", "Me")
 
+    change = {"name": "n", "html": "x", "default": True}
+    new = {"address": "admin@example.org", **change}
     assert api_client.get(_url(others)).status_code == 404
-    elsewhere = api_client.put(_url(others), json={"address": "admin@example.org", "html": "x"})
-    assert elsewhere.status_code == 404
-    stranger = api_client.put(_url(mine), json={"address": "admin@example.org", "html": "x"})
-    assert stranger.status_code == 404
-    assert stranger.json()["detail"]["code"] == "identity_not_found"
-    assert _rows(db_session, user.id) == []
-
-    too_long = "x" * (signatures.MAX_SIGNATURE_CHARS + 1)
-    over = api_client.put(_url(mine), json={"address": "work@example.org", "html": too_long})
-    assert over.status_code == 422
+    assert api_client.post(_url(others), json=new).status_code == 404
+    assert api_client.put(f"{_url(others)}/{theirs['id']}", json=change).status_code == 404
+    assert api_client.delete(f"{_url(others)}/{theirs['id']}").status_code == 404
+    assert _code(api_client.post(_url(mine), json=new), 404) == "identity_not_found"
+    # Neither another user's nor another account's, through an account of the user's own.
+    for account, signature in ((mine, theirs), (home, own)):
+        url = f"{_url(account)}/{signature['id']}"
+        assert _code(api_client.put(url, json=change), 404) == "signature_not_found"
+        assert _code(api_client.delete(url), 404) == "signature_not_found"
+    assert [row.name for row in _rows(db_session, user.id)] == ["Mine"]
+    assert [row.name for row in _rows(db_session, admin.id)] == ["Theirs"]
 
 
 def test_forgotten_with_the_account_and_the_user(
@@ -108,12 +200,12 @@ def test_forgotten_with_the_account_and_the_user(
     work = _two_identities(user_client)
     home = added(user_client, new_account("home"))
     for account, address in ((work, "me@example.org"), (home, "home@example.org")):
-        answer = user_client.put(_url(account), json={"address": address, "html": "<p>Ada</p>"})
-        assert answer.status_code == 200
+        _add(user_client, account, address, "Full", "Ada")
+        _add(user_client, account, address, "Short", "A.")
     assert {row.account_id for row in _rows(db_session, user.id)} == {work, home}
 
     assert user_client.delete(f"/api/v1/accounts/{work}").status_code == 204
-    assert [row.account_id for row in _rows(db_session, user.id)] == [home]
+    assert [row.account_id for row in _rows(db_session, user.id)] == [home, home]
 
     forget_user_accounts(db_session, user.id)
     db_session.commit()

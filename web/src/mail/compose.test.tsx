@@ -572,8 +572,8 @@ describe('identities', () => {
       [HOME]: [{ address: 'me@home.example', name: 'Me', default: true }],
     }
     const signatures = {
-      [WORK]: { 'me@work.example': { html: '<p>At work</p>', text: 'At work' } },
-      [HOME]: { 'me@home.example': { html: '<p>At home</p>', text: 'At home' } },
+      [WORK]: { 'me@work.example': [{ id: 1, name: 'Work', html: '<p>At work</p>', text: 'At work', default: true }] },
+      [HOME]: { 'me@home.example': [{ id: 2, name: 'Home', html: '<p>At home</p>', text: 'At home', default: true }] },
     }
     const fake = state({ identities, signatures })
     const fetchMock = stubMailApi(fake)
@@ -612,7 +612,8 @@ describe('identities', () => {
   it('sends with the signature of the account just chosen, however slow to read', async () => {
     const user = userEvent.setup()
     const identities = { [WORK]: [{ address: 'me@work.example', name: null }], [HOME]: [{ address: 'me@home.example', name: null }] }
-    const signatures = { [HOME]: { 'me@home.example': { html: '<p>At home</p>', text: 'At home' } } }
+    const atHome = { id: 1, name: 'Home', html: '<p>At home</p>', text: 'At home', default: true }
+    const signatures = { [HOME]: { 'me@home.example': [atHome] } }
     let read = (): void => undefined
     const reading = new Promise<void>((resolve) => {
       read = resolve
@@ -706,8 +707,11 @@ describe('signatures', () => {
   }
   const signatures = {
     [WORK]: {
-      'me@work.example': { html: '<p>Me, <strong>at work</strong></p>', text: 'Me, at work' },
-      'alias@work.example': { html: '<p>The alias</p>', text: 'The alias' },
+      'me@work.example': [
+        { id: 1, name: 'Full', html: '<p>Me, <strong>at work</strong></p>', text: 'Me, at work', default: true },
+        { id: 2, name: 'Short', html: '<p>M.</p>', text: 'M.', default: false },
+      ],
+      'alias@work.example': [{ id: 3, name: 'Alias', html: '<p>The alias</p>', text: 'The alias', default: true }],
     },
   }
 
@@ -784,6 +788,109 @@ describe('signatures', () => {
     expect(within(form).getByRole('combobox', { name: 'From' })).toHaveValue('alias@work.example')
     expect(editor).toHaveTextContent('Me, changed')
     expect(editor).not.toHaveTextContent('The alias')
+    const picker = within(form).getByRole('combobox', { name: 'Signature' })
+    expect(picker).toHaveDisplayValue('Edited')
+
+    // Picked by the user, one takes the place of what they edited.
+    await user.selectOptions(picker, 'Alias')
+    expect(editor).not.toHaveTextContent('Me, changed')
+    expect(editor.querySelector('[data-mailroom-signature]')).toHaveTextContent('The alias')
+    expect(within(picker).queryByRole('option', { name: 'Edited' })).not.toBeInTheDocument()
+  })
+
+  it('are picked among the address\'s, or none', async () => {
+    const user = userEvent.setup()
+    const fetchMock = stubMailApi(state({ identities, signatures }))
+    renderMailApp('/mail')
+    const form = await compose(user)
+    const editor = await body(form)
+    const picker = within(form).getByRole('combobox', { name: 'Signature' })
+    expect(within(picker).getAllByRole('option').map((option) => option.textContent)).toEqual(['Full', 'Short', 'None'])
+    expect(picker).toHaveDisplayValue('Full')
+
+    await user.selectOptions(picker, 'Short')
+    expect(editor.querySelector('[data-mailroom-signature]')).toHaveTextContent('M.')
+    expect(editor).not.toHaveTextContent('at work')
+    await user.selectOptions(picker, 'None')
+    expect(editor).not.toHaveTextContent('M.')
+    await user.selectOptions(picker, 'Short')
+    expect(editor.querySelectorAll('[data-mailroom-signature]')).toHaveLength(1)
+
+    const from = within(form).getByRole('combobox', { name: 'From' })
+    await user.selectOptions(from, 'bare@work.example')
+    await waitFor(() => {
+      expect(within(form).queryByRole('combobox', { name: 'Signature' })).not.toBeInTheDocument()
+    })
+    await user.selectOptions(from, 'me@work.example')
+    expect(await within(form).findByRole('combobox', { name: 'Signature' })).toHaveDisplayValue('Full')
+    await user.selectOptions(within(form).getByRole('combobox', { name: 'Signature' }), 'Short')
+    await user.type(field(form, 'Subject'), 'Signed')
+    await user.click(within(form).getByRole('button', { name: 'Close' }))
+    await waitFor(() => {
+      expect(savesOf(fetchMock).at(-1)?.fields.html).toBe('<p></p><div data-mailroom-signature=""><p>M.</p></div>')
+    })
+  })
+
+  it('stay out once None is picked, whatever From is, until another is', async () => {
+    const user = userEvent.setup()
+    stubMailApi(state({ identities, signatures }))
+    renderMailApp('/mail')
+    const form = await compose(user)
+    const editor = await body(form)
+    await user.selectOptions(within(form).getByRole('combobox', { name: 'Signature' }), 'None')
+    await user.selectOptions(within(form).getByRole('combobox', { name: 'From' }), 'alias@work.example')
+    const picker = within(form).getByRole('combobox', { name: 'Signature' })
+    expect(picker).toHaveDisplayValue('None')
+    expect(editor).not.toHaveTextContent('The alias')
+    await user.selectOptions(picker, 'Alias')
+    await user.selectOptions(within(form).getByRole('combobox', { name: 'From' }), 'me@work.example')
+    expect(editor.querySelector('[data-mailroom-signature]')).toHaveTextContent('Me, at work')
+  })
+
+  it('show the one a draft holds', async () => {
+    const short = fakeDraft(WORK, 42, {
+      from: 'me@work.example',
+      html: '<p>Hi</p><div data-mailroom-signature=""><p>M.</p></div>',
+      text: 'Hi\n\nM.',
+    })
+    stubMailApi(state({ identities, signatures, drafts: [short] }))
+    renderMailApp(`/mail?compose=${short.ref}`)
+    expect(within(await composer('Draft')).getByRole('combobox', { name: 'Signature' })).toHaveDisplayValue('Short')
+  })
+
+  it('go into a body without a block', async () => {
+    const user = userEvent.setup()
+    const bare = fakeDraft(WORK, 43, { from: 'me@work.example', html: '<p>Hi</p><p>Bye</p>', text: 'Hi\nBye' })
+    stubMailApi(state({ identities, signatures, drafts: [bare] }))
+    renderMailApp(`/mail?compose=${bare.ref}`)
+    const form = await composer('Draft')
+    const editor = await body(form)
+    const picker = within(form).getByRole('combobox', { name: 'Signature' })
+    expect(picker).toHaveDisplayValue('None')
+    await user.selectOptions(picker, 'Full')
+    expect(editor.lastElementChild).toHaveAttribute('data-mailroom-signature')
+    expect(editor.lastElementChild).toHaveTextContent('Me, at work')
+  })
+
+  it('are picked in plain text too', async () => {
+    const user = userEvent.setup()
+    const draft = fakeDraft(WORK, 42, { from: 'me@work.example', html: null, text: 'Hi\n\n-- \nM.' })
+    stubMailApi(state({ identities, signatures, drafts: [draft] }))
+    renderMailApp(`/mail?compose=${draft.ref}`)
+    const form = await composer('Draft')
+    const text = await within(form).findByRole('textbox', { name: 'Message' })
+    const picker = within(form).getByRole('combobox', { name: 'Signature' })
+    expect(picker).toHaveDisplayValue('Short')
+    await user.selectOptions(picker, 'Full')
+    expect(text).toHaveValue('Hi\n\n-- \nMe, at work')
+    await user.selectOptions(picker, 'None')
+    expect(text).toHaveValue('Hi')
+
+    await user.selectOptions(picker, 'Short')
+    await user.click(within(form).getByRole('button', { name: 'Rich text' }))
+    const editor = await body(form)
+    expect(picker).toHaveDisplayValue('Short')
+    expect(editor.querySelector('[data-mailroom-signature]')).toHaveTextContent('M.')
   })
 })
 

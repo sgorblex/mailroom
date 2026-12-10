@@ -30,7 +30,7 @@ export function AccountIdentity({ account, onChange }: AccountSectionProps): Rea
     enabled: sends,
     ...READ_ON_MOUNT,
   })
-  const signed = signatures.data?.filter((signature) => signature.html.trim() !== '').length
+  const signed = signatures.data?.filter((each) => each.signatures.length > 0).length
   const addresses = t('accounts.addressesCount', { count: account.identities.length })
   return (
     <EditorRow

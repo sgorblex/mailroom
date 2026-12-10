@@ -27,6 +27,11 @@ export interface RichEditorHandle {
    * end only with `append`, and only if it had no signature to lose.
    */
   swapSignature: (before: string | null, after: string | null, append: boolean) => void
+  /**
+   * The signature the user picked (HTML; `null` for none), in place of whatever the signature's
+   * block holds; with no block, at the end with `append`, else below what the cursor is in.
+   */
+  pickSignature: (after: string | null, append: boolean) => void
 }
 
 /** The block the signature goes in, marked so the server keeps it; empty for none. */
@@ -47,24 +52,54 @@ function signatureNode(editor: Editor, html: string | null): DocNode | null {
 }
 
 function swapSignature(editor: Editor, before: string | null, after: string | null, append: boolean): void {
-  const { doc } = editor.state
-  const next = signatureNode(editor, after)
-  if (next === null) {
+  const block = signatureIn(editor)
+  if (block === null) {
+    if (append && before === null && after !== null) {
+      insertSignature(editor, after, editor.state.doc.content.size)
+    }
     return
   }
-  for (let index = 0, at = 0; index < doc.childCount; index += 1) {
-    const current = doc.child(index)
-    if (current.type.name === 'signature') {
-      const previous = signatureNode(editor, before)
-      if (previous !== null && current.content.eq(previous.content)) {
-        editor.view.dispatch(editor.state.tr.replaceWith(at, at + current.nodeSize, next))
-      }
-      return
-    }
-    at += current.nodeSize
+  const previous = signatureNode(editor, before)
+  if (previous !== null && block.node.content.eq(previous.content)) {
+    replaceSignature(editor, block, after)
   }
-  if (append && before === null && after !== null) {
-    editor.view.dispatch(editor.state.tr.insert(doc.content.size, next))
+}
+
+function pickSignature(editor: Editor, after: string | null, append: boolean): void {
+  const block = signatureIn(editor)
+  if (block !== null) {
+    replaceSignature(editor, block, after)
+  } else if (after !== null) {
+    const { doc, selection } = editor.state
+    insertSignature(editor, after, append || selection.$to.depth === 0 ? doc.content.size : selection.$to.after(1))
+  }
+}
+
+interface Block { node: DocNode; at: number }
+
+function signatureIn(editor: Editor): Block | null {
+  const { doc } = editor.state
+  for (let index = 0, at = 0; index < doc.childCount; index += 1) {
+    const node = doc.child(index)
+    if (node.type.name === 'signature') {
+      return { node, at }
+    }
+    at += node.nodeSize
+  }
+  return null
+}
+
+function replaceSignature(editor: Editor, { node, at }: Block, after: string | null): void {
+  const next = signatureNode(editor, after)
+  if (next !== null) {
+    editor.view.dispatch(editor.state.tr.replaceWith(at, at + node.nodeSize, next))
+  }
+}
+
+function insertSignature(editor: Editor, after: string, at: number): void {
+  const next = signatureNode(editor, after)
+  if (next !== null) {
+    editor.view.dispatch(editor.state.tr.insert(at, next))
   }
 }
 
@@ -398,6 +433,9 @@ export function RichEditor({
     },
     swapSignature: (before, after, append) => {
       swapSignature(editor, before, after, append)
+    },
+    pickSignature: (after, append) => {
+      pickSignature(editor, after, append)
     },
   }))
 

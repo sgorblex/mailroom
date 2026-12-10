@@ -623,11 +623,11 @@ def _plain(
 def _signatures(
     ctx: AppContext, user_id: int, account_id: int, *, signature: bool
 ) -> dict[str, signatures.Signature]:
-    """The account's signatures by lowercase address, none when ``signature`` is false."""
+    """The account's default signatures by lowercase address, none when ``signature`` is false."""
     if not signature:
         return {}
     with ctx.session_maker() as db:
-        return signatures.account_signatures(db, user_id, account_id)
+        return signatures.default_signatures(db, user_id, account_id)
 
 
 def _above(html: str | None, original: str | None) -> str | None:
@@ -720,7 +720,7 @@ def send_reply(
     origin: Origin,
 ) -> Dispatched:
     """A reply from an agent: threaded, to the original's Reply-To or sender (everyone with
-    ``reply_all``) and ``cc``, from the identity it was sent to, with its signature unless
+    ``reply_all``) and ``cc``, from the identity it was sent to, with its default signature unless
     ``signature`` is false, quoting it (in HTML with ``html``). It marks the original
     ``\\Answered`` once delivered."""
     accounts = _accounts(ctx, user_id)

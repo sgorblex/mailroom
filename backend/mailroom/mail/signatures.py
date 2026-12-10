@@ -1,26 +1,34 @@
-"""Each identity's signature (``app.identity_signature``), written by the user in the web client's
-rich editor and kept as sanitised HTML with its text. A message Mailroom starts for the user (a
-reply's or a forward's prefill, an agent's draft or send) carries the signature of the identity it
-goes from in a marked block: in text below a ``-- `` line, in HTML in a ``div`` with
-``render.SIGNATURE_MARK``, which the web client finds again to swap it when the From changes."""
+"""Each identity's signatures (``app.identity_signature``), written by the user in the web client's
+rich editor and kept as sanitised HTML with their text, by name. A message Mailroom starts for the
+user (a reply's or a forward's prefill, an agent's draft or send) carries the default one of the
+identity it goes from in a marked block: in text below a ``-- `` line, in HTML in a ``div`` with
+``render.SIGNATURE_MARK``, which the web client finds again to swap it when the From changes or
+the user picks another."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
-from sqlalchemy import delete, select
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
-from mailroom.models import IdentitySignature
+from mailroom.errors import Refusal
+from mailroom.models import IdentitySignature, User
 from mailroom_core import mail as core
 from mailroom_core import render
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from sqlalchemy import Select
     from sqlalchemy.orm import Session
 
 MAX_SIGNATURE_CHARS: Final = 20_000
 """Of a signature's HTML as written."""
+MAX_SIGNATURE_NAME: Final = 60
+MAX_SIGNATURES: Final = 20
+"""Of an identity."""
 TEXT_MARK: Final = "-- \n"
 """What a signature follows in text: the usual delimiter line."""
 
@@ -31,55 +39,151 @@ class Signature:
     text: str
 
 
-def account_signatures(db: Session, user_id: int, account_id: int) -> dict[str, Signature]:
-    """The signatures of the account's identities, by lowercase address; the caller checked the
-    account is the user's."""
-    rows = db.scalars(
-        select(IdentitySignature).where(
-            IdentitySignature.user_id == user_id, IdentitySignature.account_id == account_id
-        )
-    )
+@dataclass(frozen=True, slots=True)
+class KeptSignature:
+    id: int
+    name: str
+    signature: Signature
+    default: bool
+    """Messages from the identity start with it."""
+
+
+def default_signatures(db: Session, user_id: int, account_id: int) -> dict[str, Signature]:
+    """The default signature of each of the account's identities that has one, by lowercase
+    address; the caller checked the account is the user's."""
+    rows = db.scalars(_of_account(user_id, account_id).where(IdentitySignature.is_default))
     return {row.address: Signature(row.html, row.text) for row in rows}
 
 
-def set_signature(
-    db: Session, user_id: int, account_id: int, address: str, html: str
-) -> Signature | None:
-    """Keeps ``html``, sanitised (images and marks dropped), as the identity's signature, with its
-    text; one with no text is removed: None. The caller checked the identity is the account's
-    and the account the user's."""
+def kept_signatures(db: Session, user_id: int, account_id: int) -> dict[str, list[KeptSignature]]:
+    """All the signatures of the account's identities, by lowercase address, oldest first; the
+    caller checked the account is the user's."""
+    kept: dict[str, list[KeptSignature]] = {}
+    for row in db.scalars(_of_account(user_id, account_id).order_by(IdentitySignature.id)):
+        kept.setdefault(row.address, []).append(_kept(row))
+    return kept
+
+
+def add_signature(
+    db: Session,
+    user_id: int,
+    account_id: int,
+    address: str,
+    *,
+    name: str,
+    html: str,
+    default: bool,
+) -> KeptSignature:
+    """A new signature of the identity, sanitised; refused as ``change_signature`` refuses, and
+    with ``too_many_signatures`` past ``MAX_SIGNATURES``. The caller checked the identity is the
+    account's and the account the user's."""
+    _lock(db, user_id)
+    row = IdentitySignature(user_id=user_id, account_id=account_id, address=address.lower())
+    others = _of_address(db, row)
+    if len(others) >= MAX_SIGNATURES:
+        msg = f"An address has at most {MAX_SIGNATURES} signatures."
+        raise Refusal("conflict", "too_many_signatures", msg)
+    _write(db, row, others, name=name, html=html, default=default)
+    db.add(row)
+    _commit(db)
+    return _kept(row)
+
+
+def change_signature(
+    db: Session,
+    user_id: int,
+    account_id: int,
+    signature_id: int,
+    *,
+    name: str,
+    html: str,
+    default: bool,
+) -> KeptSignature:
+    """The signature's name, HTML (sanitised) and whether it is its identity's default, in place
+    of the one that was. ``signature_not_found`` for none of the account's,
+    ``signature_name_taken`` for a name another of the identity's has, ``signature_empty`` for one
+    without text."""
+    _lock(db, user_id)
+    row = _row(db, user_id, account_id, signature_id)
+    others = [each for each in _of_address(db, row) if each.id != row.id]
+    _write(db, row, others, name=name, html=html, default=default)
+    _commit(db)
+    return _kept(row)
+
+
+def remove_signature(db: Session, user_id: int, account_id: int, signature_id: int) -> None:
+    """``signature_not_found`` for none of the account's. No other takes the place of a default:
+    the identity's messages then start with none."""
+    _lock(db, user_id)
+    db.delete(_row(db, user_id, account_id, signature_id))
+    db.commit()
+
+
+def _of_account(user_id: int, account_id: int) -> Select[IdentitySignature]:
+    return select(IdentitySignature).where(
+        IdentitySignature.user_id == user_id, IdentitySignature.account_id == account_id
+    )
+
+
+def _lock(db: Session, user_id: int) -> None:
+    """One change of the user's signatures at a time: the checks below read the others."""
+    db.execute(select(User.id).where(User.id == user_id).with_for_update())
+
+
+def _row(db: Session, user_id: int, account_id: int, signature_id: int) -> IdentitySignature:
+    row = db.scalar(_of_account(user_id, account_id).where(IdentitySignature.id == signature_id))
+    if row is None:
+        raise Refusal("not_found", "signature_not_found", "No such signature.", coded=True)
+    return row
+
+
+def _kept(row: IdentitySignature) -> KeptSignature:
+    return KeptSignature(row.id, row.name, Signature(row.html, row.text), row.is_default)
+
+
+def _of_address(db: Session, row: IdentitySignature) -> Sequence[IdentitySignature]:
+    """The signatures kept for the identity ``row`` is of."""
+    return db.scalars(
+        _of_account(row.user_id, row.account_id).where(IdentitySignature.address == row.address)
+    ).all()
+
+
+def _write(
+    db: Session,
+    row: IdentitySignature,
+    others: Sequence[IdentitySignature],
+    *,
+    name: str,
+    html: str,
+    default: bool,
+) -> None:
+    """Images and marks dropped from ``html``; ``others``: the rest of the identity's."""
     cleaned = render.outgoing_html(html, data_images=False, signature_mark=False).html.strip()
     text = core.html_text(cleaned).strip()
-    key = address.lower()
     if not text:
-        db.execute(
-            delete(IdentitySignature).where(
-                IdentitySignature.user_id == user_id,
-                IdentitySignature.account_id == account_id,
-                IdentitySignature.address == key,
-            )
-        )
+        raise Refusal("invalid", "signature_empty", "The signature has no text.")
+    if any(other.name.lower() == name.lower() for other in others):
+        raise _name_taken()
+    if default:
+        for other in others:
+            other.is_default = False
+        # Before the new one: the index allows one default at a time.
+        db.flush()
+    row.name, row.html, row.text, row.is_default = name, cleaned, text, default
+
+
+def _name_taken() -> Refusal:
+    msg = "The address has a signature of this name."
+    return Refusal("conflict", "signature_name_taken", msg)
+
+
+def _commit(db: Session) -> None:
+    """The database may fold the case of two names that ``str.lower`` tells apart."""
+    try:
         db.commit()
-        return None
-    statement = insert(IdentitySignature).values(
-        user_id=user_id, account_id=account_id, address=key, html=cleaned, text=text
-    )
-    db.execute(
-        statement.on_conflict_do_update(
-            index_elements=[
-                IdentitySignature.user_id,
-                IdentitySignature.account_id,
-                IdentitySignature.address,
-            ],
-            set_={
-                "html": statement.excluded.html,
-                "text": statement.excluded.text,
-                "updated_at": statement.excluded.updated_at,
-            },
-        )
-    )
-    db.commit()
-    return Signature(cleaned, text)
+    except IntegrityError:
+        db.rollback()
+        raise _name_taken() from None
 
 
 def text_block(signature: Signature) -> str:

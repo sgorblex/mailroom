@@ -883,3 +883,54 @@ def test_a_view_keeps_folders_and_a_search_and_goes_on_downgrade(
         assert _rows(engine, "select id from app.default_filter") == []
         with pytest.raises(IntegrityError):
             _insert(engine, add, u=user, n="both", s='[[1, "INBOX"]]', q="is:unread", p=2)
+
+
+def test_a_signature_becomes_its_identitys_default_and_one_comes_back(
+    throwaway_databases: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``202612101000``: the downgrade keeps an identity's default, else its oldest."""
+    from alembic import command
+    from alembic.config import Config
+
+    from mailroom.db_migrations import alembic_ini_path
+    from mailroom_core.store import upgrade
+
+    with throwaway_databases.migrated(lambda _: None) as engine:
+        monkeypatch.setenv("DATABASE_URL", engine.url.render_as_string(hide_password=False))
+        config = Config(str(alembic_ini_path()))
+        config.attributes["quiet"] = True
+        upgrade(engine, CORE_MIGRATIONS)
+        command.upgrade(config, "202612082020")
+        user = _insert(
+            engine, "insert into app.user (username, password_hash) values ('u', 'x') returning id"
+        )
+        for address in ("a@x.org", "b@x.org"):
+            _insert(
+                engine,
+                "insert into app.identity_signature (user_id, account_id, address, html, text) "
+                "values (:u, 1, :a, '<p>x</p>', 'x')",
+                u=user,
+                a=address,
+            )
+
+        command.upgrade(config, "202612101000")
+        kept = "select address, name, is_default from app.identity_signature order by address, id"
+        assert _rows(engine, kept) == [
+            ("a@x.org", "Signature", True),
+            ("b@x.org", "Signature", True),
+        ]
+        add = (
+            "insert into app.identity_signature "
+            "(user_id, account_id, address, name, is_default, html, text) "
+            "values (:u, 1, :a, :n, :d, :n, :n)"
+        )
+        for name, default in (("Second", True), ("signature", False)):
+            with pytest.raises(IntegrityError):
+                _insert(engine, add, u=user, a="a@x.org", n=name, d=default)
+        _insert(engine, "update app.identity_signature set is_default = false")
+        _insert(engine, add, u=user, a="a@x.org", n="Second", d=True)
+        _insert(engine, add, u=user, a="b@x.org", n="Second", d=False)
+
+        command.downgrade(config, "202612082020")
+        texts = "select address, text from app.identity_signature order by address"
+        assert _rows(engine, texts) == [("a@x.org", "Second"), ("b@x.org", "x")]

@@ -82,8 +82,8 @@ SENDER: Final = Field(default=None, alias="from")
 INCLUDE_SIGNATURE: Final = Field(
     default=True,
     description=(
-        "Add the signature the user set for the identity it goes from, below the text and above "
-        "any quote (in HTML too); false leaves it out."
+        "Add the default signature of the identity it goes from, if the user set one, below the "
+        "text and above any quote (in HTML too); false leaves it out."
     ),
 )
 

@@ -453,6 +453,15 @@ class TestHtmlBody:
         assert reread["MIME-Version"] == "1.0"
         assert html_text(html) == text.get_content().replace("\r\n", "\n").rstrip("\n")
 
+    def test_the_signature_goes_below_its_line_in_text_asked_for_with_one(self) -> None:
+        mark = '<div data-mailroom-signature="">'
+        html = f"<p>Hi</p>{mark}<p>Me</p><p>At work</p></div><blockquote>q</blockquote>"
+        signed = "Hi\n\n-- \nMe\n\nAt work\n\n> q"
+        assert html_text(html, signature_line=True) == signed
+        assert html_text(html) == signed.replace("-- \n", "")
+        bare = f"<p>Hi</p>{mark}<p></p></div><blockquote>q</blockquote>"
+        assert html_text(bare, signature_line=True) == html_text(bare)
+
     def test_wraps_the_alternative_in_related_parts_the_html_shows(self) -> None:
         message = replace(
             BASE,

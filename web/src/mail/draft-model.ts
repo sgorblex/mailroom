@@ -1,4 +1,4 @@
-import { accountSignatures, type AccountId, type Account, type IdentitySignature } from '@/api/accounts.ts'
+import { accountSignatures, type AccountId, type Account, type IdentitySignatures } from '@/api/accounts.ts'
 import { ApiRequestError } from '@/api/http.ts'
 import {
   cancelScheduled,
@@ -33,7 +33,7 @@ import {
 } from './compose-form.ts'
 import type { ComposeSession } from './compose-session.ts'
 import { SaveQueue, type SaveState } from './save-queue.ts'
-import { fromAddress, newMessageHtml, signatureOf } from './signature.ts'
+import { defaultSignature, fromAddress, newMessageHtml, signaturesOf } from './signature.ts'
 
 /** What an editor opens on. */
 export interface ComposeStart {
@@ -53,7 +53,7 @@ export interface ComposeStart {
   /** Its held send still to go, opened from Drafts: the first change cancels it. */
   scheduled: ScheduledSend | null
   /** The identities of `account` with their signatures, to swap one for another when From changes. */
-  signatures: IdentitySignature[]
+  signatures: IdentitySignatures[]
 }
 
 const BLANK_FORM: Omit<ComposeForm, 'account'> = { from: null, to: [], cc: [], bcc: [], subject: '', text: '', html: '', inline: [], tray: [] }
@@ -63,7 +63,7 @@ function knownFrom(account: Account | undefined, from: string | null): string | 
   return account?.identities.find((identity) => identity.address.toLowerCase() === from?.toLowerCase())?.address ?? null
 }
 
-function draftStart(draft: Draft, composeId: string, account: Account | undefined, signatures: IdentitySignature[]): ComposeStart {
+function draftStart(draft: Draft, composeId: string, account: Account | undefined, signatures: IdentitySignatures[]): ComposeStart {
   return {
     account: draft.account,
     composeId: draft.compose_id ?? composeId,
@@ -100,7 +100,7 @@ export async function loadStart(
   const { source, composeId } = session
   // The signature a new message starts with, and its swap when From changes: without them, the
   // composer still opens, with none.
-  const signaturesOf = (account: AccountId): Promise<IdentitySignature[]> =>
+  const readSignatures = (account: AccountId): Promise<IdentitySignatures[]> =>
     accountSignatures(account, signal).catch((error: unknown) => {
       if (signal.aborted) {
         throw error
@@ -109,8 +109,8 @@ export async function loadStart(
     })
   switch (source.kind) {
     case 'new': {
-      const signatures = await signaturesOf(source.account)
-      const signature = signatureOf(signatures, fromAddress(accountOf(source.account), null))
+      const signatures = await readSignatures(source.account)
+      const signature = defaultSignature(signaturesOf(signatures, fromAddress(accountOf(source.account), null)))
       return {
         account: source.account,
         composeId,
@@ -129,10 +129,10 @@ export async function loadStart(
     case 'draft': {
       // A ref is opaque here: the account is known once the draft is read.
       const draft = await readDraft(source.ref, signal)
-      return draftStart(draft, composeId, accountOf(draft.account), await signaturesOf(draft.account))
+      return draftStart(draft, composeId, accountOf(draft.account), await readSignatures(draft.account))
     }
     case 'recover': {
-      const [found, signatures] = await Promise.all([findDraft(source.account, source.composeId, signal), signaturesOf(source.account)])
+      const [found, signatures] = await Promise.all([findDraft(source.account, source.composeId, signal), readSignatures(source.account)])
       if (found === null) {
         return null
       }
@@ -141,9 +141,9 @@ export async function loadStart(
     default: {
       const [prefill, guessed] = await Promise.all([
         prefillDraft(source.ref, source.kind, source.quote ?? null, signal),
-        signaturesOf(source.account),
+        readSignatures(source.account),
       ])
-      const signatures = prefill.account === source.account ? guessed : await signaturesOf(prefill.account)
+      const signatures = prefill.account === source.account ? guessed : await readSignatures(prefill.account)
       return {
         account: prefill.account,
         composeId,
