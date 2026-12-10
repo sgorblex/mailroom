@@ -934,6 +934,18 @@
     "sort": "Ordine",
     "newest": "Prima i più recenti",
     "oldest": "Prima i più vecchi",
+    "rows": "Le righe mostrano",
+    "rowsNote": "L'oggetto si vede sempre. Account e cartella compaiono solo negli elenchi di più cartelle.",
+    "parts": {
+      "sender": "Mittente",
+      "preview": "Anteprima",
+      "date": "Data",
+      "folder": "Account e cartella",
+      "attachment": "Icona dell'allegato",
+      "answered": "Icone di risposta e inoltro",
+      "star": "Stella (Speciale)",
+      "handled": "Segno Gestito"
+    },
     "offered": "Dove proporla",
     "everywhere": "Ogni cartella e vista",
     "onlyIn": "Solo quelle scelte",

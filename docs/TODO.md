@@ -444,10 +444,10 @@ Part of this milestone (decided 2026-12-02):
 
 After this milestone, to design first (to place in a later milestone):
 
-- [ ] **Quick views** — the default filter grows into quick views: saved sets of filters, sort and
+- [x] **Quick views** — the default filter grows into quick views: saved sets of filters, sort and
       which row icons show (attachments…), switched with a button each; the default filter becomes
-      the default quick view. To design: how they apply to views over several folders, and which
-      quick views a folder or view offers.
+      the default quick view. Any quick view applies to any folder or view, and is offered
+      everywhere unless limited to some.
 - [x] **Rule sets on any folders** — one rule set over a choice of folders of any accounts (an
       INBOX of each, a subfolder…): INBOXes watched over IDLE, the others woken by automatic
       triggers.

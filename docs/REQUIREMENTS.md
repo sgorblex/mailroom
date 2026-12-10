@@ -240,7 +240,7 @@ in the folder or view it was started from ([search scope](requirements/mail-clie
 or searches folders of any accounts picked under *Search in*;
 quick filters (unread, starred, with attachments) narrow the list shown, and
 [quick views](requirements/mail-client.md#quick-views), the user's own (a name, a filter such as
-`-is:handled`, an order), change how any folder or view is looked at; each may open with one.
+`-is:handled`, an order, what rows show), change how any folder or view is looked at; each may open with one.
 [Views](requirements/mail-client.md#views) (*All inboxes*, with INBOX's subfolders or without; *All sent*, *All drafts*,
 *All archive*, *All junk* and *All trash*, by folder role, shown when the user chooses; and the user's saved views: folders of any
 accounts, or a search) are read from the index (a view by role reads its folders off it live) and kept in the web sidebar, where a search is saved
