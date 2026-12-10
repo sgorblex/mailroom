@@ -53,6 +53,10 @@ describe('the action bar overflow', () => {
     expect(out.has('reply')).toBe(false)
   })
 
+  it('gives them up in the order asked for instead', () => {
+    expect(overflowingActions(BAR, FULL - 36 - 1, 4, ['archive', 'star', 'handled'])).toEqual(new Set(['archive', 'star']))
+  })
+
   it('skips the actions the bar does not list', () => {
     const bar = BAR.filter((item) => item.id !== 'handled' && item.id !== 'reportSpam')
     expect(overflowingActions(bar, FULL - 2 * 36 - 1, 4)).toEqual(new Set(['move']))

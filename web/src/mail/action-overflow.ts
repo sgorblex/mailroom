@@ -30,14 +30,19 @@ export interface BarItem {
 
 /**
  * The ids of the actions that go to the More menu for `items` to fit in `room` pixels, `gap` apart:
- * none when they all fit, else as few as will do, taken in `OVERFLOW_ORDER`.
+ * none when they all fit, else as few as will do, taken in `order`.
  */
-export function overflowingActions(items: readonly BarItem[], room: number, gap: number): Set<string> {
+export function overflowingActions(
+  items: readonly BarItem[],
+  room: number,
+  gap: number,
+  order: readonly string[] = OVERFLOW_ORDER,
+): Set<string> {
   const out = new Set<string>()
   const width = (shown: readonly BarItem[]): number =>
     shown.reduce((sum, item) => sum + item.width, 0) + gap * Math.max(0, shown.length - 1)
   let shown = items
-  for (const id of OVERFLOW_ORDER) {
+  for (const id of order) {
     if (width(shown) <= room) {
       break
     }
@@ -60,9 +65,14 @@ function sameSet(one: ReadonlySet<string>, other: ReadonlySet<string>): boolean 
  * `overflowingActions`), measured again as the row changes width and as `listed` (its actions, by
  * id) changes. A hidden button counts at the width it had when last shown. None until laid out.
  * Docked (at the foot of a narrow screen) or not, its buttons take other widths: on changing, all
- * show again to be measured anew.
+ * show again to be measured anew. They go in `order`, which keeps its identity while it is the same.
  */
-export function useOverflow(row: RefObject<HTMLElement | null>, listed: string, docked: boolean): ReadonlySet<string> {
+export function useOverflow(
+  row: RefObject<HTMLElement | null>,
+  listed: string,
+  docked: boolean,
+  order: readonly string[] = OVERFLOW_ORDER,
+): ReadonlySet<string> {
   const [overflow, setOverflow] = useState<ReadonlySet<string>>(NONE)
   const [measuredDocked, setMeasuredDocked] = useState(docked)
   if (measuredDocked !== docked) {
@@ -82,15 +92,19 @@ export function useOverflow(row: RefObject<HTMLElement | null>, listed: string, 
         }
         const id = child.dataset['action'] ?? `fixed ${String(index)}`
         if (!child.hidden) {
-          // The separator's room is mostly its margins.
+          // The separator's room is mostly its margins. An auto margin (`data-slack`) reads as the room
+          // left over, which is there for the actions.
           const style = getComputedStyle(child)
-          const margins = (Number.parseFloat(style.marginLeft) || 0) + (Number.parseFloat(style.marginRight) || 0)
+          const margins =
+            child.dataset['slack'] === undefined
+              ? (Number.parseFloat(style.marginLeft) || 0) + (Number.parseFloat(style.marginRight) || 0)
+              : 0
           widths.current.set(id, child.offsetWidth + margins)
         }
         return [{ id, width: widths.current.get(id) ?? 0 }]
       })
       const gap = Number.parseFloat(getComputedStyle(element).columnGap)
-      const next = element.clientWidth > 0 ? overflowingActions(items, element.clientWidth, Number.isNaN(gap) ? 0 : gap) : NONE
+      const next = element.clientWidth > 0 ? overflowingActions(items, element.clientWidth, Number.isNaN(gap) ? 0 : gap, order) : NONE
       setOverflow((current) => (sameSet(current, next) ? current : next))
     }
     fit()
@@ -99,6 +113,6 @@ export function useOverflow(row: RefObject<HTMLElement | null>, listed: string, 
     return () => {
       observer.disconnect()
     }
-  }, [row, listed, docked])
+  }, [row, listed, docked, order])
   return overflow
 }

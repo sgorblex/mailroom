@@ -627,9 +627,12 @@ MCP `message_read` still never set `\Seen`.
   whether the originals go to Trash, the default, or are deleted for good, then the folder;
   deleting for good asks first, naming how many and from which account to which),
   Star/Unstar, Mark Handled/Clear Handled ([Handled](filters.md#handled)), Mark read/unread.
-  On a phone, where an icon's name never shows, a labelled *More* button opens all of them by
-  name in the bottom-sheet menu; the icons that do not fit beside it give way as the message's
-  action bar's do.
+  They come in the order the user chose in the *Settings* (`selection_actions`, the same on every
+  device): Archive, Trash, Star, Mark read or unread, Move to…, Move to another account…, Report
+  spam and Handled unless changed. On a phone, where an icon's name never shows, a labelled *More*
+  button opens all of them by name, in that order, in the bottom-sheet menu; of the icons, the last
+  in the order give way where they do not all fit beside it. The message's action bar and the
+  context menus keep their own order.
 - **A context menu on each row** (a right-click, or Shift+F10 or the context-menu key on it)
   offers the toolbar's actions, with Reply, Reply all, Forward, Print and Download .eml when it
   acts on one message,

@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ArrowDown, ArrowUp } from 'lucide-react'
 
-import { ACCENTS, DEFAULT_APPEARANCE, DENSITIES, HOMES, MAX_ROW_ACTIONS, MAX_TOUCH_ROW_ACTIONS, READING_PANES, ROW_ACTIONS, SWIPE_ACTIONS, TEXT_SIZES, THEMES, withRowAction, type Appearance, type RowAction } from '@/api/auth.ts'
+import { ACCENTS, DEFAULT_APPEARANCE, DENSITIES, HOMES, MAX_ROW_ACTIONS, MAX_TOUCH_ROW_ACTIONS, READING_PANES, ROW_ACTIONS, SWIPE_ACTIONS, TEXT_SIZES, THEMES, withRowAction, type Appearance, type RowAction, type SelectionAction } from '@/api/auth.ts'
 import { apiErrorMessage } from '@/api/http.ts'
+import { Button } from '@/components/ui/button.tsx'
 import { useAppearance, useAuth } from '@/auth/auth-context.ts'
 import { HOME_PAGES, navPages } from '@/auth/nav-pages.ts'
 import { DefaultHint } from '@/settings/setting-parts.tsx'
@@ -14,9 +16,10 @@ type Outcome = { kind: 'idle' } | { kind: 'saved' } | { kind: 'failed'; message:
 /**
  * What this section chooses: the page the app opens on, the look of the whole page, the density of
  * the mail lists, where a message opens, what swiping a row does and the actions a
- * row shows, over its end and on a touch screen.
+ * row shows, over its end and on a touch screen, and the order of
+ * the actions on selected messages.
  */
-type Shown = Look & Pick<Appearance, 'home' | 'density' | 'reading_pane' | 'swipe_left' | 'swipe_right' | 'row_actions' | 'touch_row_actions'>
+type Shown = Look & Pick<Appearance, 'home' | 'density' | 'reading_pane' | 'swipe_left' | 'swipe_right' | 'row_actions' | 'touch_row_actions' | 'selection_actions'>
 
 const SWIPES = [
   ['swipe_left', 'appearance.swipeLeft'],
@@ -32,6 +35,7 @@ const shownOf = (appearance: Appearance): Shown => ({
   swipe_right: appearance.swipe_right,
   row_actions: appearance.row_actions,
   touch_row_actions: appearance.touch_row_actions,
+  selection_actions: appearance.selection_actions,
 })
 
 /**
@@ -322,6 +326,23 @@ export function AppearanceSettings(): ReactElement {
             />
           }
         />
+        <SettingRow
+          level={4}
+          titleId="appearance-selection-actions-title"
+          title={t('appearance.selectionActions')}
+          description={
+            <>
+              <p id="appearance-selection-actions-intro">{t('appearance.selectionActionsIntro')}</p>
+              <DefaultHint
+                id="appearance-selection-actions-default"
+                value={DEFAULT_APPEARANCE.selection_actions.map((action) => t(`appearance.selectionActionNames.${action}`)).join(', ')}
+              />
+            </>
+          }
+          control={
+            <SelectionOrder order={shown.selection_actions} onChange={(selection_actions) => void choose({ selection_actions })} />
+          }
+        />
         {outcome.kind !== 'idle' && (
           <RowNote>
             <SaveOutcome outcome={outcome} saved={t('appearance.saved')} />
@@ -373,6 +394,64 @@ function RowActionBoxes({
         )
       })}
     </fieldset>
+  )
+}
+
+/** The actions on selected messages in the user's order, each with a button to move it up and one down. */
+function SelectionOrder({
+  order,
+  onChange,
+}: {
+  order: readonly SelectionAction[]
+  onChange: (order: SelectionAction[]) => void
+}): ReactElement {
+  const { t } = useTranslation()
+  function move(from: number, to: number): void {
+    const next = [...order]
+    const [moved] = next.splice(from, 1)
+    if (moved !== undefined && to >= 0 && to < order.length) {
+      next.splice(to, 0, moved)
+      onChange(next)
+    }
+  }
+  return (
+    <ol
+      className="flex w-full max-w-sm flex-col text-sm"
+      aria-labelledby="appearance-selection-actions-title"
+      aria-describedby="appearance-selection-actions-intro appearance-selection-actions-default"
+    >
+      {order.map((action, at) => {
+        const name = t(`appearance.selectionActionNames.${action}`)
+        return (
+          <li key={action} className="flex items-center gap-1">
+            <span className="w-6 shrink-0 text-muted-foreground tabular-nums">{at + 1}.</span>
+            <span className="min-w-0 flex-1">{name}</span>
+            {(
+              [
+                ['moveUp', ArrowUp, at - 1, at === 0],
+                ['moveDown', ArrowDown, at + 1, at === order.length - 1],
+              ] as const
+            ).map(([label, Icon, to, atEnd]) => (
+              <Button
+                key={label}
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                className="pointer-coarse:size-11 aria-disabled:opacity-50"
+                aria-label={t(`appearance.${label}`, { action: name })}
+                // Not `disabled`, which would drop the focus of who just moved it to the end.
+                aria-disabled={atEnd}
+                onClick={() => {
+                  move(at, to)
+                }}
+              >
+                <Icon aria-hidden="true" />
+              </Button>
+            ))}
+          </li>
+        )
+      })}
+    </ol>
   )
 }
 

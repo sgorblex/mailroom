@@ -574,6 +574,20 @@
     "swipeTouch": "Cosa fa scorrere di lato la riga di un messaggio, su uno schermo touch. Con il mouse la riga si trascina invece su una cartella.",
     "rowActions": "Azioni della riga",
     "rowActionsIntro": "Le azioni che la riga di un messaggio mostra alla sua estremità quando ci passi sopra o la raggiungi da tastiera, al massimo {{max}}. Su uno schermo touch compaiono dove uno scorrimento è impostato su “Mostra le azioni della riga”. Il menu contestuale della riga le ha sempre tutte.",
+    "selectionActions": "Ordine delle azioni sui messaggi selezionati",
+    "selectionActionsIntro": "Le azioni della barra che compare mentre selezioni i messaggi, in quest’ordine. Su un telefono restano come icone quelle che ci stanno, a partire dalla prima; le altre sono in Altro.",
+    "selectionActionNames": {
+      "archive": "Archivia",
+      "trash": "Sposta nel Cestino",
+      "star": "Aggiungi o togli da Speciali",
+      "read": "Segna come letto o non letto",
+      "move": "Sposta in…",
+      "move_to_account": "Sposta in un altro account…",
+      "report_spam": "Segnala come spam",
+      "handled": "Segna come gestito o togli il segno"
+    },
+    "moveUp": "Sposta su: {{action}}",
+    "moveDown": "Sposta giù: {{action}}",
     "touchRowActions": "Pulsanti sugli schermi touch",
     "touchRowActionsIntro": "Le azioni sempre visibili alla fine della riga di un messaggio su uno schermo touch, al massimo {{max}}, oltre allo scorrimento e alla pressione prolungata. Sono nascoste mentre selezioni i messaggi.",
     "rowActionNames": {
@@ -1082,7 +1096,7 @@
       },
       "appearance": {
         "title": "Tema e disposizione",
-        "keywords": "tema scuro scura chiaro chiara colore testo densità riquadro di lettura scorrimento azioni pulsanti touch apri su home modalità notte"
+        "keywords": "tema scuro scura chiaro chiara colore testo densità riquadro di lettura scorrimento azioni pulsanti touch ordine selezione apri su home modalità notte"
       },
       "mark-read": {
         "title": "Segna tutti come letti",

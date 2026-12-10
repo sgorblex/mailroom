@@ -8,7 +8,7 @@ removed) reads as that choice's default rather than failing.
 
 from __future__ import annotations
 
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError, model_validator
 
@@ -34,8 +34,19 @@ RowAction = Literal[
     "mute",
 ]
 
+SelectionAction = Literal[
+    "archive",
+    "trash",
+    "star",
+    "read",
+    "move",
+    "move_to_account",
+    "report_spam",
+    "handled",
+]
 
-def _each_once(actions: list[RowAction]) -> list[RowAction]:
+
+def _each_once[A: str](actions: list[A]) -> list[A]:
     if len(set(actions)) != len(actions):
         msg = "Choose each action once."
         raise ValueError(msg)
@@ -44,6 +55,7 @@ def _each_once(actions: list[RowAction]) -> list[RowAction]:
 
 RowActions = Annotated[list[RowAction], Field(max_length=3), AfterValidator(_each_once)]
 TouchRowActions = Annotated[list[RowAction], Field(max_length=2), AfterValidator(_each_once)]
+SelectionActions = Annotated[list[SelectionAction], AfterValidator(_each_once)]
 
 
 class Appearance(BaseModel):
@@ -65,6 +77,8 @@ class Appearance(BaseModel):
     """The actions a message list row shows; none when empty."""
     touch_row_actions: TouchRowActions = ["handled"]
     """The actions always on show at a message list row's end on a touch screen; none when empty."""
+    selection_actions: SelectionActions = list(get_args(SelectionAction))
+    """The order of the actions on selected messages; one left out comes after those named."""
 
 
 class AppearanceChange(BaseModel):
@@ -82,6 +96,7 @@ class AppearanceChange(BaseModel):
     swipe_right: SwipeAction | None = None
     row_actions: RowActions | None = None
     touch_row_actions: TouchRowActions | None = None
+    selection_actions: SelectionActions | None = None
 
     @model_validator(mode="after")
     def _some_choice(self) -> AppearanceChange:

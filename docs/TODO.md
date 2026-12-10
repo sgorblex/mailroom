@@ -471,7 +471,7 @@ After this milestone, to design first (to place in a later milestone):
       name no account. `views_list` and `view_messages` (list or search one).
 - [x] **Quick actions on phone rows** — one or two icons at a row's end (Handled, Star…) for a
       single message without select mode, alongside swipe and long press.
-- [ ] **Order of the selection's actions** — the user orders the actions on selected messages, so
+- [x] **Order of the selection's actions** — the user orders the actions on selected messages, so
       the ones they use stay icons on the bar and the rest go to *More*.
 - [x] **Leave select mode with the last tick** — unticking the only selected message leaves select
       mode.

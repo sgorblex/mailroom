@@ -26,6 +26,9 @@ export type RowAction = (typeof ROW_ACTIONS)[number]
 export const MAX_ROW_ACTIONS = 3
 /** How many of them a row always shows on a touch screen at most. */
 export const MAX_TOUCH_ROW_ACTIONS = 2
+/** The actions on selected messages, in the order they come unless the user chose another. */
+export const SELECTION_ACTIONS = ['archive', 'trash', 'star', 'read', 'move', 'move_to_account', 'report_spam', 'handled'] as const
+export type SelectionAction = (typeof SELECTION_ACTIONS)[number]
 
 /**
  * How the app looks to the user, kept on the server so every device shows the same; choices of one
@@ -33,7 +36,8 @@ export const MAX_TOUCH_ROW_ACTIONS = 2
  * not know (a newer or older server) reads as that choice's default, so sign-in never fails on it.
  * `home`: the page the app opens on; `swipe_left`, `swipe_right`: what swiping a message row does;
  * `row_actions`: the actions a message row shows, at most `MAX_ROW_ACTIONS`, in `ROW_ACTIONS`' order;
- * `touch_row_actions`: those always on show at its end on a touch screen, at most `MAX_TOUCH_ROW_ACTIONS`, in that order too.
+ * `touch_row_actions`: those always on show at its end on a touch screen, at most `MAX_TOUCH_ROW_ACTIONS`, in that order too;
+ * `selection_actions`: the order of the actions on selected messages, every one of them (those the server leaves out last).
  */
 export const appearanceSchema = z.object({
   theme: z.enum(THEMES).catch('system'),
@@ -54,6 +58,10 @@ export const appearanceSchema = z.object({
     .max(MAX_TOUCH_ROW_ACTIONS)
     .catch(['handled'])
     .transform((chosen) => ROW_ACTIONS.filter((action) => chosen.includes(action))),
+  selection_actions: z
+    .array(z.enum(SELECTION_ACTIONS))
+    .catch([...SELECTION_ACTIONS])
+    .transform((order) => [...new Set([...order, ...SELECTION_ACTIONS])]),
 })
 export type Appearance = z.infer<typeof appearanceSchema>
 

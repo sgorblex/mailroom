@@ -196,6 +196,7 @@ export function MessageActions({ account, messageRef }: { account: AccountId; me
         ))}
         <span aria-hidden="true" className="mx-1 h-5 w-px bg-border" />
         <TriageButtons
+          listed={triageListed}
           context={context}
           busy={triage.busy}
           // With a selection the keys act on it, not on the open message these buttons act on.
