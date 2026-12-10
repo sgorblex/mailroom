@@ -33,6 +33,8 @@ from mailroom.mail.service.compose import (
     _deliverable,
     _send_key,
     _writable,
+    sent_elsewhere,
+    within_reach,
 )
 from mailroom.mail.service.send import (
     deliver_admitted,
@@ -58,6 +60,7 @@ if TYPE_CHECKING:
     from mailroom_core.mail import (
         AuditResult,
         Authoriser,
+        Draft,
         MailConnections,
         MessageRef,
         Note,
@@ -172,7 +175,7 @@ def schedule_send(
 
     by: Authoriser = origin.actor
 
-    def checked(connections: MailConnections) -> tuple[str, str, tuple[str, ...]]:
+    def checked(connections: MailConnections) -> tuple[Draft, str, tuple[str, ...]]:
         ready = gate.prepare_draft(connections, account, message, accounts.write_limits)
         stored = ready.message
         to, cc, bcc = _deliverable(stored.to), _deliverable(stored.cc), _deliverable(stored.bcc)
@@ -180,13 +183,17 @@ def schedule_send(
         core.check_recipient_count(recipients, accounts.write_limits.max_recipients)
         if not gate.sends_now(account, replace(stored, to=to, cc=cc, bcc=bcc), by):
             raise gate.kept_as_draft(account)
-        return _send_key(ready.draft), stored.subject, tuple(m.address for m in recipients)
+        return ready.draft, stored.subject, tuple(m.address for m in recipients)
 
-    key, subject, addresses = _call(
+    draft, subject, addresses = _call(
         ctx, user_id, accounts, "mail_send_checked", origin.via, account.id, checked
     )
-    earlier = ctx.store(user_id).send_state_by_key(key)
+    key = _send_key(draft)
+    store = ctx.store(user_id)
+    earlier = store.send_state_by_key(key)
     if earlier is not None and earlier.state in SEND_HOLDS_THE_DRAFT:
+        raise Refusal("conflict", "send_started", SEND_STARTED)
+    if sent_elsewhere(store, account.id, draft.compose_id) is not None:
         raise Refusal("conflict", "send_started", SEND_STARTED)
     from mailroom.worker.tasks import defer_scheduled_send
 
@@ -378,7 +385,7 @@ def send_held(
     key: str,
     by: Authoriser,
     time_zone: TimeZoneName,
-    resync: Callable[[Sequence[str]], None],
+    resync: Callable[[int, Sequence[str]], None],
     wake: Callable[[Changes], None],
     reach: Reach,
 ) -> str:
@@ -386,7 +393,7 @@ def send_held(
     ``reach`` (its app's as it is now, whose ceiling the gate keeps to), on the connections
     ``lease`` gives for the accounts' revision: ``SENT``, or the code it ended with. Once a send of
     ``key`` holds the draft, that send decides and the draft is not read. Once this one is
-    delivered, ``resync`` is given the account's folders it changed (``settled_folders``), for the
+    delivered, ``resync`` is given the folders it changed, by account (``settled_folders``), for the
     mail index, and ``wake`` what it changed for the automatic rule sets; neither may raise."""
     earlier = store.send_state_by_key(key)
     if earlier is not None and earlier.state in SEND_HOLDS_THE_DRAFT:
@@ -401,26 +408,33 @@ def send_held(
             limits=accounts.write_limits,
             time_zone=time_zone,
         )
-        return _through_gate(deps, account, core.parse_ref(ref), key, note, by, resync, wake)
+        draft = core.parse_ref(ref)
+        return _through_gate(deps, store, accounts, account, draft, key, note, by, resync, wake)
 
 
 def _through_gate(
     deps: gate.GateDeps,
+    store: AccountStore,
+    accounts: _Accounts,
     account: AccountConfig,
     ref: MessageRef,
     key: str,
     note: Note,
     by: Authoriser,
-    resync: Callable[[Sequence[str]], None],
+    resync: Callable[[int, Sequence[str]], None],
     wake: Callable[[Changes], None],
 ) -> str:
     try:
         ready = gate.prepare_draft(deps.connections, account, ref, deps.limits)
+        ready = replace(ready, draft=within_reach(accounts, ready.draft))
         _deliverable((*ready.message.to, *ready.message.cc, *ready.message.bcc))
     except (core.MailError, Refusal) as error:
         return error.code
     if _send_key(ready.draft) != key:
         return "stale_reference"
+    elsewhere = sent_elsewhere(store, account.id, ready.draft.compose_id)
+    if elsewhere is not None:
+        return SENT if elsewhere.state == "sent" else "delivery_unknown"
     try:
         admitted = gate.admit(
             deps, account, ready.message, note, by=by, prepared=ready.prepared, key=key
@@ -449,6 +463,8 @@ def _through_gate(
         return delivered.code
     draft = ready.draft
     sent_in = _special_path(deps.connections, account.id, "sent")
-    resync(settled_folders(account.id, sent_in, (draft.ref, draft.answers, draft.forwards)))
+    changed = settled_folders(account.id, sent_in, (draft.ref, draft.answers, draft.forwards))
+    for account_id, path in changed:
+        resync(account_id, [path])
     wake(sent_changes(account.id, sent_in, draft.answers, delivered))
     return SENT

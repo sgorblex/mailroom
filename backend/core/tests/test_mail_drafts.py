@@ -346,18 +346,13 @@ def test_bcc_threading_and_answers_round_trip(imap_server, harness, user, accoun
     assert draft.lossy is False
 
 
-def test_answers_in_another_account_does_not_count(imap_server, harness, user, account) -> None:
-    elsewhere = format_ref(MessageRef(2, "INBOX", 1, 1))
-    raw = mime("by hand").replace(
-        "MIME-Version", f"X-Mailroom-Draft: 1; answers={elsewhere}\r\nMIME-Version", 1
-    )
-    seed(imap_server, user, "Drafts", raw)
+def test_a_draft_may_answer_a_message_of_another_account(harness, account) -> None:
+    elsewhere = MessageRef(2, "INBOX", 1, 1)
     mail = harness(account)
-    [ref] = refs_in(mail)
+    save(mail, account, message(account, answers=format_ref(elsewhere)))
 
-    assert read_draft(mail, ref).answers is None
-    with pytest.raises(MailError, match="another account"):
-        save(mail, account, message(account, answers=elsewhere))
+    [ref] = refs_in(mail)
+    assert read_draft(mail, ref).answers == elsewhere
 
 
 def test_a_new_version_replaces_the_old_keeping_its_attachments(
@@ -880,9 +875,6 @@ def test_refuses_what_a_save_or_removal_must_not_touch(imap_server, harness, use
     with pytest.raises(MailError) as raised:
         save(mail, account, replaces=missing)
     assert raised.value.code == "not_found"
-    with pytest.raises(MailError, match="another account"):
-        save(mail, account, replaces=replace(saved.ref, account=2))
-
     off = account.model_copy(update={"send_mode": "off"})
     with pytest.raises(MailError) as raised:
         save(mail, off)

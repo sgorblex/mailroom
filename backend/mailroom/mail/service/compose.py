@@ -10,6 +10,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Final, Literal, NamedTuple, cast
 
+from mailroom.accounts.store import load_accounts
 from mailroom.audit import WEB, AuditTrail, Origin, kept_nowhere
 from mailroom.errors import Refusal, mail_refusal
 from mailroom.mail import signatures
@@ -20,22 +21,25 @@ from mailroom.mail.service._shared import (
     _call,
     _find_special_path,
     _message_ref,
+    _missing_password,
     _ref_accounts,
     _Stoppable,
     _usable,
+    unknown_message,
 )
 from mailroom_core import mail as core
 from mailroom_core.mail import MailError
 from mailroom_core.render import clean_header
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Iterator, Sequence
+    from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
 
     from mailroom.accounts.service import Via
     from mailroom.context import AppContext
     from mailroom.mail.signatures import Signature
     from mailroom_core.config import AccountConfig
     from mailroom_core.mail import (
+        Addressed,
         AttachmentSource,
         Draft,
         InlinePart,
@@ -47,7 +51,7 @@ if TYPE_CHECKING:
         SavedDraft,
     )
     from mailroom_core.render import PartInfo
-    from mailroom_core.store import SendRecord, SendState
+    from mailroom_core.store import AccountStore, SendRecord, SendState
 
 UNDELIVERABLE: Final = (
     "A recipient is not a deliverable address, or the mail server refused the message; "
@@ -191,6 +195,16 @@ def _deliverable(mailboxes: Iterable[Mailbox]) -> tuple[Mailbox, ...]:
         raise mail_refusal("recipient_refused", UNDELIVERABLE) from None
 
 
+def within_reach(accounts: _Accounts, draft: Draft) -> Draft:
+    """``draft`` answering or forwarding only a message of the user's accounts the caller reaches:
+    the header that names it is only as trustworthy as whoever wrote the draft."""
+
+    def own(ref: MessageRef | None) -> MessageRef | None:
+        return ref if ref is not None and accounts.has(ref.account) else None
+
+    return replace(draft, answers=own(draft.answers), forwards=own(draft.forwards))
+
+
 def _can_be_sent_to(mailbox: Mailbox) -> bool:
     try:
         core.deliverable_address(mailbox.address)
@@ -233,6 +247,7 @@ def prefill(
     *,
     quote: str | None = None,
     signature: bool = True,
+    any_account: bool = False,
     via: Via = "web",
 ) -> Prefill:
     """What answering, forwarding or unsubscribing by mail from the message ``ref`` names starts
@@ -240,7 +255,9 @@ def prefill(
     of the draft. A reply with a ``quote`` (the text the user selected in the message, at most
     ``MAX_QUOTE_CHARS``) quotes only that, as text in both forms; a forward or an unsubscribe
     ignores it. A reply or a forward carries the signature of the identity it goes from, unless
-    ``signature`` is false; an unsubscribe never does."""
+    ``signature`` is false; an unsubscribe never does. With ``any_account``, a message that arrived
+    at none of its account's identities but at another account's (one forwards to the other) is
+    answered or forwarded from that account."""
     accounts = _accounts(ctx, user_id)
     message = _message_ref(ctx, user_id, accounts, ref)
     account = accounts.config(message.account)
@@ -257,6 +274,8 @@ def prefill(
         lambda connections: core.original_message(connections, message, with_html=True),
     )
     zone = ctx.time_zone(user_id)
+    if any_account:
+        account = _arrived_at(ctx, user_id, accounts, account, original.addressed)
     with _as_refusals():
         sender = core.from_identity(account, None, original.addressed).address
     signed = _signature(ctx, user_id, account.id, sender) if signature else None
@@ -278,7 +297,12 @@ def prefill(
                 attachments=original.attachments,
                 inline=original.inline,
             )
-        answered = core.reply_recipients(original, account, reply_all=mode == "reply_all")
+        answered = core.reply_recipients(
+            original,
+            accounts.config(message.account),
+            reply_all=mode == "reply_all",
+            also=() if account.id == message.account else account.identities,
+        )
         selected = _quoted_part(quote)
         if selected is not None:
             original = replace(original, text=selected, html=None)
@@ -295,6 +319,35 @@ def prefill(
             source=ref,
             attachments=(),
         )
+
+
+def _arrived_at(
+    ctx: AppContext,
+    user_id: int,
+    accounts: _Accounts,
+    account: AccountConfig,
+    addressed: Addressed,
+) -> AccountConfig:
+    """The account whose identity a message of ``account`` was sent to: ``account`` itself when one
+    of its own was, or when no other that can send has it. To and Cc name it before the delivery
+    headers do, which on forwarded mail name where it was forwarded."""
+    others = [
+        other
+        for other in map(accounts.config, accounts.ids())
+        if other.id != account.id
+        and other.send_mode != "off"
+        and not _missing_password(ctx, user_id, other.id)
+    ]
+    named = replace(addressed, delivered=())
+    return next(
+        (
+            each
+            for where in (named, addressed)
+            for each in (account, *others)
+            if core.sent_to(each, where) is not None
+        ),
+        account,
+    )
 
 
 def _signature(ctx: AppContext, user_id: int, account_id: int, address: str) -> Signature | None:
@@ -391,6 +444,7 @@ def _replaced(
     user_id: int,
     connections: MailConnections,
     replaces: MessageRef | None,
+    account_id: int,
     compose_id: str,
     *,
     importing: bool = False,
@@ -399,7 +453,11 @@ def _replaced(
     how the draft's send went and deliver it again. A draft written elsewhere has none: the
     client gives it one, which ``_not_held`` allows only while no send stands under its ref. That
     send is why such a draft is normally gone, so a ref that holds nothing is asked about it too.
-    One imported as built is replaced only by ``importing`` another: no save composes it again."""
+    One imported as built is replaced only by ``importing`` another: no save composes it again.
+    In ``account_id`` an own draft moved from another account has another key, so it is asked
+    about in every account (``sent_elsewhere``), by a first version too: the client that saw its
+    draft go saves one."""
+    _refuse_held(sent_elsewhere(ctx.store(user_id), account_id, compose_id))
     if replaces is None:
         return None
     try:
@@ -419,8 +477,25 @@ def _replaced(
 
 def _holding_send(ctx: AppContext, user_id: int, ref: MessageRef) -> SendRecord | None:
     """The send that holds the draft written elsewhere at ``ref``, there or not by now."""
-    send = ctx.store(user_id).send_state_by_key(_ref_key(ref))
+    return _holding(ctx.store(user_id), _ref_key(ref))
+
+
+def _holding(store: AccountStore, key: str) -> SendRecord | None:
+    send = store.send_state_by_key(key)
     return send if send is not None and send.state in SEND_HOLDS_THE_DRAFT else None
+
+
+def sent_elsewhere(
+    store: AccountStore, account_id: int, compose_id: str | None
+) -> SendRecord | None:
+    """The send that holds the draft ``compose_id`` in another of the user's accounts than
+    ``account_id``, whatever the caller's reach: a key names one account (``_send_key``), so it
+    does not stop the same draft, moved or left behind by a move, in another."""
+    if compose_id is None:
+        return None
+    others = (each.id for each in load_accounts(store).settings.account if each.id != account_id)
+    sends = (_holding(store, _compose_key(each, compose_id)) for each in others)
+    return next((send for send in sends if send is not None), None)
 
 
 def _not_held(ctx: AppContext, user_id: int, ref: MessageRef) -> None:
@@ -429,18 +504,56 @@ def _not_held(ctx: AppContext, user_id: int, ref: MessageRef) -> None:
     instead could strand it if the APPEND then failed. An own draft's key survives a save. The
     refusal says how the send stands, which the client could no longer read from a draft that
     is gone."""
-    send = _holding_send(ctx, user_id, ref)
+    _refuse_held(_holding_send(ctx, user_id, ref))
+
+
+def _refuse_held(send: SendRecord | None) -> None:
     if send is not None:
         held = {"send_id": str(send.id), "state": send.state, "code": None}
         raise Refusal("conflict", "draft_not_editable", DRAFT_NOT_EDITABLE, extra={"send": held})
 
 
+def _originals(accounts: _Accounts, fields: DraftFields) -> DraftFields:
+    """``fields`` with what they answer or forward checked: a ref of the user's, or ``not_found``.
+    A later version goes on without one whose account is gone since."""
+    refs = [ref for ref in (fields.answers, fields.forwards) if ref is not None]
+    try:
+        for ref in refs:
+            if not accounts.has(core.parse_ref(ref).account):
+                raise unknown_message()
+    except MailError as error:
+        raise mail_refusal(error.code, error.message) from None
+    except Refusal:
+        if fields.ref is None:
+            raise
+        return replace(fields, answers=None, forwards=None)
+    return fields
+
+
+def _keeping_original(
+    message: MessageInput, previous: Draft | None, accounts: _Accounts
+) -> MessageInput:
+    """``message`` still answering or forwarding what ``previous`` did when the caller could not
+    say so: that message is beyond its reach, and read as none (``within_reach``)."""
+    if previous is None or message.answers is not None or message.forwards is not None:
+        return message
+
+    def hidden(ref: MessageRef | None) -> str | None:
+        return None if ref is None or accounts.has(ref.account) else core.format_ref(ref)
+
+    return replace(message, answers=hidden(previous.answers), forwards=hidden(previous.forwards))
+
+
 def _threaded(
-    connections: MailConnections, message: MessageInput, previous: Draft | None
+    connections: MailConnections,
+    message: MessageInput,
+    previous: Draft | None,
+    used: Collection[int],
 ) -> MessageInput:
     """``message`` in its thread, which the client does not know: from the version it replaces,
     which also keeps the thread of a draft written elsewhere, else from the message it answers.
-    One that is gone by now cannot be answered, but the draft is still saved."""
+    One that is gone by now cannot be answered, but the draft is still saved; one of an account
+    not ``used``, which cannot be read now, is still answered."""
     if previous is not None:
         same = message.answers is None or (
             previous.answers is not None and core.format_ref(previous.answers) == message.answers
@@ -449,7 +562,7 @@ def _threaded(
             return replace(
                 message, in_reply_to=previous.in_reply_to, references=previous.references
             )
-    if message.answers is None:
+    if message.answers is None or core.parse_ref(message.answers).account not in used:
         return message
     try:
         original = core.original_message(connections, core.parse_ref(message.answers))
@@ -483,13 +596,21 @@ def save_draft(
 ) -> SavedDraft:
     """Saves the draft, as a first version or as the next version of ``fields.ref``:
     mailroom-core's ``save_draft``, so a failure leaves the last good version where it was.
-    Every ref is the user's or the whole save is ``not_found``, before anything is written. An
+    Every ref is the user's or the whole save is ``not_found``, before anything is written; any may
+    be another account's, and then a replaced draft moves here. The account of what it answers or
+    forwards need not be usable, nor still there for a later version: what was typed is saved. An
     agent's save is recorded in the audit trail, the web's are not: they are the user typing."""
     accounts = _accounts(ctx, user_id)
     _usable(ctx, user_id, accounts, fields.account)
     kept = (*fields.keep, *fields.keep_inline)
-    named = [fields.ref, fields.answers, fields.forwards, *(part.ref for part in kept)]
-    used = _ref_accounts(ctx, user_id, accounts, [ref for ref in named if ref is not None])
+    fields = _originals(accounts, fields)
+    named = [fields.ref, *(part.ref for part in kept)]
+    needed = _ref_accounts(ctx, user_id, accounts, [ref for ref in named if ref is not None])
+    originals = {
+        core.parse_ref(ref).account for ref in (fields.answers, fields.forwards) if ref is not None
+    }
+    readable = {each for each in originals if not _missing_password(ctx, user_id, each)}
+    used = sorted({fields.account, *needed, *readable})
     account = accounts.config(fields.account)
     limits = accounts.write_limits
     _writable(account)
@@ -520,12 +641,10 @@ def save_draft(
         forwards=fields.forwards,
     )
     replaces = None if fields.ref is None else core.parse_ref(fields.ref)
+    if replaces is not None:
+        _writable(accounts.config(replaces.account))
     if fields.answers is not None and fields.forwards is not None:
         raise mail_refusal("invalid_argument", "A draft answers or forwards a message, not both.")
-    for named_ref in (fields.ref, fields.answers, fields.forwards):
-        if named_ref is not None and core.parse_ref(named_ref).account != account.id:
-            elsewhere = "That message belongs to another account."
-            raise mail_refusal("invalid_argument", elsewhere)
     keep = _attachment_sources(fields.keep) + _attachment_sources(fields.keep_inline, inline=True)
     note = (
         kept_nowhere
@@ -534,11 +653,12 @@ def save_draft(
     )
 
     def saved(connections: MailConnections) -> SavedDraft:
-        previous = _replaced(ctx, user_id, connections, replaces, fields.compose_id)
+        previous = _replaced(ctx, user_id, connections, replaces, account.id, fields.compose_id)
+        kept_original = _keeping_original(message, previous, accounts)
         return core.save_draft(
             connections,
             account,
-            _threaded(connections, message, previous),
+            _threaded(connections, kept_original, previous, used),
             cap=core.attachment_cap(limits),
             note=note,
             compose_id=fields.compose_id,
@@ -554,7 +674,7 @@ def save_draft(
         origin.via,
         account.id,
         saved,
-        on=sorted({account.id, *used}),
+        on=used,
     )
     _resync_drafts(ctx, user_id, account.id, done.folder, replaces)
     return done
@@ -618,8 +738,8 @@ def import_draft(
         )
         core.check_uploads([*(len(f.content) for f in uploads), *(0 for _ in fields.keep)], cap)
     replaces = None if fields.ref is None else core.parse_ref(fields.ref)
-    if replaces is not None and replaces.account != account.id:
-        raise mail_refusal("invalid_argument", "That message belongs to another account.")
+    if replaces is not None:
+        _writable(accounts.config(replaces.account))
     sources = _attachment_sources(fields.keep)
     note = (
         kept_nowhere
@@ -628,7 +748,9 @@ def import_draft(
     )
 
     def imported(connections: MailConnections) -> core.ImportedDraft:
-        previous = _replaced(ctx, user_id, connections, replaces, fields.compose_id, importing=True)
+        previous = _replaced(
+            ctx, user_id, connections, replaces, account.id, fields.compose_id, importing=True
+        )
         if previous is not None and (previous.answers is not None or previous.forwards is not None):
             raise MailError("invalid_argument", IMPORT_OVER_REPLY)
         used_bytes = sum(len(upload.content) for upload in uploads)
@@ -690,8 +812,11 @@ def _resync_drafts(
     ctx: AppContext, user_id: int, account_id: int, folder: str, replaced: MessageRef | None
 ) -> None:
     """The mail index brought in step with a draft saved in ``folder`` over ``replaced``."""
-    folders = {folder} if replaced is None else {folder, replaced.folder}
-    index_writes.resync(ctx.session_maker, user_id, account_id, sorted(folders))
+    folders = {(account_id, folder)}
+    if replaced is not None:
+        folders.add((replaced.account, replaced.folder))
+    for account, path in sorted(folders):
+        index_writes.resync(ctx.session_maker, user_id, account, [path])
 
 
 def draft_findings(
@@ -763,6 +888,7 @@ def read_draft(ctx: AppContext, user_id: int, ref: str, *, via: Via = "web") -> 
         message.account,
         lambda connections: core.read_draft(connections, message),
     )
+    draft = within_reach(accounts, draft)
     send = ctx.store(user_id).send_state_by_key(_send_key(draft))
     return DraftView(draft, None if send is None else _send_view(send))
 

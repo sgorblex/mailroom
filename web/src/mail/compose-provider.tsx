@@ -130,9 +130,19 @@ export function ComposeProvider({
     }
   }, [dropParam, loadFolders, mailChanged])
 
-  const identified = useCallback((composeId: string, account: AccountId) => {
-    setNamed({ key: composeKey(composeId, account), account })
-  }, [])
+  const identified = useCallback(
+    (composeId: string, account: AccountId) => {
+      const before = latest.current.named
+      setNamed({ key: composeKey(composeId, account), account })
+      // Its draft moved to another account: Drafts there counts it once the composer closes, here one less now.
+      if (before !== null && before.account !== account) {
+        // The URL still names it there for a moment: no other composer to open.
+        closed.current = before.key
+        loadFolders(before.account, true)
+      }
+    },
+    [loadFolders],
+  )
 
   const attach = useCallback((editor: EditorHandle) => {
     handle.current = editor
@@ -308,6 +318,7 @@ export function ComposeProvider({
       reveal,
       backToDraft,
       hide,
+      accounts,
       account: (id) => accounts.find((each) => each.id === id),
       canCompose: (id) => {
         const found = accounts.find((each) => each.id === id)

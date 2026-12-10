@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from mailroom_core.config import AccountConfig
+    from mailroom_core.config.schema import Identity
     from mailroom_core.mail.imap import MailboxContext, MailConnections
     from mailroom_core.mail.recipients import Mailbox
     from mailroom_core.mail.structure import InlinePart
@@ -188,11 +189,16 @@ def threading(original: Original) -> Threading:
 
 
 def reply_recipients(
-    original: Original, account: AccountConfig, reply_all: bool = False
+    original: Original,
+    account: AccountConfig,
+    reply_all: bool = False,
+    *,
+    also: Iterable[Identity] = (),
 ) -> ReplyRecipients:
     """Who a reply goes to: Reply-To, else From; reply-all adds the original's To and Cc. The
-    account's own identities never receive their own reply, and nobody appears twice."""
-    own = {identity.address.lower() for identity in account.identities}
+    account's own identities, and `also` those of another it is answered from, never receive
+    their own reply, and nobody appears twice."""
+    own = {identity.address.lower() for identity in (*account.identities, *also)}
     seen: set[str] = set()
 
     def keep(mailboxes: Iterable[Mailbox]) -> tuple[Mailbox, ...]:

@@ -207,7 +207,8 @@ First, fixes carried over from 0.14.0 testing:
 
 #### 7. Compose
 
-- [ ] **Reply from the right address** — a reply goes from the identity the message arrived at.
+- [x] **Reply from the right address** — a reply goes from the identity the message arrived at,
+      another account's too when its mail is forwarded here.
 - [x] **Signatures** — one per identity, added in compose.
 - [x] **Quote the selection** — Reply with text selected quotes only that.
 - [x] **Paste images inline** — a pasted image becomes an inline part of the message.
@@ -458,7 +459,7 @@ After this milestone, to design first (to place in a later milestone):
   - [x] only the handled modes an account's server supports offered;
   - [x] a user setting ordering the modes, the first the server supports applied, each account
         following it unless it chooses its own.
-- [ ] **Sending address from any account** — the composer's From lists every account's identities,
+- [x] **Sending address from any account** — the composer's From lists every account's identities,
       defaulting to the one the replied message was sent to, else the selected account's.
 - [ ] **Rename an attachment** — in the composer, without uploading it again.
 - [x] **Draft from the Drafts folder** — reported not opening in the composer on a desktop;

@@ -69,7 +69,7 @@ describe('the attachment tray after a save', () => {
 })
 
 describe('a blank form', () => {
-  const blank: ComposeForm = { from: null, to: [], cc: [], bcc: [], subject: '', text: '', html: '<p></p>', inline: [], tray: [] }
+  const blank: ComposeForm = { account: 1, from: null, to: [], cc: [], bcc: [], subject: '', text: '', html: '<p></p>', inline: [], tray: [] }
 
   it('has nothing typed or attached', () => {
     expect(isBlank(blank)).toBe(true)

@@ -1,3 +1,4 @@
+import type { AccountId } from '@/api/accounts.ts'
 import type { KeptPart, KeptShownPart, MailAddress, MessagePart, ShownPart } from '@/api/mail.ts'
 
 /** A file still to upload; it stops being one when a save lists it in `parts`. */
@@ -16,6 +17,8 @@ export type TrayItem = TrayFile | TrayPart
 export type InlineItem = (TrayFile | TrayPart) & { contentId: string }
 
 export interface ComposeForm {
+  /** The account it goes from, which keeps the draft. */
+  account: AccountId
   /** An identity's address; `null` for the account's default. */
   from: string | null
   to: MailAddress[]

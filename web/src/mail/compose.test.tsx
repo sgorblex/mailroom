@@ -564,6 +564,136 @@ describe('identities', () => {
       expect(savesOf(fetchMock)[0]?.fields.from).toBe('alias@work.example')
     })
   })
+
+  it('offers those of every account that can send, the draft moving to the one chosen', async () => {
+    const user = userEvent.setup()
+    const identities = {
+      [WORK]: [{ address: 'me@work.example', name: 'Me', default: true }],
+      [HOME]: [{ address: 'me@home.example', name: 'Me', default: true }],
+    }
+    const signatures = {
+      [WORK]: { 'me@work.example': { html: '<p>At work</p>', text: 'At work' } },
+      [HOME]: { 'me@home.example': { html: '<p>At home</p>', text: 'At home' } },
+    }
+    const fake = state({ identities, signatures })
+    const fetchMock = stubMailApi(fake)
+    const history = renderMailApp('/mail')
+    const form = await compose(user)
+    const editor = await body(form)
+    await user.type(field(form, 'Subject'), 'Moving')
+    await firstSave(fetchMock)
+    const from = within(form).getByRole('combobox', { name: 'From' })
+    expect(within(from).getAllByRole('group').map((group) => group.getAttribute('label'))).toEqual(['work', 'home'])
+
+    await user.selectOptions(from, 'me@home.example')
+
+    expect(from).toHaveValue('me@home.example')
+    await waitFor(() => {
+      expect(editor.querySelector('[data-mailroom-signature]')).toHaveTextContent('At home')
+    })
+    expect(editor).not.toHaveTextContent('At work')
+    await waitFor(
+      () => {
+        expect(fake.drafts).toMatchObject([{ account: HOME, from: 'me@home.example', subject: 'Moving', text: expect.stringContaining('At home') as string }])
+      },
+      { timeout: 4_000 },
+    )
+    const [before, after] = savesOf(fetchMock).map((save) => save.fields)
+    expect(after?.compose_id).toBe(before?.compose_id)
+    expect(after?.ref).not.toBeNull()
+    await waitFor(() => {
+      expect(history.location.search).toContain(`compose=${before?.compose_id ?? ''}.${String(HOME)}`)
+    })
+    // The same composer, not one opened again from the URL.
+    expect(form).toBeInTheDocument()
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/drafts/find'))).toEqual([])
+  })
+
+  it('sends with the signature of the account just chosen, however slow to read', async () => {
+    const user = userEvent.setup()
+    const identities = { [WORK]: [{ address: 'me@work.example', name: null }], [HOME]: [{ address: 'me@home.example', name: null }] }
+    const signatures = { [HOME]: { 'me@home.example': { html: '<p>At home</p>', text: 'At home' } } }
+    let read = (): void => undefined
+    const reading = new Promise<void>((resolve) => {
+      read = resolve
+    })
+    const hold = (request: string) => (request === `GET /api/v1/accounts/${String(HOME)}/signatures` ? reading : undefined)
+    const fetchMock = stubMailApi(state({ identities, signatures, hold }))
+    renderMailApp('/mail')
+    const form = await compose(user)
+    await user.type(field(form, 'To'), 'ana@example.org ')
+    await user.type(await body(form), 'Hello')
+    await user.selectOptions(within(form).getByRole('combobox', { name: 'From' }), 'me@home.example')
+    await user.click(within(form).getByRole('button', { name: 'Send' }))
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(sendsOf(fetchMock)).toEqual([])
+    read()
+    await waitFor(() => {
+      expect(sendsOf(fetchMock)).toHaveLength(1)
+    })
+    expect(savesOf(fetchMock).at(-1)?.fields).toMatchObject({ account: HOME })
+    expect(savesOf(fetchMock).at(-1)?.fields.html).toContain('At home')
+  })
+
+  it('goes back to the account of a draft whose send does not let it move', async () => {
+    const user = userEvent.setup()
+    const identities = { [WORK]: [{ address: 'me@work.example', name: null }], [HOME]: [{ address: 'me@home.example', name: null }] }
+    const fake = state({ identities })
+    const fetchMock = stubMailApi(fake)
+    const history = renderMailApp('/mail')
+    const form = await compose(user)
+    await user.type(field(form, 'Subject'), 'Sent in another tab')
+    await firstSave(fetchMock)
+    await within(form).findByText('Saved')
+    const send = { send_id: 's1', state: 'unknown', code: null }
+    const body = { detail: { code: 'draft_not_editable', message: 'Sent', send } }
+    fake.refuse = { [SAVE]: { status: 409, body } }
+    const from = within(form).getByRole('combobox', { name: 'From' })
+    await user.selectOptions(from, 'me@home.example')
+    await within(form).findByText(/can't be changed here/, {}, { timeout: 5_000 })
+    expect(from).toHaveValue('me@work.example')
+    await user.click(await within(form).findByRole('button', { name: 'Open Sent' }))
+    await waitFor(() => {
+      expect(history.location.search).toContain(`account=${String(WORK)}`)
+    })
+  })
+
+  it('leaves out the accounts in send mode off', async () => {
+    const user = userEvent.setup()
+    const identities = { [WORK]: [{ address: 'me@work.example', name: null }], [HOME]: [{ address: 'me@home.example', name: null }] }
+    stubMailApi(state({ identities, sendModes: { [HOME]: 'off' } }))
+    renderMailApp('/mail')
+    const form = await compose(user)
+    expect(within(form).queryByRole('combobox', { name: 'From' })).not.toBeInTheDocument()
+    expect(within(form).getByText('me@work.example')).toBeInTheDocument()
+  })
+
+  it('finds a draft in the account it was moving to when that save loses its answer', async () => {
+    const user = userEvent.setup()
+    const identities = { [WORK]: [{ address: 'me@work.example', name: null }], [HOME]: [{ address: 'me@home.example', name: null }] }
+    const fake = state({ identities })
+    const fetchMock = stubMailApi(fake)
+    renderMailApp('/mail')
+    const form = await compose(user)
+    await user.type(field(form, 'Subject'), 'Moving')
+    await firstSave(fetchMock)
+    await within(form).findByText('Saved')
+    fake.saveWithoutRef = true
+    await user.selectOptions(within(form).getByRole('combobox', { name: 'From' }), 'me@home.example')
+    await waitFor(() => {
+      expect(fake.drafts?.some((draft) => draft.account === HOME)).toBe(true)
+    })
+    fake.unindexed = []
+    const moved = fake.drafts?.find((draft) => draft.account === HOME)?.ref
+    await user.type(field(form, 'Subject'), ' on')
+    await waitFor(
+      () => {
+        expect(savesOf(fetchMock).at(-1)?.fields).toMatchObject({ account: HOME, subject: 'Moving on' })
+      },
+      { timeout: 8_000 },
+    )
+    expect(savesOf(fetchMock).at(-1)?.fields.ref).toBe(moved)
+  }, 15_000)
 })
 
 describe('signatures', () => {

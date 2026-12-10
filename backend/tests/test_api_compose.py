@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any, cast
 from zoneinfo import ZoneInfo
 
 import pytest
+from sqlalchemy import text
 from starlette.datastructures import UploadFile
 
 from mailroom.accounts.store import load_accounts, user_store
@@ -29,8 +30,9 @@ from mailroom.context import app_context
 from mailroom.mail import service
 from mailroom.mail.pool import USER_UPLOADS
 from mailroom.mail.sends import SendRunner
+from mailroom.reach import Reach
 from mailroom_core import send as gate
-from mailroom_core.mail import MAX_HTML_BYTES, MailError, MessageRef, format_ref, parse_ref
+from mailroom_core.mail import MAX_HTML_BYTES, MailError, MessageRef, format_ref
 from mailroom_core.store import SEND_CEILING
 from mailroom_core.testing import (
     HANG_UP,
@@ -1599,34 +1601,6 @@ def test_sending_delivers_files_and_removes_the_draft(
     assert len(smtp.delivered_to(to)) == 1
 
 
-def test_the_same_compose_id_on_two_accounts_is_two_sends(
-    composer: Composer, smtp_server: SmtpTestServer
-) -> None:
-    login = composer.server.unique_user("home")
-    create_folders(composer.server, login, "Drafts", "Sent", "Trash")
-    add_account(
-        composer,
-        "home",
-        login=login,
-        identities=[{"address": "home@example.org"}],
-        smtp=smtp_endpoint(smtp_server),
-    )
-    compose_id = str(uuid.uuid4())
-    to_work, to_home = stranger(), stranger()
-    work = composer.save(compose_id=compose_id, to=[address(to_work)], subject="W", text="x")
-    home = composer.save(
-        account=2, compose_id=compose_id, to=[address(to_home)], subject="H", text="x"
-    )
-
-    sent = composer.sent(work["ref"])
-
-    assert composer.read(home["ref"])["send"] is None
-    other = composer.sent(home["ref"])
-    assert other["send_id"] != sent["send_id"]
-    assert len(smtp_server.delivered_to(to_work)) == 1
-    assert len(smtp_server.delivered_to(to_home)) == 1
-
-
 def test_the_route_sends_as_the_user_and_no_caller_can_leave_that_out() -> None:
     """``by`` waives the send mode, so a caller has to say who it is."""
     by = inspect.signature(service.send_draft).parameters["by"]
@@ -2057,18 +2031,203 @@ def test_another_users_refs_parts_and_sends_are_not_found(
     assert len(smtp_server.delivered_to(to)) == 1
 
 
-def test_a_ref_of_another_account_is_refused(composer: Composer) -> None:
-    ref = composer.save(subject="Mine")["ref"]
-    message = parse_ref(ref)
-    add_account(
-        composer,
-        "home",
-        login=f"{composer.login}-home",
-        identities=[{"address": "home@example.org"}],
+HOME = "home@example.org"
+
+
+def add_home(composer: Composer, smtp: dict[str, Any], **changes: Any) -> str:
+    """A second account, ``2``, of its own mailbox: its login."""
+    login = composer.server.unique_user("home")
+    create_folders(composer.server, login, "Drafts", "Sent", "Trash")
+    identities = [{"address": HOME, "name": "Home"}]
+    add_account(composer, "home", login=login, identities=identities, smtp=smtp, **changes)
+    return login
+
+
+def test_a_draft_moves_to_the_account_it_is_saved_in(
+    composer: Composer, smtp_server: SmtpTestServer
+) -> None:
+    home = add_home(composer, smtp_endpoint(smtp_server))
+    to, compose_id = stranger(), str(uuid.uuid4())
+    first = composer.save(
+        compose_id=compose_id, subject="Plan", files=(("a.pdf", b"%PDF-1.4 x", "application/pdf"),)
     )
-    elsewhere = format_ref(MessageRef(2, "Drafts", message.uid_validity, message.uid))
-    assert detail(composer.post_draft(ref=elsewhere)) == (400, "invalid_argument")
-    assert detail(composer.post_draft(answers=elsewhere)) == (400, "invalid_argument")
+    keep = [{"ref": first["ref"], "part": first["parts"][0]["part"]}]
+
+    moved = composer.save(
+        account=2, compose_id=compose_id, ref=first["ref"], to=[address(to)], keep=keep
+    )
+
+    assert moved["replaced"] is True
+    assert composer.contents("Drafts") == []
+    draft = composer.read(moved["ref"])
+    assert (draft["account"], draft["from"], draft["compose_id"]) == (2, HOME, compose_id)
+    assert [part["name"] for part in draft["parts"]] == ["a.pdf"]
+    assert composer.sent(moved["ref"])["filed"] is True
+    assert len(folder_contents(composer.server, home, "Sent")) == 1
+    assert composer.contents("Sent") == []
+    [delivered] = smtp_server.delivered_to(to)
+    assert parsed(delivered.raw)["From"] == f"Home <{HOME}>"
+
+
+def test_a_reply_sent_from_another_account_threads_and_marks_its_original(
+    composer: Composer, smtp_server: SmtpTestServer
+) -> None:
+    add_home(composer, smtp_endpoint(smtp_server))
+    original = composer.seed(mime("Dinner", message_id="<dinner@example.org>", text="At 8?"))
+    to = stranger()
+    ref = composer.save(account=2, answers=original, to=[address(to)], text="Yes")["ref"]
+    assert composer.read(ref)["answers"] == original
+
+    sent = composer.sent(ref)
+
+    assert (sent["state"], sent["notes"]) == ("sent", [])
+    [delivered] = smtp_server.delivered_to(to)
+    assert parsed(delivered.raw)["In-Reply-To"] == "<dinner@example.org>"
+    [answered] = composer.contents("INBOX")
+    assert "\\Answered" in answered.flags
+
+
+def test_a_draft_whose_send_is_unknown_does_not_move(stubbed: Composer) -> None:
+    """Its key names its account: in another one it would be free to go out again."""
+    with SmtpStub(end_reply=HANG_UP) as stub:
+        point_at(stubbed, stub)
+        add_home(stubbed, stub.smtp())
+        compose_id = str(uuid.uuid4())
+        ref = stubbed.save(compose_id=compose_id, to=[address(stranger())], text="x")["ref"]
+        assert stubbed.sent(ref)["state"] == "unknown"
+
+        refused = stubbed.post_draft(account=2, compose_id=compose_id, ref=ref, text="x")
+
+        assert detail(refused) == (409, "draft_not_editable")
+        assert len(stubbed.contents("Drafts")) == 1
+
+
+def test_a_draft_sent_from_one_account_is_not_sent_again_from_another(
+    composer: Composer, smtp_server: SmtpTestServer
+) -> None:
+    """A composer still open on it in another tab, its From changed once the draft has gone."""
+    add_home(composer, smtp_endpoint(smtp_server))
+    to, compose_id = stranger(), str(uuid.uuid4())
+    body = {"compose_id": compose_id, "to": [address(to)], "text": "x"}
+    ref = composer.save(**body)["ref"]
+    sent = composer.sent(ref)
+
+    for gone in (ref, None):
+        refused = composer.post_draft(account=2, ref=gone, **body)
+        assert detail(refused) == (409, "draft_not_editable")
+        assert refused.json()["detail"]["send"]["send_id"] == sent["send_id"]
+    assert len(smtp_server.delivered_to(to)) == 1
+
+
+@pytest.mark.parametrize("state", ["sent", "unknown"])
+def test_a_copy_a_move_left_behind_is_not_sent_after_the_moved_one(
+    stubbed: Composer, smtp_server: SmtpTestServer, state: str
+) -> None:
+    to, compose_id = stranger(), str(uuid.uuid4())
+    with SmtpStub(end_reply=HANG_UP) as stub:
+        home = add_home(stubbed, smtp_endpoint(smtp_server) if state == "sent" else stub.smtp())
+        body = {"compose_id": compose_id, "to": [address(to)], "text": "x"}
+        left_ref = stubbed.save(**body)["ref"]
+        moved = stubbed.save(account=2, **body)
+        assert stubbed.sent(moved["ref"])["state"] == state
+
+        refused = stubbed.post_send(left_ref)
+
+        if state == "sent":
+            assert detail(refused) == (409, "draft_not_editable")
+            assert len(smtp_server.delivered_to(to)) == 1
+            assert len(folder_contents(stubbed.server, home, "Sent")) == 1
+        else:
+            assert detail(refused) == (409, "delivery_unknown")
+            assert stubbed.sent(left_ref, confirm_resend=True)["state"] == "sent"
+
+
+def test_a_reply_is_saved_while_the_account_of_its_original_cannot_be_used(
+    composer: Composer, smtp_server: SmtpTestServer, migrated_engine: Engine
+) -> None:
+    add_home(composer, smtp_endpoint(smtp_server))
+    original = composer.seed(mime("Dinner", message_id="<dinner@example.org>", text="At 8?"))
+    reply = {"account": 2, "compose_id": str(uuid.uuid4()), "answers": original}
+    ref = composer.save(**reply, text="Yes")["ref"]
+    with migrated_engine.begin() as connection:
+        connection.execute(text("delete from core.account_secrets where account_id = 1"))
+
+    ref = composer.save(**reply, ref=ref, text="Yes, at 8")["ref"]
+    assert composer.read(ref)["answers"] == original
+
+    assert composer.client.delete("/api/v1/accounts/1").status_code < 300
+    ref = composer.save(**reply, ref=ref, text="Yes, at 9")["ref"]
+    assert composer.read(ref)["text"].strip() == "Yes, at 9"
+
+
+def test_an_edit_beyond_whose_reach_the_original_is_keeps_it(
+    composer: Composer, smtp_server: SmtpTestServer, user: User
+) -> None:
+    add_home(composer, smtp_endpoint(smtp_server))
+    original = composer.seed(mime("Dinner", message_id="<dinner@example.org>", text="At 8?"))
+    compose_id = str(uuid.uuid4())
+    ref = composer.save(account=2, compose_id=compose_id, answers=original, text="Yes")["ref"]
+    ctx = app_context(composer.application.state)
+    assert ctx is not None
+    narrow = ctx.within(Reach(frozenset({2})))
+    assert service.read_draft(narrow, user.id, ref).draft.answers is None
+
+    fields = service.DraftFields(account=2, compose_id=compose_id, ref=ref, text="No")
+    saved = service.save_draft(narrow, user.id, fields)
+
+    assert composer.read(format_ref(saved.ref))["answers"] == original
+
+
+def test_a_draft_does_not_leave_an_account_that_is_off(
+    composer: Composer, smtp_server: SmtpTestServer
+) -> None:
+    add_home(composer, smtp_endpoint(smtp_server))
+    compose_id = str(uuid.uuid4())
+    ref = composer.save(compose_id=compose_id, text="x")["ref"]
+    fields = account_fields(composer) | {"send_mode": "off", "smtp": smtp_endpoint(smtp_server)}
+    fields.pop("password")
+    assert composer.client.put("/api/v1/accounts/1", json=fields).status_code == 200
+    refused = composer.post_draft(account=2, compose_id=compose_id, ref=ref, text="x")
+    assert detail(refused) == (409, "send_disabled")
+    assert len(composer.contents("Drafts")) == 1
+
+
+def test_a_header_naming_an_account_that_is_not_the_users_is_left_out(composer: Composer) -> None:
+    elsewhere = format_ref(MessageRef(99, "INBOX", 1, 1))
+    raw = mime("By hand").replace(
+        "MIME-Version", f"X-Mailroom-Draft: 1; answers={elsewhere}\r\nMIME-Version", 1
+    )
+    assert composer.read(composer.seed(raw, "Drafts"))["answers"] is None
+    assert detail(composer.post_draft(answers=elsewhere)) == (404, "not_found")
+
+
+@pytest.mark.parametrize("mode", ["direct", "off"])
+def test_a_reply_goes_from_the_account_its_original_was_sent_to(
+    composer: Composer, smtp_server: SmtpTestServer, mode: str
+) -> None:
+    """Mail to the home address, forwarded to the work account, whose server stamps its own."""
+    add_home(composer, smtp_endpoint(smtp_server), send_mode=mode)
+    ana = "ana@example.org"
+    raw = mime("Dinner", sender=ana, to=f"{HOME}, bo@example.org", text="At 8?")
+    ref = composer.seed(f"Delivered-To: {ME}\r\n{raw}")
+
+    body = {"ref": ref, "mode": "reply_all"}
+    started = composer.client.post(f"{MAIL}/drafts/prefill", json=body).json()
+
+    came_from = (1, ME) if mode == "off" else (2, HOME)
+    assert (started["account"], started["from"]) == came_from
+    others = [each["address"] for each in (*started["to"], *started["cc"])]
+    assert others == [ana, *([HOME] if mode == "off" else []), "bo@example.org"]
+
+
+def test_a_reply_goes_from_its_own_account_when_that_was_sent_to_too(
+    composer: Composer, smtp_server: SmtpTestServer
+) -> None:
+    add_home(composer, smtp_endpoint(smtp_server))
+    ref = composer.seed(mime("Dinner", to=f"{HOME}, {ALIAS}", text="At 8?"))
+    body = {"ref": ref, "mode": "reply"}
+    started = composer.client.post(f"{MAIL}/drafts/prefill", json=body).json()
+    assert (started["account"], started["from"]) == (1, ALIAS)
 
 
 def test_logs_hold_counts_and_codes_only(

@@ -631,8 +631,6 @@ def import_draft(
     check_sendable(account)
     _check_compose_id(compose_id)
     if replaces is not None:
-        if replaces.account != account.id:
-            raise MailError("invalid_argument", "That draft belongs to another account.")
         check_removable(connections, replaces)
     draft = replace(
         message,
