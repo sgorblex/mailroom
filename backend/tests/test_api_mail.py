@@ -893,6 +893,7 @@ def test_refs_of_other_accounts_and_stale_refs_are_refused(
         "next_cursor": None,
         "failures": [],
         "conversations": None,
+        "order": "newest",
     }
 
 

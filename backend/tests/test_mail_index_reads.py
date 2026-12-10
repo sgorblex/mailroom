@@ -136,6 +136,9 @@ def test_a_cursor_of_the_index_reads_back() -> None:
     viewed = replace(IndexCursor.mixed([archive], key, [], None, [], {}), view="all_archive")
     assert decode_cursor(viewed.encode()) == viewed
     assert decode_cursor(IndexCursor.index([source], key, [], {}).encode()).view is None  # type: ignore[union-attr]
+    oldest = IndexCursor.index([source], key, [], {}, oldest=True)
+    assert decode_cursor(oldest.encode()) == oldest
+    assert decode_cursor(replace(oldest, view="7").encode()) == replace(oldest, view="7")
     assert decode_cursor(None) is None
     assert decode_cursor(core.encode_cursor([])) is None
     assert decode_cursor("not a cursor") is None
@@ -977,6 +980,10 @@ def test_the_age_limit_leaves_older_mail_to_a_live_read(
         params["cursor"] = page["next_cursor"]
     assert subjects == ["new", "older than the limit", "old"]
     assert set(cursors) == {3}
+    # Oldest first would begin with mail the index does not hold.
+    oldest = {"folder": "INBOX", "limit": 1, "order": "oldest"}
+    newest = user_client.get(url, params=oldest).json()
+    assert (newest["order"], newest["messages"][0]["subject"]) == ("newest", "new")
 
     # Grouped, the page that crosses into the live tail and the one after it pair each message
     # with its conversation, the live ones alone.

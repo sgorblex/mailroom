@@ -6,13 +6,13 @@ A source is read from the index when its folder's row is on, ``ready`` and holds
 read of every folder leaves out a virtual one (All Mail, Flagged) off Gmail unless it is on. On
 Gmail (``X-GM-EXT-1``) INBOX and the label folders are All Mail's rows carrying their label
 (``gmail_label``), each with All Mail's ref, and counted from its rows (``label_counts``); Spam and
-Trash, which All Mail leaves out, are folders of their own. Rows are ordered newest first by
-arrival, then folder and UID: the index's cursor (version 3) keeps that key, so mail indexed
-meanwhile never shifts a page. A folder indexed under an age limit holds only the mail since its
-day: once its rows run out, the rest of it is read live (``BEFORE`` that day), and the cursor then
-carries the live one. A search's ``since`` and ``before`` are days of the user's time zone; a live
-read keeps the server's, but for that live tail, which asks a day more on each side and keeps the
-user's days (``tail_query``, ``in_days``).
+Trash, which All Mail leaves out, are folders of their own. Rows are ordered newest first (or oldest
+first, asked so) by arrival, then folder and UID: the index's cursor (version 3) keeps that key, so
+mail indexed meanwhile never shifts a page. A folder indexed under an age limit holds only the mail
+since its day: once its rows run out, the rest of it is read live (``BEFORE`` that day), and the
+cursor then carries the live one. A search's ``since`` and ``before`` are days of the user's time
+zone; a live read keeps the server's, but for that live tail, which asks a day more on each side and
+keeps the user's days (``tail_query``, ``in_days``).
 
 Grouped by conversation (``read_conversations``), a read gives each conversation once, at its
 latest matching row, with the rest of its rows in the source read: within one account, those of
@@ -89,6 +89,8 @@ INDEX: Final = "index"
 TAIL: Final = "tail"
 MIXED: Final = "mixed"
 """The index's rows merged by date with folders read live (``TailEntry`` without a day)."""
+_OLDEST_MARK: Final = "oldest"
+"""What a cursor of an oldest-first read ends with."""
 _EPOCH: Final = datetime(1970, 1, 1, tzinfo=UTC)
 _MICROSECOND: Final = timedelta(microseconds=1)
 _SEEN: Final = "\\Seen"
@@ -467,7 +469,7 @@ def _condition(
 
 
 type Key = tuple[datetime, int, int]
-"""Arrival time, folder id and UID: a row's place, newest first."""
+"""Arrival time, folder id and UID: a row's place in either order."""
 
 
 def _of_sources(
@@ -496,26 +498,25 @@ def _of_sources(
     return [message.user_id == user_id, or_(*where), *_criteria(query, zone, message)]
 
 
-def _after(after: Key | None) -> list[ColumnElement[bool]]:
+def _after(after: Key | None, *, oldest: bool) -> list[ColumnElement[bool]]:
     if after is None:
         return []
     message = MailIndexMessage
     received, folder_id, uid = after
     key = tuple_(message.received, message.folder_id, message.uid)
-    return [
-        key
-        < tuple_(
-            literal(received),
-            literal(folder_id, BigInteger),
-            literal(uid, BigInteger),
-        )
-    ]
+    last = tuple_(literal(received), literal(folder_id, BigInteger), literal(uid, BigInteger))
+    return [key > last if oldest else key < last]
 
 
 _NEWEST: Final = (
     MailIndexMessage.received.desc(),
     MailIndexMessage.folder_id.desc(),
     MailIndexMessage.uid.desc(),
+)
+_OLDEST: Final = (
+    MailIndexMessage.received.asc(),
+    MailIndexMessage.folder_id.asc(),
+    MailIndexMessage.uid.asc(),
 )
 
 
@@ -528,17 +529,19 @@ def read_rows(
     zone: TimeZoneName,
     limit: int,
     after: Key | None = None,
+    oldest: bool = False,
 ) -> list[tuple[MessageSummary, Key]]:
     """Up to ``limit`` of the sources' rows matching ``query`` (its days the user's, in
-    ``zone``), newest first, after ``after``; each as a page's summary, with its key."""
+    ``zone``), newest first (``oldest``: oldest first), after ``after``; each as a page's
+    summary, with its key."""
     if not sources:
         return []
     message = MailIndexMessage
     by_folder = {source.folder_id: source for source in sources}
     statement = (
         select(message)
-        .where(*_of_sources(user_id, sources, query, zone), *_after(after))
-        .order_by(*_NEWEST)
+        .where(*_of_sources(user_id, sources, query, zone), *_after(after, oldest=oldest))
+        .order_by(*(_OLDEST if oldest else _NEWEST))
         .limit(limit)
     )
     return [
@@ -625,7 +628,15 @@ class Conversation:
 
 
 @dataclass(frozen=True, slots=True)
-class ConversationPage(Page):
+class IndexPage(Page):
+    """A page read from the index, or begun in it; ``oldest_first``: its order, else newest
+    first, as every page read live is."""
+
+    oldest_first: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class ConversationPage(IndexPage):
     """A page whose messages are each the latest of its conversation, ``conversations`` in the
     same order."""
 
@@ -651,14 +662,15 @@ def read_conversations(
     zone: TimeZoneName,
     limit: int,
     after: Key | None = None,
+    oldest: bool = False,
     listing: Callable[[int], Sequence[Folder]] | None = None,
 ) -> list[tuple[MessageSummary, Key, Conversation]]:
     """Up to ``limit`` of the conversations among the sources' rows matching ``query`` (``zone``
-    as ``read_rows``'s), within one account each, newest first by their latest row, that row
-    after ``after``: each as its latest row's summary, that row's key, and the conversation of
-    the matching rows. A row's conversation is its ``thread_key``
+    as ``read_rows``'s), within one account each, newest first (``oldest``: oldest first) by
+    their latest row, that row after ``after``: each as its latest row's summary, that row's key,
+    and the conversation of the matching rows. A row's conversation is its ``thread_key``
     (``mailroom.mail.index.threads``); a row without one is alone. A row is a conversation's
-    latest when no newer matching row of its account has its key, which follows the newest-first
+    latest when no newer matching row of its account has its key, which follows the arrival
     index and stops at ``limit``, rather than ranking every row of the sources. ``listing`` gives
     an account's folders, asked only of a conversation across several folders not read by Gmail
     label, for which of them are its Sent and Drafts (``own_copy``)."""
@@ -684,8 +696,12 @@ def read_conversations(
     latest = db.execute(
         select(message, folder.account_id)
         .join(folder, and_(folder.id == message.folder_id, folder.user_id == message.user_id))
-        .where(*_of_sources(user_id, sources, query, zone), *_after(after), ~later.exists())
-        .order_by(*_NEWEST)
+        .where(
+            *_of_sources(user_id, sources, query, zone),
+            *_after(after, oldest=oldest),
+            ~later.exists(),
+        )
+        .order_by(*(_OLDEST if oldest else _NEWEST))
         .limit(limit)
     ).all()
     if not latest:
@@ -811,6 +827,7 @@ def read_page_rows(
     zone: TimeZoneName,
     limit: int,
     after: Key | None = None,
+    oldest: bool = False,
     group: bool = False,
     listing: Callable[[int], Sequence[Folder]] | None = None,
 ) -> list[Row]:
@@ -826,11 +843,14 @@ def read_page_rows(
                 zone=zone,
                 limit=limit,
                 after=after,
+                oldest=oldest,
                 listing=listing,
             )
         )
     else:
-        found = read_rows(db, user_id, sources, query, zone=zone, limit=limit, after=after)
+        found = read_rows(
+            db, user_id, sources, query, zone=zone, limit=limit, after=after, oldest=oldest
+        )
         out.extend((summary, key, None) for summary, key in found)
     return out
 
@@ -870,12 +890,16 @@ def page_of(
     conversations: Sequence[Conversation] | None,
     next_cursor: str | None,
     failures: Sequence[PageFailure],
-) -> Page:
-    """A page of ``messages``; grouped (``ConversationPage``) with ``conversations``, one for
-    each message, the latest of it."""
+    *,
+    oldest: bool = False,
+) -> IndexPage:
+    """A page of ``messages``, newest first or ``oldest``; grouped (``ConversationPage``) with
+    ``conversations``, one for each message, the latest of it."""
     if conversations is None:
-        return Page(tuple(messages), next_cursor, tuple(failures))
-    return ConversationPage(tuple(messages), next_cursor, tuple(failures), tuple(conversations))
+        return IndexPage(tuple(messages), next_cursor, tuple(failures), oldest)
+    return ConversationPage(
+        tuple(messages), next_cursor, tuple(failures), oldest, tuple(conversations)
+    )
 
 
 def _addresses(people: Sequence[Mapping[str, object]]) -> tuple[Address, ...]:
@@ -1019,7 +1043,8 @@ class IndexCursor:
     their rows ran out, key None before the first row; tail none once the live read ended).
     ``carried``: the failures carried on, as mailroom-core encodes them, None for none. ``view``:
     the view a page of it was read in (``service.view_messages``), which refuses it in another;
-    None for a list's or a search's."""
+    None for a list's or a search's. ``oldest``: the rows are read oldest first, so nothing
+    live is among them."""
 
     mode: str
     sources: tuple[IndexSource, ...] = ()
@@ -1028,6 +1053,7 @@ class IndexCursor:
     live: str | None = None
     carried: str | None = None
     view: str | None = None
+    oldest: bool = False
 
     @classmethod
     def index(
@@ -1036,8 +1062,11 @@ class IndexCursor:
         key: Key,
         failures: Sequence[PageFailure],
         host_codes: Mapping[str, str],
+        *,
+        oldest: bool = False,
     ) -> IndexCursor:
-        return cls(INDEX, tuple(sources), key, carried=_carried(failures, host_codes))
+        carried = _carried(failures, host_codes)
+        return cls(INDEX, tuple(sources), key, carried=carried, oldest=oldest)
 
     @classmethod
     def mixed(
@@ -1090,8 +1119,10 @@ class IndexCursor:
             body = [[s.json() for s in self.sources], key, tail, self.live, self.carried]
         else:
             body = [tail, self.live, self.carried]
-        if self.view is not None:
+        if self.view is not None or self.oldest:
             body.append(self.view)
+        if self.oldest:
+            body.append(_OLDEST_MARK)
         text = json.dumps([CURSOR_VERSION, self.mode, *body], separators=(",", ":")).encode()
         if len(text) > _PACK_FROM:
             text = zlib.compress(text)
@@ -1165,10 +1196,13 @@ def _optional_text(value: object) -> str | None:
 def _cursor(value: list[object]) -> IndexCursor:
     mode, *body = value
     size = {INDEX: 3, MIXED: 5, TAIL: 3}.get(mode) if isinstance(mode, str) else None
-    if size is None or len(body) not in (size, size + 1):
+    if size is None or len(body) not in (size, size + 1, size + 2):
+        raise ValueError
+    oldest = len(body) == size + 2
+    if oldest and body.pop() != _OLDEST_MARK:
         raise ValueError
     view = _optional_text(body.pop()) if len(body) > size else None
-    return replace(_cursor_body(mode, body), view=view)
+    return replace(_cursor_body(mode, body), view=view, oldest=oldest)
 
 
 def _cursor_body(mode: object, body: list[object]) -> IndexCursor:

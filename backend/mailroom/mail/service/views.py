@@ -1,15 +1,15 @@
 """Reading a view's messages (a saved view, or a built-in one) from the mail index
-(``docs/requirements/mail-client.md``, *Views*): its folders' rows merged newest first, on the
-index's cursor, which names the view (another view refuses it). In a saved view and *All
-inboxes* a folder that is not on the index, or not ready, is left out and named in the first
-page's ``not_indexed``; nothing is read live, not even the mail an age limit leaves out. A view by
-folder role (*All sent*...) reads those folders live instead, merged by arrival with the index's
-rows (``read._mixed_page``), and names only what it cannot read at all: on Gmail, *All archive*
-(All Mail without INBOX, Sent and Drafts) while All Mail is off the index, and what All Mail's
-age limit leaves out of it. The server is asked only what the index
-cannot say: on Gmail, which folder is All Mail and which label a folder is; for a search over
-every folder, the account's folders; for a view by role, which folder has the role when the
-index's turn has not said (on Gmail, Sent and Drafts, which are labels)."""
+(``docs/requirements/mail-client.md``, *Views*): its folders' rows merged newest first (or
+oldest), on the index's cursor, which names the view (another view refuses it). In a saved view
+and *All inboxes* a folder that is not on the index, or not ready, is left out and named in the
+first page's ``not_indexed``; nothing is read live, not even the mail an age limit leaves out. A
+view by folder role (*All sent*...) reads those folders live instead, merged by arrival with the
+index's rows (``read._mixed_page``), and names only what it cannot read at all: on Gmail, *All
+archive* (All Mail without INBOX, Sent and Drafts) while All Mail is off the index, and what All
+Mail's age limit leaves out of it. The server is asked only what the index cannot say: on Gmail,
+which folder is All Mail and which label a folder is; for a search over every folder, the
+account's folders; for a view by role, which folder has the role when the index's turn has not
+said (on Gmail, Sent and Drafts, which are labels)."""
 
 from __future__ import annotations
 
@@ -91,6 +91,7 @@ def view_messages(
     limit: int = 25,
     cursor: str | None = None,
     group: bool = False,
+    oldest: bool = False,
     subfolders: bool = False,
     via: Via = "web",
 ) -> ViewPage:
@@ -101,7 +102,9 @@ def view_messages(
     (``role_sources``). Sources of an account that is not the user's are left out. A source the
     server must be asked about and cannot be is a failure of the page; a cursor whose folder
     changed is ``stale_reference``, one read in another view than ``view`` (``view_tag``)
-    ``invalid_argument``. ``group``: by conversation (a ``ConversationPage``)."""
+    ``invalid_argument``. ``group``: by conversation (a ``ConversationPage``). ``oldest``: oldest
+    first; with ``role``, only when nothing is read live (an ``IndexPage`` says so). A cursor's
+    page goes on in the order it was given in."""
     if not index_reads.readable(query):
         raise mail_refusal("invalid_argument", TEXT_REFUSED)
     accounts = _accounts(ctx, user_id)
@@ -124,7 +127,19 @@ def view_messages(
 
     def read(connections: MailConnections) -> ViewPage:
         if role is not None:
-            return _role_page(ctx, connections, user_id, used, role, query, resumed, limit, group)
+            return _role_page(
+                ctx,
+                connections,
+                user_id,
+                used,
+                role,
+                query,
+                resumed,
+                limit,
+                group=group,
+                oldest=oldest,
+            )
+        first = oldest if resumed is None else resumed.oldest
         with ctx.session_maker() as db:
             if resumed is not None:
                 picked = index_reads.resumed_sources(db, user_id, resumed, accounts.ids())
@@ -144,6 +159,7 @@ def view_messages(
                 zone=time_zone_of(db, user_id),
                 limit=limit + 1,
                 after=after,
+                oldest=first,
                 group=group,
                 listing=connections.folders,
             )
@@ -152,14 +168,17 @@ def view_messages(
         following = None
         if len(rows) > limit:
             key = rows[limit - 1][1]
-            following = index_reads.IndexCursor.index(picked, key, failures, HOST_CODES).encode()
+            following = index_reads.IndexCursor.index(
+                picked, key, failures, HOST_CODES, oldest=first
+            ).encode()
         page = index_reads.page_of(
-            [summary for summary, _, _ in kept], conversations, following, failures
+            [summary for summary, _, _ in kept], conversations, following, failures, oldest=first
         )
         return ViewPage(page, tuple(not_indexed))
 
     if not used and resumed is None:
-        return ViewPage(index_reads.page_of((), [] if group else None, None, ()), ())
+        empty = index_reads.page_of((), [] if group else None, None, (), oldest=oldest)
+        return ViewPage(empty, ())
     viewed = _call(ctx, user_id, accounts, "mail_view_listed", via, "*", read, on=used)
     page = _with_password_failures(ctx, user_id, viewed.page)
     return replace(viewed, page=replace(page, next_cursor=_bound(page.next_cursor, view)))
@@ -180,7 +199,9 @@ def _role_page(
     query: SearchQuery | None,
     resumed: index_reads.IndexCursor | None,
     limit: int,
+    *,
     group: bool,
+    oldest: bool,
 ) -> ViewPage:
     """A page of the view by ``role`` over ``accounts``: the folders the index holds from it, the
     others (and what an age limit leaves out) read live, merged by arrival (``_mixed_page``), from
@@ -197,6 +218,7 @@ def _role_page(
             tail = _role_tail(db, connections, user_id, accounts, role, resumed, listing)
             failures = resumed.failures(HOST_CODES)
             key, after, not_indexed, off = resumed.key, resumed.live, [], []
+            oldest = resumed.oldest and not tail
         else:
             found = role_sources(db, connections, user_id, accounts, role, listing=listing)
             failures, archives = list(found.failures), found.archives
@@ -220,6 +242,7 @@ def _role_page(
                 *index_reads.tail_of(picked, query, zone),
             ]
             key, after = None, None
+            oldest = oldest and not tail
     page = _mixed_page(
         ctx,
         connections,
@@ -234,6 +257,7 @@ def _role_page(
         cursor=after,
         failures=failures,
         group=group,
+        oldest=oldest,
     )
     return ViewPage(page, tuple(not_indexed), tuple(off), tuple(age_limited), building)
 
