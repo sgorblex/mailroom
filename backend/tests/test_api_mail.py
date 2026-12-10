@@ -13,6 +13,7 @@ import os
 import re
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -1544,6 +1545,53 @@ def test_the_pool_gates_a_users_calls_before_taking_a_thread() -> None:
             thread.join(5)
         assert pool.call(connections, 1, ["a"], lambda: "free again") == "free again"
     finally:
+        pool.close()
+
+
+def test_opening_the_mail_screen_with_many_accounts_waits_its_turn() -> None:
+    """Seven accounts' folders, two lists and a message at once: more than run together, yet
+    none is refused."""
+    pool = MailPool(gate_seconds=10)
+    connections: Any = _Cuttable()
+    accounts: list[list[int]] = [*([n] for n in range(1, 8)), [1, 2, 3], [1, 2, 3], [1]]
+
+    def call(used: list[int]) -> str:
+        try:
+            return pool.call(connections, 1, used, lambda: time.sleep(0.05) or "ok")
+        except MailError as error:
+            return error.code
+
+    try:
+        with ThreadPoolExecutor(len(accounts)) as callers:
+            assert list(callers.map(call, accounts)) == ["ok"] * len(accounts)
+    finally:
+        pool.close()
+
+
+def test_calls_waiting_on_a_slow_account_leave_the_users_places_free() -> None:
+    pool = MailPool(gate_seconds=5)
+    connections: Any = _Cuttable()
+    started = threading.Semaphore(0)
+
+    def blocked() -> None:
+        started.release()
+        connections.released.wait(10)
+
+    slow = [
+        threading.Thread(target=pool.call, args=(connections, 1, [1], blocked)) for _ in range(5)
+    ]
+    try:
+        for thread in slow:
+            thread.start()
+        for _ in range(2):  # the account's connections; the other three calls wait
+            assert started.acquire(timeout=5)
+        began = time.monotonic()
+        assert pool.call(connections, 1, [2], lambda: "ok") == "ok"
+        assert time.monotonic() - began < 2
+    finally:
+        connections.released.set()
+        for thread in slow:
+            thread.join(5)
         pool.close()
 
 

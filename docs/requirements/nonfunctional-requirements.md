@@ -849,9 +849,10 @@ What it does and the routes: [`mail-client.md`](mail-client.md). How:
   process). The lifespan closes them all.
 - **Fairness:** a call first passes, in the request's own thread, three gates: the process's (24
   calls holding or waiting at once, well below the 40 request threads, so mail never takes them
-  all; one more is 429 `busy` at once), the user's (4 calls at once) and, on one account, the
-  account's (2, its connections). At the last two a few callers wait, 10 s at most for both
-  together, and any more answer 429 `busy` at once. Only then does it take one of the pool's 16
+  all; one more is 429 `busy` at once), on one account the account's (2, its connections; 4 may
+  wait) and the user's (4 calls at once; 8 may wait). The wait is 10 s at most for both together,
+  and any more answer 429 `busy` at once. The account's comes first, so calls waiting on one slow
+  account leave the user's places to their other accounts. Only then does it take one of the pool's 16
   shared threads, so one user's slow server or burst of requests holds neither the shared threads
   nor more than a few request threads. A gate opens again when the work ends.
 - **Deadline:** a call answers 504 `timeout` after 30 s, and the account's connections in use are

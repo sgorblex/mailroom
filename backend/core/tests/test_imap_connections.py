@@ -430,6 +430,12 @@ def test_retries_on_a_new_connection_when_every_idle_one_died(imap_server, conne
     assert not set(map(id, clients)) & set(map(id, dead))
 
 
+def _read_nothing(client, nowhere: socket.socket) -> bytes:
+    """A read that times out as the client's own socket would."""
+    nowhere.settimeout(client.socket().gettimeout())
+    return nowhere.recv(1)
+
+
 @pytest.mark.integration
 def test_does_not_reuse_a_connection_idle_for_too_long(imap_server, connections) -> None:
     user = imap_server.unique_user("idle")
@@ -437,6 +443,44 @@ def test_does_not_reuse_a_connection_idle_for_too_long(imap_server, connections)
     assert _client_of(fresh) is not _client_of(fresh)
     kept = connections(test_account(1, user, imap_server))
     assert _client_of(kept) is _client_of(kept)
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("read", ["folders", "mailbox", "connection"])
+def test_a_connection_gone_silent_is_replaced_not_waited_on(
+    imap_server, connections, monkeypatch, read
+) -> None:
+    import time
+
+    user = imap_server.unique_user("silent")
+    mail = connections(
+        test_account(1, user, imap_server), timeouts=Timeouts(unused=0, check=0.3, read=8)
+    )
+    silent = _client_of(mail)
+    protocol = silent._imap  # noqa: SLF001
+    # Its path dropped without a word: what is sent goes nowhere and nothing comes back.
+    nowhere, peer = socket.socketpair()
+    with nowhere, peer:
+        monkeypatch.setattr(protocol, "send", lambda _data: None)
+        monkeypatch.setattr(protocol, "readline", lambda: _read_nothing(silent, nowhere))
+        started = time.monotonic()
+        if read == "folders":
+            assert mail.folders(1)
+        elif read == "mailbox":
+            assert _client_of(mail) is not silent
+        else:
+            assert mail.with_connection(1, lambda client: client is not silent)
+        assert time.monotonic() - started < 5
+    assert _client_of(mail) is not silent
+
+
+@pytest.mark.integration
+def test_a_connection_that_answers_the_check_is_kept(imap_server, connections) -> None:
+    user = imap_server.unique_user("answers")
+    mail = connections(test_account(1, user, imap_server), timeouts=Timeouts(unused=0, read=77))
+    first = _client_of(mail)
+    assert _client_of(mail) is first
+    assert first.socket().gettimeout() == 77
 
 
 @pytest.mark.integration

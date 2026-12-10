@@ -10,9 +10,11 @@ account and its password up again whenever it opens a connection.
 Every call runs on the pool's shared threads under a deadline (``DEADLINE_SECONDS``). Before it
 gets one, it passes gates in the caller's own thread. The process's (``PROCESS_CALLS``, holding or
 waiting) bounds how many request threads mail calls take in all; past it a call is ``busy`` at
-once. Then the user's (``USER_CALLS`` at once) and, for a call on one account, the account's
-(``connections_per_account``): at each only ``WAITING_CALLS`` may wait, and ``GATE_SECONDS`` is
-the wait at both together, beyond which the call is ``busy``. So one user's slow server, or one
+once. Then, for a call on one account, the account's (``connections_per_account``, where
+``ACCOUNT_WAITING`` may wait) and the user's (``USER_CALLS`` at once, where ``USER_WAITING`` may
+wait); ``GATE_SECONDS`` is the wait at both together, beyond which the call is ``busy``. The
+account's comes first, so calls waiting on one slow account take none of the user's places from
+their other accounts. So one user's slow server, or one
 user's burst, holds neither the shared threads nor more than a few request threads, though many
 users at once can still fill the process's gate. A gate is let go when the work ends, not when
 its caller stops waiting. At the deadline (the pool's, or the call's own) the caller gets
@@ -56,8 +58,12 @@ CONNECTIONS_PER_ACCOUNT: Final = 2
 """The web opens a message list, a message and its HTML view at once."""
 USER_CALLS: Final = 4
 """A user's calls running at once in this process: folders, a list, a message and its HTML."""
-WAITING_CALLS: Final = 4
-"""Callers that may wait at a user's or an account's gate; one more is ``busy`` at once."""
+USER_WAITING: Final = 8
+"""Callers that may wait at a user's gate; one more is ``busy`` at once. Opening the mail screen
+asks for each account's folders, a list and a message together, more than ``USER_CALLS``; with
+those running this is half of ``PROCESS_CALLS``."""
+ACCOUNT_WAITING: Final = 4
+"""Callers that may wait at an account's gate; one more is ``busy`` at once."""
 PROCESS_CALLS: Final = 24
 """Mail calls holding or waiting in this process, so that they leave request threads (anyio's
 40) to every other route."""
@@ -76,7 +82,7 @@ class _Gate:
     counts those between getting the gate from the pool and being done with it, under the pool's
     lock, so that the pool forgets a gate only when nobody can still use it."""
 
-    def __init__(self, limit: int, waiting: int = WAITING_CALLS) -> None:
+    def __init__(self, limit: int, waiting: int) -> None:
         self.limit = limit
         self.waiting_limit = waiting
         self.callers = 0
@@ -202,9 +208,9 @@ class MailPool:
         through (``MailError("busy")`` otherwise); ``DeadlineExceeded`` after ``deadline``
         seconds (``deadline_seconds`` when None), ``on_deadline`` then called and the accounts'
         connections in use cut."""
-        keys: list[tuple[int, int | None, int]] = [(user_id, None, USER_CALLS)]
+        keys: list[tuple[int, int | None]] = [(user_id, None)]
         if len(accounts) == 1:
-            keys.append((user_id, accounts[0], self.connections_per_account))
+            keys.insert(0, (user_id, accounts[0]))
         with ExitStack() as entered:
             if not self._process.enter(0):
                 raise MailError("busy")
@@ -273,15 +279,18 @@ class MailPool:
         for entry in entries:
             entry.connections.close_all()
 
-    def _take_gates(self, keys: Sequence[tuple[int, int | None, int]]) -> list[_Gate]:
+    def _take_gates(self, keys: Sequence[tuple[int, int | None]]) -> list[_Gate]:
         with self._lock:
-            gates = [
-                self._gates.setdefault((user_id, account_id), _Gate(limit))
-                for user_id, account_id, limit in keys
-            ]
+            gates = [self._gates.setdefault(key, self._new_gate(key[1])) for key in keys]
             for gate in gates:
                 gate.callers += 1
             return gates
+
+    def _new_gate(self, account_id: int | None) -> _Gate:
+        """A gate of a user, or of one of their accounts."""
+        if account_id is None:
+            return _Gate(USER_CALLS, USER_WAITING)
+        return _Gate(self.connections_per_account, ACCOUNT_WAITING)
 
     def _drop_gates(self, gates: Sequence[_Gate]) -> None:
         with self._lock:

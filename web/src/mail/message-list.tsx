@@ -28,7 +28,7 @@ import { endMessageDrag, startMessageDrag } from './message-drag.ts'
 import { ACCOUNT_NOT_FOUND, folderName, mailCodeMessage, mailErrorMessage } from './messages.ts'
 import { keptRows, keptTail, withKept, type Kept, type Tail } from './list-tail.ts'
 import { useLongPress } from './long-press.ts'
-import { fetchPage, LIST_KEPT, messagesKey, prefetchMessage } from './queries.ts'
+import { fetchPage, firstPageQuery, messagesKey, prefetchMessage } from './queries.ts'
 import { useRefresh } from './refresh-context.ts'
 import type { MailSearch } from './route-search.ts'
 import { SelectMatching } from './select-matching.tsx'
@@ -92,11 +92,7 @@ export const MessageList = memo(function MessageList({
   'use no memo'
   const { t } = useTranslation(MAIL_NS)
   const queryClient = useQueryClient()
-  const first = useQuery({
-    queryKey: messagesKey(source, null),
-    queryFn: ({ signal }) => loadPage(null, signal),
-    ...LIST_KEPT,
-  })
+  const first = useQuery(firstPageQuery(source, loadPage))
   const [tail, setTail] = useState<Tail | null>(null)
   const [more, setMore] = useState<More>({ kind: 'idle' })
   const triage = useTriage()
