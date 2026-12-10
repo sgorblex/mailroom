@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { ACCENTS, DEFAULT_APPEARANCE, DENSITIES, HOMES, MAX_ROW_ACTIONS, READING_PANES, ROW_ACTIONS, SWIPE_ACTIONS, TEXT_SIZES, THEMES, withRowAction, type Appearance } from '@/api/auth.ts'
+import { ACCENTS, DEFAULT_APPEARANCE, DENSITIES, HOMES, MAX_ROW_ACTIONS, MAX_TOUCH_ROW_ACTIONS, READING_PANES, ROW_ACTIONS, SWIPE_ACTIONS, TEXT_SIZES, THEMES, withRowAction, type Appearance, type RowAction } from '@/api/auth.ts'
 import { apiErrorMessage } from '@/api/http.ts'
 import { useAppearance, useAuth } from '@/auth/auth-context.ts'
 import { HOME_PAGES, navPages } from '@/auth/nav-pages.ts'
@@ -14,9 +14,9 @@ type Outcome = { kind: 'idle' } | { kind: 'saved' } | { kind: 'failed'; message:
 /**
  * What this section chooses: the page the app opens on, the look of the whole page, the density of
  * the mail lists, where a message opens, what swiping a row does and the actions a
- * row shows.
+ * row shows, over its end and on a touch screen.
  */
-type Shown = Look & Pick<Appearance, 'home' | 'density' | 'reading_pane' | 'swipe_left' | 'swipe_right' | 'row_actions'>
+type Shown = Look & Pick<Appearance, 'home' | 'density' | 'reading_pane' | 'swipe_left' | 'swipe_right' | 'row_actions' | 'touch_row_actions'>
 
 const SWIPES = [
   ['swipe_left', 'appearance.swipeLeft'],
@@ -31,6 +31,7 @@ const shownOf = (appearance: Appearance): Shown => ({
   swipe_left: appearance.swipe_left,
   swipe_right: appearance.swipe_right,
   row_actions: appearance.row_actions,
+  touch_row_actions: appearance.touch_row_actions,
 })
 
 /**
@@ -291,31 +292,34 @@ export function AppearanceSettings(): ReactElement {
             </>
           }
           control={
-            <fieldset
-              className="flex flex-wrap gap-x-4"
-              aria-labelledby="appearance-row-actions-title"
-              aria-describedby="appearance-row-actions-intro appearance-row-actions-default"
-            >
-              {ROW_ACTIONS.map((action) => {
-                const chosen = shown.row_actions.includes(action)
-                return (
-                  <label
-                    key={action}
-                    className="flex min-h-9 items-center gap-2 text-sm has-disabled:text-muted-foreground pointer-coarse:min-h-11"
-                  >
-                    <input
-                      type="checkbox"
-                      name="appearance-row-actions"
-                      value={action}
-                      checked={chosen}
-                      disabled={!chosen && shown.row_actions.length >= MAX_ROW_ACTIONS}
-                      onChange={() => void choose({ row_actions: withRowAction(shown.row_actions, action, !chosen) })}
-                    />
-                    {t(`appearance.rowActionNames.${action}`)}
-                  </label>
-                )
-              })}
-            </fieldset>
+            <RowActionBoxes
+              name="appearance-row-actions"
+              chosen={shown.row_actions}
+              max={MAX_ROW_ACTIONS}
+              onChange={(row_actions) => void choose({ row_actions })}
+            />
+          }
+        />
+        <SettingRow
+          level={4}
+          titleId="appearance-touch-row-actions-title"
+          title={t('appearance.touchRowActions')}
+          description={
+            <>
+              <p id="appearance-touch-row-actions-intro">{t('appearance.touchRowActionsIntro', { max: MAX_TOUCH_ROW_ACTIONS })}</p>
+              <DefaultHint
+                id="appearance-touch-row-actions-default"
+                value={DEFAULT_APPEARANCE.touch_row_actions.map((action) => t(`appearance.rowActionNames.${action}`)).join(', ')}
+              />
+            </>
+          }
+          control={
+            <RowActionBoxes
+              name="appearance-touch-row-actions"
+              chosen={shown.touch_row_actions}
+              max={MAX_TOUCH_ROW_ACTIONS}
+              onChange={(touch_row_actions) => void choose({ touch_row_actions })}
+            />
           }
         />
         {outcome.kind !== 'idle' && (
@@ -325,6 +329,50 @@ export function AppearanceSettings(): ReactElement {
         )}
       </SettingRows>
     </section>
+  )
+}
+
+/** Which actions a message row shows, `max` at most, described by the setting's title, `-intro` and `-default`. */
+function RowActionBoxes({
+  name,
+  chosen,
+  max,
+  onChange,
+}: {
+  name: string
+  chosen: readonly RowAction[]
+  max: number
+  onChange: (chosen: RowAction[]) => void
+}): ReactElement {
+  const { t } = useTranslation()
+  return (
+    <fieldset
+      className="flex flex-wrap gap-x-4"
+      aria-labelledby={`${name}-title`}
+      aria-describedby={`${name}-intro ${name}-default`}
+    >
+      {ROW_ACTIONS.map((action) => {
+        const checked = chosen.includes(action)
+        return (
+          <label
+            key={action}
+            className="flex min-h-9 items-center gap-2 text-sm has-disabled:text-muted-foreground pointer-coarse:min-h-11"
+          >
+            <input
+              type="checkbox"
+              name={name}
+              value={action}
+              checked={checked}
+              disabled={!checked && chosen.length >= max}
+              onChange={() => {
+                onChange(withRowAction(chosen, action, !checked))
+              }}
+            />
+            {t(`appearance.rowActionNames.${action}`)}
+          </label>
+        )
+      })}
+    </fieldset>
   )
 }
 

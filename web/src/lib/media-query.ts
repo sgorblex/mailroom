@@ -4,6 +4,8 @@ import { useCallback, useState, useSyncExternalStore } from 'react'
 export const MD_QUERY = '(min-width: 48rem)'
 export const LG_QUERY = '(min-width: 64rem)'
 export const XL_QUERY = '(min-width: 80rem)'
+/** The main pointer is a finger: a touch screen, whatever its width (Tailwind's `pointer-coarse`). */
+export const TOUCH_QUERY = '(pointer: coarse)'
 /** The OS asks for dark mode. */
 export const DARK_QUERY = '(prefers-color-scheme: dark)'
 /** The OS asks for less motion. */

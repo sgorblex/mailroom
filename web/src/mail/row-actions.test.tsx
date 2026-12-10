@@ -26,7 +26,7 @@ function state(extra: Partial<FakeMailState> = {}): FakeMailState {
   }
 }
 
-const alice = (row_actions: RowAction[]): UserJson => ({
+const alice = (row_actions: RowAction[], touch_row_actions: RowAction[] = []): UserJson => ({
   username: 'alice',
   is_admin: false,
   time_zone: null,
@@ -34,7 +34,7 @@ const alice = (row_actions: RowAction[]): UserJson => ({
   index_max_age_days: null,
   conversations: true,
   undo_send_seconds: 10,
-  appearance: { ...DEFAULT_APPEARANCE, row_actions },
+  appearance: { ...DEFAULT_APPEARANCE, row_actions, touch_row_actions },
 })
 
 async function row(): Promise<HTMLElement> {
@@ -151,5 +151,65 @@ describe("a row's actions", () => {
     for (const name of ['Star', 'Mark Handled', 'Archive', 'Snooze']) {
       expect(await screen.findByRole('menuitem', { name })).toBeInTheDocument()
     }
+  })
+})
+
+describe("a row's buttons on a touch screen", () => {
+  const touchScreen = (): void => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('coarse'),
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }))
+  }
+  const inReach = (item: HTMLElement): HTMLElement | null => item.querySelector('[data-touch-row-actions]')
+
+  it('act on that message alone, opening nothing; a swipe is not needed', async () => {
+    touchScreen()
+    const fetchMock = stubMailApi(state())
+    const history = renderMailApp('/mail', { user: alice(['star', 'handled'], ['handled', 'archive']) })
+    const item = await row()
+    await waitFor(() => {
+      expect(inReach(item)).not.toBeNull()
+    })
+    const buttons = within(inReach(item) ?? item)
+    expect(buttons.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['Handled', 'Archive'])
+    // The row's other action stays for screen readers, Handled not twice.
+    expect(names(item)).toEqual(['Handled', 'Archive', 'Star'])
+    await userEvent.click(buttons.getByRole('button', { name: 'Archive' }))
+    await waitFor(() => {
+      expect(bodiesTo(fetchMock, '/api/v1/mail/messages/archive')).toEqual([{ refs: [second?.ref], source_folder: 'INBOX' }])
+    })
+    expect(history.location.search).not.toContain('message=')
+  })
+
+  it('are not there without a touch screen', async () => {
+    stubMailApi(state())
+    renderMailApp('/mail', { user: alice([], ['handled']) })
+    const item = await row()
+    expect(names(item)).toEqual([])
+    expect(inReach(item)).toBeNull()
+  })
+
+  it('are not there in select mode', async () => {
+    touchScreen()
+    stubMailApi(state())
+    renderMailApp('/mail', { user: alice([], ['handled']) })
+    const item = await row()
+    await waitFor(() => {
+      expect(inReach(item)).not.toBeNull()
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'Select' }))
+    expect(inReach(item)).toBeNull()
+  })
+
+  it('leave out one the account cannot keep, which no tooltip could explain', async () => {
+    touchScreen()
+    stubMailApi(state({ keywords: { [WORK]: false } }))
+    renderMailApp('/mail', { user: alice([], ['star', 'handled']) })
+    const item = await row()
+    await waitFor(() => {
+      expect(names(item)).toEqual(['Star'])
+    })
   })
 })

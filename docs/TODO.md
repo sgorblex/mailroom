@@ -469,7 +469,7 @@ After this milestone, to design first (to place in a later milestone):
       met with `none`.
 - [x] **Views over MCP** — agents list *All inboxes*, views by role and saved views, as users often
       name no account. `views_list` and `view_messages` (list or search one).
-- [ ] **Quick actions on phone rows** — one or two icons at a row's end (Handled, Star…) for a
+- [x] **Quick actions on phone rows** — one or two icons at a row's end (Handled, Star…) for a
       single message without select mode, alongside swipe and long press.
 - [ ] **Order of the selection's actions** — the user orders the actions on selected messages, so
       the ones they use stay icons on the bar and the rest go to *More*.

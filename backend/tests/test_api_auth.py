@@ -30,6 +30,7 @@ APPEARANCE = {
     "swipe_left": "trash",
     "swipe_right": "archive",
     "row_actions": ["star", "handled"],
+    "touch_row_actions": ["handled"],
 }
 SIGNED_IN = {
     "user": {
@@ -396,6 +397,8 @@ def test_the_user_picks_how_the_web_looks(
         {"row_actions": ["delete"]},
         {"row_actions": ["star", "star"]},
         {"row_actions": ["star", "handled", "read", "trash"]},
+        {"touch_row_actions": ["star", "star"]},
+        {"touch_row_actions": ["star", "handled", "read"]},
     ):
         assert user_client.put(route, json=body).status_code == 422, body
     api_client.cookies.clear()

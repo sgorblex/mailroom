@@ -24,13 +24,16 @@ export const ROW_ACTIONS = [
 export type RowAction = (typeof ROW_ACTIONS)[number]
 /** How many actions a message row shows at most. */
 export const MAX_ROW_ACTIONS = 3
+/** How many of them a row always shows on a touch screen at most. */
+export const MAX_TOUCH_ROW_ACTIONS = 2
 
 /**
  * How the app looks to the user, kept on the server so every device shows the same; choices of one
  * device alone (pane widths) stay in its browser (`lib/device-prefs.ts`). An option this app does
  * not know (a newer or older server) reads as that choice's default, so sign-in never fails on it.
  * `home`: the page the app opens on; `swipe_left`, `swipe_right`: what swiping a message row does;
- * `row_actions`: the actions a message row shows, at most `MAX_ROW_ACTIONS`, in `ROW_ACTIONS`' order.
+ * `row_actions`: the actions a message row shows, at most `MAX_ROW_ACTIONS`, in `ROW_ACTIONS`' order;
+ * `touch_row_actions`: those always on show at its end on a touch screen, at most `MAX_TOUCH_ROW_ACTIONS`, in that order too.
  */
 export const appearanceSchema = z.object({
   theme: z.enum(THEMES).catch('system'),
@@ -45,6 +48,11 @@ export const appearanceSchema = z.object({
     .array(z.enum(ROW_ACTIONS))
     .max(MAX_ROW_ACTIONS)
     .catch(['star', 'handled'])
+    .transform((chosen) => ROW_ACTIONS.filter((action) => chosen.includes(action))),
+  touch_row_actions: z
+    .array(z.enum(ROW_ACTIONS))
+    .max(MAX_TOUCH_ROW_ACTIONS)
+    .catch(['handled'])
     .transform((chosen) => ROW_ACTIONS.filter((action) => chosen.includes(action))),
 })
 export type Appearance = z.infer<typeof appearanceSchema>

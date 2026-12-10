@@ -195,6 +195,20 @@ describe('AppearanceSettings', () => {
     expect(group.getByRole('checkbox', { name: 'Snooze' })).toBeEnabled()
   })
 
+  it('saves the buttons a row shows on a touch screen, two at most', async () => {
+    const fetchMock = stubApi(200)
+    renderSignedIn(<AppearanceSettings />, ALICE)
+    const group = within(screen.getByRole('group', { name: 'Buttons on touch screens' }))
+    expect(group.getByRole('checkbox', { name: 'Handled' })).toBeChecked()
+
+    await userEvent.click(group.getByRole('checkbox', { name: 'Star' }))
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      PATH,
+      expect.objectContaining({ body: JSON.stringify({ touch_row_actions: ['star', 'handled'] }) }),
+    )
+    expect(group.getByRole('checkbox', { name: 'Archive' })).toBeDisabled()
+  })
+
   it('puts the saved look back when the choice could not be saved', async () => {
     stubApi(500)
     renderSignedIn(<AppearanceSettings />, ALICE)
