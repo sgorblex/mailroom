@@ -745,6 +745,21 @@ describe('drafts', () => {
     expect(field(await composer('Draft'), 'Subject')).toHaveValue('Half written')
   })
 
+  it('open in the composer from Drafts by their All Mail copy, also without \\Draft', async () => {
+    const user = userEvent.setup()
+    // Written in Gmail's own web: its All Mail copy, listed under Drafts, carries no \Draft.
+    const unflagged = { ...item.flags, draft: false }
+    const inAllMail = { ...item, folder: '[Gmail]/All Mail', listed_folder: 'Drafts', flags: unflagged }
+    const fake = withDraft()
+    fake.folders[WORK] = [...(fake.folders[WORK] ?? []), { path: '[Gmail]/All Mail', role: 'all', unread: 0, total: 1 }]
+    fake.messages['1/Drafts'] = [inAllMail]
+    fake.views = { [item.ref]: messageView(inAllMail) }
+    stubMailApi(fake)
+    renderMailApp('/mail?folder=Drafts')
+    await user.click(await screen.findByRole('link', { name: /Half written/ }))
+    expect(field(await composer('Draft'), 'Subject')).toHaveValue('Half written')
+  })
+
   it('show as a message on an account in send mode off', async () => {
     const fake = withDraft()
     fake.sendModes = { [WORK]: 'off' }
