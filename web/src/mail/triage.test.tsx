@@ -585,6 +585,35 @@ describe('triage', () => {
     expect(await selection()).toHaveTextContent('1 selected')
   })
 
+  it('keeps a trashed row hidden when Mail is opened again while the server still lists it', async () => {
+    // The server's lists (its index) can list a message for a while after it moved: here, always.
+    const answered = {
+      results: [
+        { account: WORK, folder: 'INBOX', ok: true, count: 1, new_refs: [], destination_account: null, junk: null, flags: [], error: null },
+      ],
+    }
+    stubMailApi(state({ refuse: { 'POST /api/v1/mail/messages/trash': { status: 200, body: answered } } }))
+    const history = renderMailApp('/mail')
+
+    const list = await messagesList()
+    await userEvent.click(within(list).getByRole('checkbox', { name: 'Select Message 9' }))
+    await userEvent.click(within(await selection()).getByRole('button', { name: 'Move to Trash' }))
+    await reported('polite', 'Moved 1 message to Trash.')
+
+    act(() => {
+      history.push('/')
+    })
+    await waitFor(() => {
+      expect(screen.queryByRole('list', { name: 'Messages' })).not.toBeInTheDocument()
+    })
+    act(() => {
+      history.push('/mail')
+    })
+    const again = await messagesList()
+    expect(rowLink(again, 'Message 8')).toBeInTheDocument()
+    expect(within(again).queryByRole('link', { name: /Message 9Preview/ })).not.toBeInTheDocument()
+  })
+
   it('shows a row again when the answer leaves it out: what became of it is not known', async () => {
     stubMailApi(state({ refuse: { 'POST /api/v1/mail/messages/trash': { status: 200, body: { results: [] } } } }))
     renderMailApp('/mail')
