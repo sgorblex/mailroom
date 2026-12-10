@@ -19,6 +19,7 @@ import {
 } from '@/api/mail.ts'
 
 import {
+  adoptTray,
   inlinePart,
   isBlank,
   isFile,
@@ -264,7 +265,7 @@ export class DraftModel {
               content_ids: uploads.map((item) => item.contentId),
               keep: [
                 ...form.inline.filter(isPart).map(({ ref: from, part }) => ({ ref: from, part, inline: true })),
-                ...form.tray.filter(isPart).map(({ ref: from, part }) => ({ ref: from, part })),
+                ...form.tray.filter(isPart).map(({ ref: from, part, newName }) => ({ ref: from, part, name: newName })),
               ],
             },
             [...uploads, ...form.tray.filter(isFile)].map((item) => item.file),
@@ -278,7 +279,9 @@ export class DraftModel {
           // A designed draft's files are its own, never changed here: what it holds is what it shows.
           const tray = start.designed
             ? parts.map((part) => trayPart({ ...part, ref }))
-            : reconcileTray(this.form.tray, form?.tray ?? this.form.tray.filter(isPart), ref, parts)
+            : form === null
+              ? adoptTray(this.form.tray, ref, parts)
+              : reconcileTray(this.form.tray, form.tray, ref, parts)
           const inline = reconcileInline(this.form.inline, ref, shown, start.forwards)
           this.form = { ...this.form, tray, inline }
           onSaved()

@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  adoptTray,
   inlinePart,
   itemName,
+  newNameOf,
   plainToHtml,
   reconcileInline,
   reconcileTray,
+  renamed,
   shownImages,
   trayPart,
   uploadProblem,
@@ -55,9 +58,54 @@ describe('the tray after a save', () => {
     expect(tray).toEqual([])
   })
 
+  it('keeps a name given meanwhile, to an upload or a kept part, for the next save', () => {
+    const [one, two] = [trayPart({ ...part('a.pdf', '2'), ref: 'r1' }), file('b', 'b.pdf')]
+    const now = [renamed(one, 'A.pdf'), renamed(two, 'B.pdf')]
+    const after = reconcileTray(now, [one, two], 'r2', [part('a.pdf', '2'), part('b.pdf', '3')])
+    expect(after).toMatchObject([
+      { ref: 'r2', part: '2', name: 'a.pdf', newName: 'A.pdf' },
+      { ref: 'r2', part: '3', name: 'b.pdf', newName: 'B.pdf' },
+    ])
+  })
+
+  it('takes a name once it is saved, as the server wrote it', () => {
+    const tray = [renamed(trayPart({ ...part('a.pdf', '2'), ref: 'r1' }), 'A\u200b.pdf')]
+    const [after] = reconcileTray(tray, tray, 'r2', [part('A.pdf', '2')])
+    expect(after).toEqual({ ...trayPart({ ...part('A.pdf', '2'), ref: 'r2' }), id: 'r1:2' })
+  })
+
+  it('keeps a new name past a version another save wrote', () => {
+    const tray = [renamed(trayPart({ ...part('a.pdf', '2'), ref: 'r1' }), 'A.pdf')]
+    expect(named(adoptTray(tray, 'r2', [part('a.pdf', '2')]))).toEqual(['A.pdf'])
+  })
+
+  it('gives a new name to no other part of that version, and to neither of two alike', () => {
+    const tray = [renamed(trayPart({ ...part('a.pdf', '2'), ref: 'r1' }), 'A.pdf'), file('f', 'f.pdf')]
+    expect(named(adoptTray(tray, 'r2', [part('b.pdf', '2')]))).toEqual(['b.pdf', 'f.pdf'])
+    expect(named(adoptTray(tray, 'r2', [part('a.pdf', '2'), part('a.pdf', '3')]))).toEqual(['a.pdf', 'a.pdf', 'f.pdf'])
+  })
+
+  it('keeps the id of an upload, so what is open on it stays so', () => {
+    const tray = [file('a', 'a.pdf')]
+    expect(reconcileTray(tray, tray, 'r2', [part('a.pdf', '2')])[0]?.id).toBe('a')
+  })
+
   it('leaves what was added meanwhile for the next save', () => {
     const later = file('later', 'later.pdf')
     expect(named(reconcileTray([later], [], 'r2', []))).toEqual(['later.pdf'])
+  })
+})
+
+describe('a new name', () => {
+  const item = file('a', 'a.pdf')
+
+  it('is none when empty, only dots or the same', () => {
+    expect(['', '  ', '..', ' a.pdf '].map((typed) => newNameOf(item, typed))).toEqual([null, null, null, null])
+  })
+
+  it('makes no path, and fits before its extension', () => {
+    expect(newNameOf(item, ' 2026/12\\plan.pdf')).toBe('2026-12-plan.pdf')
+    expect(newNameOf(item, `${'\u{1f4c4}'.repeat(250)}.pdf`)).toBe(`${'\u{1f4c4}'.repeat(196)}.pdf`)
   })
 })
 

@@ -680,6 +680,8 @@
     "invalidRecipient": "Non è un indirizzo raggiungibile, oppure il campo ne contiene già 50.",
     "noRecipients": "Indica almeno un destinatario.",
     "attach": "Allega file",
+    "renameAttachment": "Rinomina {{name}}",
+    "attachmentName": "Nuovo nome per {{name}}",
     "removeAttachment": "Rimuovi {{name}}",
     "tooManyFiles_one": "Al massimo {{count}} nuovo file.",
     "tooManyFiles_other": "Al massimo {{count}} nuovi file.",

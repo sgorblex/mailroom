@@ -1,12 +1,60 @@
-import { useId, useRef, useState, type ReactElement } from 'react'
+import { useEffect, useId, useRef, useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Paperclip, X } from 'lucide-react'
+import { Paperclip, Pencil, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button.tsx'
+import { Input } from '@/components/ui/input.tsx'
 
-import { itemName, itemSize, MAX_FILES, uploadProblem, type TrayItem } from './compose-form.ts'
+import { itemName, itemSize, MAX_FILES, newNameOf, uploadProblem, type TrayItem } from './compose-form.ts'
 import { formatSize } from './format.ts'
 import { MAIL_NS } from './i18n.ts'
+
+/** The name's field in place of the name: Enter or leaving it keeps what it says, Escape does not. */
+function NameInput({ name: current, onDone }: { name: string; onDone: (name: string | null) => void }): ReactElement {
+  const { t } = useTranslation(MAIL_NS)
+  // As it was when the field opened: a save meanwhile may write it otherwise.
+  const [name] = useState(current)
+  const input = useRef<HTMLInputElement>(null)
+  const done = useRef(false)
+  useEffect(() => {
+    // All but the extension, which says what the file is.
+    const dot = name.lastIndexOf('.')
+    input.current?.focus()
+    input.current?.setSelectionRange(0, dot > 0 ? dot : name.length)
+  }, [name])
+
+  function finish(value: string | null): void {
+    // Enter takes the field away, which blurs it too.
+    if (!done.current) {
+      done.current = true
+      onDone(value === name ? null : value)
+    }
+  }
+
+  return (
+    <Input
+      ref={input}
+      type="text"
+      className="h-7 min-w-0 flex-1"
+      aria-label={t('compose.attachmentName', { name })}
+      defaultValue={name}
+      onKeyDown={(event) => {
+        if (event.key !== 'Enter' && event.key !== 'Escape') {
+          return
+        }
+        event.stopPropagation()
+        // An input method's own Enter or Escape is about what it is composing.
+        if (!event.nativeEvent.isComposing) {
+          event.preventDefault()
+          finish(event.key === 'Enter' ? event.currentTarget.value : null)
+        }
+      }}
+      onBlur={(event) => {
+        finish(event.currentTarget.value)
+      }}
+    />
+  )
+}
 
 /**
  * What the draft attaches: files to upload and parts it keeps. Limits are said before any upload.
@@ -18,6 +66,7 @@ export function AttachmentTray({
   maxMb,
   fixed = false,
   onAdd,
+  onRename,
   onRemove,
 }: {
   items: TrayItem[]
@@ -26,13 +75,31 @@ export function AttachmentTray({
   maxMb: number
   fixed?: boolean
   onAdd: (files: File[]) => void
+  onRename: (item: TrayItem, name: string) => void
   onRemove: (item: TrayItem) => void
 }): ReactElement {
   const { t, i18n } = useTranslation(MAIL_NS)
   const id = useId()
   const errorId = useId()
   const [error, setError] = useState<string | null>(null)
+  /** The id of the item whose name is being changed. */
+  const [renaming, setRenaming] = useState<string | null>(null)
+  const list = useRef<HTMLUListElement>(null)
   const input = useRef<HTMLInputElement>(null)
+
+  function endRename(item: TrayItem, typed: string | null): void {
+    setRenaming(null)
+    const name = typed === null ? null : newNameOf(item, typed)
+    if (name !== null) {
+      onRename(item, name)
+    }
+    // The button comes back with the next render; a click elsewhere has taken the focus already.
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) {
+        list.current?.querySelector<HTMLElement>(`[data-rename="${CSS.escape(item.id)}"]`)?.focus()
+      }
+    })
+  }
 
   function add(files: File[]): void {
     const problem = uploadProblem([...items, ...inline], files, maxMb)
@@ -53,14 +120,37 @@ export function AttachmentTray({
   return (
     <section aria-label={t('attachments.label')} className="flex flex-col gap-2">
       {items.length > 0 && (
-        <ul className="flex flex-col divide-y rounded-lg border">
+        <ul ref={list} className="flex flex-col divide-y rounded-lg border">
           {items.map((item) => {
             const name = itemName(item) === '' ? t('attachments.unnamed') : itemName(item)
             return (
               <li key={item.id} className="flex items-center gap-2 p-2 text-sm">
                 <Paperclip aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-                <span className="min-w-0 flex-1 truncate">{name}</span>
+                {renaming === item.id ? (
+                  <NameInput
+                    name={itemName(item)}
+                    onDone={(value) => {
+                      endRename(item, value)
+                    }}
+                  />
+                ) : (
+                  <span className="min-w-0 flex-1 truncate">{name}</span>
+                )}
                 <span className="shrink-0 text-xs text-muted-foreground">{formatSize(i18n.language, itemSize(item))}</span>
+                {!fixed && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    data-rename={item.id}
+                    aria-label={t('compose.renameAttachment', { name })}
+                    onClick={() => {
+                      setRenaming(item.id)
+                    }}
+                  >
+                    <Pencil aria-hidden="true" />
+                  </Button>
+                )}
                 {!fixed && (
                   <Button
                     type="button"

@@ -22,6 +22,7 @@ import {
   MAX_FILES,
   newContentId,
   plainToHtml,
+  renamed,
   shownImages,
   uploadProblem,
   type ComposeForm,
@@ -676,6 +677,10 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
     model.update({ tray: model.getView().form.tray.filter((each) => each.id !== item.id) })
   }
 
+  function renameItem(item: TrayItem, name: string): void {
+    model.update({ tray: model.getView().form.tray.map((each) => (each.id === item.id ? renamed(each, name) : each)) })
+  }
+
   return (
     <form
       aria-labelledby={titleId}
@@ -825,7 +830,15 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
           </div>
         )}
         <fieldset disabled={locked} className="contents">
-          <AttachmentTray items={form.tray} inline={shown} maxMb={maxMb} fixed={start.designed} onAdd={addFiles} onRemove={removeItem} />
+          <AttachmentTray
+            items={form.tray}
+            inline={shown}
+            maxMb={maxMb}
+            fixed={start.designed}
+            onAdd={addFiles}
+            onRename={renameItem}
+            onRemove={removeItem}
+          />
         </fieldset>
       </fieldset>
       <SendStatus

@@ -46,25 +46,25 @@ describe('the attachment tray after a save', () => {
     trayPart({ ref, part: number, name, type: 'text/plain', size: 1 })
   const saved = (name: string, number: string) => ({ part: number, name, type: 'text/plain', size: 1 })
 
-  it('turns everything saved into the new version\'s parts', () => {
+  it('turns everything saved into the new version\'s parts, each with the id it had', () => {
     const tray = [part('a.txt', '2'), file('b.txt')]
     expect(reconcileTray(tray, tray, 'new', [saved('a.txt', '2'), saved('b.txt', '3')])).toEqual([
-      part('a.txt', '2', 'new'),
-      part('b.txt', '3', 'new'),
+      { ...part('a.txt', '2', 'new'), id: 'old:2' },
+      { ...part('b.txt', '3', 'new'), id: 'b.txt' },
     ])
   })
 
   it('keeps what the user added during the save, unsaved', () => {
     const before = [file('a.txt')]
     const added = file('b.txt')
-    expect(reconcileTray([...before, added], before, 'new', [saved('a.txt', '2')])).toEqual([part('a.txt', '2', 'new'), added])
+    expect(reconcileTray([...before, added], before, 'new', [saved('a.txt', '2')])).toEqual([{ ...part('a.txt', '2', 'new'), id: 'a.txt' }, added])
   })
 
   it('does not bring back what the user removed during the save', () => {
     const kept = file('b.txt')
     const before = [file('a.txt'), kept]
     const after = reconcileTray([kept], before, 'new', [saved('a.txt', '2'), saved('b.txt', '3')])
-    expect(after).toEqual([part('b.txt', '3', 'new')])
+    expect(after).toEqual([{ ...part('b.txt', '3', 'new'), id: 'b.txt' }])
   })
 })
 
