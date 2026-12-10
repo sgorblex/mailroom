@@ -30,6 +30,7 @@ from mailroom_core.render.outgoing_html import (
     InlineImage,
     OutgoingHtml,
     outgoing_html,
+    with_signature_line,
 )
 from mailroom_core.render.quotes import (
     CUT_MARK,
@@ -90,4 +91,5 @@ __all__ = [
     "unsafe_parts",
     "untrusted",
     "with_image_sources",
+    "with_signature_line",
 ]

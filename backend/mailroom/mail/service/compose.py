@@ -254,10 +254,10 @@ def prefill(
     from; writes nothing. A recipient no send could reach is left out: it would refuse every save
     of the draft. A reply with a ``quote`` (the text the user selected in the message, at most
     ``MAX_QUOTE_CHARS``) quotes only that, as text in both forms; a forward or an unsubscribe
-    ignores it. A reply or a forward carries the signature of the identity it goes from, unless
-    ``signature`` is false; an unsubscribe never does. With ``any_account``, a message that arrived
-    at none of its account's identities but at another account's (one forwards to the other) is
-    answered or forwarded from that account."""
+    ignores it. A reply or a forward carries the default signature of the identity it goes from,
+    unless ``signature`` is false; an unsubscribe never does. With ``any_account``, a message that
+    arrived at none of its account's identities but at another account's (one forwards to the
+    other) is answered or forwarded from that account."""
     accounts = _accounts(ctx, user_id)
     message = _message_ref(ctx, user_id, accounts, ref)
     account = accounts.config(message.account)
@@ -352,15 +352,15 @@ def _arrived_at(
 
 def _signature(ctx: AppContext, user_id: int, account_id: int, address: str) -> Signature | None:
     with ctx.session_maker() as db:
-        return signatures.account_signatures(db, user_id, account_id).get(address.lower())
+        return signatures.default_signatures(db, user_id, account_id).get(address.lower())
 
 
 def identity_signature(
     ctx: AppContext, user_id: int, account_id: int, sender: str | None
 ) -> Signature | None:
-    """The signature of the identity a message from the user's account goes from: ``sender``,
-    else the default; None without one, or for a ``sender`` that is no identity, which the
-    message's save or send then refuses."""
+    """The default signature of the identity a message from the user's account goes from:
+    ``sender``, else the default one; None without one, or for a ``sender`` that is no identity,
+    which the message's save or send then refuses."""
     accounts = _accounts(ctx, user_id)
     _usable(ctx, user_id, accounts, account_id)
     try:
@@ -378,12 +378,12 @@ def _quoted_part(quote: str | None) -> str | None:
 
 
 def plain_text(html: str) -> str:
-    """The text a draft's HTML body would be sent with, for a switch to plain text:
-    ``invalid_argument`` when that is longer than a plain-text body may be, so the composer stays
-    in rich text rather than holding text no save would take."""
+    """The text a draft's HTML body would be sent with, its signature below a ``-- `` line, for a
+    switch to plain text: ``invalid_argument`` when that is longer than a plain-text body may be,
+    so the composer stays in rich text rather than holding text no save would take."""
     with _as_refusals():
         core.check_fields(html=html)
-    text = core.html_text(html)
+    text = core.html_text(html, signature_line=True)
     with _as_refusals():
         core.check_fields(text=text)
     return text

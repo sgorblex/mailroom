@@ -21,7 +21,7 @@ from mailroom_core.mail.errors import MailError
 from mailroom_core.mail.outgoing import MAX_HTML_BYTES
 from mailroom_core.mail.recipients import Mailbox, deliverable_address
 from mailroom_core.mail.ref import MessageRef, format_ref, parse_ref
-from mailroom_core.render import clean_header, html_to_text, outgoing_html
+from mailroom_core.render import clean_header, html_to_text, outgoing_html, with_signature_line
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
@@ -54,6 +54,8 @@ _PHRASE: Final = re.compile(r"[A-Za-z0-9!#$%&'*+/=?^_`{|}~ -]+")
 _CONTENT_ID: Final = re.compile(r"[\w!#$&'*+./=@^`{|}~-]{1,250}", re.ASCII)
 """A Content-ID that goes in a header as it is: no `?`, so never an encoded word, and nothing a
 `cid:` URL would need to escape, `%` included: the URL is unquoted when read."""
+_SIGNATURE_LINE: Final = "--\N{NO-BREAK SPACE}"
+"""Stands for `-- ` through a conversion to text, which would drop the space."""
 _SEPARATOR: Final = re.compile(rb"\r?\n\r?\n")
 _LINE_START: Final = re.compile(rb"(?<=\n)")
 _LAST_BREAK: Final = re.compile(rb"\r?\n\Z")
@@ -215,10 +217,14 @@ def _inline(message: MessageInput) -> dict[str, OutgoingAttachment]:
     return parts
 
 
-def html_text(html: str) -> str:
-    """The text part a message whose HTML body is `html` carries."""
+def html_text(html: str, *, signature_line: bool = False) -> str:
+    """The text part a message whose HTML body is `html` carries; with `signature_line`, the
+    owner's signature below the `-- ` line plain text tells it by."""
     cleaned = outgoing_html(well_formed(html), data_images=False).html
-    return html_to_text(cleaned, False, max_chars=2 * MAX_HTML_BYTES).text
+    if signature_line:
+        cleaned = with_signature_line(cleaned, _SIGNATURE_LINE)
+    text = html_to_text(cleaned, False, max_chars=2 * MAX_HTML_BYTES).text
+    return re.sub(rf"^{_SIGNATURE_LINE}\n+", "-- \n", text, flags=re.M) if signature_line else text
 
 
 def _html_body(body: EmailMessage, html: str, message: MessageInput) -> None:

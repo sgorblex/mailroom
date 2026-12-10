@@ -1,6 +1,6 @@
 import { vi, type Mock } from 'vitest'
 
-import type { AccountId, AccountColour, Identity, VacationChange, VacationReply } from '@/api/accounts.ts'
+import type { AccountId, AccountColour, Identity, Signature, SignatureChange, VacationChange, VacationReply } from '@/api/accounts.ts'
 import type { Filter, RuleSet } from '@/api/filters.ts'
 import type {
   DefaultFilter,
@@ -43,8 +43,8 @@ const ACCOUNT_NAMES: Record<AccountId, string> = { [WORK]: 'work', [HOME]: 'home
 
 export interface FakeMailState {
   accounts: AccountId[]
-  /** Each account's identities' signatures, by address, as `GET /accounts/{id}/signatures` lists them and `PUT` keeps them; none unless it says so. */
-  signatures?: Record<string, Record<string, { html: string; text: string }>>
+  /** Each account's identities' signatures, by address, as `GET /accounts/{id}/signatures` lists them and the other methods change them; none unless it says so. */
+  signatures?: Record<string, Record<string, Signature[]>>
   /** Each account's vacation reply as `GET /accounts/{id}/vacation` answers it and `PUT` keeps it; off unless it says so. */
   vacations?: Record<string, VacationReply>
   /** Whether a saved vacation reply is reached by new mail (`indexed`); true unless set. */
@@ -1433,21 +1433,35 @@ export function stubMailApi(state: FakeMailState): Mock {
         state.accounts.map((id) => ({ account_id: id, keywords: state.keywords?.[id] ?? null })),
       )
     }
-    const signed = /^\/api\/v1\/accounts\/(\d+)\/signatures$/.exec(path)
+    const signed = /^\/api\/v1\/accounts\/(\d+)\/signatures(?:\/(\d+))?$/.exec(path)
     if (signed !== null) {
       const id = Number(signed[1])
       const kept = state.signatures?.[id] ?? {}
-      if (init?.method === 'PUT') {
-        const { address, html } = JSON.parse(init.body as string) as { address: string; html: string }
-        const text = html.replace(/<[^>]*>/g, '')
-        kept[address] = { html: text === '' ? '' : html, text }
-        state.signatures = { ...state.signatures, [id]: kept }
-        return json(200, { address, ...kept[address] })
+      const method = init?.method ?? 'GET'
+      if (method === 'GET') {
+        return json(
+          200,
+          (state.identities?.[id] ?? []).map(({ address }) => ({ address, signatures: kept[address] ?? [] })),
+        )
       }
-      return json(
-        200,
-        (state.identities?.[id] ?? []).map(({ address }) => ({ address, html: kept[address]?.html ?? '', text: kept[address]?.text ?? '' })),
-      )
+      const all = Object.values(kept).flat()
+      const one = Number(signed[2] ?? Math.max(0, ...all.map((each) => each.id)) + 1)
+      const change = method === 'DELETE' ? null : (JSON.parse(init?.body as string) as SignatureChange & { address?: string })
+      const address = change?.address ?? Object.keys(kept).find((each) => kept[each]?.some((signature) => signature.id === one)) ?? ''
+      const others = (kept[address] ?? []).filter((each) => each.id !== one)
+      if (change === null) {
+        state.signatures = { ...state.signatures, [id]: { ...kept, [address]: others } }
+        return new Response(null, { status: 204 })
+      }
+      if (others.some((each) => each.name.toLowerCase() === change.name.toLowerCase())) {
+        return json(409, { detail: { code: 'signature_name_taken', message: 'taken' } })
+      }
+      const { name, html } = change
+      const saved = { id: one, name, html, text: html.replace(/<[^>]*>/g, ''), default: change.default }
+      const rest = change.default ? others.map((each) => ({ ...each, default: false })) : others
+      const listed = [...rest, saved].sort((left, right) => left.id - right.id)
+      state.signatures = { ...state.signatures, [id]: { ...kept, [address]: listed } }
+      return json(method === 'POST' ? 201 : 200, saved)
     }
     const away = /^\/api\/v1\/accounts\/(\d+)\/vacation$/.exec(path)
     if (away !== null) {

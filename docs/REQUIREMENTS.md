@@ -133,8 +133,9 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
   answers a person's new mail addressed to the account, never a list, bulk or automatic mail, a
   no-reply or own sender, each sender once in 4 days, through the send gate as the user
   ([`requirements/mail-client.md`](requirements/mail-client.md#vacation-reply)).
-- **Signatures.** Each user writes in their *Settings* a signature for each identity of
-  their accounts, which their messages from it start with
+- **Signatures.** Each user writes in their *Settings* the signatures of each identity of
+  their accounts, by name: their messages from it start with its default one, and the composer
+  picks another or none
   ([`requirements/mail-client.md`](requirements/mail-client.md#signatures)).
 - **Index.** Each user picks in their *Settings* how far back the mail index keeps their
   mail and, per account, which folders it keeps, ticked in a tree with a filter and all/none,

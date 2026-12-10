@@ -239,8 +239,8 @@ and may try to run script, track the reader, phish, or — through the MCP — i
   saved view, and the search line the user wrote, kept plain and never logged; read only scoped to
   their user, they go with it, with their view, and with their folder or account.
 - **Signatures** (`app.identity_signature`, [`mail-client.md`](mail-client.md#signatures)): per
-  user, account and identity address, the HTML (sanitised) and text the user wrote, kept plain and
-  never logged; they go with their account and their user.
+  user, account and identity address, the name, HTML (sanitised) and text of each the user wrote,
+  kept plain and never logged; they go with their account and their user.
 - **Held sends** (`app.scheduled_send`, [`mail-client.md`](mail-client.md) — *Send state
   machine*): per user, the account, the draft's ref and send key, its subject and addresses (for
   the Scheduled list), an agent's connected app and grant, and when it goes, never logged

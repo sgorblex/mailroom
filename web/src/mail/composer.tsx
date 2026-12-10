@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from '@tanstack/react-router'
 import { X } from 'lucide-react'
 
-import { accountSignatures, type AccountId, type IdentitySignature } from '@/api/accounts.ts'
+import { accountSignatures, type AccountId, type Signature } from '@/api/accounts.ts'
 import { ApiRequestError } from '@/api/http.ts'
 import { deleteDraft, draftText, scheduleDraft, type MailAddress } from '@/api/mail.ts'
 import { useTimeZone, useUndoSendSeconds } from '@/auth/auth-context.ts'
@@ -21,7 +21,6 @@ import {
   isBlank,
   MAX_FILES,
   newContentId,
-  plainToHtml,
   renamed,
   shownImages,
   uploadProblem,
@@ -42,7 +41,15 @@ import { commitTyped } from './recipients.ts'
 import { followSend, runSend, type SendEnd } from './send-flow.ts'
 import { SendLaterDialog } from './send-later-dialog.tsx'
 import { SendStatus, type SendState } from './send-status.tsx'
-import { fromAddress, signatureOf, swapTextSignature } from './signature.ts'
+import { SignatureSelect } from './signature-select.tsx'
+import {
+  defaultSignature,
+  fromAddress,
+  heldSignature,
+  placeTextSignature,
+  signaturesOf,
+  signedHtml,
+} from './signature.ts'
 import { loadedFolders, roleFolder, useAccountFolders } from './triage-context.ts'
 
 // TipTap is most of the composer's weight: the mail screen loads without it.
@@ -240,10 +247,16 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
   const sending = send.kind === 'sending'
   const spent = send.kind === 'sent'
   const account = compose.account(form.account)
-  // The signature the body was given: what a change of From looks for, to swap it.
-  const signed = useRef(signatureOf(start.signatures, fromAddress(account, start.form.from)))
-  const signatures = useRef(new Map([[start.account, start.signatures]]))
-  // A change of From still reading its signature: a send waits for it.
+  /** Each account's signatures, read once the message goes from it. */
+  const [signatures, setSignatures] = useState(() => new Map([[start.account, start.signatures]]))
+  const read = signatures.get(form.account)
+  const offered = signaturesOf(read ?? [], fromAddress(account, form.from))
+  const signed = heldSignature(offered, form)
+  // Whose signature the body may hold: what a change of From looks for, to swap it.
+  const placedFrom = useRef(offered)
+  // None was picked, which a change of From keeps.
+  const declined = useRef(false)
+  // A change of From still reading its signatures: a send waits for it.
   const changing = useRef(Promise.resolve())
   const replying = start.answers !== null && start.ref === null
   const { attachmentsLost, account: savedIn } = view
@@ -643,12 +656,13 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
     if (start.designed) {
       return
     }
-    let known = signatures.current.get(to)
+    let known = signatures.get(to)
     if (known === undefined) {
       const signal = unmountSignal()
       try {
-        known = await accountSignatures(to, signal)
-        signatures.current.set(to, known)
+        const read = await accountSignatures(to, signal)
+        known = read
+        setSignatures((all) => new Map(all).set(to, read))
       } catch {
         // Unread, the new address has none: better than leaving the old one's.
         known = []
@@ -657,19 +671,35 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
         return
       }
     }
-    placeSignature(signatureOf(known, address))
+    swapSignature(signaturesOf(known, address))
   }
 
-  function placeSignature(after: IdentitySignature | null): void {
-    const before = signed.current
-    signed.current = after
-    const current = model.getView().form
-    if (current.html === null) {
-      model.update({ text: swapTextSignature(current.text, before, after) })
+  // A new message has no quote to keep the signature above: one can go at its end.
+  const signsAtEnd = start.answers === null && start.forwards === null
+
+  /** The default of `next`, the signatures of the new address, where the body holds one as it was put there. */
+  function swapSignature(next: Signature[]): void {
+    const { html, text } = model.getView().form
+    const before = heldSignature(placedFrom.current, { html, text })
+    const after = defaultSignature(next)
+    if (before !== 'edited' && !(before === null && declined.current)) {
+      if (html !== null) {
+        richInput.current?.swapSignature(before?.html ?? null, after?.html ?? null, signsAtEnd)
+      } else if (before !== null || signsAtEnd) {
+        model.update({ text: placeTextSignature(text, placedFrom.current, after, signsAtEnd) })
+      }
+    }
+    placedFrom.current = next
+  }
+
+  /** The signature the user picked goes in even where they edited the one before. */
+  function pickSignature(after: Signature | null): void {
+    declined.current = after === null
+    const { html, text } = model.getView().form
+    if (html === null) {
+      model.update({ text: placeTextSignature(text, offered, after, signsAtEnd) })
     } else {
-      // A new message has no quote to keep the signature above: one can go at its end.
-      const append = start.answers === null && start.forwards === null
-      richInput.current?.swapSignature(before?.html ?? null, after?.html ?? null, append)
+      richInput.current?.pickSignature(after?.html ?? null, signsAtEnd)
     }
   }
 
@@ -770,17 +800,20 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
           <div className="flex min-h-48 flex-1 flex-col gap-1">
             {form.html === null ? (
               <>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <label id={bodyLabelId} htmlFor={bodyId} className="flex-1 text-sm text-muted-foreground">
                     {t('compose.body')}
                   </label>
+                  <fieldset disabled={locked} className="contents">
+                    {read !== undefined && <SignatureSelect signatures={offered} held={signed} onChange={pickSignature} />}
+                  </fieldset>
                   <Button
                     type="button"
                     variant="ghost"
                     size="xs"
                     disabled={locked}
                     onClick={() => {
-                      model.update({ html: plainToHtml(model.getView().form.text) })
+                      model.update({ html: signedHtml(model.getView().form.text, offered) })
                     }}
                   >
                     {t('compose.richText')}
@@ -800,9 +833,14 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
               </>
             ) : (
               <>
-                <span id={bodyLabelId} className="text-sm text-muted-foreground">
-                  {t('compose.body')}
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span id={bodyLabelId} className="flex-1 text-sm text-muted-foreground">
+                    {t('compose.body')}
+                  </span>
+                  <fieldset disabled={locked} className="contents">
+                    {read !== undefined && <SignatureSelect signatures={offered} held={signed} onChange={pickSignature} />}
+                  </fieldset>
+                </div>
                 <Suspense fallback={<p className="text-sm text-muted-foreground">{t('compose.loading')}</p>}>
                   <RichEditor
                     ref={richInput}

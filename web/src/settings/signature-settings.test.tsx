@@ -10,47 +10,94 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe("An account's signatures", () => {
-  it("writes each of the account's identities' signature in the rich editor, from its row, and saves it", async () => {
-    const user = userEvent.setup()
-    const fetchMock = stubMailApi({
-      accounts: [WORK, HOME],
-      folders: {},
-      messages: {},
-      views: {},
-      identities: {
-        [WORK]: [
-          { address: 'me@work.example', name: 'Me', default: true },
-          { address: 'alias@work.example', name: null },
-        ],
-        [HOME]: [{ address: 'me@home.example', name: 'Me' }],
-      },
-      signatures: { [WORK]: { 'me@work.example': { html: '<p>Me, <strong>at work</strong></p>', text: 'Me, at work' } } },
-    })
-    renderSettings(`/settings/accounts/${String(WORK)}`)
+const IDENTITIES = {
+  [WORK]: [
+    { address: 'me@work.example', name: 'Me', default: true },
+    { address: 'alias@work.example', name: null },
+  ],
+  [HOME]: [{ address: 'me@home.example', name: 'Me' }],
+}
 
-    // Its own page's, with no account to pick.
-    await openRow('Signatures')
-    const work = screen.getByRole('region', { name: 'Signatures' })
-    const mine = await within(work).findByRole('textbox', { name: 'Signature of me@work.example' }, { timeout: 10_000 })
-    expect(mine.querySelector('strong')).toHaveTextContent('at work')
-    expect(within(work).queryByRole('button', { name: 'Plain text' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('combobox', { name: /^Account for/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('textbox', { name: 'Signature of me@home.example' })).not.toBeInTheDocument()
-
-    const alias = within(work).getByRole('textbox', { name: 'Signature of alias@work.example' })
-    await user.click(alias)
-    await user.keyboard('The alias')
-    const saveAlias = within(work).getAllByRole('button', { name: 'Save signature' }).at(1)
-    if (saveAlias === undefined) {
-      throw new Error('no Save button for the alias')
-    }
-    await user.click(saveAlias)
-    expect(await within(work).findByRole('status')).toHaveTextContent('Saved.')
-    await waitFor(() => {
-      expect(bodiesTo(fetchMock, `/api/v1/accounts/${String(WORK)}/signatures`).filter((body) => body !== null)).toEqual([
-        { address: 'alias@work.example', html: '<p>The alias</p>' },
-      ])
-    })
+function stub(): ReturnType<typeof stubMailApi> {
+  const full = { id: 1, name: 'Full', html: '<p>Me, <strong>at work</strong></p>', text: 'Me, at work', default: true }
+  return stubMailApi({
+    accounts: [WORK, HOME],
+    folders: {},
+    messages: {},
+    views: {},
+    identities: IDENTITIES,
+    signatures: { [WORK]: { 'me@work.example': [full] } },
   })
+}
+
+/** The signatures of one of the work account's addresses. */
+async function open(address: string): Promise<HTMLElement> {
+  renderSettings(`/settings/accounts/${String(WORK)}`)
+  await openRow('Signatures')
+  return await screen.findByRole('region', { name: address })
+}
+
+async function text(section: HTMLElement): Promise<HTMLElement> {
+  return await within(section).findByRole('textbox', { name: 'Text' }, { timeout: 10_000 })
+}
+
+const PATH = `/api/v1/accounts/${String(WORK)}/signatures`
+
+describe("An account's signatures", () => {
+  it("are listed by address; an address's first is its default", async () => {
+    const user = userEvent.setup()
+    const fetchMock = stub()
+    const alias = await open('alias@work.example')
+    expect(screen.queryByRole('region', { name: 'me@home.example' })).not.toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'me@work.example' })).getByRole('listitem')).toHaveTextContent('Full · Default')
+
+    await user.click(within(alias).getByRole('button', { name: 'Add a signature to alias@work.example' }))
+    expect(within(alias).getByRole('textbox', { name: 'Name' })).toHaveValue('Signature')
+    expect(within(alias).getByRole('checkbox')).toBeChecked()
+    await user.click(await text(alias))
+    await user.keyboard('The alias')
+    await user.click(within(alias).getByRole('button', { name: 'Save signature' }))
+
+    await waitFor(() => {
+      expect(within(alias).getByRole('status')).toHaveTextContent('Signature saved.')
+    })
+    expect(bodiesTo(fetchMock, PATH).filter((body) => body !== null)).toEqual([
+      { address: 'alias@work.example', name: 'Signature', html: '<p>The alias</p>', default: true },
+    ])
+    expect(within(alias).getByRole('listitem')).toHaveTextContent('Signature · DefaultThe alias')
+  })
+
+  it('are added, made the default and removed, one name each', async () => {
+    const user = userEvent.setup()
+    stub()
+    const mine = await open('me@work.example')
+    await user.click(within(mine).getByRole('button', { name: 'Add a signature to me@work.example' }))
+    expect(within(mine).getByRole('checkbox')).not.toBeChecked()
+    await user.click(await text(mine))
+    await user.keyboard('M.')
+    await user.click(within(mine).getByRole('button', { name: 'Save signature' }))
+    expect(within(mine).getByRole('alert')).toHaveTextContent('Give the signature a name.')
+    const name = within(mine).getByRole('textbox', { name: 'Name' })
+    await user.type(name, 'full')
+    await user.click(within(mine).getByRole('button', { name: 'Save signature' }))
+    expect(await within(mine).findByRole('alert')).toHaveTextContent('already has a signature with this name')
+    await user.clear(name)
+    await user.type(name, 'Short')
+    await user.click(within(mine).getByRole('button', { name: 'Save signature' }))
+
+    await user.click(await within(mine).findByRole('button', { name: 'Edit the signature Short' }))
+    expect(await text(mine)).toHaveTextContent('M.')
+    await user.click(within(mine).getByRole('checkbox'))
+    await user.click(within(mine).getByRole('button', { name: 'Save signature' }))
+    await waitFor(() => {
+      expect(within(mine).getAllByRole('listitem').map((item) => item.textContent.includes('Default'))).toEqual([false, true])
+    })
+
+    await user.click(within(mine).getByRole('button', { name: 'Remove the signature Full' }))
+    await user.click(within(mine).getByRole('button', { name: 'Remove' }))
+    await waitFor(() => {
+      expect(within(mine).getByRole('status')).toHaveTextContent('Signature removed.')
+    })
+    expect(within(mine).getByRole('listitem')).toHaveTextContent('Short · Default')
+  }, 15_000)
 })

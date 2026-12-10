@@ -1,5 +1,5 @@
 """Each user's mail accounts: list, add, edit, remove, test the login, read the quota and the
-servers' keywords, choose what it keeps Handled as, keep each identity's signature and the
+servers' keywords, choose what it keeps Handled as, keep each identity's signatures and the
 account's vacation reply. Only the signed-in user's own: another user's account id is a 404."""
 
 from __future__ import annotations
@@ -9,7 +9,7 @@ from datetime import date
 from typing import TYPE_CHECKING, Annotated, Literal
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Path, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -45,7 +45,7 @@ from mailroom.filters.handled import (
 )
 from mailroom.mail import service as mail
 from mailroom.mail import signatures, vacation
-from mailroom_core.config import AccountColour
+from mailroom_core.config import MAX_SAFE_INTEGER, AccountColour
 from mailroom_core.mail import MAX_HANDLED_NAME
 from mailroom_core.store import RevisionConflict, SettingsBusy
 
@@ -58,6 +58,8 @@ logger = logging.getLogger(__name__)
 accounts_router = APIRouter(prefix="/accounts")
 sign_in_callback_router = APIRouter(prefix="/accounts/oauth")
 """The provider's callback, outside the routes that need the session (``finish_sign_in`` does)."""
+
+SignatureId = Annotated[int, Path(ge=1, le=MAX_SAFE_INTEGER)]
 
 # Long enough for an app password or an OAuth token pasted in.
 MAX_SECRET_LENGTH = 4096
@@ -154,22 +156,35 @@ class AccountQuota(BaseModel):
     messages: Usage | None
 
 
-class IdentitySignature(BaseModel):
-    """Both empty for an identity without one."""
-
-    address: str
+class Signature(BaseModel):
+    id: int
+    name: str
     html: str
     """Sanitised as an outgoing message's HTML is, without images."""
     text: str
     """``html`` as a message's text part has it."""
+    default: bool
+    """Messages from the identity start with it; at most one of an identity's."""
+
+
+class IdentitySignatures(BaseModel):
+    address: str
+    signatures: list[Signature]
 
 
 class SignatureChange(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    address: str = Field(max_length=320)
+    name: str = Field(
+        min_length=1, max_length=signatures.MAX_SIGNATURE_NAME, pattern=r"^[^\x00-\x1f\x7f]+$"
+    )
     html: str = Field(max_length=signatures.MAX_SIGNATURE_CHARS)
-    """Without text: the signature is removed."""
+    default: bool
+    """True takes the place of the identity's default; false leaves it without one, if this was."""
+
+
+class NewSignature(SignatureChange):
+    address: str = Field(max_length=320)
 
 
 class HandledChange(BaseModel):
@@ -498,48 +513,101 @@ def change_account_handled(
 @accounts_router.get("/{account_id}/signatures")
 def account_signatures(
     account_id: AccountId, ctx: Context, db: DbSession, user: CurrentUser
-) -> list[IdentitySignature]:
-    """Each of the account's identities, in its order, with its signature."""
+) -> list[IdentitySignatures]:
+    """Each of the account's identities, in its order, with its signatures, oldest first."""
     account = service.require_account(ctx, user.id, account_id)
-    kept = signatures.account_signatures(db, user.id, account_id)
-    listed = []
-    for identity in account.identities:
-        signature = kept.get(identity.address.lower())
-        html, text = ("", "") if signature is None else (signature.html, signature.text)
-        listed.append(IdentitySignature(address=identity.address, html=html, text=text))
-    return listed
+    kept = signatures.kept_signatures(db, user.id, account_id)
+    return [
+        IdentitySignatures(
+            address=identity.address,
+            signatures=[_signature(each) for each in kept.get(identity.address.lower(), [])],
+        )
+        for identity in account.identities
+    ]
 
 
-@accounts_router.put("/{account_id}/signatures")
+@accounts_router.post("/{account_id}/signatures", status_code=201)
+def add_signature(
+    account_id: AccountId, body: NewSignature, ctx: Context, db: DbSession, user: CurrentUser
+) -> Signature:
+    """A signature of the identity, sanitised. ``identity_not_found``
+    (404) for an address that is none of the account's identities, ``signature_name_taken`` and
+    ``too_many_signatures`` (409), ``signature_empty`` (400)."""
+    account = service.require_account(ctx, user.id, account_id)
+    if all(i.address.lower() != body.address.lower() for i in account.identities):
+        msg = "No such identity on this account."
+        raise Refusal("not_found", "identity_not_found", msg, coded=True)
+    added = signatures.add_signature(
+        db,
+        user.id,
+        account_id,
+        body.address,
+        name=body.name,
+        html=body.html,
+        default=body.default,
+    )
+    _log_signature(user.id, account_id, "added")
+    return _signature(added)
+
+
+@accounts_router.put("/{account_id}/signatures/{signature_id}")
 def change_signature(
     account_id: AccountId,
+    signature_id: SignatureId,
     body: SignatureChange,
     ctx: Context,
     db: DbSession,
     user: CurrentUser,
-) -> IdentitySignature:
-    """The identity's signature, sanitised; one without text removes it. ``identity_not_found``
-    (404) for an address that is none of the account's identities."""
-    account = service.require_account(ctx, user.id, account_id)
-    identity = next(
-        (i for i in account.identities if i.address.lower() == body.address.lower()), None
+) -> Signature:
+    """The signature changed, sanitised. ``signature_not_found`` (404), else as adding one."""
+    service.require_account(ctx, user.id, account_id)
+    changed = signatures.change_signature(
+        db,
+        user.id,
+        account_id,
+        signature_id,
+        name=body.name,
+        html=body.html,
+        default=body.default,
     )
-    if identity is None:
-        msg = "No such identity on this account."
-        raise Refusal("not_found", "identity_not_found", msg, coded=True)
-    signature = signatures.set_signature(db, user.id, account_id, identity.address, body.html)
+    _log_signature(user.id, account_id, "changed")
+    return _signature(changed)
+
+
+@accounts_router.delete("/{account_id}/signatures/{signature_id}", status_code=204)
+def remove_signature(
+    account_id: AccountId,
+    signature_id: SignatureId,
+    ctx: Context,
+    db: DbSession,
+    user: CurrentUser,
+) -> None:
+    """``signature_not_found`` (404). A default one leaves its identity without a default."""
+    service.require_account(ctx, user.id, account_id)
+    signatures.remove_signature(db, user.id, account_id, signature_id)
+    _log_signature(user.id, account_id, "removed")
+
+
+def _signature(kept: signatures.KeptSignature) -> Signature:
+    return Signature(
+        id=kept.id,
+        name=kept.name,
+        html=kept.signature.html,
+        text=kept.signature.text,
+        default=kept.default,
+    )
+
+
+def _log_signature(user_id: int, account_id: int, outcome: str) -> None:
     logger.info(
         "signature_changed",
         extra={
             "event": "signature_changed",
-            "user_id": user.id,
+            "user_id": user_id,
             "account_id": account_id,
-            "outcome": "removed" if signature is None else "kept",
+            "outcome": outcome,
         },
     )
-    if signature is None:
-        return IdentitySignature(address=identity.address, html="", text="")
-    return IdentitySignature(address=identity.address, html=signature.html, text=signature.text)
 
 
 @accounts_router.get("/{account_id}/vacation")
