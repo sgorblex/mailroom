@@ -1449,6 +1449,8 @@ What they do and the route list: [`filters.md`](filters.md). How:
   applies procrastinate's own `schema.sql`, frozen beside it (`alembic/versions/sql/`); a later
   procrastinate release, whose minor `pyproject.toml` bounds, comes with a revision applying its
   migration files. The worker's connections put that schema on their `search_path`.
+  `delete_old_jobs`, a periodic task every hour, deletes the jobs that ended over 7 days ago
+  ([`operations.md`](operations.md) — *Finished jobs*), logged as `old_jobs_deleted` with how many.
 - mailroom-core's tables live in schema **`core`**, under its own Alembic history and version
   table (`core.alembic_version`). Everything that migrates (API startup, `mise run migrate`,
   `reset-db`, the test databases, `check-migrations`) runs mailroom-core's `migrate` first, then
