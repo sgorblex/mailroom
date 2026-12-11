@@ -60,8 +60,8 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
   *Sender views*).
 - **Appearance.** Each user picks in their *Settings* the web's theme (light, dark, or as the
   device), its accent colour (teal by default, blue, violet, green, terracotta or rose), its text
-  size (small, default, large), the page the web opens on (Home, or Mail, Filters, Accounts or
-  Activity), the density of the message lists (comfortable, or compact rows
+  size (small, default, large), the page the web opens on (All inboxes, or Mail on the account last shown, Filters,
+  Accounts or Activity), the density of the message lists (comfortable, or compact rows
   without each message's opening) and where an open message shows on a wide screen (right of the
   list, below it, or off: in the list's place), and what swiping a message row left or right does on
   a touch screen (trash and archive by default; mark read, star, Handled, the row's actions or nothing) and which
@@ -78,7 +78,7 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
   pages with an icon each (Mail, Filters and Activity only where it runs them, Users only to an
   admin), the current one marked, and a user menu with the Settings, the API status and Sign out. It
   stays in view as the page scrolls, under the deploy banner. On a phone the header keeps the mark
-  and the user menu, and a tab bar at the bottom holds Home, Mail and Filters (as the instance has
+  and the user menu, and a tab bar at the bottom holds Mail and Filters (as the instance has
   them), with the other pages, the Settings and Sign out under More; on Mail the phone shows the
   Mail header in its place, and while a message or the composer takes the screen neither shows
   ([`requirements/mail-client.md`](requirements/mail-client.md)). Both menus
@@ -112,12 +112,8 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
   The old `/profile` leads to the settings (its `#<group>` to that group's category, its
   `sso_error` to Security) and `/accounts` to Accounts; an SSO link comes back to
   `/settings/security`.
-- **Home.** The web opens on a summary of the user's mail and filters: unread mail per account
-  inbox and in all, what waits on them (starred, Handled, snoozed coming back today, scheduled
-  sends), each rule set's recent runs and failures and its week's messages acted on, and a tile
-  per page, each part only where the instance runs its feature. The Settings' *Open on* makes the
-  app open on Mail, Filters, Accounts or Activity instead, Home in the nav still showing the
-  summary ([`requirements/mail-client.md`](requirements/mail-client.md#home)).
+- **Opening page.** The web opens on All inboxes, or where the Settings' *Open on* says: Mail on
+  the account last shown, Filters, Accounts or Activity ([`requirements/mail-client.md`](requirements/mail-client.md#opening-page)).
 - **Undo send.** Each user picks in their *Settings* how long the web's Send holds a
   message for an Undo, 0 (off) to 30 seconds, 10 by default
   ([`requirements/mail-client.md`](requirements/mail-client.md#undo-send)).

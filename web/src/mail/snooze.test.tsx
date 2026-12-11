@@ -97,7 +97,7 @@ describe('snoozing a message', () => {
     expect(await within(dialog).findByText('Nothing is snoozed.')).toBeInTheDocument()
   })
 
-  it('opens the Snoozed list from the address, as Home links to it, and closes it there', async () => {
+  it('opens the Snoozed list from the address, and closes it there', async () => {
     stubMailApi(
       state({
         snoozes: [

@@ -57,7 +57,7 @@ describe('AppearanceSettings', () => {
   it("shows each choice's default", () => {
     stubApi(200)
     renderSignedIn(<AppearanceSettings />, { ...ALICE, appearance: { ...DEFAULT_APPEARANCE, theme: 'dark', density: 'compact' } })
-    expect(screen.getByRole('combobox', { name: 'Open on' })).toHaveAccessibleDescription('Default: Home (a summary of your mail and filters)')
+    expect(screen.getByRole('combobox', { name: 'Open on' })).toHaveAccessibleDescription('Default: All inboxes')
     expect(screen.getByRole('group', { name: 'Theme' })).toHaveAccessibleDescription(/Default: As the device$/)
     expect(screen.getByRole('group', { name: 'Accent colour' })).toHaveAccessibleDescription(/Default: Teal$/)
     expect(screen.getByRole('group', { name: 'Text size' })).toHaveAccessibleDescription(/Default: Default$/)
@@ -127,35 +127,33 @@ describe('AppearanceSettings', () => {
     const fetchMock = stubApi(200)
     renderSignedIn(<AppearanceSettings />, ALICE)
     const home = screen.getByRole('combobox', { name: 'Open on' })
-    expect(home).toHaveValue('dashboard')
+    expect(home).toHaveValue('all_inboxes')
     expect(within(home).getAllByRole('option').map((option) => option.textContent)).toEqual([
-      'Home (a summary of your mail and filters)',
-      'Mail',
+      'All inboxes',
+      'Mail, on the account last shown',
       'Filters',
       'Accounts',
       'Activity',
     ])
-    await userEvent.selectOptions(home, 'Mail')
+    await userEvent.selectOptions(home, 'Mail, on the account last shown')
     expect(await screen.findByRole('status')).toHaveTextContent('Saved.')
     expect(fetchMock).toHaveBeenLastCalledWith(PATH, expect.objectContaining({ body: JSON.stringify({ home: 'mail' }) }))
     expect(home).toHaveValue('mail')
   })
 
-  it('offers no home page the instance does not run, but keeps the saved one', () => {
+  it('offers no home page the instance does not run, showing the one opened instead of a saved one', () => {
     stubApi(200)
     renderSignedIn(<AppearanceSettings />, { ...ALICE, appearance: { ...ALICE.appearance, home: 'mail' } }, ['filters'])
     const home = screen.getByRole('combobox', { name: 'Open on' })
     expect(within(home).getAllByRole('option').map((option) => option.getAttribute('value'))).toEqual([
-      'dashboard',
-      'mail',
       'filters',
       'accounts',
       'activity',
     ])
+    expect(home).toHaveValue('filters')
     cleanup()
     renderSignedIn(<AppearanceSettings />, ALICE, [])
     expect(within(screen.getByRole('combobox', { name: 'Open on' })).getAllByRole('option').map((option) => option.getAttribute('value'))).toEqual([
-      'dashboard',
       'accounts',
     ])
   })

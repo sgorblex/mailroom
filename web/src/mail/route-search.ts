@@ -13,7 +13,7 @@ export type QuickFilter = (typeof QUICK_FILTERS)[number]
  * started from, the
  * quick filters narrowing a folder or a search (`only`), the default filter of the folder or view
  * set aside for this visit (`unfiltered`), the Snoozed or Scheduled list open over
- * it (`list`, as Home links to them), and the composer: `compose-session.ts` says what `compose` holds.
+ * it (`list`), and the composer: `compose-session.ts` says what `compose` holds.
  * Kept out of the screen's own chunk: the router validates it before the screen loads.
  */
 export interface MailSearch {

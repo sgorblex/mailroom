@@ -23,17 +23,17 @@ export function rememberedOpening(): Opening | null {
 
 /**
  * Whether a load at `path` opens on the mail screen, as far as this browser knows: `/mail`, or `/`
- * as the tab's first page (`firstPage`) for a user whose home is mail, as `HomeRoute` sends them.
+ * for a user whose home is in it, as `HomeRoute` sends them.
  * Never when the instance last said it runs no mail; at `/mail` before anything is remembered, yes.
  */
-export function mailOpening(path: string, firstPage: boolean, remembered: Opening | null): boolean {
+export function mailOpening(path: string, remembered: Opening | null): boolean {
   if (remembered?.mail === false) {
     return false
   }
   if (path === '/mail') {
     return true
   }
-  return path === '/' && firstPage && remembered?.home === 'mail'
+  return path === '/' && (remembered?.home === 'all_inboxes' || remembered?.home === 'mail')
 }
 
 /**
@@ -41,8 +41,8 @@ export function mailOpening(path: string, firstPage: boolean, remembered: Openin
  * instead of after it. The route imports the same module, so it is fetched once; a failure here is
  * left to the route, which loads it again and reports it.
  */
-export function preloadMailOpening(path: string, firstPage: boolean): void {
-  if (mailOpening(path, firstPage, rememberedOpening())) {
+export function preloadMailOpening(path: string): void {
+  if (mailOpening(path, rememberedOpening())) {
     import('@/mail/mail-screen.tsx').catch(() => undefined)
   }
 }

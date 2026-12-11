@@ -4,7 +4,7 @@ import type { QueryClient } from '@tanstack/react-query'
  * How long a row moved away (trashed, archived, moved) stays hidden after the mail screen that
  * moved it is gone. Lists are read again from the server, whose index can list the message until it
  * has caught up with the move: on a slow server such as Gmail, the row came back for a while when
- * the mail screen was opened again (Home and back, the app resumed, a notification opened).
+ * the mail screen was opened again (Settings and back, the app resumed, a notification opened).
  */
 export const GONE_FOR_MS = 5 * 60_000
 

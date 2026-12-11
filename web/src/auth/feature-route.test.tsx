@@ -1,9 +1,9 @@
 import { render, screen } from '@testing-library/react'
-import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router'
+import { createMemoryHistory, createRouter, RouterProvider, type RouterHistory } from '@tanstack/react-router'
 import type { ReactElement } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { DEFAULT_APPEARANCE, type Feature } from '@/api/auth.ts'
+import { DEFAULT_APPEARANCE, type Appearance, type Feature } from '@/api/auth.ts'
 import { mailOpening, OPENING_PREF, type Opening } from '@/auth/opening.ts'
 import { OpeningSync } from '@/auth/opening-sync.tsx'
 import { routeTree } from '@/router.tsx'
@@ -34,11 +34,13 @@ function stubFetch(): ReturnType<typeof vi.fn> {
   return fetchMock
 }
 
-function renderApp(path: string, features: Feature[]): void {
-  const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: [path] }) })
+function renderApp(path: string, features: Feature[], home: Appearance['home'] = DEFAULT_APPEARANCE.home): RouterHistory {
+  const history = createMemoryHistory({ initialEntries: [path] })
+  const router = createRouter({ routeTree, history })
   // The router restores scroll positions, which jsdom does not implement.
   vi.stubGlobal('scrollTo', vi.fn())
-  renderSignedIn(<RouterProvider router={router} />, ALICE, features)
+  renderSignedIn(<RouterProvider router={router} />, { ...ALICE, appearance: { ...DEFAULT_APPEARANCE, home } }, features)
+  return history
 }
 
 afterEach(() => {
@@ -95,6 +97,28 @@ describe('featureRoute', () => {
       expect(fetchMock).toHaveBeenCalledWith('/api/v1/oauth/requests/req-1', expect.anything())
     })
   })
+})
+
+describe('the opening page', () => {
+  it.each([
+    { home: 'all_inboxes', features: ['mail', 'filters'], at: '/mail?view=all_inboxes' },
+    { home: 'mail', features: ['mail'], at: '/mail' },
+    { home: 'activity', features: ['mail'], at: '/activity' },
+    // Not run here: the first page of the others that is.
+    { home: 'filters', features: ['mail'], at: '/mail?view=all_inboxes' },
+    { home: 'all_inboxes', features: ['mcp'], at: '/settings/accounts' },
+  ] satisfies { home: Appearance['home']; features: Feature[]; at: string }[])(
+    'is $at for a user who opens on $home, with $features',
+    async ({ home, features, at }) => {
+      stubFetch()
+      const history = renderApp('/', features, home)
+      await vi.waitFor(() => {
+        expect(history.location.href).toBe(at)
+      })
+      // In place of `/`, so Back does not come round to it.
+      expect(history.length).toBe(1)
+    },
+  )
 })
 
 describe('featureRoute preload', () => {
@@ -189,58 +213,58 @@ describe('the mail screen on opening', () => {
   }
 
   it.each([
-    { path: '/mail', firstPage: true, remembered: null, opens: true },
-    { path: '/mail', firstPage: false, remembered: { home: 'dashboard', mail: true }, opens: true },
-    { path: '/mail', firstPage: true, remembered: { home: 'mail', mail: false }, opens: false },
-    { path: '/', firstPage: true, remembered: { home: 'mail', mail: true }, opens: true },
-    { path: '/', firstPage: false, remembered: { home: 'mail', mail: true }, opens: false },
-    { path: '/', firstPage: true, remembered: { home: 'mail', mail: false }, opens: false },
-    { path: '/', firstPage: true, remembered: { home: 'filters', mail: true }, opens: false },
-    { path: '/', firstPage: true, remembered: null, opens: false },
-    { path: '/filters', firstPage: true, remembered: { home: 'mail', mail: true }, opens: false },
-    { path: '/mail/x', firstPage: true, remembered: null, opens: false },
-  ] satisfies { path: string; firstPage: boolean; remembered: Opening | null; opens: boolean }[])(
-    '$path (first page $firstPage, remembered $remembered) opens on mail: $opens',
-    ({ path, firstPage, remembered, opens }) => {
-      expect(mailOpening(path, firstPage, remembered)).toBe(opens)
+    { path: '/mail', remembered: null, opens: true },
+    { path: '/mail', remembered: { home: 'filters', mail: true }, opens: true },
+    { path: '/mail', remembered: { home: 'mail', mail: false }, opens: false },
+    { path: '/', remembered: { home: 'mail', mail: true }, opens: true },
+    { path: '/', remembered: { home: 'all_inboxes', mail: true }, opens: true },
+    { path: '/', remembered: { home: 'mail', mail: false }, opens: false },
+    { path: '/', remembered: { home: 'filters', mail: true }, opens: false },
+    { path: '/', remembered: null, opens: false },
+    { path: '/filters', remembered: { home: 'mail', mail: true }, opens: false },
+    { path: '/mail/x', remembered: null, opens: false },
+  ] satisfies { path: string; remembered: Opening | null; opens: boolean }[])(
+    '$path (remembered $remembered) opens on mail: $opens',
+    ({ path, remembered, opens }) => {
+      expect(mailOpening(path, remembered)).toBe(opens)
     },
   )
 
   // A fresh module each time: an import already done would not run the mock's factory again.
-  async function preload(path: string, firstPage: boolean): Promise<void> {
+  async function preload(path: string): Promise<void> {
     vi.resetModules()
     vi.doMock('@/mail/mail-screen.tsx', () => mailScreenModule())
     const { preloadMailOpening } = await import('@/auth/opening.ts')
-    preloadMailOpening(path, firstPage)
+    preloadMailOpening(path)
     await new Promise((resolve) => setTimeout(resolve, 0))
   }
 
   it('fetches the mail screen before /me when the load opens on it', async () => {
     remember({ home: 'mail', mail: true })
-    await preload('/', true)
+    await preload('/')
     expect(loaded.mail).toHaveBeenCalled()
   })
 
   it('fetches it at /mail before anything is remembered', async () => {
-    await preload('/mail', true)
+    await preload('/mail')
     expect(loaded.mail).toHaveBeenCalled()
   })
 
   it('never fetches it where the instance last ran no mail', async () => {
     remember({ home: 'mail', mail: false })
-    await preload('/mail', true)
+    await preload('/mail')
     expect(loaded.mail).not.toHaveBeenCalled()
   })
 
   it.each(['/filters', '/activity', '/settings', '/'])('never fetches it at %s', async (path) => {
-    remember({ home: 'dashboard', mail: true })
-    await preload(path, true)
+    remember({ home: 'filters', mail: true })
+    await preload(path)
     expect(loaded.mail).not.toHaveBeenCalled()
   })
 
   it('reads a remembered value it does not know as nothing remembered', async () => {
     window.localStorage.setItem(`mailroom.ui.${OPENING_PREF}`, JSON.stringify({ home: 'elsewhere', mail: true }))
-    await preload('/', true)
+    await preload('/')
     expect(loaded.mail).not.toHaveBeenCalled()
   })
 

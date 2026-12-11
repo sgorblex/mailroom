@@ -6,7 +6,6 @@ import { ALL_ACCOUNTS, type RuleSetAccount } from '@/api/filters.ts'
 import type { Feature } from '@/api/auth.ts'
 import { WRITES_MAIL } from '@/auth/feature-route.tsx'
 import { mutedQuery, ruleSetsQuery } from '@/filters/queries.ts'
-import { homeQuery } from '@/home/home-query.ts'
 import { ACCOUNTS_KEY } from '@/mail/queries.ts'
 import { CATEGORY_CODE, offeredCategories } from '@/settings/registry.ts'
 
@@ -40,8 +39,8 @@ const accountsQuery = {
 }
 
 /**
- * The screens' data, under the keys the screens read: the Home summary, the accounts, and with
- * filters each account's rule sets, those for all accounts and (with mail) the muted conversations.
+ * The screens' data, under the keys the screens read: the accounts, and with filters
+ * each account's rule sets, those for all accounts and (with mail) the muted conversations.
  * Each is read from the app's tables alone: nothing here logs in to a mail server. The folder
  * lists, quotas, keywords, signatures and vacation replies do, and are left to their screens.
  */
@@ -49,7 +48,7 @@ export async function prefetchScreenData(queryClient: QueryClient, features: Rea
   // Each as cached when still fresh; a failure is left to its screen, which reads it again.
   const read = <T>(options: { queryKey: QueryKey; queryFn: (context: { signal: AbortSignal }) => Promise<T> }): Promise<T | undefined> =>
     queryClient.query(options).catch(() => undefined)
-  const reads: Promise<unknown>[] = [read(homeQuery)]
+  const reads: Promise<unknown>[] = []
   if (features.has('filters') && features.has('mail')) {
     reads.push(read(mutedQuery))
   }
@@ -64,7 +63,7 @@ export async function prefetchScreenData(queryClient: QueryClient, features: Rea
 /**
  * The code of the screens loaded when first opened that an instance with `features` offers this
  * user (an admin or not), then their data. The others' never: a disabled feature's chunk is not
- * fetched. Home and Users come with the first load; a screen already open is a module already in.
+ * fetched. Users comes with the first load; a screen already open is a module already in.
  */
 export function preloadTasks(queryClient: QueryClient, features: ReadonlySet<Feature>, isAdmin: boolean): PreloadTask[] {
   const tasks: PreloadTask[] = []

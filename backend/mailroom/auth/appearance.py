@@ -17,7 +17,8 @@ Accent = Literal["default", "blue", "violet", "green", "terracotta", "rose"]
 Density = Literal["comfortable", "compact"]
 TextSize = Literal["small", "default", "large"]
 ReadingPane = Literal["right", "below", "off"]
-Home = Literal["dashboard", "mail", "filters", "accounts", "activity"]
+Home = Literal["all_inboxes", "mail", "filters", "accounts", "activity"]
+"""``mail``: the account last shown on the device."""
 SwipeAction = Literal["none", "archive", "trash", "read", "star", "handled", "menu"]
 """``menu``: shows the row's actions (``RowActions``)."""
 RowAction = Literal[
@@ -68,8 +69,8 @@ class Appearance(BaseModel):
     density: Density = "comfortable"
     text_size: TextSize = "default"
     reading_pane: ReadingPane = "right"
-    home: Home = "dashboard"
-    """The page the web opens on."""
+    home: Home = "all_inboxes"
+    """The page the web opens on (another where the instance does not offer it)."""
     swipe_left: SwipeAction = "trash"
     """What a message list row does when swiped left on a touch screen."""
     swipe_right: SwipeAction = "archive"

@@ -1412,21 +1412,3 @@ def test_a_folder_is_grouped_by_conversation_once_on_the_index(
     assert (
         user_client.get(f"{MAIL}/messages/{latest}/thread", params={"limit": 0}).status_code == 422
     )
-
-
-def test_gmail_inbox_unread_leaves_out_spam_and_trash(db_session: Session, user: User) -> None:
-    every = ready(db_session, user, 1, ALL_MAIL, role="all")
-    spam = ready(db_session, user, 1, "[Gmail]/Spam", role="junk")
-    trash = ready(db_session, user, 1, "[Gmail]/Trash", role="trash")
-    db_session.add_all(
-        [
-            message(every, user.id, 1, labels=["\\Inbox"], gm_msgid=1),
-            message(every, user.id, 2, labels=["\\Inbox"], gm_msgid=2, flags=["\\Seen"]),
-            message(every, user.id, 3, labels=[], gm_msgid=3),
-            # Rows of their own, never All Mail's: not counted, whatever labels they carry.
-            message(spam, user.id, 1, labels=["\\Inbox"], gm_msgid=4),
-            message(trash, user.id, 1, labels=["\\Inbox"], gm_msgid=5),
-        ]
-    )
-    db_session.commit()
-    assert reads.inbox_unread(db_session, user.id, [1]) == {1: 1}

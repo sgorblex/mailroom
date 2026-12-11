@@ -2,10 +2,10 @@ import { createRootRoute, createRoute, createRouter, lazyRouteComponent, redirec
 
 import { validateActivitySearch } from '@/activity/activity-search.ts'
 import { featureRoute, WRITES_MAIL } from '@/auth/feature-route.tsx'
+import { HomeRoute } from '@/auth/home-route.tsx'
 import { RootLayout } from '@/auth/root-layout.tsx'
 import { validateFilterDraftSearch } from '@/filters/draft-search.ts'
 import { HealthScreen } from '@/health/health-screen.tsx'
-import { HomeRoute } from '@/home/home-screen.tsx'
 import { validateMailSearch } from '@/mail/route-search.ts'
 import { ConnectRoute } from '@/oauth/connect-screen.tsx'
 import { profileCategory } from '@/settings/old-urls.ts'
@@ -14,7 +14,7 @@ import { UsersScreen } from '@/users/users-screen.tsx'
 
 const rootRoute = createRootRoute({ component: RootLayout })
 
-// Home: the dashboard, or the page the user chose to open on (their appearance's `home`).
+// The page the user chose to open on (their appearance's `home`).
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',

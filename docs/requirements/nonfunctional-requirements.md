@@ -335,7 +335,7 @@ What they are: [`../REQUIREMENTS.md`](../REQUIREMENTS.md) — *Editions*. Code:
   the chunks of the screens it offers that load when first opened (Mail, Filters, a rule set, a
   drafted filter, Activity, each settings category offered, *Instance* to an admin only), never a
   feature's that is off. Then their data, into the cache the screens read (shown at once on
-  opening, read again behind it): the Home summary, the accounts, and with filters each account's
+  opening, read again behind it): the accounts, and with filters each account's
   rule sets, those for all accounts and the muted conversations, kept for the page's life rather
   than the cache's five minutes, marked stale when changed elsewhere (a rule set's page, a filter
   drafted, the spam offer, a mute), and shown with an error beside them when a read again fails.
@@ -606,8 +606,8 @@ bounded to one minor because the server relies on its handlers.
   "density", "text_size", "reading_pane", "home", "swipe_left", "swipe_right", "row_actions",
   "touch_row_actions", "selection_actions"}`, at least one;
   null leaves one as it is): how the web looks, the same on every device
-  (`mailroom.auth.appearance`); `home` is the page the app opening on `/` shows (`dashboard`, or `mail`, `filters`,
-  `accounts`, `activity`: the dashboard where the instance does not offer it); `row_actions` is a list of at most three distinct actions, empty for none, and
+  (`mailroom.auth.appearance`); `home` is the page the app opening on `/` shows (`all_inboxes`, `mail`, `filters`,
+  `accounts` or `activity`; another where the instance does not offer it); `row_actions` is a list of at most three distinct actions, empty for none, and
   `touch_row_actions` one of at most two; `selection_actions` orders the actions on selected
   messages, each once, those left out coming last. `app.user.appearance` (JSONB) keeps only the choices the user
   made, merged over the earlier ones, so a later change of a default reaches whoever never chose;
