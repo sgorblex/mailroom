@@ -3,6 +3,9 @@ import userEvent from '@testing-library/user-event'
 import { useRef, type ReactElement } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import type { PaletteItem } from '@/palette/palette.ts'
+import { PaletteContext, paletteEntries } from '@/palette/palette-context.ts'
+
 import {
   LIST_CHROME_HEIGHT,
   LIST_MAX,
@@ -91,6 +94,31 @@ describe('the message list pane', () => {
     expect(splitter).toHaveAttribute('aria-valuenow', String(LIST_WIDTH + 32))
     fireEvent.doubleClick(splitter)
     expect(splitter).toHaveAttribute('aria-valuenow', String(LIST_WIDTH))
+  })
+
+  it('is sized from the command palette, without dragging, up to its bounds', () => {
+    const entries = paletteEntries()
+    render(
+      <PaletteContext value={{ open: false, toggle: () => undefined, entries }}>
+        <Panes />
+      </PaletteContext>,
+    )
+    const entry = (id: string): PaletteItem | undefined => entries.snapshot().find((each) => each.id === id)
+    const run = (id: string): void => {
+      act(() => {
+        entry(id)?.run()
+      })
+    }
+    const splitter = screen.getByRole('separator')
+    run('listSize:larger')
+    expect(splitter).toHaveAttribute('aria-valuenow', String(LIST_WIDTH + 96))
+    expect(window.localStorage.getItem('mailroom.ui.mail.listWidth')).toBe(String(LIST_WIDTH + 96))
+    for (let presses = 0; presses < 3; presses += 1) {
+      run('listSize:smaller')
+    }
+    expect(splitter).toHaveAttribute('aria-valuenow', String(LIST_MIN))
+    expect(entry('listSize:smaller')?.disabledReason).toBe('It is as small as it gets.')
+    expect(entry('listSize:larger')?.disabledReason).toBeNull()
   })
 
   it('keeps a drag once, where it ends', () => {

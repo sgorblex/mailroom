@@ -800,6 +800,11 @@
     "allSelected": "They are all selected already.",
     "quickOn": "Show only: {{filter}}",
     "quickOff": "Stop showing only: {{filter}}",
+    "listLarger": "Make the message list larger",
+    "listSmaller": "Make the message list smaller",
+    "listLargest": "It is as large as this window lets it be.",
+    "listSmallest": "It is as small as it gets.",
+    "listSizeKeywords": "resize width height divider pane wider narrower taller shorter",
     "folderKeywords": "folder",
     "viewKeywords": "view"
   },
