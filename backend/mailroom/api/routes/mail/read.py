@@ -32,6 +32,8 @@ from mailroom.database import release_connection
 from mailroom.filters.drafts import MessageDraft, message_draft
 from mailroom.mail import (
     default_filters,
+    filter_lines,
+    quick_views,
     remote_senders,
     saved_views,
     sender_views,
@@ -48,6 +50,7 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
     from mailroom.context import AppContext
+    from mailroom.models import QuickView
     from mailroom_core.mail import MessageSummary, MessageView, Page, PageFailure
     from mailroom_core.render import Address
 
@@ -145,13 +148,28 @@ Group = Annotated[
 ]
 ListOrder = Literal["newest", "oldest"]
 Order = Annotated[
-    ListOrder,
+    ListOrder | None,
     Query(
         description="oldest: oldest first, where the mail index holds all the page reads; the "
-        "answer's order says."
+        "answer's order says. Without it, the quick view's, else newest."
+    ),
+]
+QuickViewAsked = Annotated[
+    int | None,
+    Query(
+        ge=1,
+        le=MAX_SAFE_INTEGER,
+        description="One of the user's quick views: its filter and its order apply.",
     ),
 ]
 THREAD_SIZE: Final = 30
+
+
+def oldest_first(order: ListOrder | None, quick_view: QuickView | None) -> bool:
+    """Whether a read is asked oldest first: by ``order``, else by its quick view."""
+    if order is not None:
+        return order == "oldest"
+    return quick_view is not None and quick_view.oldest_first
 
 
 def _addresses(addresses: Iterable[Address]) -> list[MailAddress]:
@@ -454,27 +472,34 @@ def messages(
     cursor: Cursor = None,
     subfolders: bool = False,
     group: Group = None,
-    order: Order = "newest",
+    order: Order = None,
+    quick_view: QuickViewAsked = None,
     default_filter: Annotated[
         bool, Query(description="Apply the folder's default filter, if it has one.")
     ] = False,
 ) -> MessagePage:
-    line = None
+    chosen = quick_views.asked(db, user.id, quick_view)
+    oldest = oldest_first(order, chosen)
+    lines = [] if chosen is None or chosen.query is None else [chosen.query]
     if default_filter:
         line = default_filters.folder_filter(db, user.id, account_id, folder)
-        release_connection(db)
-    if line is not None:
+        lines += [] if line is None else [line]
+    release_connection(db)
+    if lines:
+        query = SearchQuery()
+        for line in lines:
+            query = filter_lines.applied(query, line)
         filtered = service.search(
             ctx,
             user.id,
             account_id,
             folder,
-            default_filters.applied(SearchQuery(), line),
+            query,
             limit=limit,
             cursor=cursor,
             subfolders=subfolders,
             group=group == "thread",
-            oldest=order == "oldest",
+            oldest=oldest,
             via=ctx.origin.via,
         )
         return MessagePage.of(filtered)
@@ -487,7 +512,7 @@ def messages(
         cursor=cursor,
         subfolders=subfolders,
         group=group == "thread",
-        oldest=order == "oldest",
+        oldest=oldest,
         via=ctx.origin.via,
     )
     return MessagePage.of(page)
@@ -502,7 +527,8 @@ class SearchRequest(MatchRequest):
     limit: Annotated[int, Field(ge=1, le=MAX_PAGE_SIZE)] = PAGE_SIZE
     cursor: Annotated[str | None, Field(max_length=service.MAX_SEARCH_CURSOR)] = None
     group: Literal["thread"] | None = None
-    order: ListOrder = "newest"
+    order: ListOrder | None = None
+    """Without it, the ``quick_view``'s, else ``newest``."""
 
     @model_validator(mode="after")
     def _one_scope(self) -> Self:
@@ -519,16 +545,20 @@ class SearchRequest(MatchRequest):
 @open_to_tokens("mail_read")
 def search(request: SearchRequest, ctx: Context, db: DbSession, user: CurrentUser) -> MessagePage:
     chosen = request.searched_sources()
+    quick_view = quick_views.asked(db, user.id, request.quick_view)
+    oldest = oldest_first(request.order, quick_view)
     if chosen is not None:
+        query = request.filtered_query(db, user.id)
+        release_connection(db)
         page = service.search_folders(
             ctx,
             user.id,
             service.own_sources(ctx, user.id, chosen),
-            request.query(),
+            query,
             limit=request.limit,
             cursor=request.cursor,
             group=request.group == "thread",
-            oldest=request.order == "oldest",
+            oldest=oldest,
             subfolders=request.subfolders,
             bound=True,
             via=ctx.origin.via,
@@ -550,7 +580,7 @@ def search(request: SearchRequest, ctx: Context, db: DbSession, user: CurrentUse
             limit=request.limit,
             cursor=request.cursor,
             group=request.group == "thread",
-            oldest=request.order == "oldest",
+            oldest=oldest,
             via=ctx.origin.via,
         )
         return MessagePage.of(page)
@@ -566,7 +596,7 @@ def search(request: SearchRequest, ctx: Context, db: DbSession, user: CurrentUse
         cursor=request.cursor,
         subfolders=request.subfolders,
         group=request.group == "thread",
-        oldest=request.order == "oldest",
+        oldest=oldest,
         via=ctx.origin.via,
     )
     return MessagePage.of(page)

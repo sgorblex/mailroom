@@ -16,7 +16,7 @@ from mailroom.api.routes.mail.folders import FolderPath
 from mailroom.api.routes.mail.read import Group
 from mailroom.api.routes.mail.views import ViewId
 from mailroom.database import release_connection
-from mailroom.mail import default_filters, saved_views, service
+from mailroom.mail import default_filters, filter_lines, saved_views, service
 from mailroom.models import DefaultFilter
 from mailroom_core.mail import SearchQuery
 
@@ -114,7 +114,7 @@ def folder_hidden(
         user.id,
         account_id,
         folder,
-        default_filters.applied(SearchQuery(), line),
+        filter_lines.applied(SearchQuery(), line),
         subfolders=subfolders,
         group=group == "thread",
         via=ctx.origin.via,
@@ -151,7 +151,7 @@ def view_hidden(
         user.id,
         sources,
         query,
-        default_filters.applied(query or SearchQuery(), line),
+        filter_lines.applied(query or SearchQuery(), line),
         subfolders=view.subfolders,
         group=group == "thread",
         via=ctx.origin.via,

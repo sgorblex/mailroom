@@ -502,7 +502,8 @@ picks what it does.
   too. `dropped` names the fields set that no criterion matches as the search does: `text`
   (headers or body), `since` and `before` (the search's arrival date, the filter's date criteria
   the Date header), `has_attachment` and `gmail_query`. The search's `account`, `folder` and
-  `subfolders` are its scope, not criteria: the rule set gives the filter its folder. A `from`
+  `subfolders` are its scope, not criteria: the rule set gives the filter its folder; its
+  `quick_view`'s filter counts among the criteria. A `from`
   naming a public mail provider's whole domain (below) is dropped too, as `from`. A search
   with no field a criterion matches is refused, `400` `nothing_to_filter` with `dropped`.
 - **Public mail providers.** A filter on a whole domain anyone can sign up at would catch

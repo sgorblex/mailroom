@@ -897,6 +897,14 @@ def test_a_search_drafts_a_filter(user_client: TestClient) -> None:
         "dropped": ["text"],
     }
 
+    # A quick view's filter is one of the criteria: what cannot be drafted of it is said.
+    quick = user_client.post(
+        "/api/v1/mail/quick-views", json={"name": "Open", "query": "-is:flagged"}
+    ).json()
+    body = {"from": "shop.example", "quick_view": quick["id"]}
+    response = user_client.post("/api/v1/filters/draft-from-search", json=body)
+    assert response.json()["dropped"] == ["query"]
+
     response = user_client.post("/api/v1/filters/draft-from-search", json={"text": "x"})
     assert response.status_code == 400
     assert response.json()["detail"] == {

@@ -22,7 +22,7 @@ from mailroom.accounts.service import account_not_found
 from mailroom.auth.users import BUILT_IN_VIEWS, BuiltInView
 from mailroom.database import release_connection
 from mailroom.errors import Refusal
-from mailroom.mail import service
+from mailroom.mail import quick_views, service
 from mailroom.mail.index.reads import inbox_subfolders
 from mailroom.mail.search_syntax import SearchSyntaxError, parse_search
 from mailroom.models import SavedView
@@ -261,11 +261,13 @@ def change_view(
 
 
 def remove_view(db: Session, user_id: int, view_id: int) -> None:
-    """Delete the view; the rest close up."""
+    """Delete the view, and the quick views offered above it alone; the rest close up."""
+    quick_views.lock(db, user_id)
     db.delete(owned_view(db, user_id, view_id))
     db.flush()
     for position, rest in enumerate(views_of(db, user_id)):
         rest.position = position
+    quick_views.drop_placeless(db, user_id)
     db.commit()
     _log("view_removed", user_id, view_id=view_id)
 

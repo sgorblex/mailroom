@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from starlette.datastructures import MutableHeaders
 
 from mailroom.errors import Refusal
-from mailroom.mail import default_filters, saved_views, service
+from mailroom.mail import default_filters, filter_lines, quick_views, saved_views, service
 from mailroom.mail.search_syntax import ParsedSearch, SearchSyntaxError, combined, parse_search
 from mailroom_core.config import MAX_SAFE_INTEGER
 from mailroom_core.mail import SearchQuery, Source
@@ -130,6 +130,11 @@ class MatchRequest(BaseModel):
     default_filter: bool = False
     """Apply the default filter of the folder searched (of the saved view, a search's
     ``view``), if it has one; not over ``sources``, every account or every folder."""
+    quick_view: Annotated[int, Field(ge=1, le=MAX_SAFE_INTEGER)] | None = None
+    """One of the user's quick views: its filter, ANDed, and for a search its order."""
+    quick_view_query: Annotated[str | None, Field(max_length=service.MAX_LINE)] = None
+    """The filter ``quick_view`` had when the client read its list (null: none): refused when it
+    has another now (``quick_view_changed``), so that nothing the list never showed is acted on."""
 
     def searched_sources(self) -> list[Source] | None:
         """``sources``, None when not given; ``scope_conflict`` beside ``account``, ``folder`` or
@@ -169,9 +174,17 @@ class MatchRequest(BaseModel):
     def filtered_query(
         self, db: Session, user_id: int, view: int | BuiltInView | None = None
     ) -> SearchQuery:
-        """``query()``, with ``default_filter`` ANDed with the default filter of the folder
-        searched, or of ``view`` (a search's) when it is a saved view's id."""
+        """``query()``, with the filter of ``quick_view``, and with ``default_filter`` the default
+        filter of the folder searched, or of ``view`` (a search's) when it is a saved view's id."""
         query = self.query()
+        chosen = quick_views.asked(db, user_id, self.quick_view)
+        if chosen is not None:
+            if (
+                "quick_view_query" in self.model_fields_set
+                and self.quick_view_query != chosen.query
+            ):
+                raise Refusal("conflict", "quick_view_changed", _QUICK_VIEW_CHANGED)
+            query = filter_lines.applied(query, chosen.query)
         if not self.default_filter or self.sources is not None:
             return query
         line = None
@@ -180,9 +193,10 @@ class MatchRequest(BaseModel):
                 line = default_filters.view_filter(db, user_id, view)
         elif isinstance(self.account, int) and self.folder != service.ALL_FOLDERS:
             line = default_filters.folder_filter(db, user_id, self.account, self.folder)
-        return default_filters.applied(query, line)
+        return filter_lines.applied(query, line)
 
 
+_QUICK_VIEW_CHANGED: Final = "The quick view's filter was changed: read the list again."
 _DISAGREE: Final = "query and the other fields give one criterion different values."
 _SCOPE_IN_LINE: Final = "query takes no in: or account:; account and folder say where."
 _SOURCES_AND_SCOPE: Final = "Give sources, or an account and a folder, or a view: one of them."

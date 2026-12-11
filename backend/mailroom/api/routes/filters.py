@@ -88,10 +88,10 @@ def filter_schema() -> dict[str, Any]:
 
 
 @filters_router.post("/filters/draft-from-search")
-def draft_from_search(body: MatchRequest, _user: CurrentUser) -> SearchDraft:
+def draft_from_search(body: MatchRequest, db: DbSession, user: CurrentUser) -> SearchDraft:
     """A filter the editor starts from, made from a search's body as ``POST /mail/search`` takes
     it; its account, folder and ``subfolders`` are the search's scope, not criteria."""
-    return search_draft(body.query())
+    return search_draft(body.filtered_query(db, user.id))
 
 
 @filters_router.post("/accounts/{account_id}/filters/import-draft")
