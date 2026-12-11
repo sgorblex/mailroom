@@ -554,6 +554,11 @@ bounded to one minor because the server relies on its handlers.
   setting. Read through a 5-second cache in each
   process, which a change there drops (`mailroom.config.instance_settings`). The web's form is
   *Admin › Instance settings*.
+- **Instance health** (`GET /api/v1/admin/health`, admins only, as above): the worker, its
+  queue, held sends and snoozes, failing accounts and the database, with what needs attention
+  ([`operations.md`](operations.md) — *Health*). It reads procrastinate's tables, every user's
+  account names and the server's `pg_stat_database`; it never answers an address, a folder's name,
+  a subject or a sender.
 - **External sign-in only** (`mailroom.auth.password_sign_in`): while `external_sign_in_only` is
   on, `POST auth/login`, `POST auth/password` and an admin's `POST users/{id}/password` answer 403
   `password_sign_in_off` (logged as `password_refused`; signing in is refused before the throttle and
