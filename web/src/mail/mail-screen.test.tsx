@@ -255,6 +255,7 @@ describe('MailScreen', () => {
     await userEvent.click(within(folders).getByRole('treeitem', { name: '2025' }))
     expect(await screen.findByRole('link', { name: /Old news/ })).toBeInTheDocument()
     expect(history.location.search).toContain('folder=Archive%2F2025')
+    expect(document.title).toBe('Archive/2025 · work · Mailroom')
     expect(within(folders).getByRole('treeitem', { name: '2025' })).toHaveAttribute('aria-current', 'page')
 
     await userEvent.click(screen.getByRole('button', { name: /^Account: work/ }))

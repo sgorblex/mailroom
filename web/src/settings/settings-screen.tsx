@@ -11,6 +11,7 @@ import { BuildInfo } from '@/components/build-info.tsx'
 import { Button } from '@/components/ui/button.tsx'
 import { Dialog } from '@/components/ui/dialog.tsx'
 import { MD_QUERY, useMediaQuery } from '@/lib/media-query.ts'
+import { usePageTitle } from '@/lib/page-title.ts'
 import { cn } from '@/lib/utils.ts'
 
 import {
@@ -70,6 +71,9 @@ export function SettingsLayout(): ReactElement {
     const element = content.current
     return element === null ? undefined : unsaved.watch(element)
   }, [unsaved])
+
+  // A category and an account's page name themselves.
+  usePageTitle(current === null ? t('settings.title') : null)
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 p-4 md:p-6 lg:gap-6">
@@ -157,7 +161,7 @@ function useArrivalFocus(menu: RefObject<HTMLElement | null>): RefObject<string 
  * A settings page's title, taking focus when its page was just opened. Its page's own path, not the
  * location's: while the next page loads, the router still shows the one before at the new location.
  */
-function PageTitle({ id, children }: { id?: string; children: ReactNode }): ReactElement {
+function PageTitle({ children }: { children: ReactNode }): ReactElement {
   const arrivalRef = use(ArrivalContext)
   const pathname = useMatch({ strict: false, select: (match) => match.pathname })
   const title = useRef<HTMLHeadingElement>(null)
@@ -168,7 +172,7 @@ function PageTitle({ id, children }: { id?: string; children: ReactNode }): Reac
     }
   }, [arrivalRef, pathname])
   return (
-    <h2 ref={title} id={id} tabIndex={-1} className="text-xl font-semibold tracking-tight outline-none">
+    <h2 ref={title} tabIndex={-1} className="text-xl font-semibold tracking-tight outline-none">
       {children}
     </h2>
   )
@@ -276,7 +280,9 @@ export function AccountsRoute(): ReactElement {
 function CategoryScreen({ category }: { category: string }): ReactElement {
   const { t } = useTranslation()
   const { categories, sections } = useOffered()
-  if (!isSettingsCategory(category) || !categories.includes(category)) {
+  const offered = isSettingsCategory(category) && categories.includes(category)
+  usePageTitle(...(offered ? [t(`settings.categories.${category}`)] : []), t('settings.title'))
+  if (!offered) {
     return (
       <div className="flex flex-col gap-3">
         <BackToMenu />
@@ -285,9 +291,9 @@ function CategoryScreen({ category }: { category: string }): ReactElement {
     )
   }
   return (
-    <section aria-labelledby="settings-category" className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4">
       <BackToMenu />
-      <PageTitle id="settings-category">{t(`settings.categories.${category}`)}</PageTitle>
+      <PageTitle>{t(`settings.categories.${category}`)}</PageTitle>
       <Sections>
         {sections(category)
           .flatMap((section) => (section.scope === 'account' ? [] : [section]))
@@ -298,7 +304,7 @@ function CategoryScreen({ category }: { category: string }): ReactElement {
           ))}
       </Sections>
       {category === 'general' && <BuildInfo />}
-    </section>
+    </div>
   )
 }
 
@@ -362,6 +368,7 @@ function AccountScreen({ accountId }: { accountId: string }): ReactElement {
   const accounts = useAccounts()
   const changed = useAccountsChanged()
   const account = accounts.data?.find((each) => String(each.id) === accountId)
+  usePageTitle(account?.display_name ?? t('settings.categories.accounts'), t('settings.title'))
 
   return (
     <div className="flex flex-col gap-4">

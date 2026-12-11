@@ -26,6 +26,7 @@ import { countLeftOut, type Place, type QuickView } from '@/api/quick-views.ts'
 import { useConversations, useInboxSubfolders } from '@/auth/auth-context.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { readDevicePref, writeDevicePref } from '@/lib/device-prefs.ts'
+import { usePageTitle } from '@/lib/page-title.ts'
 import { cn } from '@/lib/utils.ts'
 
 import { ComposeBar } from './compose-bar.tsx'
@@ -50,6 +51,7 @@ import { BulkHost } from './select-matching.tsx'
 import { NewSenderHost } from './new-sender-dialog.tsx'
 import { ScheduledList } from './scheduled-sends.tsx'
 import { ShortcutSheet, ShortcutSheetButton } from './shortcut-sheet.tsx'
+import { useShownTitle } from './shown-title.ts'
 import { SnoozedList } from './snoozed-list.tsx'
 import { ComposeAnnouncer } from './send-status.tsx'
 import { HeldToasts } from './held-toasts.tsx'
@@ -122,9 +124,13 @@ export function MailScreen(): ReactElement {
     setSheet(true)
   }, [])
 
+  // With an account, the panes name what they show.
+  usePageTitle(accounts.data?.[0] === undefined ? t('mail.title') : null)
+
   if (accounts.status === 'pending') {
     return (
       <main className="flex-1 p-6">
+        <h1 className="sr-only">{t('mail.title')}</h1>
         <p role="status" className="text-muted-foreground">
           {t('accounts.loading')}
         </p>
@@ -134,6 +140,7 @@ export function MailScreen(): ReactElement {
   if (accounts.status === 'error') {
     return (
       <main className="flex flex-1 flex-col items-start gap-3 p-6">
+        <h1 className="sr-only">{t('mail.title')}</h1>
         <p role="alert">{accountErrorMessage(t, accounts.error, t('accounts.loadFailed'))}</p>
         <Button
           variant="outline"
@@ -151,6 +158,7 @@ export function MailScreen(): ReactElement {
   if (first === undefined) {
     return (
       <main className="flex-1 p-6">
+        <h1 className="sr-only">{t('mail.title')}</h1>
         <p className="text-muted-foreground">
           {t('mail.noAccounts')}{' '}
           <Link to="/settings/accounts" className="text-foreground underline underline-offset-4">
@@ -315,6 +323,9 @@ function MailPanes({
   // On a narrow screen the search form shows on request, and while a search is shown.
   const searchShown = wide || searchOpen || search.q !== undefined
   const shownFolder = showsFolder ? folder : null
+  const shownTitle = useShownTitle(accountId, shownFolder, view ?? null, search.q !== undefined)
+  const owner = shownFolder !== null && accounts.length > 1 ? accounts.find((each) => each.id === accountId)?.display_name : undefined
+  usePageTitle(shownTitle, ...(owner === undefined ? [] : [owner]))
   // Opened from the header: typed into once shown.
   const focusSearch = useRef(false)
   const focusSearchField = useCallback(() => {
@@ -452,6 +463,7 @@ function MailPanes({
         <section
           ref={readingPane}
           aria-label={t('message.label')}
+          data-skip-part={covered ? '' : undefined}
           className={cn(
             'min-w-0 flex-1 flex-col px-3 pt-2 lg:min-h-0 lg:overflow-y-auto lg:p-3',
             covered ? 'flex' : 'hidden',

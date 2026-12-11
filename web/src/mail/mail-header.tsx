@@ -1,10 +1,9 @@
 import { createElement, useEffect, useRef, useState, type MouseEvent, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useQuery } from '@tanstack/react-query'
 import { EllipsisVertical, FileUp, ListChecks, Menu as MenuIcon, RefreshCw, Search, X } from 'lucide-react'
 
 import type { Account, AccountId } from '@/api/accounts.ts'
-import { isBuiltInView, type ViewKey } from '@/api/mail.ts'
+import type { ViewKey } from '@/api/mail.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Dialog } from '@/components/ui/dialog.tsx'
 import { Menu, type MenuItem } from '@/components/ui/menu.tsx'
@@ -14,12 +13,10 @@ import { useComposeAction } from './compose-action.ts'
 import { useImportDraft } from './import-draft.tsx'
 import { MAIL_NS } from './i18n.ts'
 import { MailSidebar } from './mail-sidebar.tsx'
-import { folderName } from './messages.ts'
-import { viewsQuery } from './queries.ts'
 import { useRefresh } from './refresh-context.ts'
 import { SELECT_MODE_KEY } from './shortcuts.ts'
-import { isSameFolder, useAccountFolders, useTriage } from './triage-context.ts'
-import { builtInViewName } from './views.ts'
+import { useShownTitle } from './shown-title.ts'
+import { useTriage } from './triage-context.ts'
 
 /**
  * The Mail header on a narrow screen (below `lg`, where the folder pane is no column): ☰ opening
@@ -117,26 +114,6 @@ export function MailHeader({
       )}
     </>
   )
-}
-
-/** What the list shows, named: the search's results, a view, or the folder. */
-function useShownTitle(accountId: AccountId, folder: string | null, view: ViewKey | null, searching: boolean): string {
-  const { t } = useTranslation(MAIL_NS)
-  const saved = useQuery(viewsQuery()).data
-  // Read here too: on a narrow screen the folder pane is mounted only in its drawer.
-  const { state } = useAccountFolders(accountId)
-  const folders = state.kind === 'loaded' ? state.value : undefined
-  if (searching) {
-    return t('list.results')
-  }
-  if (view !== null) {
-    return isBuiltInView(view) ? builtInViewName(t, view) : (saved?.find((each) => each.id === view)?.name ?? t('mail.title'))
-  }
-  if (folder === null) {
-    return t('mail.title')
-  }
-  const found = folders?.find((each) => isSameFolder(each.path, folder))
-  return found === undefined ? folder : folderName(t, found)
 }
 
 /** The list's own actions, in a menu: Select, Refresh and Import, which takes a built message in as a draft. */

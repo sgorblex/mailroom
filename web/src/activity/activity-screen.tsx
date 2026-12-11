@@ -12,6 +12,7 @@ import { apiErrorMessage } from '@/api/http.ts'
 import { useTimeZone } from '@/auth/auth-context.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { formatDateTime } from '@/lib/format.ts'
+import { usePageTitle } from '@/lib/page-title.ts'
 import { useLoad } from '@/lib/use-load.ts'
 import { useUnmountSignal } from '@/lib/use-unmount-signal.ts'
 import { formatSize } from '@/mail/format.ts'
@@ -109,6 +110,8 @@ export function ActivityScreen(): ReactElement {
     // In place: Back leaves the page rather than undoing each choice.
     void navigate({ to: '/activity', search: validateActivitySearch({ ...search, [key]: value }), replace: true })
   }
+
+  usePageTitle(t('title'))
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 p-6">

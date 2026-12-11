@@ -95,6 +95,7 @@ export function ListPane({
         id={id}
         aria-label={label}
         inert={overlaid}
+        data-skip-part={overlaid ? undefined : ''}
         className={cn(
           position === 'right' && 'lg:w-(--list-size) lg:shrink-0',
           below && 'lg:h-(--list-size) lg:shrink-0',

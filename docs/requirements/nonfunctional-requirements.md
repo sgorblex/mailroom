@@ -1530,6 +1530,11 @@ WCAG 2.2 AA is the aim; what is enforced:
 - **Keyboard:** every control is reached and worked by the keyboard, with the patterns ARIA gives
   its role (menus, tabs, the tree, the splitter); a dialog or the drawer takes focus and gives it
   back. `eslint-plugin-jsx-a11y` runs in `check-web`.
+- **Page titles:** each page names itself in the tab's title, the app after it (*Inbox · work ·
+  Mailroom*), through `usePageTitle` (`web/src/lib/page-title.ts`); the deploy banner's label goes
+  before it.
+- **Skip to content:** the first control of every signed-in page, shown with focus: to the page's
+  `main`, or on Mail to the first message of the list.
 - **Focus:** whatever the keyboard focuses shows a ring in the `ring` token (`:focus-visible` in
   `web/src/index.css`, or the element's own `focus-visible:ring`); nothing hides it without one.
 - **Contrast:** text pairs 4.5:1 and the ring, the star mark, the unread dot and other non-text

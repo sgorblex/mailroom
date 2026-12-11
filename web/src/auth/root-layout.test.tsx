@@ -287,6 +287,22 @@ describe('RootLayout', () => {
     expect(zoneSaves(fetchMock)).toEqual([])
   })
 
+  it('names the page to sign in on, and skips from the top of the page to its content', async () => {
+    stubApi(false)
+    const { unmount } = renderApp()
+    await screen.findByLabelText('Username')
+    expect(document.title).toBe('Sign in · Mailroom')
+    unmount()
+
+    stubApi(true)
+    renderApp()
+    await screen.findByText('Home page')
+    await userEvent.tab()
+    expect(screen.getByRole('button', { name: 'Skip to content' })).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
+    expect(screen.getByRole('main')).toHaveFocus()
+  })
+
   it('marks the page you are on, and a rule set as under Filters', async () => {
     stubApi(true)
     renderApp('/filters/7')

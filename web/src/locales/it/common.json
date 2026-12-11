@@ -175,6 +175,7 @@
     "body": "Questo Mailroom non include questa parte dell'app."
   },
   "nav": {
+    "skip": "Vai al contenuto",
     "label": "Principale",
     "userMenu": "Menu utente",
     "more": "Altro",

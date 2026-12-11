@@ -74,6 +74,7 @@ export function AppShell({
       onFailure={setPaletteFailure}
     >
       <div className="flex flex-1 flex-col pr-[env(safe-area-inset-right)] pb-(--tab-bar) pl-[env(safe-area-inset-left)]">
+        <SkipButton />
         {/* Over the page (the mail screen's header z-20), under the deploy banner (z-40). */}
         <header
           ref={measureHeader}
@@ -136,6 +137,35 @@ export function AppShell({
         <TabBar pages={pages} signOut={signOutItem} />
       </div>
     </PaletteHost>
+  )
+}
+
+/**
+ * First in the page and shown only with focus: past the header, and on Mail past the folders and
+ * the search too, to the first message of the list (`data-skip-to`), or to the pane in reach with no
+ * message to go to (`data-skip-part`). A button, as the address
+ * is the router's: an anchor's `#` would be a step in the history.
+ */
+function SkipButton(): ReactElement {
+  const { t } = useTranslation()
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      className="fixed top-2 left-2 z-50 not-focus:sr-only"
+      onClick={() => {
+        const main = document.querySelector('main')
+        const first = main?.querySelector<HTMLElement>('[data-skip-to] a')
+        first?.focus()
+        const part = main?.querySelector<HTMLElement>('[data-skip-part]') ?? main
+        if (part != null && (first == null || document.activeElement !== first)) {
+          part.tabIndex = -1
+          part.focus()
+        }
+      }}
+    >
+      {t('nav.skip')}
+    </Button>
   )
 }
 

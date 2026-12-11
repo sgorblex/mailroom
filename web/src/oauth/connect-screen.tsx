@@ -9,6 +9,7 @@ import { useAuth } from '@/auth/auth-context.ts'
 import { ssoErrorMessage, useSsoConfig, useSsoError } from '@/auth/sso.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { buttonVariants } from '@/components/ui/button-variants.ts'
+import { usePageTitle } from '@/lib/page-title.ts'
 import { useLoad } from '@/lib/use-load.ts'
 import { defaultChoice } from '@/oauth/group-choice.ts'
 import { GroupChoices } from '@/oauth/group-choices.tsx'
@@ -63,6 +64,8 @@ export function ConnectScreen({
   })
   const ssoError = useSsoError()
   const failed = state.kind === 'failed' ? state.message : null
+
+  usePageTitle(t('connect.title'))
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-6 p-6">

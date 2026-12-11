@@ -175,6 +175,7 @@
     "body": "This Mailroom does not run this part of the app."
   },
   "nav": {
+    "skip": "Skip to content",
     "label": "Main",
     "userMenu": "User menu",
     "more": "More",

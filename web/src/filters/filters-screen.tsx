@@ -25,6 +25,7 @@ import { ConfirmRemoval } from '@/components/confirm-removal.tsx'
 import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
 import { Switch } from '@/components/ui/switch.tsx'
+import { usePageTitle } from '@/lib/page-title.ts'
 import { isTyping } from '@/lib/typing.ts'
 import { cn } from '@/lib/utils.ts'
 
@@ -73,6 +74,8 @@ export function FiltersScreen(): ReactElement {
   const searchables = useMemo(() => searchableRuleSets(listed, accountList, t), [listed, accountList, t])
   const found = words.length === 0 ? null : findRuleSets(searchables, words)
   const owners: RuleSetAccount[] = accountList.length === 0 ? [] : [...accountList.map((account) => account.id), ALL_ACCOUNTS]
+
+  usePageTitle(t('filters.title'))
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-8 p-6">

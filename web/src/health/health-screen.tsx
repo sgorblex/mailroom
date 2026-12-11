@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { fetchHealth } from '@/api/health.ts'
 import { apiErrorMessage } from '@/api/http.ts'
 import { Button } from '@/components/ui/button.tsx'
+import { usePageTitle } from '@/lib/page-title.ts'
 
 type HealthState = { kind: 'checking' } | { kind: 'ok' } | { kind: 'failed'; message: string }
 
@@ -34,6 +35,8 @@ export function HealthScreen(): ReactElement {
     setState({ kind: 'checking' })
     setAttempt((value) => value + 1)
   }, [])
+
+  usePageTitle(t('health.title'))
 
   return (
     <main className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center gap-4 p-6">
