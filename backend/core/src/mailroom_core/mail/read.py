@@ -12,7 +12,7 @@ from mailroom_core.mail.content_type import content_type
 from mailroom_core.mail.download import body_text, part_content
 from mailroom_core.mail.errors import MailError
 from mailroom_core.mail.identity import Addressed, sent_to
-from mailroom_core.mail.invites import Invite, fetch_invite
+from mailroom_core.mail.invites import Invite, answering_identity, fetch_invite
 from mailroom_core.mail.message_headers import (
     FETCH_ITEM,
     NOT_VERIFIED,
@@ -47,6 +47,7 @@ if TYPE_CHECKING:
 
     from mailroom_core.config import AccountConfig
     from mailroom_core.mail.imap import MailboxContext, MailConnections
+    from mailroom_core.mail.recipients import Mailbox
 
 MAX_BODY_BYTES: Final = 5 * 1024 * 1024
 """A body part bigger than this is cut before rendering; no reader would get past it."""
@@ -145,6 +146,9 @@ class MessageView:
     calendar: PartInfo | None
     invite: Invite | None
     """The invitation in that part, or in an attached .ics file (`mail.invites`)."""
+    answers_invite: Mailbox | None
+    """The account's identity an answer to it would go from (`invites.answering_identity`); None
+    without one that takes an answer, or when the read was not given the `account`."""
     headers: MessageHeaders
     """List links, authentication results and delivery addresses, parsed from at most
     `message_headers.MAX_BYTES` of those fields: unverified until a host checks them."""
@@ -256,18 +260,13 @@ def read_message(
         to = addresses(getattr(envelope, "to", None))
         cc = addresses(getattr(envelope, "cc", None))
         headers = parse_headers(fetched_headers(data))
-        arrived = (
-            None
-            if account is None
-            else sent_to(
-                account,
-                Addressed(
-                    to=tuple(a.address for a in to if a.address),
-                    cc=tuple(a.address for a in cc if a.address),
-                    delivered=headers.delivered_to,
-                ),
-            )
+        addressed = Addressed(
+            to=tuple(a.address for a in to if a.address),
+            cc=tuple(a.address for a in cc if a.address),
+            delivered=headers.delivered_to,
         )
+        arrived = None if account is None else sent_to(account, addressed)
+        invite = fetch_invite(client, message.uid, structure)
         return MessageView(
             ref=format_ref(message),
             account=message.account,
@@ -295,7 +294,10 @@ def read_message(
             attachments=structure.attachments,
             inline_parts=structure.inline_parts,
             calendar=structure.calendar,
-            invite=fetch_invite(client, message.uid, structure),
+            invite=invite,
+            answers_invite=None
+            if account is None or invite is None
+            else answering_identity(account, invite, addressed),
             headers=headers,
             raw_headers=(text_value(header) if raw_headers and isinstance(header, bytes) else None),
             sender_mismatch=any(sender_mismatch(a.name, a.address) for a in sender),

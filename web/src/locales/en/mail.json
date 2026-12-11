@@ -523,7 +523,22 @@
       "tentative": "{{name}} may attend.",
       "declined": "{{name}} declined.",
       "none": "{{name}} answered."
-    }
+    },
+    "yourAnswer": "Your answer",
+    "answer": {
+      "accepted": "Accept",
+      "tentative": "Maybe",
+      "declined": "Decline"
+    },
+    "answersAs": "Your answer goes to the organizer by mail, from {{address}}. It is not added to a calendar.",
+    "sending": "Sending your answer…",
+    "sent": {
+      "accepted": "You accepted. The organizer was told.",
+      "tentative": "You answered maybe. The organizer was told.",
+      "declined": "You declined. The organizer was told."
+    },
+    "notSent": "Your answer was not sent.",
+    "unknown": "Can't confirm that your answer was sent. Look in Sent before you answer again."
   },
   "attachments": {
     "label": "Attachments",

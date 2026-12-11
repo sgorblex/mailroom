@@ -7,6 +7,7 @@ import { useTimeZone } from '@/auth/auth-context.ts'
 
 import { addressFull, addressLabel } from './format.ts'
 import { MAIL_NS } from './i18n.ts'
+import { InviteAnswers } from './invite-answer.tsx'
 import { inviteTime } from './invite-time.ts'
 
 /** The event a message invites to, cancels or answers, above its body. */
@@ -46,6 +47,7 @@ export function InviteCard({ view }: { view: MessageView }): ReactElement | null
         {invite.location !== '' && <Line label={t('invite.where')}>{invite.location}</Line>}
         {invite.organizer !== null && <Line label={t('invite.organizer')}>{addressFull(invite.organizer)}</Line>}
       </dl>
+      {invite.answers_as !== null && <InviteAnswers key={view.ref} view={view} answersAs={invite.answers_as} />}
       {answer === undefined && invite.people.length > 0 && <People invite={invite} />}
     </section>
   )

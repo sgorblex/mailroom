@@ -434,7 +434,7 @@ of folders alone), refused, as any, for words or Gmail search.
 
 ### Calendar invitations
 
-**Maturity: Partial** — shown; answering comes next. A message that carries an iCalendar event
+**Maturity: Done** — shown and answered. A message that carries an iCalendar event
 (a `text/calendar` part, or an attached `.ics` file) shows it as a card above its body: what the
 message does (an invitation, a cancelled event, someone's answer), the title, when, how often it
 repeats, where, the organizer and the people invited with what each answered. **No calendar is
@@ -446,6 +446,22 @@ what a later one changed.
   one; a time that names no zone is the reader's own.
 - A series sent with the dates of it that differ shows the series.
 - A calendar part over 256 KiB (files inside the event) shows no card; it can still be downloaded.
+- An invitation is **answered** from the card with Accept, Maybe or Decline
+  (`POST /messages/{ref}/invite/answer`). The answer is a mail to the organizer alone, which their
+  calendar reads (an iCalendar REPLY, RFC 5546 and 6047) and which says the same in words. It goes
+  through the [send gate](#send-rules) as the user's own send, is filed in Sent and marks the
+  invitation answered. The card says who answers: the identity invited, else the one the message
+  was sent to, else the default one.
+- No answer is offered for a cancelled event, an invitation that asks for none, one without an
+  organizer an answer can reach, or the account's own event; nor, as for any mail, in an account
+  whose send mode is `off`.
+- Nothing is answered without the user asking, and the answer given is not kept: opened again, the
+  card shows only what the invitation itself says the user answered. Another answer can always be
+  sent; the organizer's calendar keeps the last.
+- An agent answers with the MCP tool `invite_answer`, as far as the account's
+  [send mode](#send-mode-and-who-is-acting) lets it, with a note for the organizer if it has one. An
+  answer held as a draft keeps its calendar part when it is sent as it is; edited in the composer,
+  it becomes a plain mail, as the composer says.
 
 ## Slice B: organize
 
@@ -1360,7 +1376,7 @@ user's own Trash.
 The account's [send mode](../GLOSSARY.md) limits what **agents** may do through MCP. The user
 clicking *Send* in the web client **overrides it, except for `off`**.
 
-| Send mode | MCP agent (`message_send`, `message_reply`, `message_forward`, `draft_send`) | Web *Send* |
+| Send mode | MCP agent (`message_send`, `message_reply`, `message_forward`, `invite_answer`, `draft_send`) | Web *Send* |
 | --- | --- | --- |
 | `off` | Refused, `send_disabled`; draft tools refused too | Refused, `send_disabled`; compose, save and delete are refused too |
 | `drafts` | Saved as a draft, and the answer says so; `draft_send` is refused, `invalid_argument` (it would only be saved as a draft again) | Sent |
@@ -1399,7 +1415,7 @@ These bind every code path that sends.
   delivered message into a failure, and none is retried in a way that could send again. A draft
   that did not reach Sent stays in Drafts, as the only copy in the account, with a note; its key
   still stops it going twice.
-- **MCP direct sends** (`message_send`, `message_reply`, `message_forward`) have no `compose_id`
+- **MCP direct sends** (`message_send`, `message_reply`, `message_forward`, `invite_answer`) have no `compose_id`
   and use a fresh `Message-ID`, so an agent's repeated call is not guarded: the tool texts tell the
   agent not to resend ([`mcp.md`](mcp.md)).
 
@@ -1715,6 +1731,7 @@ CSRF check apply. Bodies are JSON except `POST /drafts`. Unknown fields are 422.
 | `POST /drafts?import=html` | multipart: `draft` (JSON, with `content_ids`), `html` (raw) and `files[]` | 201 the same |
 | `POST /drafts?import=kept` | multipart: `draft` (JSON, with `ref`) alone | 201 the same: the imported draft `ref` saved again as built under the part's fields; 409 `not_as_built` for another draft, or one whose HTML is not as an import leaves it |
 | `POST /drafts/{ref}/test` | `{"test_id"}`, the click's (`compose_id`'s form) | 202 `{send_id, to}`: the draft as a test to `to`, the account's default identity ([designed mail](#drafts)); the same `test_id` again answers that send, nothing sent twice |
+| `POST /messages/{ref}/invite/answer` | `{"answer": "accepted" \| "tentative" \| "declined", "answer_id"}`, the click's (`compose_id`'s form) | 202 `{send_id}`: the [answer](#calendar-invitations) to the invitation on its way to its organizer; the same `answer_id` again answers that send, nothing sent twice; 400 `invalid_argument` when it takes none. Not open to API tokens |
 | `GET /drafts/{ref}/findings` | | 200 `{findings}`: the checks of the draft as stored |
 | `GET /drafts/{ref}` | | 200 the draft's fields, `lossy`, `parts`, `inline`, `send`, `scheduled` |
 | `GET /drafts/find?account=&compose_id=` | | 200 `{ref, parts, inline}` of the newest version; 404 `not_found` |
@@ -2150,7 +2167,9 @@ a failure too, with the app's code `password_missing`.
     "organizer": { "name": "Ana", "address": "ana@example.org", "answer": null },  // or null
     "people": [ { "name": "", "address": "bo@example.org", "answer": "accepted" } ],  // the first 50
     "people_count": 1,
-    "cancelled": false
+    "cancelled": false,
+    "answers_as": "me@example.org",               // the identity an answer goes from; null when it takes none
+    "answered": null                              // what that identity answered, as the sender had it
   }
   ```
 - `headers` is what mailroom-core parsed from From, the List-* fields, Authentication-Results,

@@ -25,6 +25,7 @@ from starlette.exceptions import HTTPException
 
 from mailroom.api.deps import Context, CurrentUser
 from mailroom.api.routes.mail._shared import (
+    _COMPOSE_ID,
     _PART,
     BatchRef,
     MailAddress,
@@ -58,7 +59,6 @@ _MAX_ADDRESS: Final = 1024
 _MAX_NAME: Final = 1024
 _MAX_FILE_NAME: Final = 200
 """As much of a name as a message carries."""
-_COMPOSE_ID: Final = r"^[A-Za-z0-9_-]{1,64}$"
 _UPLOAD_TYPE: Final = "application/octet-stream"
 _MAX_CONTENT_ID: Final = 250
 _PLAIN_TEXT_BODY: Final = MAX_HTML_BYTES + 64 * 1024

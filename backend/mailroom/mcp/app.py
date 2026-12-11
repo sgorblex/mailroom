@@ -174,11 +174,11 @@ def instructions(groups: Sequence[ToolGroup]) -> str:
         )
     if sends:
         parts.append(
-            "message_send, message_reply, message_forward and draft_send send only as far as the "
-            "account's send mode lets an agent (accounts_list gives it, and the identities to "
-            "send as): the answer says whether the message was sent or only saved as a draft, "
-            "and to whom. Never send the same message twice: an answer that says it is not "
-            "confirmed means it may have been delivered."
+            "message_send, message_reply, message_forward, invite_answer and draft_send send only "
+            "as far as the account's send mode lets an agent (accounts_list gives it, and the "
+            "identities to send as): the answer says whether the message was sent or only saved as "
+            "a draft, and to whom. Never send the same message twice: an answer that says it is "
+            "not confirmed means it may have been delivered."
         )
     if (drafts or sends) and reads:
         parts.append(

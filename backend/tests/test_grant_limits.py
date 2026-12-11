@@ -238,6 +238,7 @@ BY_REF: list[tuple[str, dict[str, Any]]] = [
     ),
     ("message_reply", {"ref": HOME, "text": "t"}),
     ("message_forward", {"ref": HOME, "to": ["a@example.org"]}),
+    ("invite_answer", {"ref": HOME, "answer": "accepted"}),
 ]
 
 

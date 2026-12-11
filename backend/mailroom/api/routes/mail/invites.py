@@ -1,16 +1,20 @@
-"""Calendar invitations that come by mail, as a message's read shows them."""
+"""Calendar invitations that come by mail, as a message's read shows them, and the user's answer
+to one."""
 
 from __future__ import annotations
 
 from datetime import datetime
-from typing import TYPE_CHECKING, Final, Literal
+from typing import TYPE_CHECKING, Annotated, Final, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
+from mailroom.api.deps import Context, CurrentUser
+from mailroom.api.routes.mail._shared import _COMPOSE_ID, Ref, mail_router
+from mailroom.mail import service
 from mailroom_core.mail import moment_in
 
 if TYPE_CHECKING:
-    from mailroom_core.mail import Invite, InviteMoment, InvitePerson
+    from mailroom_core.mail import Invite, InviteMoment, InvitePerson, Mailbox
 
 MAX_PEOPLE: Final = 50
 """Invited people a read lists."""
@@ -59,11 +63,18 @@ class InviteInfo(BaseModel):
     """The first ``MAX_PEOPLE`` invited."""
     people_count: int
     cancelled: bool
+    answers_as: str | None
+    """The identity ``POST …/invite/answer`` would answer from; null when it takes no answer."""
+    answered: Literal["accepted", "tentative", "declined"] | None
+    """What that identity answered, as the sender had it: not an answer sent since."""
 
     @classmethod
-    def of(cls, invite: Invite, zone: str) -> InviteInfo:
-        """``invite`` for a reader in the time zone ``zone``."""
+    def of(cls, invite: Invite, me: Mailbox | None, zone: str) -> InviteInfo:
+        """``invite`` for a reader in the time zone ``zone`` who answers as ``me``."""
         repeats = invite.repeats
+        mine = None
+        if me is not None:
+            mine = next((p for p in invite.people if p.address.lower() == me.address), None)
         end = invite.last_day if invite.all_day else invite.end
         return cls(
             method=invite.method,
@@ -80,4 +91,27 @@ class InviteInfo(BaseModel):
             people=[Person.of(person) for person in invite.people[:MAX_PEOPLE]],
             people_count=len(invite.people),
             cancelled=invite.cancelled,
+            answers_as=None if me is None else me.address,
+            answered=None if mine is None else mine.answer,
         )
+
+
+class AnswerRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    answer: Literal["accepted", "tentative", "declined"]
+    answer_id: Annotated[str, Field(pattern=_COMPOSE_ID)]
+
+
+class AnswerAccepted(BaseModel):
+    send_id: str
+
+
+@mail_router.post("/messages/{ref}/invite/answer", status_code=202)
+def answer_invite(
+    ref: Ref, request: AnswerRequest, ctx: Context, user: CurrentUser
+) -> AnswerAccepted:
+    """The user's answer, sent by mail to the event's organizer; the send is followed as any
+    other. ``answer_id`` is the click's: the same one again answers the send it made."""
+    send = service.answer_invite(ctx, user.id, ref, request.answer, request.answer_id)
+    return AnswerAccepted(send_id=send.send_id)

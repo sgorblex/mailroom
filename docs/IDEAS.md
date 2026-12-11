@@ -24,3 +24,7 @@ Exploratory, not scoped, not scheduled, no maturity. Promote to [`TODO.md`](TODO
     worth asking only if many users have such accounts.
   - **Device flow** (RFC 8628) — for the command-line tools, where no browser can return to
     Mailroom; Microsoft offers it for IMAP, Google not for mail.
+- **More with calendar invitations** — today one is shown and answered by mail, and nothing is
+  kept. A calendar could follow: the events accepted in one place, an invitation that clashes
+  with another pointed out, an event added to an outside calendar (CalDAV), and invitations
+  written in the composer.

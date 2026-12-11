@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from mailroom_core.render import Address, PartInfo
 
 _NO_STORE: Final = "private, no-store"
+_COMPOSE_ID: Final = r"^[A-Za-z0-9_-]{1,64}$"
 _PART: Final = r"^\d+(\.\d+)*$"
 
 

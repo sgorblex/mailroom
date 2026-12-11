@@ -1,16 +1,29 @@
-"""Calendar invitations read from mail (``mail.invites``): the senders' own forms, and nonsense."""
+"""Calendar invitations read from mail (``mail.invites``), the senders' own forms and nonsense, and
+their answers (``mail.invite_answer``)."""
 
 from datetime import UTC, date, datetime
+from email import message_from_bytes, policy
+from typing import Any
 
 import pytest
 
+from mailroom_core.config import AccountConfig
 from mailroom_core.mail import (
+    Addressed,
+    Answer,
     Invite,
     InvitePerson,
+    Mailbox,
+    MailError,
+    MessageInput,
+    MessageRef,
+    Original,
     Repeats,
+    compose,
+    invite_answer,
     parse_invite,
 )
-from mailroom_core.mail.invites import invite_text
+from mailroom_core.mail.invites import answering_identity, invite_text
 
 OUTLOOK_ZONE = """BEGIN:VTIMEZONE
 TZID:W. Europe Standard Time
@@ -210,3 +223,132 @@ def test_reads_no_further_than_components_nested_too_deep() -> None:
     assert found.summary == "Planning"
     after = event + "END:VEVENT\n" + "BEGIN:X\n" * 3 + "END:X\n" * 3 + "BEGIN:VEVENT\nEND:VEVENT\n"
     assert parse_invite(after) is not None
+
+
+ACCOUNT = AccountConfig.model_validate(
+    {
+        "id": 1,
+        "login": "bo@example.org",
+        "send_mode": "direct",
+        "auth": {"type": "password"},
+        "imap": {"host": "imap.example.org", "port": 993, "tls": "implicit"},
+        "smtp": {"host": "smtp.example.org", "port": 465, "tls": "implicit"},
+        "identities": [
+            {"address": "me@example.org", "name": "Me", "default": True},
+            {"address": "bo@example.org", "name": 'Bo "B" R'},
+        ],
+    }
+)
+ORIGINAL = Original(
+    ref=MessageRef(1, "INBOX", 1, 1),
+    message_id="<inv@example.org>",
+    subject="Invitation",
+    addressed=Addressed(to=("bo@example.org",)),
+)
+ASKED = (
+    "SEQUENCE:3\nSUMMARY:Planning\\, part 1\nDTSTART;TZID=Europe/Rome:20261214T100000\n"
+    "ORGANIZER;CN=Ana:mailto:ana@example.org\n"
+    "ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:Bo@Example.org"
+)
+
+
+def answered(event: str, answer: Answer = "accepted", **more: Any) -> tuple[MessageInput, str]:
+    """The message answering `event`, and its calendar part's lines unfolded."""
+    at = datetime(2026, 12, 10, 8, tzinfo=UTC)
+    message = invite_answer(ACCOUNT, ORIGINAL, read(event), answer, at=at, **more)
+    assert message.calendar is not None
+    return message, message.calendar.content.replace("\r\n ", "")
+
+
+def test_an_answer_goes_to_the_organizer_from_the_identity_invited() -> None:
+    message, calendar = answered(ASKED, comment="See you,\nBo")
+    assert message.sender == Mailbox("bo@example.org", 'Bo "B" R')
+    assert message.to == (Mailbox("ana@example.org", "Ana"),)
+    assert message.subject == "Accepted: Planning, part 1"
+    assert message.text == (
+        'Bo "B" R accepted this invitation.\n\nPlanning, part 1\n\nSee you,\nBo\n'
+    )
+    assert message.in_reply_to == "<inv@example.org>"
+    assert calendar.split("\r\n") == [
+        "BEGIN:VCALENDAR",
+        "PRODID:-//Mailroom//Mailroom//EN",
+        "VERSION:2.0",
+        "METHOD:REPLY",
+        "BEGIN:VEVENT",
+        "UID:e1@example.org",
+        "DTSTAMP:20261210T080000Z",
+        "SEQUENCE:3",
+        "DTSTART:20261214T090000Z",
+        'ORGANIZER;CN="Ana":mailto:ana@example.org',
+        'ATTENDEE;PARTSTAT=ACCEPTED;CN="Bo B R":mailto:Bo@Example.org',
+        "SUMMARY:Planning\\, part 1",
+        "COMMENT:See you\\,\\nBo",
+        "END:VEVENT",
+        "END:VCALENDAR",
+        "",
+    ]
+
+
+def test_an_answer_reads_back_and_its_lines_are_folded() -> None:
+    title = "\u00e8" * 120
+    message, _ = answered(ASKED.replace("Planning", title), "declined")
+    assert message.calendar is not None
+    assert max(len(line.encode()) for line in message.calendar.content.split("\r\n")) <= 75
+    back = parse_invite(message.calendar.content)
+    assert back is not None
+    assert (back.method, back.summary) == ("reply", f"{title}, part 1")
+    assert [p.answer for p in back.people] == ["declined"]
+
+
+def test_an_answer_names_the_one_date_it_is_about() -> None:
+    _, calendar = answered(f"{ASKED}\nRECURRENCE-ID;TZID=Europe/Rome:20261214T100000", "tentative")
+    assert "\r\nRECURRENCE-ID:20261214T090000Z\r\n" in calendar
+    _, days = answered(
+        "DTSTART;VALUE=DATE:20261224\nRECURRENCE-ID;VALUE=DATE:20261224\n"
+        "ORGANIZER:mailto:ana@example.org"
+    )
+    assert "\r\nRECURRENCE-ID;VALUE=DATE:20261224\r\n" in days
+
+
+def test_one_not_listed_answers_as_the_identity_the_message_was_sent_to() -> None:
+    message, calendar = answered("ORGANIZER:mailto:ana@example.org")
+    assert message.sender.address == "bo@example.org"
+    assert "mailto:bo@example.org" in calendar
+    assert message.subject == "Accepted: Invitation"
+
+
+@pytest.mark.parametrize(
+    ("method", "event"),
+    [
+        ("CANCEL", ASKED),
+        ("PUBLISH", ASKED),
+        ("REPLY", ASKED),
+        ("REQUEST", f"{ASKED}\nSTATUS:CANCELLED"),
+        ("REQUEST", "SUMMARY:No organizer"),
+        ("REQUEST", "ORGANIZER:mailto:not an address@x"),
+        ("REQUEST", "ORGANIZER:mailto:ana@example.org%0D%0ABcc: x@example.org"),
+        # The account organizes it itself.
+        ("REQUEST", "ORGANIZER:mailto:ME@example.org"),
+        # An answer would be taken for the whole series.
+        ("REQUEST", f"{ASKED}\nRECURRENCE-ID;TZID=Nowhere:20261214T100000"),
+    ],
+)
+def test_what_takes_no_answer_is_refused(method: str, event: str) -> None:
+    invite = read(event, method=method)
+    assert answering_identity(ACCOUNT, invite, ORIGINAL.addressed) is None
+    with pytest.raises(MailError, match="takes no answer"):
+        invite_answer(ACCOUNT, ORIGINAL, invite, "accepted")
+
+
+def test_an_answer_is_composed_as_an_alternative_calendars_read() -> None:
+    message, _ = answered(ASKED)
+    sent = message_from_bytes(compose(message).wire, policy=policy.default)
+    assert sent.get_content_type() == "multipart/alternative"
+    text, calendar = sent.iter_parts()
+    assert text.get_content_type() == "text/plain"
+    assert calendar.get_content_type() == "text/calendar"
+    assert calendar["Content-Type"].params["method"] == "REPLY"
+    assert calendar.get_content_disposition() is None
+    content = calendar.get_payload(decode=True)
+    assert message.calendar is not None
+    assert content == message.calendar.content.encode()
