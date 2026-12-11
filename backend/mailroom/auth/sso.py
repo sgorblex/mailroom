@@ -428,6 +428,12 @@ def provider_identities(db: Session, sso: Sso, user_id: int) -> list[ExternalIde
     return [identity for identity in user_identities(db, user_id) if is_from(sso, identity)]
 
 
+def users_signing_in_with(db: Session, sso: Sso) -> frozenset[int]:
+    """The users with a sign-in linked from the configured provider."""
+    identities = db.scalars(select(ExternalIdentity))
+    return frozenset(each.user_id for each in identities if is_from(sso, each))
+
+
 def unlink(db: Session, user_id: int, identity_id: int) -> bool:
     """Remove one of ``user_id``'s linked sign-ins; ``False`` when they have no such one."""
     removed = db.execute(

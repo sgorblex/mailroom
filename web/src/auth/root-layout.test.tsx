@@ -397,7 +397,7 @@ describe('RootLayout', () => {
     expect(screen.getByRole('menuitem', { name: 'Sign out' })).not.toHaveAttribute('aria-disabled')
   })
 
-  it("lists the phone's other pages under More, Users to an admin, and marks More on one of them", async () => {
+  it("lists the phone's other pages under More, Admin to an admin, and marks More on one of them", async () => {
     stubApi(true, ['mail'], null, false, { admin: true })
     renderApp('/settings/accounts')
 
@@ -409,7 +409,7 @@ describe('RootLayout', () => {
     expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
       'Accounts',
       'Activity',
-      'Users',
+      'Admin',
       'Settings',
       'API status',
       'Sign out',

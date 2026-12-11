@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Feature } from '@/api/auth.ts'
 import { expectNoAxeViolations } from '@/test/axe.ts'
-import { ALICE, renderSettings } from '@/test/settings-app.tsx'
+import { renderSettings } from '@/test/settings-app.tsx'
 
 const ACCOUNTS = [
   { id: 1, name: 'work' },
@@ -110,32 +110,32 @@ describe('The settings search', () => {
 
   it('moves through the results with the arrows, opens the one chosen, and clears with Escape', async () => {
     stubApi()
-    const router = renderSettings('/settings/general', { user: { ...ALICE, is_admin: true } })
+    const router = renderSettings('/settings/general')
     const search = await box()
-    await userEvent.type(search, 'sessions')
-    expect(results()).toEqual(['Sessions Security', 'Instance Instance'])
+    await userEvent.type(search, 'senders')
+    expect(results()).toEqual(['Remote images Reading', 'Read as text Reading'])
     expect(search).toHaveAttribute('aria-expanded', 'true')
     // The first is what Enter opens, and is shown so.
-    expect(screen.getByRole('option', { name: 'Sessions Security' })).toHaveAttribute('aria-selected', 'true')
-    expect(search).toHaveAttribute('aria-activedescendant', screen.getByRole('option', { name: 'Sessions Security' }).id)
+    expect(screen.getByRole('option', { name: 'Remote images Reading' })).toHaveAttribute('aria-selected', 'true')
+    expect(search).toHaveAttribute('aria-activedescendant', screen.getByRole('option', { name: 'Remote images Reading' }).id)
 
     await userEvent.keyboard('{ArrowDown}')
-    expect(screen.getByRole('option', { name: 'Instance Instance' })).toHaveAttribute('aria-selected', 'true')
-    expect(search).toHaveAttribute('aria-activedescendant', screen.getByRole('option', { name: 'Instance Instance' }).id)
+    expect(screen.getByRole('option', { name: 'Read as text Reading' })).toHaveAttribute('aria-selected', 'true')
+    expect(search).toHaveAttribute('aria-activedescendant', screen.getByRole('option', { name: 'Read as text Reading' }).id)
     await userEvent.keyboard('{ArrowDown}')
-    expect(screen.getByRole('option', { name: 'Sessions Security' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('option', { name: 'Remote images Reading' })).toHaveAttribute('aria-selected', 'true')
 
     await userEvent.keyboard('{Escape}')
     expect(search).toHaveValue('')
     expect(screen.queryByRole('listbox', { name: 'Settings found' })).not.toBeInTheDocument()
     expect(within(menu()).getByRole('link', { name: 'Security' })).toBeInTheDocument()
 
-    await userEvent.type(search, 'sessions')
+    await userEvent.type(search, 'senders')
     await userEvent.keyboard('{ArrowUp}{Enter}')
     await vi.waitFor(() => {
-      expect(router.state.location.pathname).toBe('/settings/instance')
+      expect(router.state.location.pathname).toBe('/settings/reading')
     })
-    expect(router.state.location.hash).toBe('instance')
+    expect(router.state.location.hash).toBe('text-senders')
   })
 
   it('says when nothing matches', async () => {
@@ -151,12 +151,12 @@ describe('The settings search', () => {
   })
 
   it.each([
-    { query: 'undo', features: ['filters'] as Feature[], admin: false },
-    { query: 'retention', features: undefined, admin: false },
-    { query: 'run filters', features: ['mail'] as Feature[], admin: false },
-  ])('finds only what is offered ("$query", $features, admin: $admin)', async ({ query, features, admin }) => {
+    { query: 'undo', features: ['filters'] as Feature[] },
+    { query: 'retention', features: undefined },
+    { query: 'run filters', features: ['mail'] as Feature[] },
+  ])('finds only what is offered ("$query", $features)', async ({ query, features }) => {
     stubApi()
-    renderSettings('/settings/general', { features, user: { ...ALICE, is_admin: admin } })
+    renderSettings('/settings/general', { features })
     await userEvent.type(await box(), query)
     expect(screen.getByText('No setting matches.')).toBeInTheDocument()
   })
@@ -184,13 +184,6 @@ describe('The settings search', () => {
       })
     },
   )
-
-  it('finds the instance settings for an admin', async () => {
-    stubApi()
-    renderSettings('/settings/general', { user: { ...ALICE, is_admin: true } })
-    await userEvent.type(await box(), 'retention')
-    expect(results()).toEqual(['Instance Instance'])
-  })
 
   it('offers an account section for each account, and opens it on that account', async () => {
     stubApi(ACCOUNTS)
