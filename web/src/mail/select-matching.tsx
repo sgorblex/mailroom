@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactElement, type SubmitEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useQueryClient } from '@tanstack/react-query'
 import type { TFunction } from 'i18next'
 
 import type { AccountId } from '@/api/accounts.ts'
@@ -10,8 +11,9 @@ import { Button } from '@/components/ui/button.tsx'
 import { Dialog } from '@/components/ui/dialog.tsx'
 import { useUnmountSignal } from '@/lib/use-unmount-signal.ts'
 
-import { Buttons } from './folder-dialogs.tsx'
+import { Buttons } from './dialog-buttons.tsx'
 import { MAIL_NS } from './i18n.ts'
+import { noteQuickViewError } from './quick-views.ts'
 import { useToast } from './toast-context.ts'
 import { folderName, mailCodeMessage, mailErrorMessage } from './messages.ts'
 import { DoneMessage } from './toolbar.tsx'
@@ -24,6 +26,7 @@ import { failureKey, useTriage, type Failure, type Matching, type MatchingAction
  */
 export function SelectMatching({ loaded, held, scope }: { loaded: number; held: readonly Target[]; scope: MatchScope }): ReactElement {
   const { t } = useTranslation(MAIL_NS)
+  const queryClient = useQueryClient()
   const { matching, select, selectMatching, clearSelection } = useTriage()
   const [total, setTotal] = useState<number | 'counting' | 'failed'>('counting')
 
@@ -33,8 +36,9 @@ export function SelectMatching({ loaded, held, scope }: { loaded: number; held: 
       (answer) => {
         setTotal(answer.total)
       },
-      () => {
+      (error: unknown) => {
         if (!controller.signal.aborted) {
+          noteQuickViewError(queryClient, error)
           setTotal('failed')
         }
       },
@@ -42,7 +46,7 @@ export function SelectMatching({ loaded, held, scope }: { loaded: number; held: 
     return () => {
       controller.abort()
     }
-  }, [scope])
+  }, [scope, queryClient])
 
   return (
     <div role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-muted px-3 py-2 text-sm">
@@ -135,8 +139,9 @@ type BulkState =
 function BulkDialog({ matching, action }: { matching: Matching; action: MatchingAction }): ReactElement {
   const { t } = useTranslation(MAIL_NS)
   const accountName = useAccountName()
+  const queryClient = useQueryClient()
   const { bulkDone, setBulk } = useTriage()
-  const toast = useToast()
+  const { show } = useToast()
   const unmountSignal = useUnmountSignal()
   const [state, setState] = useState<BulkState>({ kind: 'counting' })
   const [done, setDone] = useState(0)
@@ -157,14 +162,21 @@ function BulkDialog({ matching, action }: { matching: Matching; action: Matching
       },
       (error: unknown) => {
         if (!controller.signal.aborted) {
-          setState({ kind: 'ended', stopped: false, message: mailErrorMessage(t, error, t('matching.countFailed')) })
+          const message = mailErrorMessage(t, error, t('matching.countFailed'))
+          if (noteQuickViewError(queryClient, error)) {
+            // The list is another now, and the selection goes with it: this dialog too.
+            show({ message, tone: 'error' })
+            setBulk(null)
+          } else {
+            setState({ kind: 'ended', stopped: false, message })
+          }
         }
       },
     )
     return () => {
       controller.abort()
     }
-  }, [scope, action, t])
+  }, [scope, action, t, queryClient, show, setBulk])
 
   // Read through a call: the loop sets it to false before awaiting what Stop changes.
   const stopAsked = (): boolean => stop.current
@@ -204,6 +216,11 @@ function BulkDialog({ matching, action }: { matching: Matching; action: Matching
         if (signal.aborted) {
           return
         }
+        if (noteQuickViewError(queryClient, error)) {
+          show({ message: mailErrorMessage(t, error, t('triage.failed')), tone: 'error' })
+          close()
+          return
+        }
         const code = error instanceof ApiRequestError ? error.code : undefined
         const now = error instanceof ApiRequestError ? error.field('matching') : undefined
         if (code === 'count_changed' && typeof now === 'number') {
@@ -240,7 +257,7 @@ function BulkDialog({ matching, action }: { matching: Matching; action: Matching
     }
     const unique = [...new Map(failed.map((failure) => [failureKey(failure), failure])).values()]
     if (remaining === 0 && unique.length === 0) {
-      toast.show({ message: <DoneMessage action={action} count={doneRef.current} /> })
+      show({ message: <DoneMessage action={action} count={doneRef.current} /> })
       close()
       return
     }

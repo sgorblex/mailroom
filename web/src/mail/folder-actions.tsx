@@ -22,7 +22,7 @@ import {
 } from './folder-tree.ts'
 import { MAIL_NS } from './i18n.ts'
 import { MARK_READ_CONFIRM_ABOVE, markReadError, markScopeRead, markReadScope, type MarkReadOutcome, type MarkReadScope } from './mark-folder-read.ts'
-import { DEFAULT_FILTERS_KEY, NOTIFICATIONS_KEY, VIEWS_KEY } from './queries.ts'
+import { QUICK_VIEWS_KEY, NOTIFICATIONS_KEY, VIEWS_KEY } from './queries.ts'
 import { forgetStoredSubfolders, renameStoredSubfolders } from './subfolder-view.ts'
 import { isSameFolder, useTriage } from './triage-context.ts'
 
@@ -81,8 +81,8 @@ export function useFolderActions({
 
   function done(result: FolderDone): void {
     setDialog(null)
-    // A default filter changes no folder.
-    if (result.kind !== 'defaultFilter') {
+    // A default quick view changes no folder.
+    if (result.kind !== 'defaultQuickView') {
       retry()
     }
     const show = (path: string | null): void => {
@@ -100,10 +100,10 @@ export function useFolderActions({
         const { answer } = result
         onReveal?.(answer.path)
         renameStoredSubfolders(accountId, answer.folder, answer.path, delimiter)
-        // The server moved the desktop-notification choice, the views and the default filters along with the folder.
+        // The server moved the desktop-notification choice, the views and the quick views along with the folder.
         void queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_KEY })
         void queryClient.invalidateQueries({ queryKey: VIEWS_KEY })
-        void queryClient.invalidateQueries({ queryKey: DEFAULT_FILTERS_KEY })
+        void queryClient.invalidateQueries({ queryKey: QUICK_VIEWS_KEY })
         if (folder !== null && isWithin(folder, answer.folder, delimiter)) {
           show(renamedPath(folder, answer.folder, answer.path, delimiter))
         }
@@ -129,7 +129,7 @@ export function useFolderActions({
         forgetStoredSubfolders(accountId, result.path, delimiter)
         void queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_KEY })
         void queryClient.invalidateQueries({ queryKey: VIEWS_KEY })
-        void queryClient.invalidateQueries({ queryKey: DEFAULT_FILTERS_KEY })
+        void queryClient.invalidateQueries({ queryKey: QUICK_VIEWS_KEY })
         if (folder !== null && isSameFolder(folder, result.path)) {
           show(null)
         }
@@ -139,9 +139,12 @@ export function useFolderActions({
         folderMarkedRead(accountId, result.outcome.done)
         onNotice(markedReadNotice(result.scope, result.outcome))
         break
-      case 'defaultFilter':
+      case 'defaultQuickView':
         onNotice({
-          text: result.line === null ? t('defaultFilter.cleared', { name: result.path }) : t('defaultFilter.set', { name: result.path }),
+          text:
+            result.name === null
+              ? t('quickViews.defaultCleared', { name: result.path })
+              : t('quickViews.defaultSet', { name: result.path, quickView: result.name }),
           alert: false,
         })
         break
@@ -218,7 +221,7 @@ const REFUSALS = {
 /**
  * A folder's menu, as its ⋯ button and the command palette list it: mark all as read (the folder,
  * with its subfolders or both, the user's choice first), list it with its subfolders, its default
- * filter, a new subfolder, rename or move, delete; each disabled with the reason where the server would refuse it.
+ * quick view, a new subfolder, rename or move, delete; each disabled with the reason where the server would refuse it.
  */
 export function folderMenuItems(
   t: TFunction,
@@ -283,18 +286,18 @@ export function folderMenuItems(
       : markReadSubfolders
         ? [markRead(true, t('folderActions.markReadSubtree')), markRead(false, t('folderActions.markReadFolderOnly'))]
         : [markRead(false, t('folderActions.markReadFolderOnly')), markRead(true, t('folderActions.markReadSubtree'))]
-  const defaultFilter: MenuItem = {
-    id: 'defaultFilter',
-    label: t('defaultFilter.menu'),
+  const defaultQuickView: MenuItem = {
+    id: 'defaultQuickView',
+    label: t('quickViews.defaultMenu'),
     icon: <ListFilter aria-hidden="true" />,
     onSelect: () => {
-      onAction({ kind: 'defaultFilter', folder })
+      onAction({ kind: 'defaultQuickView', folder })
     },
   }
   return [
     ...markReadItems,
     ...(hasListedSubfolders(node) ? [include] : []),
-    ...(folder.selectable ? [defaultFilter] : []),
+    ...(folder.selectable ? [defaultQuickView] : []),
     // A server without a hierarchy has no subfolders.
     ...(hierarchy ? [subfolder] : []),
     {

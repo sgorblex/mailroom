@@ -17,7 +17,7 @@ import { SearchBox } from './search-box.tsx'
 import { SearchHelpDialog } from './search-help.tsx'
 import { SearchInDialog } from './search-in.tsx'
 import { ALL_MAIL, searchedIn, sourcesLabel, type SearchScope } from './search-scope.ts'
-import { UseAsDefaultFilter } from './default-filter.tsx'
+import { SaveAsQuickView } from './quick-views-bar.tsx'
 import { listQuery, type QuickFilter } from './route-search.ts'
 import { MAIL_NS } from './i18n.ts'
 import { builtInViewName } from './views.ts'
@@ -215,7 +215,7 @@ export function SearchForm({
     }
     void navigate({
       to: '/mail',
-      search: (previous) => ({ account: previous.account, folder: previous.folder, sub: previous.sub, view: previous.view, q }),
+      search: (previous) => ({ account: previous.account, folder: previous.folder, sub: previous.sub, view: previous.view, quick: previous.quick, q }),
     })
   }
 
@@ -410,14 +410,14 @@ export function SearchForm({
             className={filters ? undefined : 'ml-auto'}
           />
         )}
-        {query !== undefined && <UseAsDefaultFilter accountId={accountId} folder={folder} query={listQuery(accountId, folder, query, only) ?? query} />}
+        {query !== undefined && <SaveAsQuickView accountId={accountId} folder={folder} query={listQuery(accountId, folder, query, only) ?? query} />}
         {query !== undefined && (
           <Button
             type="button"
             variant="ghost"
             size="xs"
             onClick={() => {
-              void navigate({ to: '/mail', search: (previous) => ({ account: accountId, folder, sub: previous.sub, view: previous.view }) })
+              void navigate({ to: '/mail', search: (previous) => ({ account: accountId, folder, sub: previous.sub, view: previous.view, quick: previous.quick }) })
             }}
           >
             {t('search.clear')}

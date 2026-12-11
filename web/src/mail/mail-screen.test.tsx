@@ -314,7 +314,7 @@ describe('MailScreen', () => {
 
   it('reads a list ahead only when an account is known, and never shows a wrong guess', async () => {
     window.localStorage.setItem('mailroom.ui.mail.account', '99')
-    // The accounts come once the default filters have: the list is read ahead under them.
+    // The accounts come once the quick views have: the list is read ahead with its default.
     let accountsIn = (): void => undefined
     const accountsHeld = new Promise<void>((resolve) => {
       accountsIn = resolve

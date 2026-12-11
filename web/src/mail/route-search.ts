@@ -5,14 +5,17 @@ import { isBuiltInView, MAX_VIEW_FOLDERS, SEARCH_FLAG_FIELDS, SEARCH_TEXT_FIELDS
 export const QUICK_FILTERS = ['unread', 'flagged', 'has_attachment'] as const
 export type QuickFilter = (typeof QUICK_FILTERS)[number]
 
+/** A quick view chosen above the list, by its id; `all`, none of them where the list has a default. */
+export type QuickChoice = number | 'all'
+
 /**
  * Where the mail screen is, kept in the URL so a reload or a shared link lands in the same place:
  * the account and folder shown, whether with its subfolders (`sub`; absent, as this browser last
  * listed it), the open message (its ref) and, when it was opened as a conversation's row, that
  * row's ref (`thread`), a search or a view (`view`) in place of the folder, or a search over the view it was
  * started from, the
- * quick filters narrowing a folder or a search (`only`), the default filter of the folder or view
- * set aside for this visit (`unfiltered`), the Snoozed or Scheduled list open over
+ * quick filters narrowing a folder or a search (`only`), the quick view chosen for
+ * this visit (`quick`; absent, the list's default), the Snoozed or Scheduled list open over
  * it (`list`), and the composer: `compose-session.ts` says what `compose` holds.
  * Kept out of the screen's own chunk: the router validates it before the screen loads.
  */
@@ -25,7 +28,7 @@ export interface MailSearch {
   q?: SearchQuery
   view?: ViewKey
   only?: QuickFilter[]
-  unfiltered?: true
+  quick?: QuickChoice
   list?: MailList
   compose?: string
 }
@@ -198,8 +201,10 @@ export function validateMailSearch(raw: Record<string, unknown>): MailSearch {
   if (only !== undefined) {
     search.only = only
   }
-  if (raw['unfiltered'] === true) {
-    search.unfiltered = true
+  // `unfiltered`: a URL kept from when a list had a default filter, set aside.
+  const quick = raw['quick'] === 'all' || raw['unfiltered'] === true ? 'all' : positiveId(raw['quick'])
+  if (quick !== undefined) {
+    search.quick = quick
   }
   if (list !== undefined) {
     search.list = list

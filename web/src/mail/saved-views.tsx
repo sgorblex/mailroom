@@ -18,7 +18,6 @@ import {
   foldersUnread,
   isBuiltInView,
   isRoleView,
-  MAX_VIEW_FOLDERS,
   ROLE_VIEWS,
   renameView,
   reorderViews,
@@ -41,27 +40,25 @@ import { Input } from '@/components/ui/input.tsx'
 import { Menu, type MenuItem } from '@/components/ui/menu.tsx'
 import { cn } from '@/lib/utils.ts'
 
-import { DefaultFilterDialog } from './default-filter.tsx'
-import { criteriaProblem, filterOf } from './default-filters.ts'
-import { Buttons } from './folder-dialogs.tsx'
-import { folderTree, type FolderNode } from './folder-tree.ts'
+import { Buttons } from './dialog-buttons.tsx'
+import { FolderSourcesField } from './folder-sources.tsx'
 import { MAIL_NS } from './i18n.ts'
 import { mailErrorMessage } from './messages.ts'
+import { DefaultQuickViewDialog } from './quick-view-dialogs.tsx'
+import { criteriaProblem } from './quick-views.ts'
 import {
   ALL_MESSAGES_KEY,
-  DEFAULT_FILTERS_KEY,
-  defaultFiltersQuery,
   firstPageQuery,
   foldersUnreadKey,
   indexStatusKey,
   messagesKey,
+  QUICK_VIEWS_KEY,
   useListedFolders,
   VIEWS_KEY,
   viewsQuery,
 } from './queries.ts'
 import { ALL_INBOXES_ICON, ROLE_ICONS } from './role-icons.ts'
-import { isSameFolder, useAccountFolders } from './triage-context.ts'
-import { builtInViewName, overlappingFolders, savableSearch, viewUnread, type CountedOnce, type ShownView } from './views.ts'
+import { builtInViewName, namesFolder, overlappingFolders, savableSearch, viewUnread, type CountedOnce, type ShownView } from './views.ts'
 
 /** As the server keeps them: a name of 1-100 characters, trimmed. */
 const MAX_VIEW_NAME = 100
@@ -96,7 +93,7 @@ type ViewDialog =
   | { kind: 'edit'; view: SavedView }
   | { kind: 'rename'; view: SavedView }
   | { kind: 'delete'; view: SavedView }
-  | { kind: 'defaultFilter'; view: SavedView }
+  | { kind: 'defaultQuickView'; view: SavedView }
 
 /**
  * The sidebar's views: the built-in views the user shows (*All inboxes*, then those by role, chosen
@@ -302,7 +299,7 @@ export function SavedViewActions({
 
 /**
  * A saved view's actions, as its menu and the command palette run them: edit a view of folders
- * (its name and folders, and the search it keeps in them) or rename a search, its default filter,
+ * (its name and folders, and the search it keeps in them) or rename a search, its default quick view,
  * move it up or down, delete it; `newView` makes a view of folders. `dialogs` renders the one open; what each did goes to `onNotice` (`null` as the next
  * starts). Deleting the view shown (`current`) goes to `accountId`'s inbox.
  */
@@ -321,7 +318,6 @@ function useViewActions({
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const views = useQuery(viewsQuery())
-  const defaults = useQuery(defaultFiltersQuery())
   const [dialog, setDialog] = useState<ViewDialog | null>(null)
   const saved = views.data ?? []
   const open = (next: ViewDialog): void => {
@@ -369,11 +365,11 @@ function useViewActions({
           },
     ]
     items.push({
-      id: 'defaultFilter',
-      label: t('defaultFilter.menu'),
+      id: 'defaultQuickView',
+      label: t('quickViews.defaultMenu'),
       icon: <ListFilter aria-hidden="true" />,
       onSelect: () => {
-        open({ kind: 'defaultFilter', view })
+        open({ kind: 'defaultQuickView', view })
       },
     })
     if (at > 0) {
@@ -402,8 +398,8 @@ function useViewActions({
       return
     }
     queryClient.setQueryData<SavedView[]>(VIEWS_KEY, (old) => old?.filter((each) => each.id !== view.id))
-    // Its default filter went with it.
-    void queryClient.invalidateQueries({ queryKey: DEFAULT_FILTERS_KEY })
+    // Its default, and the quick views offered above it only, went with it.
+    void queryClient.invalidateQueries({ queryKey: QUICK_VIEWS_KEY })
     onNotice({ text: t('views.deleted', { name: view.name }), alert: false })
     if (current === view.id) {
       void navigate({ to: '/mail', search: { account: accountId } })
@@ -438,18 +434,18 @@ function useViewActions({
           }}
         />
       )}
-      {dialog?.kind === 'defaultFilter' && !defaults.isPending && (
-        <DefaultFilterDialog
-          target={{ view: dialog.view.id }}
+      {dialog?.kind === 'defaultQuickView' && (
+        <DefaultQuickViewDialog
+          place={{ view: dialog.view.id }}
           name={dialog.view.name}
-          current={filterOf(defaults.data, { view: dialog.view.id })?.query ?? null}
           onCancel={() => {
             setDialog(null)
           }}
-          onDone={(line) => {
+          onDone={(quickView) => {
             setDialog(null)
             const name = dialog.view.name
-            onNotice({ text: line === null ? t('defaultFilter.cleared', { name }) : t('defaultFilter.set', { name }), alert: false })
+            const text = quickView === null ? t('quickViews.defaultCleared', { name }) : t('quickViews.defaultSet', { name, quickView })
+            onNotice({ text, alert: false })
           }}
         />
       )}
@@ -718,13 +714,8 @@ function searchProblem(t: TFunction, line: string): string | null {
   return line.trim() === '' ? null : criteriaProblem(t, line, { scope: t('views.errors.searchScope'), text: t('views.errors.searchText') })
 }
 
-/** Whether `sources` names the folder `folder` of `account`. */
-function names(sources: readonly ViewSource[], account: AccountId, folder: string): boolean {
-  return sources.some((source) => source.account_id === account && isSameFolder(source.folder, folder))
-}
-
 function sameSources(a: readonly ViewSource[], b: readonly ViewSource[]): boolean {
-  return a.length === b.length && a.every((source) => names(b, source.account_id, source.folder))
+  return a.length === b.length && a.every((source) => namesFolder(b, source.account_id, source.folder))
 }
 
 /**
@@ -854,242 +845,6 @@ export function ViewFoldersDialog({
         </form>
       )}
     </ResponsiveDialog>
-  )
-}
-
-/**
- * Folders of any of the accounts, picked from each one's folder tree of checkboxes: one to
- * `MAX_VIEW_FOLDERS`, the count said under them. `everyFolder` offers an account's every folder
- * (`*`) as one choice, and every account's at once.
- */
-export function FolderSourcesField({
-  accounts,
-  legend,
-  chosen,
-  onChange,
-  everyFolder = false,
-  fullNote,
-}: {
-  accounts: Account[]
-  legend: string
-  chosen: readonly ViewSource[]
-  onChange: (sources: ViewSource[]) => void
-  everyFolder?: boolean
-  /** What the count says once no more can be checked: a view's own words by default. */
-  fullNote?: string
-}): ReactElement {
-  const { t } = useTranslation(MAIL_NS)
-  const id = useId()
-  const full = chosen.length >= MAX_VIEW_FOLDERS
-  const everyAccount = accounts.length > 0 && accounts.every((account) => names(chosen, account.id, ALL_FOLDERS))
-
-  function toggle(account: AccountId, folder: string, on: boolean): void {
-    if (on && folder === ALL_FOLDERS) {
-      // Every folder reads the account's named ones already: they go, and free their places.
-      onChange([...chosen.filter((source) => source.account_id !== account), { account_id: account, folder }])
-      return
-    }
-    onChange(
-      on
-        ? names(chosen, account, folder) || full
-          ? [...chosen]
-          : [...chosen, { account_id: account, folder }]
-        : chosen.filter((source) => !(source.account_id === account && isSameFolder(source.folder, folder))),
-    )
-  }
-
-  return (
-    <fieldset aria-describedby={`${id}-count`} className="flex min-h-0 min-w-0 flex-col gap-1">
-      <legend className="mb-1 text-sm font-medium">{legend}</legend>
-      <div className="flex max-h-[50dvh] flex-col gap-3 overflow-y-auto rounded-md border p-2 in-data-sheet:max-h-none">
-        {everyFolder && accounts.length > 1 && (
-          <label className="flex min-w-0 items-center gap-2 py-1 text-sm font-medium pointer-coarse:py-2">
-            <input
-              type="checkbox"
-              className="size-4 accent-primary"
-              checked={everyAccount}
-              onChange={(event) => {
-                onChange(
-                  event.target.checked
-                    ? [
-                        ...accounts.map((account) => ({ account_id: account.id, folder: ALL_FOLDERS })),
-                        ...chosen.filter((source) => !accounts.some((account) => account.id === source.account_id)),
-                      ].slice(0, MAX_VIEW_FOLDERS)
-                    : chosen.filter((source) => source.folder !== ALL_FOLDERS),
-                )
-              }}
-            />
-            <span className="truncate">{t('search.in.everyAccount')}</span>
-          </label>
-        )}
-        {accounts.map((account) => (
-          <AccountFolderChecks
-            key={account.id}
-            account={account}
-            chosen={chosen}
-            full={full}
-            everyFolder={everyFolder}
-            onToggle={(folder, on) => {
-              toggle(account.id, folder, on)
-            }}
-          />
-        ))}
-      </div>
-      <p id={`${id}-count`} aria-live="polite" className="text-xs text-muted-foreground">
-        {chosen.length === 0
-          ? t('views.noFolderChosen')
-          : full
-            ? (fullNote ?? t('views.foldersFull', { count: MAX_VIEW_FOLDERS }))
-            : t('views.foldersChosen', { count: chosen.length })}
-      </p>
-    </fieldset>
-  )
-}
-
-/** An account's every folder, as a search's `in:*`. */
-const ALL_FOLDERS = '*'
-
-/**
- * An account's folders as a tree of checkboxes, those that hold mail checkable; `full`, no more can
- * be checked; `everyFolder`, its every folder offered first: checking it clears the others, which
- * stay disabled while it is on (it reads them already).
- */
-function AccountFolderChecks({
-  account,
-  chosen,
-  full,
-  everyFolder,
-  onToggle,
-}: {
-  account: Account
-  chosen: readonly ViewSource[]
-  full: boolean
-  everyFolder: boolean
-  onToggle: (folder: string, on: boolean) => void
-}): ReactElement {
-  const { t } = useTranslation(MAIL_NS)
-  const { state, retry } = useAccountFolders(account.id)
-  const mine = chosen.filter((source) => source.account_id === account.id && source.folder !== ALL_FOLDERS)
-  const all = names(chosen, account.id, ALL_FOLDERS)
-  // Chosen folders the account's tree does not show (deleted or renamed elsewhere, or the tree
-  // failed to load): listed checked, so that they can be unchecked.
-  const unmatched =
-    state.kind === 'loading'
-      ? []
-      : mine.filter(({ folder }) => state.kind === 'failed' || !state.value.some((each) => each.selectable && isSameFolder(each.path, folder)))
-  return (
-    <fieldset className="flex min-w-0 flex-col gap-1">
-      <legend className="text-xs font-medium text-muted-foreground">{account.display_name}</legend>
-      {(everyFolder || all) && (
-        <label className="flex min-w-0 items-center gap-2 py-1 text-sm pointer-coarse:py-2">
-          <input
-            type="checkbox"
-            className="size-4 accent-primary"
-            checked={all}
-            disabled={full && !all}
-            onChange={(event) => {
-              onToggle(ALL_FOLDERS, event.target.checked)
-            }}
-          />
-          <span className="truncate">{t('search.in.everyFolder')}</span>
-        </label>
-      )}
-      {state.kind === 'loading' && (
-        <p role="status" className="text-sm text-muted-foreground">
-          {t('triage.loadingFolders')}
-        </p>
-      )}
-      {state.kind === 'failed' && (
-        <div className="flex items-center gap-2">
-          <p role="alert" className="text-sm text-destructive">
-            {mailErrorMessage(t, state.error, t('triage.foldersFailed'))}
-          </p>
-          <Button variant="outline" size="xs" onClick={retry}>
-            {t('auth.retry')}
-          </Button>
-        </div>
-      )}
-      {state.kind === 'loaded' && (
-        <FolderChecks
-          nodes={folderTree(state.value)}
-          isChosen={(folder) => names(chosen, account.id, folder)}
-          full={full}
-          locked={all}
-          onToggle={onToggle}
-        />
-      )}
-      {unmatched.length > 0 && (
-        <ul className="flex flex-col">
-          {unmatched.map(({ folder }) => (
-            <li key={folder} className="flex min-w-0">
-              <label title={folder} className="flex min-w-0 items-center gap-2 py-1 text-sm text-muted-foreground pointer-coarse:py-2">
-                <input
-                  type="checkbox"
-                  className="size-4 accent-primary"
-                  checked
-                  onChange={() => {
-                    onToggle(folder, false)
-                  }}
-                />
-                <span className="truncate">{t('views.folderMissing', { folder })}</span>
-              </label>
-            </li>
-          ))}
-        </ul>
-      )}
-    </fieldset>
-  )
-}
-
-function FolderChecks({
-  nodes,
-  isChosen,
-  full,
-  locked = false,
-  onToggle,
-}: {
-  nodes: readonly FolderNode[]
-  isChosen: (folder: string) => boolean
-  full: boolean
-  /** Every one disabled: the account's every folder is chosen. */
-  locked?: boolean
-  onToggle: (folder: string, on: boolean) => void
-}): ReactElement {
-  const { t } = useTranslation(MAIL_NS)
-  return (
-    <ul className="flex flex-col">
-      {nodes.map((node) => {
-        const folder = node.folder?.selectable === true ? node.folder : null
-        const checked = folder !== null && isChosen(folder.path)
-        return (
-          <li key={node.path} className="flex min-w-0 flex-col">
-            {folder === null ? (
-              <span title={node.path} className="truncate py-1 text-sm text-muted-foreground">
-                {node.name}
-              </span>
-            ) : (
-              <label title={node.path} className="flex min-w-0 items-center gap-2 py-1 text-sm pointer-coarse:py-2">
-                <input
-                  type="checkbox"
-                  className="size-4 accent-primary"
-                  checked={checked}
-                  disabled={locked || (full && !checked)}
-                  onChange={(event) => {
-                    onToggle(folder.path, event.target.checked)
-                  }}
-                />
-                <span className="truncate">{folder.role === null ? node.name : t(`roles.${folder.role}`)}</span>
-              </label>
-            )}
-            {node.children.length > 0 && (
-              <div className="pl-5">
-                <FolderChecks nodes={node.children} isChosen={isChosen} full={full} locked={locked} onToggle={onToggle} />
-              </div>
-            )}
-          </li>
-        )
-      })}
-    </ul>
   )
 }
 

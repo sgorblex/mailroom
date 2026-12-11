@@ -52,8 +52,8 @@ often name no account. `views_list` answers JSON: the built-in views first (`vie
 sidebar's order (`view` the id, `name`, `folders` as `account_id` and `folder`, `query`,
 `subfolders`; an app limited to some accounts sees only their folders). `view_messages` takes
 `view` (a key, or a saved view's id, as a number or its digits), `limit` and `cursor`: without
-`query`, the view's newest messages as `GET /mail/views/{view}/messages` reads them (no quick or
-default filter); with `query`, a line in the search syntax without `in:` or `account:`, a search
+`query`, the view's newest messages as `GET /mail/views/{view}/messages` reads them (no quick
+filter or quick view); with `query`, a line in the search syntax without `in:` or `account:`, a search
 of the view's folders as `POST /mail/search` with `view` makes it (the view's own search left
 out); `subfolders` for `all_inboxes` only. Its answer is `messages_list`'s text, each line naming
 its folder.

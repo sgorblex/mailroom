@@ -52,7 +52,7 @@ describe('folder actions', () => {
     const items = within(menu).getAllByRole('menuitem')
     expect(items.map((item) => item.textContent)).toEqual([
       'Mark all as readNo unread messages.',
-      'Default filter…',
+      'Default quick view…',
       'New subfolder…',
       'Rename or move…',
       'Delete…',
@@ -79,7 +79,7 @@ describe('folder actions', () => {
     const menu = screen.getByRole('menu', { name: 'Actions for Projects' })
     expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
       'Mark all as readNo unread messages.',
-      'Default filter…',
+      'Default quick view…',
       'New subfolder…',
       'Rename or move…',
       'Delete…',

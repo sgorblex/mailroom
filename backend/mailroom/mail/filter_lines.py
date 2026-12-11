@@ -1,5 +1,5 @@
 """A line of the search syntax kept to narrow a list, criteria only: what a quick view
-(``quick_views``) and a default filter (``default_filters``) filter by."""
+(``quick_views``) filters by."""
 
 from __future__ import annotations
 

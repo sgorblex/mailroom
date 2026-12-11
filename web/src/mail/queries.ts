@@ -2,18 +2,17 @@ import { useQueries, type QueryClient, type QueryFunctionContext, type UseQueryO
 
 import type { AccountId } from '@/api/accounts.ts'
 import {
-  listDefaultFilters,
   listMailFolders,
   listViews,
   readMessage,
   readThread,
-  type DefaultFilter,
   type FlagChange,
   type MailFolder,
   type MessagePage,
   type MessageView,
   type SavedView,
 } from '@/api/mail.ts'
+import { listQuickViews, type QuickView } from '@/api/quick-views.ts'
 import { serverReadsOf } from '@/lib/server-reads.ts'
 
 /** The keys the mail screen's reads are cached under. */
@@ -48,8 +47,8 @@ export const SNOOZES_KEY = ['mail-snoozes'] as const
 /** The user's saved views. */
 export const VIEWS_KEY = ['mail-views'] as const
 
-/** The user's default filters, of folders and saved views. */
-export const DEFAULT_FILTERS_KEY = ['mail-default-filters'] as const
+/** The user's quick views. */
+export const QUICK_VIEWS_KEY = ['mail-quick-views'] as const
 
 /** Every account's mail index status. */
 export const INDEX_KEY = ['mail-index'] as const
@@ -304,9 +303,9 @@ export function viewsQuery(): UseQueryOptions<SavedView[], Error, SavedView[]> {
   return { queryKey: VIEWS_KEY, queryFn: ({ signal }) => listViews(signal) }
 }
 
-/** The user's default filters, as the lists read them. */
-export function defaultFiltersQuery(): UseQueryOptions<DefaultFilter[], Error, DefaultFilter[]> {
-  return { queryKey: DEFAULT_FILTERS_KEY, queryFn: ({ signal }) => listDefaultFilters(signal) }
+/** The user's quick views, in their order. */
+export function quickViewsQuery(): UseQueryOptions<QuickView[], Error, QuickView[]> {
+  return { queryKey: QUICK_VIEWS_KEY, queryFn: ({ signal }) => listQuickViews(signal) }
 }
 
 /** A page read through the cache on request (the list scrolled near its end), dropped once `signal` aborts (an unmount). */

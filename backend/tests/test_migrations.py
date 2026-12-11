@@ -885,6 +885,88 @@ def test_a_view_keeps_folders_and_a_search_and_goes_on_downgrade(
             _insert(engine, add, u=user, n="both", s='[[1, "INBOX"]]', q="is:unread", p=2)
 
 
+def test_default_filters_become_quick_views_and_back(
+    throwaway_databases: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``202612111100``: one quick view for each line, the default of the lists that had it."""
+    from alembic import command
+    from alembic.config import Config
+
+    from mailroom.db_migrations import alembic_ini_path
+    from mailroom_core.store import upgrade
+
+    with throwaway_databases.migrated(lambda _: None) as engine:
+        monkeypatch.setenv("DATABASE_URL", engine.url.render_as_string(hide_password=False))
+        config = Config(str(alembic_ini_path()))
+        config.attributes["quiet"] = True
+        upgrade(engine, CORE_MIGRATIONS)
+        command.upgrade(config, "202612111000")
+        user = _insert(
+            engine, "insert into app.user (username, password_hash) values ('u', 'x') returning id"
+        )
+        view = _insert(
+            engine,
+            "insert into app.saved_view (user_id, name, query, position) "
+            "values (:u, 'v', 'is:flagged', 0) returning id",
+            u=user,
+        )
+        add = (
+            "insert into app.default_filter (user_id, account_id, folder, saved_view_id, query) "
+            "values (:u, :a, :f, :v, :q)"
+        )
+        _insert(engine, add, u=user, a=1, f="INBOX", v=None, q="-is:handled")
+        _insert(engine, add, u=user, a=1, f="Lists", v=None, q="from:a@x.org")
+        _insert(engine, add, u=user, a=None, f=None, v=view, q="-is:handled")
+        filters = (
+            "select account_id, folder, saved_view_id, query from app.default_filter "
+            "order by query, folder"
+        )
+        before = _rows(engine, filters)
+        # One made already, with the name a converted one would have and a list's default.
+        made = _insert(
+            engine,
+            "insert into app.quick_view (user_id, name, query, position) "
+            "values (:u, 'Not handled', null, 0) returning id",
+            u=user,
+        )
+
+        command.upgrade(config, "202612111100")
+        kept = "select name, query, everywhere, position from app.quick_view order by position"
+        assert _rows(engine, kept) == [
+            ("Not handled", None, True, 0),
+            ("Not handled 2", "-is:handled", False, 1),
+            ("from:a@x.org", "from:a@x.org", False, 2),
+        ]
+        places = (
+            "select q.position, p.account_id, p.folder, p.saved_view_id, p.is_default "
+            "from app.quick_view_place p join app.quick_view q on q.id = p.quick_view_id "
+            "order by p.id"
+        )
+        assert _rows(engine, places) == [
+            (1, 1, "INBOX", None, True),
+            (1, None, None, view, True),
+            (2, 1, "Lists", None, True),
+        ]
+        # A default without a filter has no place among the default filters.
+        _insert(
+            engine,
+            "insert into app.quick_view_place (user_id, quick_view_id, built_in_view, is_default) "
+            "values (:u, :q, 'all_inboxes', true)",
+            u=user,
+            q=made,
+        )
+
+        command.downgrade(config, "202612111000")
+        assert _rows(engine, filters) == before
+        assert _rows(engine, kept) == [("Not handled", None, True, 0)]
+        command.upgrade(config, "202612111100")
+        assert [row[0] for row in _rows(engine, kept)] == [
+            "Not handled",
+            "Not handled 2",
+            "from:a@x.org",
+        ]
+
+
 def test_a_signature_becomes_its_identitys_default_and_one_comes_back(
     throwaway_databases: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:

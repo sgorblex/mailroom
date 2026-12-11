@@ -342,7 +342,7 @@ describe('the mail entries of the command palette', () => {
     await waitFor(() => {
       expect(group('This folder')).toEqual([
         'Mark all as readInboxNo unread messages.',
-        'Default filter…Inbox',
+        'Default quick view…Inbox',
         'New subfolder…Inbox',
         "Rename or move…InboxThe inbox and folders with a role can't be renamed or deleted.",
         "Delete…InboxThe inbox and folders with a role can't be renamed or deleted.",
@@ -423,7 +423,7 @@ describe('the mail entries of the command palette', () => {
     renderMailApp('/mail?view=4')
     await user.keyboard('{Control>}k{/Control}')
     await waitFor(() => {
-      expect(group('This view')).toEqual(['Edit…Lists', 'Default filter…Lists', 'Delete…Lists'])
+      expect(group('This view')).toEqual(['Edit…Lists', 'Default quick view…Lists', 'Delete…Lists'])
     })
     await user.type(within(palette()).getByRole('combobox'), 'view delete')
     await user.keyboard('{Enter}')

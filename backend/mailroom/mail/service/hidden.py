@@ -1,5 +1,5 @@
-"""How many messages a list's default filter hides (``docs/requirements/mail-client.md``,
-*Default filters*): those of the folder or the view it does not match, counted as the list
+"""How many messages of a list a quick view hides (``docs/requirements/mail-client.md``,
+*Quick views*): those of the folder or the view it does not match, counted as the list
 counts them, by conversation when it groups them."""
 
 from __future__ import annotations

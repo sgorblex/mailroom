@@ -25,7 +25,7 @@ from mailroom.filters.folders import (
     segments,
 )
 from mailroom.filters.transfers import rename_in_ledger
-from mailroom.mail import default_filters, notifications, quick_views, view_scopes
+from mailroom.mail import notifications, quick_views, view_scopes
 from mailroom.mail.index import reads as index_reads
 from mailroom.mail.index import writes as index_writes
 from mailroom.mail.service._shared import _Accounts, _accounts, _run, _Stoppable, _usable
@@ -225,9 +225,8 @@ def _follow_in_views(
 ) -> None:
     """Points the user's saved views' folders naming the renamed folder, or one under it, and the
     ``in:`` of the saved searches reading its account alone, at its new path, or drops them once
-    it is ``deleted``, and so the default filters of those folders (``default_filters``) and
-    the quick views offered there (``quick_views``); a
-    database failure is logged, and the folder change stands."""
+    it is ``deleted``, and so the quick views offered there (``quick_views``); a database failure
+    is logged, and the folder change stands."""
     configs = accounts.loaded.settings.account
     try:
         with ctx.session_maker() as db:
@@ -235,17 +234,11 @@ def _follow_in_views(
                 view_scopes.forget_folder(
                     db, user_id, account_id, configs, change.path, change.delimiter
                 )
-                default_filters.forget_folder(
-                    db, user_id, account_id, change.path, change.delimiter
-                )
                 quick_views.forget_folder(db, user_id, account_id, change.path, change.delimiter)
             else:
                 destination = change.destination if change.destination is not None else change.path
                 view_scopes.rename_folder(
                     db, user_id, account_id, configs, change.path, destination, change.delimiter
-                )
-                default_filters.rename_folder(
-                    db, user_id, account_id, change.path, destination, change.delimiter
                 )
                 quick_views.rename_folder(
                     db, user_id, account_id, change.path, destination, change.delimiter

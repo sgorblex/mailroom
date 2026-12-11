@@ -1,26 +1,23 @@
-import { useEffect, useId, useRef, useState, type ReactElement, type Ref, type SubmitEvent } from 'react'
+import { useEffect, useId, useRef, useState, type ReactElement, type SubmitEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
-import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 
 import type { AccountId } from '@/api/accounts.ts'
 import { createFolder, deleteFolder, listMailFolders, renameFolder, type FolderRenamed, type MailFolder } from '@/api/mail.ts'
 import { useAccountName } from '@/accounts/accounts-context.ts'
 import { ApiRequestError } from '@/api/http.ts'
-import { Button } from '@/components/ui/button.tsx'
 import type { SheetClose } from '@/components/ui/back-closes.ts'
 import { Dialog } from '@/components/ui/dialog.tsx'
 import { Input } from '@/components/ui/input.tsx'
 import { ResponsiveDialog } from '@/components/ui/responsive-dialog.tsx'
 
-import { DefaultFilterDialog } from './default-filter.tsx'
-import { filterOf } from './default-filters.ts'
+import { Buttons } from './dialog-buttons.tsx'
 import { accountDelimiter, ancestorPaths, isWithin, MAX_FOLDER_NAME, nameProblem, pathSegments } from './folder-tree.ts'
 import { MAIL_NS } from './i18n.ts'
 import { isStale, markReadError, markScopeRead, type MarkReadOutcome, type MarkReadScope } from './mark-folder-read.ts'
 import { folderName, mailErrorMessage } from './messages.ts'
-import { defaultFiltersQuery } from './queries.ts'
+import { DefaultQuickViewDialog } from './quick-view-dialogs.tsx'
 import { isSameFolder, roleFolder } from './triage-context.ts'
 
 /** The folder action whose dialog is open. */
@@ -29,7 +26,7 @@ export type FolderDialog =
   | { kind: 'rename'; folder: MailFolder }
   | { kind: 'delete'; folder: MailFolder }
   | { kind: 'markRead'; scope: MarkReadScope }
-  | { kind: 'defaultFilter'; folder: MailFolder }
+  | { kind: 'defaultQuickView'; folder: MailFolder }
 
 /** What a dialog did, for the sidebar to follow. */
 export type FolderDone =
@@ -37,7 +34,7 @@ export type FolderDone =
   | { kind: 'renamed'; answer: FolderRenamed }
   | { kind: 'deleted'; path: string }
   | { kind: 'markedRead'; scope: MarkReadScope; outcome: MarkReadOutcome }
-  | { kind: 'defaultFilter'; path: string; line: string | null }
+  | { kind: 'defaultQuickView'; path: string; name: string | null }
 
 export function FolderDialogs({
   accountId,
@@ -55,6 +52,7 @@ export function FolderDialogs({
   /** Lists the folders again, after a refusal saying they changed. */
   onStale: () => void
 }): ReactElement {
+  const { t } = useTranslation(MAIL_NS)
   const delimiter = accountDelimiter(folders)
   switch (dialog.kind) {
     case 'create':
@@ -82,40 +80,20 @@ export function FolderDialogs({
       )
     case 'markRead':
       return <MarkReadDialog accountId={accountId} scope={dialog.scope} onCancel={onCancel} onDone={onDone} onStale={onStale} />
-    case 'defaultFilter':
-      return <FolderFilterDialog accountId={accountId} folder={dialog.folder} onCancel={onCancel} onDone={onDone} />
+    case 'defaultQuickView': {
+      const { path } = dialog.folder
+      return (
+        <DefaultQuickViewDialog
+          place={{ account: accountId, folder: path }}
+          name={folderName(t, dialog.folder)}
+          onCancel={onCancel}
+          onDone={(name) => {
+            onDone({ kind: 'defaultQuickView', path, name })
+          }}
+        />
+      )
+    }
   }
-}
-
-/** The folder's default filter, as kept (read from the cache the lists read too). */
-function FolderFilterDialog({
-  accountId,
-  folder,
-  onCancel,
-  onDone,
-}: {
-  accountId: AccountId
-  folder: MailFolder
-  onCancel: () => void
-  onDone: (done: FolderDone) => void
-}): ReactElement | null {
-  const { t } = useTranslation(MAIL_NS)
-  const filters = useQuery(defaultFiltersQuery())
-  if (filters.isPending) {
-    return null
-  }
-  const target = { account: accountId, folder: folder.path }
-  return (
-    <DefaultFilterDialog
-      target={target}
-      name={folderName(t, folder)}
-      current={filterOf(filters.data, target)?.query ?? null}
-      onCancel={onCancel}
-      onDone={(line) => {
-        onDone({ kind: 'defaultFilter', path: folder.path, line })
-      }}
-    />
-  )
 }
 
 /** The last segment of a folder's path: what a rename starts from and a dialog calls it. */
@@ -134,41 +112,6 @@ function nameError(t: TFunction, name: string, delimiter: string | null, parent:
       : t('folderActions.problems.characters', { delimiter })
   }
   return t(`folderActions.problems.${problem}`)
-}
-
-/**
- * Cancel, then the action: opening the dialog focuses Cancel where no field comes first. While
- * `busy` (a save under way), Cancel waits for it.
- */
-export function Buttons({
-  cancel,
-  confirm,
-  disabled,
-  busy = false,
-  destructive = false,
-  onCancel,
-  cancelRef,
-}: {
-  cancel: string
-  confirm: string | null
-  disabled: boolean
-  busy?: boolean
-  destructive?: boolean
-  onCancel: () => void
-  cancelRef?: Ref<HTMLButtonElement>
-}): ReactElement {
-  return (
-    <div className="mt-4 flex justify-end gap-2">
-      <Button ref={cancelRef} type="button" variant="ghost" size="sm" disabled={busy} onClick={onCancel}>
-        {cancel}
-      </Button>
-      {confirm !== null && (
-        <Button type="submit" variant={destructive ? 'destructive' : 'default'} size="sm" disabled={disabled}>
-          {confirm}
-        </Button>
-      )}
-    </div>
-  )
 }
 
 function NameField({

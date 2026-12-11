@@ -31,7 +31,6 @@ from mailroom.auth.users import BuiltInView
 from mailroom.database import release_connection
 from mailroom.filters.drafts import MessageDraft, message_draft
 from mailroom.mail import (
-    default_filters,
     filter_lines,
     quick_views,
     remote_senders,
@@ -474,27 +473,18 @@ def messages(
     group: Group = None,
     order: Order = None,
     quick_view: QuickViewAsked = None,
-    default_filter: Annotated[
-        bool, Query(description="Apply the folder's default filter, if it has one.")
-    ] = False,
 ) -> MessagePage:
     chosen = quick_views.asked(db, user.id, quick_view)
     oldest = oldest_first(order, chosen)
-    lines = [] if chosen is None or chosen.query is None else [chosen.query]
-    if default_filter:
-        line = default_filters.folder_filter(db, user.id, account_id, folder)
-        lines += [] if line is None else [line]
+    line = None if chosen is None else chosen.query
     release_connection(db)
-    if lines:
-        query = SearchQuery()
-        for line in lines:
-            query = filter_lines.applied(query, line)
+    if line is not None:
         filtered = service.search(
             ctx,
             user.id,
             account_id,
             folder,
-            query,
+            filter_lines.applied(SearchQuery(), line),
             limit=limit,
             cursor=cursor,
             subfolders=subfolders,
@@ -568,7 +558,7 @@ def search(request: SearchRequest, ctx: Context, db: DbSession, user: CurrentUse
         searched = saved_views.searched_folders(
             ctx, db, user.id, request.view, subfolders=request.subfolders, via=ctx.origin.via
         )
-        query = request.filtered_query(db, user.id, request.view)
+        query = request.filtered_query(db, user.id)
         release_connection(db)
         page = service.search_folders(
             ctx,

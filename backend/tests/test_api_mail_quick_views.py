@@ -10,7 +10,9 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from mailroom.mail import quick_views
+from mailroom.mail import filter_lines, quick_views
+from mailroom.models import MailIndexMessage
+from mailroom_core.mail import AllOf, Negated, SearchQuery, SearchTerm
 from mailroom_core.testing import folder_contents, mime
 from tests.test_api_accounts import added, new_account
 from tests.test_api_mail import MAIL, Mailbox
@@ -379,3 +381,38 @@ def test_a_folder_read_live_counts_and_bulk_actions_take_a_quick_view(mailbox: M
         for m in folder_contents(mailbox.server, mailbox.login, "INBOX")
     }
     assert flagged == {"keep": True, "leave": False}
+
+
+def test_a_filter_is_anded_as_one_group() -> None:
+    line = "is:unread -is:handled"
+    unread, not_handled = SearchTerm("unread", True), Negated(SearchTerm("handled", True))
+    assert filter_lines.condition(line) == AllOf((unread, not_handled))
+    assert filter_lines.applied(SearchQuery(), None) == SearchQuery()
+    assert filter_lines.applied(SearchQuery(), "-is:handled") == SearchQuery(where=not_handled)
+    # Read mail searched under an unread-only filter: nothing, not a conflict.
+    read = SearchQuery(unread=False, where=SearchTerm("flagged", True))
+    assert filter_lines.applied(read, line) == SearchQuery(
+        unread=False, where=AllOf((SearchTerm("flagged", True), AllOf((unread, not_handled))))
+    )
+
+
+def test_a_filter_without_attachments_is_the_indexs_to_answer(
+    user_client: TestClient, db_session: Session, user: User
+) -> None:
+    """``-has:attachment``: the index answers it, never asking the server (the test has none) for
+    criteria it could not say."""
+    work = added(user_client, new_account("work"))
+    inbox = ready(db_session, user, work, "INBOX")
+    db_session.add_all(
+        message(inbox, user.id, uid, received=DAY + timedelta(hours=uid), subject=subject)
+        for uid, subject in ((1, "plan"), (2, "lunch"))
+    )
+    db_session.commit()
+    db_session.query(MailIndexMessage).filter_by(uid=2).update({"has_attachments": True})
+    db_session.commit()
+    plain = created(user_client, "Plain", query="-has:attachment")["id"]
+    page = user_client.get(
+        f"{MAIL}/accounts/{work}/messages", params={"folder": "INBOX", "quick_view": plain}
+    )
+    assert page.status_code == 200, page.text
+    assert [row["subject"] for row in page.json()["messages"]] == ["plan"]
