@@ -28,3 +28,6 @@ Exploratory, not scoped, not scheduled, no maturity. Promote to [`TODO.md`](TODO
   kept. A calendar could follow: the events accepted in one place, an invitation that clashes
   with another pointed out, an event added to an outside calendar (CalDAV), and invitations
   written in the composer.
+- **Invite links** (left out of milestone J on 2026-12-11) — a one-time link an admin sends, with
+  which a person picks their own username and password. Sign-up through the identity provider covers
+  those who have a sign-in there.
