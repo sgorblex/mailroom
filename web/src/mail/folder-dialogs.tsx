@@ -301,7 +301,7 @@ function RenameDialog({
               onChange={(event) => {
                 setParent(event.target.value)
               }}
-              className="h-9 rounded-md border border-input bg-transparent px-2 text-sm"
+              className="h-9 rounded-md border bg-transparent px-2 text-sm"
             >
               <option value={TOP_LEVEL}>{t('folderActions.topLevel')}</option>
               {parents.map((path) => (

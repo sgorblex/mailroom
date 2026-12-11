@@ -22,7 +22,7 @@ export function Switch({
       }}
       className={cn(
         // On a touch screen it takes 44 px of height: the box drawn stays 24 px.
-        'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring disabled:opacity-50 aria-checked:bg-primary pointer-coarse:after:absolute pointer-coarse:after:-inset-y-2.5 pointer-coarse:after:inset-x-0',
+        'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-input transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring disabled:opacity-50 aria-checked:bg-primary pointer-coarse:after:absolute pointer-coarse:after:-inset-y-2.5 pointer-coarse:after:inset-x-0',
         className,
       )}
       {...props}

@@ -1547,7 +1547,8 @@ WCAG 2.2 AA is the aim; what is enforced:
   readers only. A control pressed again and again to its end (the Up and Down of an order) is
   `aria-disabled` there rather than `disabled`. Focus scrolled to stops clear of the bars that stick
   to the page's top and bottom (`scroll-padding` in `web/src/index.css`).
-- **Contrast:** text pairs 4.5:1 and the ring, the star mark, the unread dot and other non-text
+- **Contrast:** text pairs 4.5:1 and the ring, a field's border (`input`, where `border`
+  is for lines that only decorate), the star mark, the unread dot and other non-text
   marks 3:1 against what they sit on (a list row's highlight too), every theme and accent, in
   `web/src/theme/contrast.node.test.ts`.
 - **axe in `test-web`:** `expectNoAxeViolations` (`web/src/test/axe.ts`, axe-core) runs on the app
