@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
 from mailroom_core.mail._mime import decode_bytes
+from mailroom_core.mail.invites import invite_text
 from mailroom_core.render import clean_header, clean_text, format_size, header_block, untrusted
 from mailroom_core.render._js import trim
 
@@ -59,6 +60,8 @@ def empty_folder_text(folder: str, *, subfolders: bool = False) -> str:
 def read_text(view: MessageView, *, offset: int, time_zone: str, tools: ToolNames) -> str:
     """A read result; `offset` is the one the view was read from."""
     sections = [header_block(view.header_view(), time_zone)]
+    if view.invite is not None:
+        sections.append(invite_text(view.invite, time_zone))
     if view.raw_headers is not None:
         sections.append(f"Raw headers:\n{trim(clean_text(view.raw_headers).text)}")
     footer = ""

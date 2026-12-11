@@ -488,6 +488,43 @@
     "unverified": "Imposta il server di autenticazione dell'account nella pagina Account per annullare l'iscrizione con un clic.",
     "notSigned": "I campi per annullare l'iscrizione non sono firmati da un dominio verificato dal server dell'account."
   },
+  "invite": {
+    "untitled": "Evento senza titolo",
+    "request": "Invito",
+    "cancelled": "Evento annullato",
+    "reply": "Risposta a un invito",
+    "event": "Evento",
+    "when": "Quando",
+    "where": "Dove",
+    "organizer": "Organizzatore",
+    "noTime": "Non è stato possibile leggere l'orario: vedi il messaggio.",
+    "repeats": {
+      "daily_one": "Ogni giorno",
+      "daily_other": "Ogni {{count}} giorni",
+      "weekly_one": "Ogni settimana",
+      "weekly_other": "Ogni {{count}} settimane",
+      "monthly_one": "Ogni mese",
+      "monthly_other": "Ogni {{count}} mesi",
+      "yearly_one": "Ogni anno",
+      "yearly_other": "Ogni {{count}} anni"
+    },
+    "oneOfSeries": "Solo questa data di un evento ricorrente",
+    "people_one": "{{count}} persona invitata",
+    "people_other": "{{count}} persone invitate",
+    "morePeople_one": "e {{count}} altra",
+    "morePeople_other": "e altre {{count}}",
+    "answers": {
+      "accepted": "Accettato",
+      "tentative": "Forse",
+      "declined": "Rifiutato"
+    },
+    "personAnswered": {
+      "accepted": "{{name}} ha accettato.",
+      "tentative": "{{name}} forse parteciperà.",
+      "declined": "{{name}} ha rifiutato.",
+      "none": "{{name}} ha risposto."
+    }
+  },
   "attachments": {
     "label": "Allegati",
     "unnamed": "Allegato senza nome",

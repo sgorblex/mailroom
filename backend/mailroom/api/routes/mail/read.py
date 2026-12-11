@@ -26,8 +26,9 @@ from mailroom.api.routes.mail._shared import (
     Ref,
     mail_router,
 )
+from mailroom.api.routes.mail.invites import InviteInfo
 from mailroom.api.token_access import open_to_tokens
-from mailroom.auth.users import BuiltInView
+from mailroom.auth.users import BuiltInView, time_zone_of
 from mailroom.database import release_connection
 from mailroom.filters.drafts import MessageDraft, message_draft
 from mailroom.mail import (
@@ -392,6 +393,7 @@ class MessageDetail(BaseModel):
     """Of those, the ``<img>`` sources that ``remote=1`` shows; the others stay blocked."""
     attachments: list[MessagePart]
     calendar: MessagePart | None
+    invite: InviteInfo | None
     headers: HeaderInfo
     sender_mismatch: bool
     """The From display name names another address or domain than ``from.address``."""
@@ -412,6 +414,7 @@ class MessageDetail(BaseModel):
         cls,
         view: MessageView,
         *,
+        zone: str,
         remote_trusted: bool,
         one_click_unsubscribe: bool,
         preferred_view: sender_views.View,
@@ -449,6 +452,7 @@ class MessageDetail(BaseModel):
             loadable_remote_images=view.loadable_remote_images or 0,
             attachments=[MessagePart.of(info) for info in view.attachments],
             calendar=None if view.calendar is None else MessagePart.of(view.calendar),
+            invite=None if view.invite is None else InviteInfo.of(view.invite, zone),
             headers=HeaderInfo.model_validate(view.headers),
             sender_mismatch=view.sender_mismatch,
             sent_to=view.sent_to,
@@ -629,6 +633,7 @@ def message(
     trusted = sender is not None and remote_senders.remembered(db, user.id, sender)
     return MessageDetail.of(
         view,
+        zone=time_zone_of(db, user.id),
         remote_trusted=trusted,
         one_click_unsubscribe=offered,
         preferred_view=sender_views.preferred_view(db, user.id, view),

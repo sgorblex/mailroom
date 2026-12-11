@@ -335,6 +335,5 @@ class TestMessageFormatting:
         assert header_block(view, "UTC") == (
             "From: a@x.org\nTo: B <b@x.org>\nDate: 2026-10-03 12:12\nSubject: (no subject)\n"
             "Attachment 2: report.pdf (application/pdf, 51 KB)\n"
-            "Calendar invite 3: invite.ics (text/calendar, 900 B); invite parsing comes in a later "
-            "version."
+            "Calendar invite 3: invite.ics (text/calendar, 900 B)"
         )

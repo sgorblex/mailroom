@@ -15,6 +15,7 @@ import { useCompose } from './compose-context.ts'
 import { addressFull, addressLabel, formatListDate } from './format.ts'
 import { HtmlBody, type RemoteChoice } from './html-body.tsx'
 import { MAIL_NS } from './i18n.ts'
+import { InviteCard } from './invite-card.tsx'
 import { MailingListRow } from './mailing-list.tsx'
 import { MessageActions } from './message-actions.tsx'
 import { mailErrorMessage } from './messages.ts'
@@ -313,6 +314,7 @@ function LoadedMessage({
     <>
       <MessageActions account={view.account_id} messageRef={view.ref} />
       <MessageHeader view={view} own={own} />
+      <InviteCard view={view} />
       {html ? (
         <HtmlBody
           messageRef={view.ref}
