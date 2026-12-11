@@ -8,11 +8,18 @@ in schema `procrastinate`, created by Mailroom's Alembic history, never by procr
 
 from __future__ import annotations
 
-from typing import Any, Final, NoReturn
+from contextlib import contextmanager
+from typing import TYPE_CHECKING, Any, Final, NoReturn
 
 import procrastinate
+from sqlalchemy import text
 
 from mailroom.database import libpq_database_url
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+    from sqlalchemy.orm import Session
 
 PROCRASTINATE_SCHEMA = "procrastinate"
 
@@ -44,3 +51,17 @@ app = procrastinate.App(
     connector=procrastinate.PsycopgConnector(pool_factory=_unconfigured),
     import_paths=["mailroom.worker.tasks"],
 )
+
+
+@contextmanager
+def procrastinate_sql(db: Session) -> Iterator[Any]:
+    """``db``'s psycopg connection with procrastinate's schema first on its search path, for the
+    block: procrastinate's SQL names its tables and functions unqualified."""
+    connection = db.connection()
+    search_path = connection.execute(text("SELECT current_setting('search_path')")).scalar_one()
+    connection.execute(
+        text("SELECT set_config('search_path', :path, true)"),
+        {"path": f"{PROCRASTINATE_SCHEMA}, {search_path}"},
+    )
+    yield connection.connection.driver_connection
+    connection.execute(text("SELECT set_config('search_path', :path, true)"), {"path": search_path})
