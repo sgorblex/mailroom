@@ -1538,6 +1538,8 @@ WCAG 2.2 AA is the aim; what is enforced:
   Filters) are turned off in *Settings*, *Appearance* (`single_key_shortcuts`, on by default), as
   speech input types them; then no button, menu or palette entry names one either
   (`web/src/lib/single-keys.ts`). Escape and Ctrl+K / ⌘+K stay.
+- **Dragging** (WCAG 2.5.7): whatever a drag does, a press does too: a message moves from its menu,
+  the list is sized from the command palette.
 - **Skip to content:** the first control of every signed-in page, shown with focus: to the page's
   `main`, or on Mail to the first message of the list.
 - **Focus:** whatever the keyboard focuses shows a ring in the `ring` token (`:focus-visible` in

@@ -4,8 +4,10 @@ import { useTranslation } from 'react-i18next'
 import { useAppearance } from '@/auth/auth-context.ts'
 import { Splitter } from '@/components/ui/splitter.tsx'
 import { useDevicePref } from '@/lib/device-prefs.ts'
+import { LG_QUERY, useMediaQuery } from '@/lib/media-query.ts'
 import { clamp } from '@/lib/number.ts'
 import { cn } from '@/lib/utils.ts'
+import { usePaletteItems } from '@/palette/palette-context.ts'
 
 import { MAIL_NS } from './i18n.ts'
 import { LIST_WIDTH, listHeightBounds, listWidthBounds, ROW_ESTIMATE } from './list-size.ts'
@@ -13,6 +15,8 @@ import type { ReadingPanePosition } from './reading-pane.ts'
 
 const WIDTH_PREF = 'mail.listWidth'
 const HEIGHT_PREF = 'mail.listHeight'
+/** How far one of the command palette's entries moves the divider. */
+const PALETTE_STEP = 96
 const isSize = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 /** A height this device chose, or `null`: none, the list taking its share of the room. */
 const isHeight = (value: unknown): value is number | null => value === null || isSize(value)
@@ -54,7 +58,8 @@ function useSharedRoom(
  * width with the reading pane (`pane`) on the right, its height with the pane below, this device's
  * choice each (the height, until one is chosen, a share of the room), kept within bounds and
  * leaving the pane room. The choice itself stands when the window shrinks, so the list grows back
- * with it; a drag is kept once, where it ends. With the pane `off` the list takes the room, and
+ * with it; a drag is kept once, where it ends. The command palette sizes it too, for who can press
+ * but not drag (WCAG 2.5.7). With the pane `off` the list takes the room, and
  * stays laid out, scrolled where it was, under an open message (`overlaid`).
  */
 export function ListPane({
@@ -88,6 +93,33 @@ export function ListPane({
   const bounds = below ? listHeightBounds(room, ROW_ESTIMATE[density]) : listWidthBounds(room)
   const chosen = below ? (chosenHeight ?? bounds.initial) : chosenWidth
   const size = clamp(dragged ?? chosen, bounds.min, bounds.max)
+  const wide = useMediaQuery(LG_QUERY, true)
+  function keep(value: number): void {
+    setDragged(null)
+    if (below) {
+      setHeight(value)
+    } else {
+      setWidth(value)
+    }
+  }
+  usePaletteItems(
+    'mail-list-size',
+    !wide || position === 'off'
+      ? []
+      : ([
+          ['larger', size + PALETTE_STEP, bounds.max, 'palette.listLargest'],
+          ['smaller', size - PALETTE_STEP, bounds.min, 'palette.listSmallest'],
+        ] as const).map(([id, next, end, atEnd]) => ({
+          id: `listSize:${id}`,
+          group: 'settings',
+          label: t(id === 'larger' ? 'palette.listLarger' : 'palette.listSmaller'),
+          keywords: t('palette.listSizeKeywords'),
+          disabledReason: size === end ? t(atEnd) : null,
+          run: () => {
+            keep(clamp(next, bounds.min, bounds.max))
+          },
+        })),
+  )
   return (
     <>
       <section
@@ -113,14 +145,7 @@ export function ListPane({
           min={bounds.min}
           max={bounds.max}
           onChange={setDragged}
-          onCommit={(value) => {
-            setDragged(null)
-            if (below) {
-              setHeight(value)
-            } else {
-              setWidth(value)
-            }
-          }}
+          onCommit={keep}
           onReset={() => {
             if (below) {
               setHeight(null)

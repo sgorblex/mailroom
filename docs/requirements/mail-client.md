@@ -159,7 +159,8 @@ The screens live under `/mail`: account and folder sidebar with counts, message 
 the **reading pane** sits where the user put it in the *Settings* (the same on every device): on
 the right of the list (the default), below it, or off. With it on the right, a divider between the
 list and the message view sets the list's width (30rem, 480 px, by default, from 320 to 960 px and
-always leaving the message view 480 px): dragged, or focused and moved with the arrow keys, and a
+always leaving the message view 480 px): dragged, focused and moved with the arrow keys, or moved
+96 px at a time from the command palette (*Make the message list larger*, *smaller*), and a
 double-click puts it back; this browser keeps the width. A window too narrow for it narrows the
 list only while it is. Below, the list's toolbar takes one row (*Compose*, the search box with its
 buttons, the shortcut sheet), and the same divider, a horizontal line, sets the list's height:
@@ -774,7 +775,8 @@ MCP `message_read` still never set `\Seen`.
   *Quick filters* (each to turn on or off), *Views* (every built-in view, shown in the sidebar or
   not, every saved view, *Snoozed* and *Scheduled*), every folder that can hold mail of every account
   (its account beside it), the accounts, and settings: each row action to show on or hide from
-  message rows (none to show once there are three), a toast saying how it went. An entry that cannot
+  message rows (none to show once there are three), a toast saying how it went, and on a wide
+  screen the message list made larger or smaller. An entry that cannot
   run now is listed greyed out with the reason under it (its description to a screen reader:
   *Delete…* on the inbox, *Mark all as read* with nothing unread), and choosing it does nothing. On a
   phone a choice runs once the palette's history entry is gone, so a dialog it opens has its own.

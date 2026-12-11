@@ -800,6 +800,11 @@
     "allSelected": "Sono già tutti selezionati.",
     "quickOn": "Mostra solo: {{filter}}",
     "quickOff": "Smetti di mostrare solo: {{filter}}",
+    "listLarger": "Ingrandisci l’elenco dei messaggi",
+    "listSmaller": "Riduci l’elenco dei messaggi",
+    "listLargest": "È già grande quanto la finestra permette.",
+    "listSmallest": "È già alla dimensione minima.",
+    "listSizeKeywords": "ridimensiona larghezza altezza divisore riquadro allarga restringi",
     "folderKeywords": "cartella",
     "viewKeywords": "vista"
   },
