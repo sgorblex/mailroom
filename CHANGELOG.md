@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.20.0](https://github.com/sgorblex/mailroom/compare/v0.19.0...v0.20.0) (2026-12-11)
+
+
+### Features
+
+* **mail:** answer a calendar invitation by mail ([#341](https://github.com/sgorblex/mailroom/issues/341)) ([2e2a97b](https://github.com/sgorblex/mailroom/commit/2e2a97b7fed73632cde3bd3283b64d05fd39bdfc))
+* **mail:** choose what rows show in a quick view ([#331](https://github.com/sgorblex/mailroom/issues/331)) ([d262eca](https://github.com/sgorblex/mailroom/commit/d262eca5498ad4038bc31ce5af47f60ee9e7e6b2))
+* **mail:** keep quick views, and read lists with one ([#329](https://github.com/sgorblex/mailroom/issues/329)) ([56d5983](https://github.com/sgorblex/mailroom/commit/56d5983ab8877cb24f318b9c144aa042a4c310bc))
+* **mail:** keep up to two actions in reach on rows of a touch screen ([#319](https://github.com/sgorblex/mailroom/issues/319)) ([cc2d261](https://github.com/sgorblex/mailroom/commit/cc2d261e145530a7501a5a27c95cd7a7e4d75af3))
+* **mail:** let the user order the actions on selected messages ([#320](https://github.com/sgorblex/mailroom/issues/320)) ([9cbf8e0](https://github.com/sgorblex/mailroom/commit/9cbf8e0d188a07be8794e8e884ae736495bf86c1))
+* **mail:** read lists, searches and views oldest first ([#328](https://github.com/sgorblex/mailroom/issues/328)) ([cc24777](https://github.com/sgorblex/mailroom/commit/cc247775908cab3b102c63f4635d6c661344115d))
+* **mail:** rename an attachment in the composer ([#323](https://github.com/sgorblex/mailroom/issues/323)) ([9041273](https://github.com/sgorblex/mailroom/commit/904127366e1e14e28db8f4e12531b141daf89cd7))
+* **mail:** send from any account's address in the composer ([#322](https://github.com/sgorblex/mailroom/issues/322)) ([dd8b521](https://github.com/sgorblex/mailroom/commit/dd8b521e99bcc67a8063f46bcdab35f5deb6366c))
+* **mail:** several signatures per address, picked in the composer ([#324](https://github.com/sgorblex/mailroom/issues/324)) ([eea91b3](https://github.com/sgorblex/mailroom/commit/eea91b3e3f59a00837c2be9f27a5ab8d24662740))
+* **mail:** show the event of a calendar invitation ([#340](https://github.com/sgorblex/mailroom/issues/340)) ([0e9916b](https://github.com/sgorblex/mailroom/commit/0e9916b23381604f6bae547c50ca4aab385d9679))
+* **mail:** switch between quick views above the list, in place of default filters ([#330](https://github.com/sgorblex/mailroom/issues/330)) ([062494f](https://github.com/sgorblex/mailroom/commit/062494f5a5386106e6b870e35e9fbfb26de98e56))
+* **web:** let the single-key shortcuts be turned off ([#336](https://github.com/sgorblex/mailroom/issues/336)) ([ecdfe3b](https://github.com/sgorblex/mailroom/commit/ecdfe3b738df0d73a7074ff8b884eb3c09a8de7b))
+* **web:** open on All inboxes, dropping the Home dashboard ([#327](https://github.com/sgorblex/mailroom/issues/327)) ([d042727](https://github.com/sgorblex/mailroom/commit/d0427276a622e5b8b5d2b6074d51ccf767dfc885))
+
+
+### Bug Fixes
+
+* **dev:** make the dev mail certificate pass Python's strict checks ([#333](https://github.com/sgorblex/mailroom/issues/333)) ([381a396](https://github.com/sgorblex/mailroom/commit/381a3964e854ed88713e6448d0fd16c8c4119f52))
+* **mail:** keep Handled its own button on rows where it is the star ([#325](https://github.com/sgorblex/mailroom/issues/325)) ([da80162](https://github.com/sgorblex/mailroom/commit/da801629024368a3c87faf67ad7cdab8ad0e080b))
+* **mail:** size the message list without dragging ([#338](https://github.com/sgorblex/mailroom/issues/338)) ([fb3e447](https://github.com/sgorblex/mailroom/commit/fb3e447b206c5f74d9bd00d324ea3e27778c97dc))
+* **web:** draw the borders of fields strong enough to see ([#337](https://github.com/sgorblex/mailroom/issues/337)) ([26ba79f](https://github.com/sgorblex/mailroom/commit/26ba79f514865cb4ee9330a87a374bc70fdd9796))
+* **web:** keep keyboard focus in place when what has it goes away ([#335](https://github.com/sgorblex/mailroom/issues/335)) ([9a3ba62](https://github.com/sgorblex/mailroom/commit/9a3ba62898d7d1299025cf389cf58014365aede1))
+* **web:** name each page in the tab's title, and skip to its content ([#334](https://github.com/sgorblex/mailroom/issues/334)) ([bddf874](https://github.com/sgorblex/mailroom/commit/bddf874da88fa672c999a37979b28f1ca2e04ab6))
+
 ## [0.19.0](https://github.com/sgorblex/mailroom/compare/v0.18.0...v0.19.0) (2026-12-10)
 
 
