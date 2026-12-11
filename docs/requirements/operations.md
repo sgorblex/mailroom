@@ -41,7 +41,7 @@ need attention.
 
 ## Finished jobs
 
-**Maturity: Current**
+**Maturity: Done**
 
 A job that ended is kept 7 days, for the Health tab and for looking into a failure, then deleted
 with its events, in batches. One waiting or running is never deleted.
