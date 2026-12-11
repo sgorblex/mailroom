@@ -1536,7 +1536,12 @@ WCAG 2.2 AA is the aim; what is enforced:
 - **Skip to content:** the first control of every signed-in page, shown with focus: to the page's
   `main`, or on Mail to the first message of the list.
 - **Focus:** whatever the keyboard focuses shows a ring in the `ring` token (`:focus-visible` in
-  `web/src/index.css`, or the element's own `focus-visible:ring`); nothing hides it without one.
+  `web/src/index.css`, or the element's own `focus-visible:ring`); nothing hides it without one. When what has it goes
+  away (a recipient removed, a message moved), the control next to it takes it, unless the page gives
+  it a better place: `useKeptFocus` (`web/src/lib/keep-focus.ts`), for the keyboard and screen
+  readers only. A control pressed again and again to its end (the Up and Down of an order) is
+  `aria-disabled` there rather than `disabled`. Focus scrolled to stops clear of the bars that stick
+  to the page's top and bottom (`scroll-padding` in `web/src/index.css`).
 - **Contrast:** text pairs 4.5:1 and the ring, the star mark, the unread dot and other non-text
   marks 3:1 against what they sit on (a list row's highlight too), every theme and accent, in
   `web/src/theme/contrast.node.test.ts`.

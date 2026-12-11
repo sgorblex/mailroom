@@ -256,6 +256,8 @@
     --sticky-top: calc(var(--deploy-banner) + var(--app-header));
     /* Focus or a scroll moving up stops below them, not under them. */
     scroll-padding-top: var(--sticky-top);
+    /* Nor, moving down, under a phone's tab bar and a message's action bar. */
+    scroll-padding-bottom: calc(var(--tab-bar) + var(--action-bar, 0px));
   }
   @media (width >= 48rem) {
     :root {

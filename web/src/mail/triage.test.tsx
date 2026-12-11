@@ -1383,6 +1383,21 @@ describe('keyboard shortcuts', () => {
     })
   })
 
+  it('gives focus to the row after the message archived from its own bar', async () => {
+    stubMailApi(state())
+    renderMailApp(`/mail?message=${String(second?.ref)}`)
+    const list = await messagesList()
+    const archive = within(await actions()).getByRole('button', { name: 'Archive' })
+    archive.focus()
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => {
+      expect(archive).not.toBeInTheDocument()
+    })
+    await waitFor(() => {
+      expect(within(list).getByRole('link', { name: /Message 8/ })).toHaveFocus()
+    })
+  })
+
   it('works right after ticking a checkbox', async () => {
     const fetchMock = stubMailApi(state())
     renderMailApp('/mail')

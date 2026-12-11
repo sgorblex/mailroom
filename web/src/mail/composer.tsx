@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, useSyn
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from '@tanstack/react-router'
 import { X } from 'lucide-react'
+import { flushSync } from 'react-dom'
 
 import { accountSignatures, type AccountId, type Signature } from '@/api/accounts.ts'
 import { ApiRequestError } from '@/api/http.ts'
@@ -241,7 +242,10 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
   const bodyId = useId()
   const bodyLabelId = useId()
   const problemId = useId()
+  /** Switched to rich text here: the editor takes the focus of the button that went. */
+  const [richChosen, setRichChosen] = useState(false)
   const toInput = useRef<HTMLInputElement>(null)
+  const ccInput = useRef<HTMLInputElement>(null)
   const bodyInput = useRef<HTMLTextAreaElement>(null)
   const richInput = useRef<RichEditorHandle>(null)
   const sending = send.kind === 'sending'
@@ -754,7 +758,7 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
           {typedRecipient('to', t('message.to'), toInput)}
           {copies ? (
             <>
-              {typedRecipient('cc', t('message.cc'))}
+              {typedRecipient('cc', t('message.cc'), ccInput)}
               {typedRecipient('bcc', t('compose.bcc'))}
             </>
           ) : (
@@ -764,7 +768,10 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
               size="xs"
               className="self-start"
               onClick={() => {
-                setCopies(true)
+                flushSync(() => {
+                  setCopies(true)
+                })
+                ccInput.current?.focus()
               }}
             >
               {t('compose.showCopies')}
@@ -813,6 +820,7 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
                     size="xs"
                     disabled={locked}
                     onClick={() => {
+                      setRichChosen(true)
                       model.update({ html: signedHtml(model.getView().form.text, offered) })
                     }}
                   >
@@ -844,7 +852,7 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
                 <Suspense fallback={<p className="text-sm text-muted-foreground">{t('compose.loading')}</p>}>
                   <RichEditor
                     ref={richInput}
-                    focusStart={replying}
+                    focusStart={replying || richChosen}
                     labelId={bodyLabelId}
                     html={form.html}
                     inline={form.inline}

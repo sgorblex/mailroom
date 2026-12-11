@@ -26,6 +26,7 @@ import { countLeftOut, type Place, type QuickView } from '@/api/quick-views.ts'
 import { useConversations, useInboxSubfolders } from '@/auth/auth-context.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { readDevicePref, writeDevicePref } from '@/lib/device-prefs.ts'
+import { focusLost } from '@/lib/keep-focus.ts'
 import { usePageTitle } from '@/lib/page-title.ts'
 import { cn } from '@/lib/utils.ts'
 
@@ -517,17 +518,39 @@ function BackToList(): ReactElement {
 
 /**
  * Once the message open over the list (`overlaid`) closes, focus goes back to its row, where the
- * reader left the list, rather than to the page.
+ * reader left the list, rather than to the page; so it does beside the list when the keyboard's
+ * focus went with the message. With the row gone too (archived), to the one after it, else before.
  */
 function useFocusClosedRow(overlaid: boolean, shown: string | undefined): void {
   const last = useRef<string | undefined>(undefined)
   const wasOverlaid = useRef(false)
+  const around = useRef<(string | undefined)[]>([])
   useEffect(() => {
-    const closed = wasOverlaid.current && !overlaid && shown === undefined ? last.current : undefined
+    const closed = (wasOverlaid.current && !overlaid) || focusLost() ? last.current : undefined
     wasOverlaid.current = overlaid
     last.current = shown
-    if (closed !== undefined) {
-      document.getElementById(LIST_PANE_ID)?.querySelector<HTMLElement>(`[data-ref="${CSS.escape(closed)}"]`)?.focus()
+    const listed = (): HTMLElement[] => [...(document.getElementById(LIST_PANE_ID)?.querySelectorAll<HTMLElement>('[data-ref]') ?? [])]
+    if (shown === undefined) {
+      if (closed !== undefined) {
+        const rows = listed()
+        const back = [closed, ...around.current].flatMap((ref) => rows.find((row) => ref !== undefined && row.dataset['ref'] === ref) ?? [])
+        ;(back[0] ?? rows[0])?.focus()
+      }
+      return
+    }
+    around.current = []
+    // Read again as focus moves: a message opened by its address comes before the list.
+    const look = (): void => {
+      const rows = listed()
+      const at = rows.findIndex((row) => row.dataset['ref'] === shown)
+      if (at !== -1) {
+        around.current = [rows[at + 1]?.dataset['ref'], rows[at - 1]?.dataset['ref']]
+      }
+    }
+    look()
+    document.addEventListener('focusin', look)
+    return () => {
+      document.removeEventListener('focusin', look)
     }
   }, [overlaid, shown])
 }
