@@ -38,6 +38,7 @@ export type SelectionAction = (typeof SELECTION_ACTIONS)[number]
  * `row_actions`: the actions a message row shows, at most `MAX_ROW_ACTIONS`, in `ROW_ACTIONS`' order;
  * `touch_row_actions`: those always on show at its end on a touch screen, at most `MAX_TOUCH_ROW_ACTIONS`, in that order too;
  * `selection_actions`: the order of the actions on selected messages, every one of them (those the server leaves out last).
+ * `single_key_shortcuts`: whether the shortcuts of one character alone work.
  */
 export const appearanceSchema = z.object({
   theme: z.enum(THEMES).catch('system'),
@@ -62,6 +63,7 @@ export const appearanceSchema = z.object({
     .array(z.enum(SELECTION_ACTIONS))
     .catch([...SELECTION_ACTIONS])
     .transform((order) => [...new Set([...order, ...SELECTION_ACTIONS])]),
+  single_key_shortcuts: z.boolean().catch(true),
 })
 export type Appearance = z.infer<typeof appearanceSchema>
 

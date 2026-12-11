@@ -606,12 +606,13 @@ bounded to one minor because the server relies on its handlers.
   `conversations_changed`.
 - **Own appearance** (`PUT /api/v1/auth/me/appearance`, some of `{"theme", "accent",
   "density", "text_size", "reading_pane", "home", "swipe_left", "swipe_right", "row_actions",
-  "touch_row_actions", "selection_actions"}`, at least one;
+  "touch_row_actions", "selection_actions", "single_key_shortcuts"}`, at least one;
   null leaves one as it is): how the web looks, the same on every device
   (`mailroom.auth.appearance`); `home` is the page the app opening on `/` shows (`all_inboxes`, `mail`, `filters`,
   `accounts` or `activity`; another where the instance does not offer it); `row_actions` is a list of at most three distinct actions, empty for none, and
   `touch_row_actions` one of at most two; `selection_actions` orders the actions on selected
-  messages, each once, those left out coming last. `app.user.appearance` (JSONB) keeps only the choices the user
+  messages, each once, those left out coming last; `single_key_shortcuts`, a JSON boolean, says
+  whether the web's shortcuts of one character alone work. `app.user.appearance` (JSONB) keeps only the choices the user
   made, merged over the earlier ones, so a later change of a default reaches whoever never chose;
   `auth/me`'s `user` carries every choice, a default where none was made or where a stored one is
   no longer an option. An unknown choice or option is a 422; logged as `appearance_changed`. The
@@ -1533,6 +1534,10 @@ WCAG 2.2 AA is the aim; what is enforced:
 - **Page titles:** each page names itself in the tab's title, the app after it (*Inbox · work ·
   Mailroom*), through `usePageTitle` (`web/src/lib/page-title.ts`); the deploy banner's label goes
   before it.
+- **Single-key shortcuts** (WCAG 2.1.4): the shortcuts of one character alone (Mail's, and `/` in
+  Filters) are turned off in *Settings*, *Appearance* (`single_key_shortcuts`, on by default), as
+  speech input types them; then no button, menu or palette entry names one either
+  (`web/src/lib/single-keys.ts`). Escape and Ctrl+K / ⌘+K stay.
 - **Skip to content:** the first control of every signed-in page, shown with focus: to the page's
   `main`, or on Mail to the first message of the list.
 - **Focus:** whatever the keyboard focuses shows a ring in the `ring` token (`:focus-visible` in

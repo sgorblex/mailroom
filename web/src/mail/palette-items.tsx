@@ -9,6 +9,7 @@ import { apiErrorMessage } from '@/api/http.ts'
 import { BUILT_IN_VIEWS, type MailFolder, type SavedView, type ViewKey } from '@/api/mail.ts'
 import { AuthContext, useAppearance, useMarkReadSubfolders } from '@/auth/auth-context.ts'
 import type { MenuItem } from '@/components/ui/menu.tsx'
+import { useKeyName } from '@/lib/single-keys.ts'
 import type { PaletteGroup, PaletteItem } from '@/palette/palette.ts'
 import { usePalette, usePaletteItems } from '@/palette/palette-context.ts'
 
@@ -169,6 +170,7 @@ function MailPaletteItems({
   const muting = useMuting()
   const snoozing = useSnoozing()
   const uGoesBack = useUGoesBack()
+  const keyName = useKeyName()
   const context = { ...screenContext(triage, open, actions, compose, accountId), draftFilter, muting, snoozing }
   const composing = compose.session !== null
   // On a selection, the triage actions are the Selection's.
@@ -183,7 +185,7 @@ function MailPaletteItems({
       group: action.group === 'triage' && selecting ? 'selection' : 'actions',
       label: t(action.label(context)),
       // `u` goes back to the list instead while a message is in full view.
-      shortcut: action.id === 'markUnread' && uGoesBack ? undefined : action.shortcut,
+      shortcut: action.id === 'markUnread' && uGoesBack ? undefined : keyName(action.shortcut),
       disabledReason: reason === null ? null : t(reason),
       run: () => {
         action.run(context)
@@ -193,7 +195,7 @@ function MailPaletteItems({
   const { busy: refreshing, refresh } = useRefresh()
   const refreshItems: PaletteItem[] = refreshing
     ? []
-    : [{ id: 'action:refresh', group: 'actions', label: t('refresh.label'), shortcut: t('shortcuts.refreshKey'), run: refresh }]
+    : [{ id: 'action:refresh', group: 'actions', label: t('refresh.label'), shortcut: keyName(t('shortcuts.refreshKey')), run: refresh }]
 
   const rows = triage.visibleRows()
   const selectionItems: PaletteItem[] = [
@@ -201,7 +203,7 @@ function MailPaletteItems({
       id: 'selection:mode',
       group: 'selection',
       label: t(triage.selectMode ? 'palette.selectModeOff' : 'palette.selectModeOn'),
-      shortcut: SELECT_MODE_KEY,
+      shortcut: keyName(SELECT_MODE_KEY),
       run: () => {
         triage.setSelectMode(!triage.selectMode)
       },

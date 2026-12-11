@@ -7,6 +7,7 @@ import type { AccountId } from '@/api/accounts.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Menu, type MenuItem } from '@/components/ui/menu.tsx'
 import { LG_QUERY, useMediaQuery } from '@/lib/media-query.ts'
+import { titleWithKey, useKeyName, useSingleKeys } from '@/lib/single-keys.ts'
 import { cn } from '@/lib/utils.ts'
 
 import { useOverflow } from './action-overflow.ts'
@@ -116,6 +117,8 @@ export function MessageActions({ account, messageRef }: { account: AccountId; me
     snoozing,
   }
   const muted = muting?.mutedAs(messageRef)
+  const singleKeys = useSingleKeys()
+  const keyName = useKeyName()
   const answers = listedActions('reply', context)
   const allowed = answers.every((action) => unavailableReason(action, context) === null)
   const forms = listedActions('message', context)
@@ -131,14 +134,14 @@ export function MessageActions({ account, messageRef }: { account: AccountId; me
     id: action.id,
     label: t(action.label(context)),
     icon: createElement(action.icon(context), { 'aria-hidden': true, className: 'size-4' }),
-    shortcut: action.shortcut,
+    shortcut: keyName(action.shortcut),
     disabledReason: allowed ? null : t('compose.offHint'),
     onSelect: () => {
       action.run(context)
     },
   })
   const triageItem = (action: MailAction): MenuItem =>
-    triageMenuItem(t, action, context, { busy: () => triage.busy, shortcuts: shared, uGoesBack })
+    triageMenuItem(t, action, context, { busy: () => triage.busy, shortcuts: shared && singleKeys, uGoesBack })
   const formItem = (action: MailAction): MenuItem => {
     const reason = unavailableReason(action, context)
     return {
@@ -176,8 +179,8 @@ export function MessageActions({ account, messageRef }: { account: AccountId; me
             type="button"
             variant="outline"
             size="sm"
-            title={`${t(action.label(context))} (${action.shortcut ?? ''})`}
-            aria-keyshortcuts={action.shortcut}
+            title={titleWithKey(t(action.label(context)), keyName(action.shortcut))}
+            aria-keyshortcuts={keyName(action.shortcut)}
             aria-disabled={!allowed}
             aria-describedby={allowed ? undefined : hintId}
             // Keeps the text selected in the message, which a reply quotes.
@@ -200,7 +203,7 @@ export function MessageActions({ account, messageRef }: { account: AccountId; me
           context={context}
           busy={triage.busy}
           // With a selection the keys act on it, not on the open message these buttons act on.
-          shortcuts={shared}
+          shortcuts={shared && singleKeys}
           picker={picker}
           accountPicker={accountPicker}
           trigger={trigger}

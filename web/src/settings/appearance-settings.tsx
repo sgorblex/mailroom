@@ -16,10 +16,10 @@ type Outcome = { kind: 'idle' } | { kind: 'saved' } | { kind: 'failed'; message:
 /**
  * What this section chooses: the page the app opens on, the look of the whole page, the density of
  * the mail lists, where a message opens, what swiping a row does and the actions a
- * row shows, over its end and on a touch screen, and the order of
- * the actions on selected messages.
+ * row shows, over its end and on a touch screen, the order of the actions on selected messages, and
+ * whether the single-key shortcuts work.
  */
-type Shown = Look & Pick<Appearance, 'home' | 'density' | 'reading_pane' | 'swipe_left' | 'swipe_right' | 'row_actions' | 'touch_row_actions' | 'selection_actions'>
+type Shown = Look & Pick<Appearance, 'home' | 'density' | 'reading_pane' | 'swipe_left' | 'swipe_right' | 'row_actions' | 'touch_row_actions' | 'selection_actions' | 'single_key_shortcuts'>
 
 const SWIPES = [
   ['swipe_left', 'appearance.swipeLeft'],
@@ -36,6 +36,7 @@ const shownOf = (appearance: Appearance): Shown => ({
   row_actions: appearance.row_actions,
   touch_row_actions: appearance.touch_row_actions,
   selection_actions: appearance.selection_actions,
+  single_key_shortcuts: appearance.single_key_shortcuts,
 })
 
 /**
@@ -342,6 +343,31 @@ export function AppearanceSettings(): ReactElement {
           }
           control={
             <SelectionOrder order={shown.selection_actions} onChange={(selection_actions) => void choose({ selection_actions })} />
+          }
+        />
+        <SettingRow
+          level={4}
+          titleId="appearance-single-keys-title"
+          title={t('appearance.singleKeys')}
+          description={
+            <>
+              <p id="appearance-single-keys-intro">{t('appearance.singleKeysIntro')}</p>
+              <DefaultHint
+                id="appearance-single-keys-default"
+                value={t(DEFAULT_APPEARANCE.single_key_shortcuts ? 'appearance.singleKeysOn' : 'appearance.singleKeysOff')}
+              />
+            </>
+          }
+          control={
+            <RadioLine
+              name="appearance-single-keys"
+              titleId="appearance-single-keys-title"
+              describedBy="appearance-single-keys-intro appearance-single-keys-default"
+              values={['on', 'off']}
+              value={shown.single_key_shortcuts ? 'on' : 'off'}
+              label={(choice) => t(choice === 'on' ? 'appearance.singleKeysOn' : 'appearance.singleKeysOff')}
+              onPick={(choice) => void choose({ single_key_shortcuts: choice === 'on' })}
+            />
           }
         />
         {outcome.kind !== 'idle' && (

@@ -745,13 +745,15 @@ MCP `message_read` still never set `\Seen`.
   Shortcuts are ignored while focus is in a text field (an input that takes text, a textarea, a
   select or a contenteditable element), with Ctrl or Meta held (AltGr aside), and with Alt on a
   letter key: a `#` typed with AltGr or Option, as on an Italian keyboard, still trashes. A held
-  key repeats only `j` / `k`. They do not reach the page while focus is inside the HTML view's
+  key repeats only `j` / `k`. The user can turn off those of one character, Shift+R included
+  (*Settings*, *Appearance*): Escape and the palette's stay, and nothing names the others. They do not reach the page while focus is inside the HTML view's
   frame. Every control has an accessible label; strings are in the `mail` namespace in English
   and Italian.
 
 - **The shortcut sheet** (`?`, or the keyboard button beside *Compose*) is a dialog listing every
   key of this table in three groups (moving around, writing, acting on messages), read from the
-  action registry and the screen's own keys, so it cannot drift from what the keys do.
+  action registry and the screen's own keys, so it cannot drift from what the keys do. With the
+  single-key shortcuts off it lists those left and says where to turn them on.
 - **The command palette** (Ctrl+K, ⌘+K on a Mac; again to close) opens on **every page**, also
   from a button in the app header, or in the Mail header on a phone, where the app header gives way
   to it. It is a dialog (full screen on a phone, closed by Back) with a combobox over

@@ -26,6 +26,7 @@ import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
 import { Switch } from '@/components/ui/switch.tsx'
 import { usePageTitle } from '@/lib/page-title.ts'
+import { useKeyName } from '@/lib/single-keys.ts'
 import { isTyping } from '@/lib/typing.ts'
 import { cn } from '@/lib/utils.ts'
 
@@ -193,10 +194,11 @@ function FindRuleSets({
   const { t } = useTranslation(FILTERS_NS)
   const input = useRef<HTMLInputElement>(null)
   const statusId = useId()
+  const key = useKeyName()('/')
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented || isTyping(event.target)) {
+      if (event.key !== key || event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented || isTyping(event.target)) {
         return
       }
       event.preventDefault()
@@ -206,7 +208,7 @@ function FindRuleSets({
     return () => {
       document.removeEventListener('keydown', onKeyDown)
     }
-  }, [])
+  }, [key])
 
   return (
     <div role="search" className="flex flex-col gap-2">
@@ -214,7 +216,7 @@ function FindRuleSets({
         ref={input}
         type="search"
         aria-label={t('filters.find.label')}
-        aria-keyshortcuts="/"
+        aria-keyshortcuts={key}
         aria-describedby={statusId}
         placeholder={t('filters.find.placeholder')}
         autoComplete="off"

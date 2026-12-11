@@ -118,9 +118,9 @@ describe('AppearanceSettings', () => {
     await userEvent.click(screen.getByRole('radio', { name: 'Below the list' }))
     expect(await screen.findByRole('status')).toHaveTextContent('Saved.')
     expect(fetchMock).toHaveBeenLastCalledWith(PATH, expect.objectContaining({ body: JSON.stringify({ reading_pane: 'below' }) }))
-    await userEvent.click(screen.getByRole('radio', { name: /^Off/ }))
+    await userEvent.click(within(pane).getByRole('radio', { name: /^Off/ }))
     expect(fetchMock).toHaveBeenLastCalledWith(PATH, expect.objectContaining({ body: JSON.stringify({ reading_pane: 'off' }) }))
-    expect(screen.getByRole('radio', { name: /^Off/ })).toBeChecked()
+    expect(within(pane).getByRole('radio', { name: /^Off/ })).toBeChecked()
   })
 
   it('saves the page the app opens on, among those the instance offers', async () => {
@@ -205,6 +205,15 @@ describe('AppearanceSettings', () => {
       expect.objectContaining({ body: JSON.stringify({ touch_row_actions: ['star', 'handled'] }) }),
     )
     expect(group.getByRole('checkbox', { name: 'Archive' })).toBeDisabled()
+  })
+
+  it('turns the single-key shortcuts off', async () => {
+    const fetchMock = stubApi(200)
+    renderSignedIn(<AppearanceSettings />, ALICE)
+    const group = within(screen.getByRole('group', { name: 'Single-key shortcuts' }))
+    expect(group.getByRole('radio', { name: 'On' })).toBeChecked()
+    await userEvent.click(group.getByRole('radio', { name: 'Off' }))
+    expect(fetchMock).toHaveBeenLastCalledWith(PATH, expect.objectContaining({ body: JSON.stringify({ single_key_shortcuts: false }) }))
   })
 
   it("saves the order of the actions on selected messages, an action's button keeping the focus", async () => {

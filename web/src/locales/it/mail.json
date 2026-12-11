@@ -767,6 +767,7 @@
   },
   "shortcuts": {
     "title": "Scorciatoie da tastiera",
+    "singleKeysOff": "Le scorciatoie di un solo carattere sono disattivate: si attivano in Impostazioni, Aspetto.",
     "moving": "Spostarsi",
     "writing": "Scrivere",
     "acting": "Agire sui messaggi",

@@ -540,6 +540,10 @@
     },
     "moveUp": "Move up: {{action}}",
     "moveDown": "Move down: {{action}}",
+    "singleKeys": "Single-key shortcuts",
+    "singleKeysIntro": "The shortcuts of one character, such as e to archive or / to search the rule sets. Turn them off if you dictate text or press keys by accident. Escape and Ctrl+K (⌘+K) keep working.",
+    "singleKeysOn": "On",
+    "singleKeysOff": "Off",
     "touchRowActions": "Row actions on a touch screen",
     "touchRowActionsIntro": "The actions always on show at the end of a message row on a touch screen, up to {{max}}, beside swiping and the long press. They are hidden while you select messages. Where an account keeps Handled as the star, Star and Handled go on and off together.",
     "rowActionNames": {
@@ -1066,7 +1070,7 @@
       },
       "appearance": {
         "title": "Look and layout",
-        "keywords": "theme dark light accent colour text size density reading pane swipe row actions touch buttons selection order open on home mode night"
+        "keywords": "theme dark light accent colour text size density reading pane swipe row actions touch buttons selection order open on home mode night shortcuts keyboard keys letters"
       },
       "mark-read": {
         "title": "Mark all as read",

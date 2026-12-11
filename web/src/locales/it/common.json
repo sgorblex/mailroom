@@ -540,6 +540,10 @@
     },
     "moveUp": "Sposta su: {{action}}",
     "moveDown": "Sposta giù: {{action}}",
+    "singleKeys": "Scorciatoie a tasto singolo",
+    "singleKeysIntro": "Le scorciatoie di un solo carattere, come e per archiviare o / per cercare tra le regole. Disattivale se detti il testo o premi tasti per sbaglio. Esc e Ctrl+K (⌘+K) continuano a funzionare.",
+    "singleKeysOn": "Attive",
+    "singleKeysOff": "Disattivate",
     "touchRowActions": "Azioni della riga su uno schermo touch",
     "touchRowActionsIntro": "Le azioni sempre visibili alla fine della riga di un messaggio su uno schermo touch, al massimo {{max}}, oltre allo scorrimento e alla pressione prolungata. Sono nascoste mentre selezioni i messaggi. Dove un account tiene Gestito come stella, Speciali e Gestito si attivano e disattivano insieme.",
     "rowActionNames": {
@@ -1066,7 +1070,7 @@
       },
       "appearance": {
         "title": "Tema e disposizione",
-        "keywords": "tema scuro scura chiaro chiara colore testo densità riquadro di lettura scorrimento azioni pulsanti touch ordine selezione apri su home modalità notte"
+        "keywords": "tema scuro scura chiaro chiara colore testo densità riquadro di lettura scorrimento azioni pulsanti touch ordine selezione apri su home modalità notte scorciatoie tastiera tasti lettere"
       },
       "mark-read": {
         "title": "Segna tutti come letti",

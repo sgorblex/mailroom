@@ -41,6 +41,7 @@ APPEARANCE = {
         "report_spam",
         "handled",
     ],
+    "single_key_shortcuts": True,
 }
 SIGNED_IN = {
     "user": {
@@ -396,6 +397,8 @@ def test_the_user_picks_how_the_web_looks(
     assert stored is not None
     # Only the choices made: a later default reaches whoever never chose.
     assert stored.appearance == {"theme": "dark", "accent": "violet", "density": "compact"}
+    response = user_client.put(route, json={"single_key_shortcuts": False})
+    assert response.json()["appearance"]["single_key_shortcuts"] is False
     for body in (
         {},
         {"theme": None},
@@ -411,6 +414,7 @@ def test_the_user_picks_how_the_web_looks(
         {"touch_row_actions": ["star", "handled", "read"]},
         {"selection_actions": ["trash", "trash"]},
         {"selection_actions": ["reply"]},
+        {"single_key_shortcuts": "off"},
     ):
         assert user_client.put(route, json=body).status_code == 422, body
     api_client.cookies.clear()
