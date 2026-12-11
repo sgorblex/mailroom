@@ -9,6 +9,7 @@ import { UnsavedGuard } from '@/settings/unsaved-guard.tsx'
 import { InstanceSettingsForm } from '@/users/instance-settings-form.tsx'
 import { UsersScreen } from '@/users/users-screen.tsx'
 
+import { HealthTab } from './health-tab.tsx'
 import { ADMIN_TABS } from './tabs.ts'
 
 /** `/admin`: what admins manage, a tab each; told apart from a user's own settings. */
@@ -55,6 +56,13 @@ export function AdminUsers(): ReactElement {
   const { t } = useTranslation()
   usePageTitle(t('admin.tabs.users'), t('admin.title'))
   return <UsersScreen />
+}
+
+/** `/admin/health`. */
+export function AdminHealth(): ReactElement {
+  const { t } = useTranslation()
+  usePageTitle(t('admin.tabs.health'), t('admin.title'))
+  return <HealthTab />
 }
 
 /** `/admin/settings`: the instance's settings. */

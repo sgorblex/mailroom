@@ -48,6 +48,12 @@ const adminUsersRoute = createRoute({
   component: lazyRouteComponent(() => import('@/admin/admin-screen.tsx'), 'AdminUsers'),
 })
 
+const adminHealthRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: '/health',
+  component: lazyRouteComponent(() => import('@/admin/admin-screen.tsx'), 'AdminHealth'),
+})
+
 const adminSettingsRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: '/settings',
@@ -194,7 +200,7 @@ export const routeTree = rootRoute.addChildren([
   filterDraftRoute,
   ruleSetRoute,
   activityRoute,
-  adminRoute.addChildren([adminIndexRoute, adminUsersRoute, adminSettingsRoute]),
+  adminRoute.addChildren([adminIndexRoute, adminUsersRoute, adminHealthRoute, adminSettingsRoute]),
   usersRoute,
   settingsRoute.addChildren([
     settingsIndexRoute,
