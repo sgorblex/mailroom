@@ -38,8 +38,8 @@ notifications](#desktop-notifications).
   so read, under *Unread*; unstarred under *Starred*) stays in place, live updates reading the
   list again too, until the folder, the search or the filters change; `j` and `k` go on from it.
 - **Quick views** before the quick filters, which narrow them further: one button at a time on,
-  *All* (the list whole) or one of the user's, each a filter, an order or both under a name, made
-  with the + beside them ([below](#quick-views)). A folder or a view may open with one.
+  *All* (the list whole) or one of the user's, each a filter, an order and what rows show under a
+  name, made with the + beside them ([below](#quick-views)). A folder or a view may open with one.
 - **Scheduled** below the views in the sidebar: the user's [scheduled sends](#send-later).
 - **Account switcher** at the top of the sidebar: a button with the account shown, its name and
   colour, opening a menu of the user's accounts (the ARIA menu pattern, the one shown checked).
@@ -2954,13 +2954,15 @@ it any more.
   URL's `quick`, an id or `all`), a search started there included; another list opens with its
   default, or whole. *Search all mail* and a search in folders picked have no default, and are
   offered those not limited to chosen lists.
-- The + opens the form: name, filter (checked as typed with the web's parser), sort, where it is
-  offered, and whether the list open then opens with it. *Save as quick view*, on a search
-  shown, opens it with the filter filled in (the search's terms and those of the quick view it is
-  under), and then the list searched with it. Each button's
-  menu (the ⋯ of the one on, a right click, a long press) edits it, makes it the *Default here* or
-  no longer, moves it left or right, or deletes it, once confirmed, naming the lists that open
-  with it. *Default quick view…*, in a folder's or a saved view's menu, chooses the list's.
+- The + opens the form: name, filter (checked as typed with the web's parser), sort, what its rows
+  show (every part checked to start with; the subject, the unread dot and a conversation's count
+  always do, and without the sender the subject takes its line), where it is offered, and whether
+  the list open then opens with it. *Save as quick view*, on a search shown, opens it with the
+  filter filled in (the search's terms and those of the quick view it is under), and then the list
+  searched with it. Each button's menu (the ⋯ of the one on, a right click, a long press) edits it,
+  makes it the *Default here* or no longer, moves it left or right, or deletes it, once confirmed,
+  naming the lists that open with it. *Default quick view…*, in a folder's or a saved view's menu,
+  chooses the list's.
 - Under the buttons, a line says what a filter keeps and how many messages it leaves out
   (*Filter: Not handled · 12 hidden*; conversations when the list groups them and reads the
   index), not counted for a search or a view by role. The count ignores the quick filters and is

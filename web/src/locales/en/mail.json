@@ -934,6 +934,18 @@
     "sort": "Sort",
     "newest": "Newest first",
     "oldest": "Oldest first",
+    "rows": "Rows show",
+    "rowsNote": "The subject always shows. The account and folder are only on lists of several.",
+    "parts": {
+      "sender": "Sender",
+      "preview": "Preview",
+      "date": "Date",
+      "folder": "Account and folder",
+      "attachment": "Attachment icon",
+      "answered": "Replied and forwarded icons",
+      "star": "Star",
+      "handled": "Handled mark"
+    },
     "offered": "Offered above",
     "everywhere": "Every folder and view",
     "onlyIn": "Only the ones chosen",

@@ -864,6 +864,7 @@ const Listing = memo(function Listing({
           filtered={only !== undefined || narrowed}
           holdRows={narrowed}
           subfolders={merged}
+          hidden={quickView?.hidden}
         />
       )}
     </>
@@ -952,6 +953,7 @@ const ViewListing = memo(function ViewListing({ accounts, view }: { accounts: Ac
             filtered={only !== undefined || narrowed}
             holdRows={narrowed}
             view
+            hidden={quickView?.hidden}
           />
         </>
       )}

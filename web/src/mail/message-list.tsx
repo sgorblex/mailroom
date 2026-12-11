@@ -8,13 +8,14 @@ import { Bookmark, Check, Forward, ListChecks, Paperclip, Reply, Star } from 'lu
 import { AccountName } from '@/accounts/account-name.tsx'
 import { useAccountHandled, useAccountLabel, useAccountName } from '@/accounts/accounts-context.ts'
 import type { MatchScope, MessageItem, MessagePage, SourceFailure } from '@/api/mail.ts'
+import type { RowPart } from '@/api/quick-views.ts'
 import { useAppearance, useTimeZone } from '@/auth/auth-context.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Menu, type MenuItem, type MenuPoint } from '@/components/ui/menu.tsx'
 import { useUnmountSignal } from '@/lib/use-unmount-signal.ts'
 import { cn } from '@/lib/utils.ts'
 
-import { ROW_ESTIMATE } from './list-size.ts'
+import { rowEstimate } from './list-size.ts'
 import { measureRow } from './row-measure.ts'
 import { listedActions, unavailableReason, type ActionContext } from './action-registry.ts'
 import { useCompose } from './compose-context.ts'
@@ -48,6 +49,8 @@ const READ_AHEAD = 10
 /** How long the mouse rests on a row before its message is read ahead: not every row it crosses. */
 const HOVER_PREFETCH_MS = 100
 
+const SHOWS_ALL: readonly RowPart[] = []
+
 /**
  * A folder's messages or a search's, in the order it is read, a page at a time, in a virtualised list (only
  * the rows in view and a few around them are in the page): the next page is read, with the
@@ -72,6 +75,7 @@ export const MessageList = memo(function MessageList({
   holdRows = false,
   subfolders = false,
   view = false,
+  hidden = SHOWS_ALL,
 }: {
   /** Names the list, for its pages' query keys. */
   source: string
@@ -87,6 +91,8 @@ export const MessageList = memo(function MessageList({
   subfolders?: boolean
   /** A view's list: its rows name their account and folder, and it is no folder. */
   view?: boolean
+  /** What its rows leave out, a quick view's choice. */
+  hidden?: readonly RowPart[]
 }): ReactElement {
   // TanStack Virtual's virtualizer changes in place, which React Compiler's memoised values would not
   // see: this component keeps its own `memo` and callbacks and is left uncompiled. Its rows are not.
@@ -192,7 +198,7 @@ export const MessageList = memo(function MessageList({
   const virtualizer = useVirtualizer({
     count: messages.length,
     getScrollElement: () => scroller.current,
-    estimateSize: () => ROW_ESTIMATE[density],
+    estimateSize: () => rowEstimate(density, hidden),
     measureElement: measureRow,
     getItemKey: (index) => messages[index]?.ref ?? index,
     overscan: 5,
@@ -529,6 +535,7 @@ export const MessageList = memo(function MessageList({
                         message={message}
                         source={searching || view ? 'account' : subfolders ? 'folder' : null}
                         compact={density === 'compact'}
+                        hidden={hidden}
                         describedBy={selectMode ? `${stateId}-${checked ? 'on' : 'off'}` : undefined}
                       />
                       {/* In select mode, at the row's end: a tick on a selected row, an empty circle on the others. */}
@@ -746,17 +753,20 @@ function SelectAll({ messages }: { messages: Target[] }): ReactElement {
  * latest message's subject, date and opening (not in a compact row). A star and a Handled mark
  * by the date say the row's flags, unless a button at its end on a touch screen shows the same. An
  * unread row has a dot before its subject, bold text and the date in the accent; a read row's text
- * is dimmed.
+ * is dimmed. What a quick view leaves out (`hidden`) is not there for screen readers either; without
+ * the sender, the subject takes its line.
  */
 function MessageRow({
   message,
   source,
   compact,
+  hidden,
   describedBy,
 }: {
   message: MessageItem
   source: 'account' | 'folder' | null
   compact: boolean
+  hidden: readonly RowPart[]
   /** In select mode, the text saying whether the row is selected. */
   describedBy?: string
 }): ReactElement {
@@ -779,6 +789,18 @@ function MessageRow({
   const subject = message.subject === '' ? t('message.noSubject') : message.subject
   const conversation = isConversation(message) ? message.conversation : undefined
   const sender = conversation === undefined ? addressLabel(message.from) : conversation.participants.join(', ')
+  const shows = (part: RowPart): boolean => !hidden.includes(part)
+  const subjectText = (
+    <>
+      {/* Unread: a dot inline at the start of the subject, which a screen reader reads as a word. */}
+      {unread && (
+        <span data-unread-dot className="mr-1.5 inline-block size-2 rounded-full bg-primary align-middle">
+          <span className="sr-only">{`${t('list.unread')}: `}</span>
+        </span>
+      )}
+      {subject}
+    </>
+  )
   return (
     <Link
       to="/mail"
@@ -791,13 +813,14 @@ function MessageRow({
       // The row drags its messages, not the link's URL.
       draggable={false}
       className={cn(
-        'flex min-w-0 flex-1 flex-col gap-0.5 text-sm',
+        // A row of its subject alone is still tall enough for a finger.
+        'flex min-w-0 flex-1 flex-col justify-center gap-0.5 text-sm pointer-coarse:min-h-11',
         compact ? 'px-3 py-1.5' : 'p-3',
       )}
     >
       <span className="flex items-baseline gap-2">
         <span className={cn('min-w-0 flex-1 truncate', unread ? 'font-bold' : 'text-muted-foreground')}>
-          {sender === '' ? t('message.noSender') : sender}
+          {shows('sender') ? (sender === '' ? t('message.noSender') : sender) : subjectText}
         </span>
         {conversation !== undefined && (
           <span className="shrink-0 rounded-full bg-muted px-1.5 text-xs text-muted-foreground tabular-nums">
@@ -805,19 +828,19 @@ function MessageRow({
             <span className="sr-only">{t('list.conversation', { count: conversation.count })}</span>
           </span>
         )}
-        {message.flags.answered && (
+        {shows('answered') && message.flags.answered && (
           <Reply role="img" aria-label={t('list.answered')} className="size-3.5 shrink-0 self-center text-muted-foreground" />
         )}
-        {message.flags.forwarded && (
+        {shows('answered') && message.flags.forwarded && (
           <Forward role="img" aria-label={t('list.forwarded')} className="size-3.5 shrink-0 self-center text-muted-foreground" />
         )}
-        {(conversation?.has_attachments ?? message.has_attachments) && (
+        {shows('attachment') && (conversation?.has_attachments ?? message.has_attachments) && (
           <Paperclip role="img" aria-label={t('list.hasAttachments')} className="size-3.5 shrink-0 self-center" />
         )}
-        {flags.handled && handledMark.kind !== 'star' && (
+        {shows('handled') && flags.handled && handledMark.kind !== 'star' && (
           <Bookmark role="img" aria-label={t('list.handled')} className="size-3 shrink-0 self-center fill-current text-primary group-has-[[data-touch-row-actions]_[data-row-action=handled]]/row:sr-only" />
         )}
-        {flags.flagged && (
+        {shows('star') && flags.flagged && (
           <Star
             role="img"
             aria-label={t('list.flagged')}
@@ -830,31 +853,25 @@ function MessageRow({
         )}
         {/* Under the row's actions, if any, while they show: none of it shows past their edge, though
             a screen reader still reads it. */}
-        <span
-          className={cn(
-            'shrink-0 text-xs tabular-nums',
-            unread ? 'font-semibold text-primary' : 'text-muted-foreground',
-            'group-has-data-row-actions/row:group-hover/row:text-transparent group-has-data-row-actions/row:group-focus-within/row:text-transparent',
-            // No row actions on a touch screen: nothing to hide under.
-            unread ? 'pointer-coarse:text-primary!' : 'pointer-coarse:text-muted-foreground!',
-          )}
-        >
-          {formatListDate(i18n.language, message.date, timeZone, today)}
-        </span>
-      </span>
-      <span className={cn('truncate', unread ? 'font-bold' : 'text-muted-foreground')}>
-        {/* Unread: a dot inline at the start of the subject, which a screen reader reads as a word. */}
-        {unread && (
-          <span data-unread-dot className="mr-1.5 inline-block size-2 rounded-full bg-primary align-middle">
-            <span className="sr-only">{`${t('list.unread')}: `}</span>
+        {shows('date') && (
+          <span
+            className={cn(
+              'shrink-0 text-xs tabular-nums',
+              unread ? 'font-semibold text-primary' : 'text-muted-foreground',
+              'group-has-data-row-actions/row:group-hover/row:text-transparent group-has-data-row-actions/row:group-focus-within/row:text-transparent',
+              // No row actions on a touch screen: nothing to hide under.
+              unread ? 'pointer-coarse:text-primary!' : 'pointer-coarse:text-muted-foreground!',
+            )}
+          >
+            {formatListDate(i18n.language, message.date, timeZone, today)}
           </span>
         )}
-        {subject}
       </span>
-      {!compact && message.preview !== '' && (
+      {shows('sender') && <span className={cn('truncate', unread ? 'font-bold' : 'text-muted-foreground')}>{subjectText}</span>}
+      {!compact && shows('preview') && message.preview !== '' && (
         <span className="line-clamp-1 text-muted-foreground">{message.preview}</span>
       )}
-      {source !== null && (
+      {source !== null && shows('folder') && (
         <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
           {source === 'account' && (
             <>

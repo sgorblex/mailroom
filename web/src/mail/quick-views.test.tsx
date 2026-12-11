@@ -174,9 +174,64 @@ describe('a quick view', () => {
     await waitFor(async () => {
       expect(subjects(await list())).toEqual(['Also open', 'Still open'])
     })
-    expect(made(fetchMock)).toEqual([{ name: 'foobar', query: '-is:handled', order: 'oldest', places: null }])
+    expect(made(fetchMock)).toEqual([{ name: 'foobar', query: '-is:handled', order: 'oldest', hidden: [], places: null }])
     expect(button('foobar')).toHaveAttribute('aria-pressed', 'true')
     expect(history.location.search).toContain('quick=1')
+  })
+
+  it('shows in its rows only what its form has checked, the subject always', async () => {
+    const busy = messageItem(WORK, 'INBOX', 5, {
+      subject: 'Still open',
+      from: { name: 'Ada', address: 'ada@example.org' },
+      preview: 'Opening words',
+      has_attachments: true,
+      flags: { ...flags, seen: false, flagged: true, answered: true, forwarded: true, handled: true },
+    })
+    const fake = state({ quickViews: [quickViewRow(1, 'Bare')] })
+    fake.messages['1/INBOX'] = [busy]
+    const fetchMock = stubMailApi(fake)
+    renderMailApp('/mail?account=1&folder=INBOX')
+    const row = async (): Promise<HTMLElement> => within(await list()).getByRole('link')
+    const icons = async (): Promise<(string | null)[]> =>
+      within(await row())
+        .queryAllByRole('img')
+        .map((each) => each.getAttribute('aria-label'))
+    await list()
+    await userEvent.click(button('Bare'))
+    await waitFor(() => {
+      expect(button('Bare')).toHaveAttribute('aria-pressed', 'true')
+    })
+    expect(await row()).toHaveTextContent(/^Ada.*Unread: Still open.*Opening words$/)
+    expect(await icons()).toHaveLength(5)
+
+    const uncheck = async (...parts: string[]): Promise<void> => {
+      fireEvent.contextMenu(button('Bare'))
+      await userEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Edit…' }))
+      const shown = within(await screen.findByRole('dialog', { name: 'Edit “Bare”' }))
+      for (const part of parts) {
+        await userEvent.click(within(shown.getByRole('group', { name: 'Rows show' })).getByRole('checkbox', { name: part }))
+      }
+      await userEvent.click(shown.getByRole('button', { name: 'Save' }))
+    }
+    await uncheck('Preview', 'Star')
+    await waitFor(async () => {
+      expect(await icons()).toHaveLength(4)
+    })
+    expect(await row()).not.toHaveTextContent('Opening words')
+    await uncheck('Sender', 'Date', 'Attachment icon', 'Replied and forwarded icons', 'Handled mark')
+    await waitFor(async () => {
+      expect((await row()).textContent).toBe('Unread: Still open')
+    })
+    expect(await icons()).toEqual([])
+    expect(bodiesTo(fetchMock, '/api/v1/mail/quick-views/1').at(-1)).toMatchObject({
+      hidden: ['sender', 'preview', 'date', 'attachment', 'answered', 'star', 'handled'],
+    })
+
+    // *All* shows everything again.
+    await userEvent.click(button('All'))
+    await waitFor(async () => {
+      expect(await icons()).toHaveLength(5)
+    })
   })
 
   it('is limited to the lists checked, at least one', async () => {
@@ -205,6 +260,7 @@ describe('a quick view', () => {
           name: 'Mine',
           query: null,
           order: 'newest',
+          hidden: [],
           places: [{ account_id: WORK, folder: 'INBOX' }, { view: 'all_sent' }],
           default_here: { place: { account_id: WORK, folder: 'INBOX' }, on: true },
         },

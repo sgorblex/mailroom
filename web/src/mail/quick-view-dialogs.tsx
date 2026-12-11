@@ -12,9 +12,11 @@ import {
   deleteQuickView,
   MAX_QUICK_VIEW_NAME,
   MAX_QUICK_VIEW_PLACES,
+  ROW_PARTS,
   setDefaultQuickView,
   type Place,
   type QuickView,
+  type RowPart,
 } from '@/api/quick-views.ts'
 import type { SheetClose } from '@/components/ui/back-closes.ts'
 import { Button } from '@/components/ui/button.tsx'
@@ -119,7 +121,7 @@ function Choices<T extends string>({
 
 /**
  * A quick view made (`quickView` null) or edited: its name, its filter, checked as typed as the
- * server would, its order and the lists it is offered above, and whether the list it was opened
+ * server would, its order, what its rows show and the lists it is offered above, and whether the list it was opened
  * from (`place`, if it is one list) opens with it. `line` fills a new one's filter; `asDefault`, a new one
  * starts as that list's default.
  */
@@ -147,6 +149,7 @@ export function QuickViewDialog({
   const [name, setName] = useState(quickView?.name ?? '')
   const [line, setLine] = useState(quickView?.query ?? initial)
   const [order, setOrder] = useState<QuickView['order']>(quickView?.order ?? 'newest')
+  const [hidden, setHidden] = useState<readonly RowPart[]>(quickView?.hidden ?? [])
   const [everywhere, setEverywhere] = useState(quickView?.places == null)
   const [chosen, setChosen] = useState<Place[]>(quickView?.places ?? (place === null ? [] : [place]))
   const wasDefault = quickView !== null && place !== null && quickView.default_in.some((each) => isSamePlace(each, place))
@@ -177,6 +180,7 @@ export function QuickViewDialog({
       name: name.trim(),
       query: line.trim() === '' ? null : line.trim(),
       order,
+      hidden: ROW_PARTS.filter((part) => hidden.includes(part)),
       places: everywhere ? null : chosen,
       defaultHere: place === null || opensHere === wasDefault ? undefined : { place, on: opensHere },
     }
@@ -238,6 +242,28 @@ export function QuickViewDialog({
             ]}
             onChange={setOrder}
           />
+          <fieldset className="flex min-w-0 flex-col" aria-describedby={`${id}-rows-note`}>
+            <legend className="mb-1 text-sm font-medium">{t('quickViews.rows')}</legend>
+            <div className="grid grid-cols-2 gap-x-4">
+              {ROW_PARTS.map((part) => (
+                <label key={part} className="flex min-w-0 items-center gap-2 py-1 text-sm pointer-coarse:py-2">
+                  <input
+                    type="checkbox"
+                    className="size-4 shrink-0 accent-primary"
+                    checked={!hidden.includes(part)}
+                    onChange={(event) => {
+                      const on = event.target.checked
+                      setHidden((before) => (on ? before.filter((each) => each !== part) : [...before, part]))
+                    }}
+                  />
+                  <span className="min-w-0">{t(`quickViews.parts.${part}`)}</span>
+                </label>
+              ))}
+            </div>
+            <p id={`${id}-rows-note`} className="text-sm text-muted-foreground">
+              {t('quickViews.rowsNote')}
+            </p>
+          </fieldset>
           <Choices
             legend={t('quickViews.offered')}
             value={everywhere ? 'everywhere' : 'chosen'}

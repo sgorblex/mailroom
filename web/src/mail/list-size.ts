@@ -1,6 +1,7 @@
 /** The message list's size on a wide screen, beside or above the reading pane: bounds and defaults. */
 
 import type { Appearance } from '@/api/auth.ts'
+import type { RowPart } from '@/api/quick-views.ts'
 import { clamp } from '@/lib/number.ts'
 
 /**
@@ -8,6 +9,14 @@ import { clamp } from '@/lib/number.ts'
  * without the opening and with less padding.
  */
 export const ROW_ESTIMATE: Readonly<Record<Appearance['density'], number>> = { comfortable: 76, compact: 50 }
+/** What a row loses with a line less, its gap included. */
+const ROW_LINE = 22
+
+/** A row's height before it is measured, without the parts in `hidden`: the subject takes a sender's line. */
+export function rowEstimate(density: Appearance['density'], hidden: readonly RowPart[]): number {
+  const lines = [hidden.includes('sender'), density === 'comfortable' && hidden.includes('preview')].filter(Boolean).length
+  return ROW_ESTIMATE[density] - lines * ROW_LINE
+}
 
 /** The message list's width on a wide screen, in pixels: by default, and the narrowest and widest. */
 export const LIST_WIDTH = 480

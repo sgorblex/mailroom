@@ -57,6 +57,7 @@ export interface QuickViewFields {
   name: string
   query: string | null
   order: QuickView['order']
+  hidden: RowPart[]
   places: Place[] | null
   /** Whether a list opens with it. */
   defaultHere?: { place: Place; on: boolean }
