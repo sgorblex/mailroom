@@ -183,16 +183,30 @@
     "accounts": "Account",
     "filters": "Filtri",
     "activity": "Attività",
-    "users": "Utenti",
+    "admin": "Amministrazione",
     "settings": "Impostazioni"
   },
   "users": {
     "title": "Utenti",
     "loading": "Caricamento degli utenti…",
     "loadFailed": "Impossibile caricare gli utenti.",
-    "adminsOnly": "Solo gli amministratori gestiscono gli utenti.",
     "admin": "amministratore",
     "you": "(tu)",
+    "lastVisit": "Ultima visita {{when}}",
+    "neverVisited": "Ancora nessuna visita",
+    "signInPassword": "Password",
+    "signInExternal": "Provider di identità",
+    "noSignIn": "Nessun modo per accedere",
+    "accounts_one": "{{count}} account di posta",
+    "accounts_other": "{{count}} account di posta",
+    "giveAdmin": "Rendi amministratore",
+    "giveAdminTo": "Rendi {{username}} amministratore",
+    "confirmGiveAdmin": "Rendere {{username}} amministratore? Potrà gestire tutti gli utenti e le impostazioni dell'istanza.",
+    "takeAdmin": "Togli amministratore",
+    "takeAdminFrom": "Togli a {{username}} il ruolo di amministratore",
+    "confirmTakeAdmin": "Togliere a {{username}} il ruolo di amministratore? Resta un utente.",
+    "adminGiven": "Ora è amministratore.",
+    "adminTaken": "Non è più amministratore.",
     "resetPassword": "Reimposta password",
     "resetPasswordOf": "Reimposta la password di {{username}}",
     "newPasswordFor": "Nuova password per {{username}}",
@@ -216,6 +230,19 @@
     "passwordsOffHint": "Qui le password sono disattivate: questa vale solo se vengono riattivate, e l'utente accede tramite il provider di identità se questo collega gli utenti in base al nome utente.",
     "passwordHint_one": "Almeno {{count}} carattere.",
     "passwordHint_other": "Almeno {{count}} caratteri."
+  },
+  "admin": {
+    "title": "Amministrazione",
+    "menu": "Pagine di amministrazione",
+    "adminsOnly": "Solo gli amministratori vedono questa pagina.",
+    "tabs": {
+      "users": "Utenti",
+      "settings": "Impostazioni dell'istanza"
+    },
+    "keywords": {
+      "users": "utenti persone account password ultima visita rimuovi aggiungi",
+      "settings": "istanza impostazioni conservazione attività sessioni ip accesso esterno"
+    }
   },
   "instance": {
     "title": "Istanza",
@@ -895,6 +922,9 @@
     "cannotSignOutSelf": "Chiudi le tue sessioni dal tuo profilo.",
     "cannotResetSelf": "Cambia la tua password dal tuo profilo.",
     "removerGone": "Il tuo utente è stato rimosso.",
+    "cannotChangeOwnAdmin": "Solo un altro amministratore può cambiare il tuo ruolo.",
+    "noLongerAdmin": "Non sei più amministratore.",
+    "userGone": "L'utente è stato rimosso.",
     "userAccountsBusy": "I suoi account sono in salvataggio. Riprova.",
     "passwordsOff": "Qui le password sono disattivate: gli utenti accedono tramite il provider di identità.",
     "wrongPassword": "La password attuale è errata."
@@ -1018,6 +1048,7 @@
       "sections": "Sezioni delle impostazioni"
     },
     "settingsCategory": "Impostazioni: {{category}}",
+    "adminTab": "Amministrazione: {{tab}}",
     "settingsSection": "Impostazioni: {{section}}",
     "settingsKeywords": "impostazioni preferenze",
     "allAccounts": "Tutti gli account",
@@ -1060,8 +1091,7 @@
       "notifications": "Notifiche",
       "accounts": "Account",
       "security": "Sicurezza",
-      "apps": "App e dati",
-      "instance": "Istanza"
+      "apps": "App e dati"
     },
     "sections": {
       "time-zone": {
@@ -1155,10 +1185,6 @@
       "your-data": {
         "title": "I tuoi dati",
         "keywords": "scarica esporta regole attività backup"
-      },
-      "instance": {
-        "title": "Istanza",
-        "keywords": "istanza amministratore conservazione attività sessioni ip accesso esterno"
       },
       "account-identity": {
         "title": "Nome, colore e indirizzi",

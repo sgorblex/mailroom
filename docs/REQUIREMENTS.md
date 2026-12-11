@@ -32,10 +32,10 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
   How: [`requirements/nonfunctional-requirements.md`](requirements/nonfunctional-requirements.md)
   — *Sign-in*.
 - **Users are separate.** Each user's accounts, filters and suggestions are theirs alone; nothing
-  is shared. An [admin](GLOSSARY.md) adds and removes users and resets their passwords, or signs them out, on the
-  *Users* page (the first admin comes from `mise run create-user <name> --admin`), and changes the
-  [instance settings](GLOSSARY.md) in *Settings › Instance*; there is no public
-  sign-up. Every user changes their own password in their *Settings*. Each can revoke the
+  is shared. An [admin](GLOSSARY.md) adds and removes users, resets their passwords, signs them out and
+  makes them admins in *Admin › Users* (the first admin comes from `mise run create-user <name>
+  --admin`), and changes the [instance settings](GLOSSARY.md) in *Admin › Instance settings*
+  ([`requirements/operations.md`](requirements/operations.md)); there is no public sign-up. Every user changes their own password in their *Settings*. Each can revoke the
   user's API tokens and connected apps too.
 - **Sessions.** Each user sees in their *Settings* the browsers they are signed in on (browser
   and system, when last seen and signed in, the IP address as far as the instance's setting goes,
@@ -75,7 +75,7 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
   [`requirements/nonfunctional-requirements.md`](requirements/nonfunctional-requirements.md) —
   *Accessibility*.
 - **Navigation.** Every signed-in page sits under one header: the Mailroom mark, the instance's
-  pages with an icon each (Mail, Filters and Activity only where it runs them, Users only to an
+  pages with an icon each (Mail, Filters and Activity only where it runs them, Admin only to an
   admin), the current one marked, and a user menu with the Settings, the API status and Sign out. It
   stays in view as the page scrolls, under the deploy banner. On a phone the header keeps the mark
   and the user menu, and a tab bar at the bottom holds Mail and Filters (as the instance has
@@ -91,8 +91,8 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
   limits), Notifications, Accounts (the list, the index's age limit; choosing an account opens its
   own page, `/settings/accounts/<id>`, under an *Accounts / <name>* breadcrumb: name, colour and
   addresses, signatures, server and password, *Run filters*, Handled, indexed folders, vacation
-  reply, usage), Security (password, linked sign-ins, sessions), Apps and data (connected apps, API
-  tokens, *Your data*) and, to an admin, Instance; a section or category only where the instance has
+  reply, usage), Security (password, linked sign-ins, sessions) and Apps and data (connected apps,
+  API tokens, *Your data*); a section or category only where the instance has
   it. A category is one panel of full-width rows, as the chosen mockup draws them: each setting's
   name and description at the left, its control at the right (below the text on a phone); a larger
   editor (a form, a list) opens below its row from the row's button (*Edit*, *Change*, a count),
@@ -196,7 +196,7 @@ features.
   three**, so a deployment that never set it keeps everything; **empty means none**, the base
   only. A name that is no feature stops the API and the worker from starting.
 - **The base is always there:** users and sign-in (password and SSO), accounts and their sealed
-  secrets, the web app's *Settings* and *Users* screens, and Postgres.
+  secrets, the web app's *Settings* and *Admin* screens, and Postgres.
 - **A feature that is off runs nothing:** no routes, no worker, no screens. Without `filters`,
   accounts have no *Run filters* switch and the MCP server serves no `filters_*` tool group.
   Without `mcp`, there is no `/mcp`, no authorization server, no `/connect` consent screen and no

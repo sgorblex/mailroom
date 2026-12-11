@@ -22,7 +22,7 @@ const account = (id: number, name: string): Account => ({
   has_password: true,
 })
 
-const ALL = offeredSections(ALL_FEATURES, true)
+const ALL = offeredSections(ALL_FEATURES)
 
 /** The keys of the places `query` finds in `language`, the accounts given. */
 function found(query: string, language = 'en', accounts: Account[] = []): string[] {
@@ -50,7 +50,7 @@ describe('the settings search', () => {
   })
 
   it('puts the sections whose name holds the words first', () => {
-    expect(found('sessions')).toEqual(['sessions', 'instance'])
+    expect(found('folders')).toEqual(['index', 'mark-read', 'notifications'])
   })
 
   it('finds an account section once per account, and by the account name', () => {

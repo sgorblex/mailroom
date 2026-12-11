@@ -13,12 +13,13 @@ from typing import TYPE_CHECKING, Final
 
 from mailroom_core.config import AccountConfig, CoreSettings, core_settings_or_issues
 from mailroom_core.crypto import SealedSecretError, open_secret, seal_secret
-from mailroom_core.store import AccountStore, SecretChanges
+from mailroom_core.store import AccountStore, SecretChanges, everyone_settings
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
     from sqlalchemy.engine import Engine
+    from sqlalchemy.orm import Session
 
     from mailroom_core.config import ConfigIssue, Limits
     from mailroom_core.crypto import SecretsSubkey
@@ -96,6 +97,20 @@ def load_accounts(store: AccountStore) -> UserAccounts:
     return UserAccounts(
         revision=0 if stored is None else stored.revision, doc=doc, settings=checked
     )
+
+
+def account_counts(db: Session) -> dict[str, int]:
+    """How many accounts each user has, by ``core_user_id``; none for one who never saved any."""
+    return {
+        user_id: len(_stored_accounts(stored.doc))
+        for user_id, stored in everyone_settings(db.connection()).items()
+    }
+
+
+def _stored_accounts(doc: Json) -> list[Json]:
+    """The accounts of a stored settings document."""
+    accounts = doc.get(_ACCOUNTS) if isinstance(doc, dict) else None
+    return accounts if isinstance(accounts, list) else []
 
 
 def accounts_with_password(store: AccountStore) -> frozenset[int]:

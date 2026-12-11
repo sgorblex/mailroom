@@ -32,7 +32,7 @@ vi.mock('@/settings/sections/notifications.tsx', () => (imported('settings:notif
 vi.mock('@/settings/sections/accounts.tsx', () => (imported('settings:accounts'), {}))
 vi.mock('@/settings/sections/security.tsx', () => (imported('settings:security'), {}))
 vi.mock('@/settings/sections/apps.tsx', () => (imported('settings:apps'), {}))
-vi.mock('@/settings/sections/instance.tsx', () => (imported('settings:instance'), {}))
+vi.mock('@/admin/admin-screen.tsx', () => (imported('admin'), {}))
 
 const STATE: FakeState = {
   accounts: [
@@ -127,7 +127,7 @@ describe('preloadTasks', () => {
     ])
   })
 
-  it('leaves out the screens of features off, and the instance settings but to an admin', () => {
+  it('leaves out the screens of features off, and the admin area but to an admin', () => {
     expect(names(['filters'])).toEqual([
       'filters',
       'rule-set',
@@ -141,7 +141,7 @@ describe('preloadTasks', () => {
       'data',
     ])
     expect(names([])).toEqual(['settings:general', 'settings:appearance', 'settings:accounts', 'settings:security', 'data'])
-    expect(names([], true)).toContain('settings:instance')
+    expect(names([], true)).toContain('admin')
   })
 })
 

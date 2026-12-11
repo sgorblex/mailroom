@@ -535,7 +535,7 @@ The design: [`requirements/operations.md`](requirements/operations.md).
 - [x] **Staging pipeline** — a staging instance on the same host, deployed from CI by pushing
       to the `staging` branch (*ci-cd.md*, *Staging*).
 - [x] **Finished jobs deleted** — after 7 days; the worker kept every one it ever ran.
-- [ ] **Admin area** — *Users* and the instance settings in one place for admins, each user's last
+- [x] **Admin area** — *Users* and the instance settings in one place for admins, each user's last
       visit, ways to sign in and number of accounts, and making someone an admin.
 - [ ] **Instance health** — the worker, its queue, the failing accounts and the database, for the
       admins.

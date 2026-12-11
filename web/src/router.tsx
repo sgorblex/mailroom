@@ -10,7 +10,6 @@ import { validateMailSearch } from '@/mail/route-search.ts'
 import { ConnectRoute } from '@/oauth/connect-screen.tsx'
 import { profileCategory } from '@/settings/old-urls.ts'
 import { AccountRoute, AccountsRoute, CategoryRoute, SettingsIndex, SettingsLayout } from '@/settings/settings-screen.tsx'
-import { UsersScreen } from '@/users/users-screen.tsx'
 
 const rootRoute = createRootRoute({ component: RootLayout })
 
@@ -28,10 +27,40 @@ const healthRoute = createRoute({
   component: HealthScreen,
 })
 
+// What admins manage, a tab at a time; loaded when first opened, as the filter screens are.
+const adminRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/admin',
+  component: lazyRouteComponent(() => import('@/admin/admin-screen.tsx'), 'AdminLayout'),
+})
+
+const adminIndexRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: '/',
+  beforeLoad: () => {
+    throw redirect({ to: '/admin/users', replace: true })
+  },
+})
+
+const adminUsersRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: '/users',
+  component: lazyRouteComponent(() => import('@/admin/admin-screen.tsx'), 'AdminUsers'),
+})
+
+const adminSettingsRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: '/settings',
+  component: lazyRouteComponent(() => import('@/admin/admin-screen.tsx'), 'AdminSettings'),
+})
+
+// The admin area's *Users* tab, before it had one.
 const usersRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/users',
-  component: UsersScreen,
+  beforeLoad: () => {
+    throw redirect({ to: '/admin/users', replace: true })
+  },
 })
 
 // The settings, a category at a time; each category's sections load when it is first shown.
@@ -58,6 +87,15 @@ const settingsAccountRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: '/accounts/$accountId',
   component: AccountRoute,
+})
+
+// Static: it outranks `/settings/$category`. Its settings are the admin area's now.
+const settingsInstanceRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: '/instance',
+  beforeLoad: () => {
+    throw redirect({ to: '/admin/settings', replace: true })
+  },
 })
 
 const settingsCategoryRoute = createRoute({
@@ -156,8 +194,15 @@ export const routeTree = rootRoute.addChildren([
   filterDraftRoute,
   ruleSetRoute,
   activityRoute,
+  adminRoute.addChildren([adminIndexRoute, adminUsersRoute, adminSettingsRoute]),
   usersRoute,
-  settingsRoute.addChildren([settingsIndexRoute, settingsAccountsRoute, settingsAccountRoute, settingsCategoryRoute]),
+  settingsRoute.addChildren([
+    settingsIndexRoute,
+    settingsAccountsRoute,
+    settingsAccountRoute,
+    settingsInstanceRoute,
+    settingsCategoryRoute,
+  ]),
   profileRoute,
   connectRoute,
 ])

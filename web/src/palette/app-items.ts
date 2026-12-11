@@ -9,6 +9,7 @@ import { ALL_ACCOUNTS, type RuleSetAccount } from '@/api/filters.ts'
 import { apiErrorMessage } from '@/api/http.ts'
 import { AuthContext, useAppearance } from '@/auth/auth-context.ts'
 import { folderLabel } from '@/filters/describe.ts'
+import { ADMIN_TABS } from '@/admin/tabs.ts'
 import { navPages } from '@/auth/nav-pages.ts'
 import { ruleSetsQuery } from '@/filters/queries.ts'
 import { ACCOUNTS_KEY } from '@/mail/queries.ts'
@@ -27,7 +28,7 @@ const LOOK_CHOICES = [
 ] as const
 
 /**
- * The entries of every page: the app's pages, the settings' categories and their sections (an
+ * The entries of every page: the app's pages (Admin's tabs to an admin), the settings' categories and their sections (an
  * account section once per account), each rule set by name, account, folder and trigger where the
  * instance runs filters, the look's choices other than the current ones, and Sign out. A choice
  * the server refuses goes to `onFailure`.
@@ -50,11 +51,22 @@ export function useAppPaletteItems(signOut: SignOutEntry | undefined, onFailure:
       },
     }),
   )
+  const adminTabs = (signedIn?.is_admin === true ? ADMIN_TABS : []).map(
+    (tab): PaletteItem => ({
+      id: `admin:${tab.id}`,
+      group: 'pages',
+      label: t('palette.adminTab', { tab: t(`admin.tabs.${tab.id}`) }),
+      keywords: t(`admin.keywords.${tab.id}`),
+      run: () => {
+        void navigate({ to: tab.to })
+      },
+    }),
+  )
   const paths = new Set<string>(pages.map((page) => page.id))
-  const offered = signedIn === null ? [] : offeredSections(features, signedIn.is_admin)
+  const offered = signedIn === null ? [] : offeredSections(features)
   /** A section with its category's id is listed as that category. */
   const categoryOwn = (section: SettingsSection): boolean => section.scope !== 'account' && section.id === section.category
-  const categories = (signedIn === null ? [] : offeredCategories(features, signedIn.is_admin))
+  const categories = (signedIn === null ? [] : offeredCategories(features))
     // A category that is also one of the app's pages (Accounts) is listed once, as that page.
     .filter((category) => !paths.has(`page:/settings/${category}`))
     .map(
@@ -140,5 +152,5 @@ export function useAppPaletteItems(signOut: SignOutEntry | undefined, onFailure:
       ? []
       : [{ id: 'signOut', group: 'account', label: t('auth.signOut'), disabledReason: signOut.disabledReason, run: signOut.run }]
   // The sections last: many, they give way to the rest where both match as well.
-  return [...pages, ...categories, ...ruleSetItems, ...look, ...account, ...sections]
+  return [...pages, ...adminTabs, ...categories, ...ruleSetItems, ...look, ...account, ...sections]
 }

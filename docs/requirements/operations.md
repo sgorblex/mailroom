@@ -5,10 +5,10 @@ in [`../TODO.md`](../TODO.md)).
 
 ## Admin area
 
-**Maturity: Current**
+**Maturity: Done** — but for the *Health* tab, below.
 
 *Admin* in the navigation, for admins only, at `/admin`, with a tab each for *Users*
-(`/admin/users`), *Health* (`/admin/health`) and *Settings* (`/admin/settings`). It takes the place
+(`/admin/users`), *Health* (`/admin/health`) and *Instance settings* (`/admin/settings`). It takes the place
 of the *Users* page and of *Settings › Instance*, whose old addresses lead to their tabs. A user who
 is no admin is told so. The *API status* page (`/health`) stays everyone's.
 
@@ -16,7 +16,7 @@ is no admin is told so. The *API status* page (`/health`) stays everyone's.
   accounts they have, and adds *Make admin* and *Remove admin*, never on oneself: there is always an
   admin. The rest is as before
   ([`nonfunctional-requirements.md`](nonfunctional-requirements.md) — *Sign-in*).
-- **Settings** are the [instance settings](../GLOSSARY.md), apart from a user's own.
+- **Instance settings** are [the whole instance's](../GLOSSARY.md), apart from a user's own.
 
 ## Health
 

@@ -26,15 +26,15 @@ function json(status: number, body: unknown): Response {
 }
 
 /**
- * The API of an instance running `features` (filters only), alice signed in with `accounts` (none): one rule set for every account,
+ * The API of an instance running `features` (filters only), alice signed in with `accounts` (none), an admin where `admin`: one rule set for every account,
  * her appearance saved as sent; Sign out never answers.
  */
-function stubApi({ features = ['filters'], accounts = [] }: { features?: string[]; accounts?: unknown[] } = {}): ReturnType<typeof vi.fn> {
+function stubApi({ features = ['filters'], accounts = [], admin = false }: { features?: string[]; accounts?: unknown[]; admin?: boolean } = {}): ReturnType<typeof vi.fn> {
   let appearance: Record<string, unknown> = { theme: 'system', density: 'comfortable' }
   const fetchMock = vi.fn((path: string, init?: RequestInit) => {
     switch (path) {
       case '/api/v1/auth/me':
-        return Promise.resolve(json(200, { user: { ...ALICE, appearance }, features }))
+        return Promise.resolve(json(200, { user: { ...ALICE, is_admin: admin, appearance }, features }))
       case '/api/v1/auth/me/appearance':
         appearance = { ...appearance, ...(JSON.parse(init?.body as string) as object) }
         return Promise.resolve(json(200, { ...ALICE, appearance }))
@@ -62,6 +62,8 @@ function renderApp(path = '/'): RouterHistory {
     '/settings/$category': 'Settings category page',
     '/settings/accounts': 'Accounts page',
     '/settings/accounts/$accountId': 'Account page',
+    '/admin/users': 'Admin users page',
+    '/admin/settings': 'Admin settings page',
     '/filters': 'Filters page',
     '/filters/$ruleSetId': 'Rule set page',
   }).map(([at, text]) => createRoute({ getParentRoute: () => rootRoute, path: at, component: () => <main>{text}</main> }))
@@ -126,6 +128,16 @@ describe('the command palette on any page', () => {
     await waitFor(() => {
       expect(optionsIn(dialog, 'Rule sets')).toEqual(['NewslettersAll accounts · INBOX'])
     })
+  })
+
+  it("offers the admin area's tabs to an admin, by what is on them", async () => {
+    const user = userEvent.setup()
+    stubApi({ admin: true })
+    renderApp()
+    const dialog = await openPalette(user)
+    expect(optionsIn(dialog, 'Navigation')).toEqual(expect.arrayContaining(['Admin', 'Admin: Users', 'Admin: Instance settings']))
+    await user.keyboard('retention{Enter}')
+    expect(await screen.findByText('Admin settings page')).toBeInTheDocument()
   })
 
   it('matches keywords, and goes to a rule set and to a settings category', async () => {

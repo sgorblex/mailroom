@@ -36,10 +36,10 @@ export function InstanceSettingsForm(): ReactElement {
   const { state, retry } = useLoad(load, (error) => apiErrorMessage(error, t('instance.loadFailed')))
   return (
     <section aria-labelledby="instance-title" className="flex flex-col gap-3 px-4 py-4 md:px-5">
-      {/* Named by its page's own title, the category of the same name: kept for the section's name, not shown twice. */}
-      <h3 id="instance-title" className="sr-only">
+      {/* Its tab shows the name already. */}
+      <h2 id="instance-title" className="sr-only">
         {t('instance.title')}
-      </h3>
+      </h2>
       <p className="text-sm text-muted-foreground">{t('instance.intro')}</p>
       {state.kind === 'loading' && <p className="text-sm">{t('instance.loading')}</p>}
       {state.kind === 'failed' && (

@@ -64,6 +64,9 @@ class User(Base):
     # How the web looks, on every device: only the choices made (``mailroom.auth.appearance``).
     appearance: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # When a browser signed in as them last reached the API, to within
+    # ``mailroom.auth.sessions.SEEN_EVERY``; unlike their sessions', kept once they end.
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class UserSession(Base):

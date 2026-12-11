@@ -63,7 +63,7 @@ export async function prefetchScreenData(queryClient: QueryClient, features: Rea
 /**
  * The code of the screens loaded when first opened that an instance with `features` offers this
  * user (an admin or not), then their data. The others' never: a disabled feature's chunk is not
- * fetched. Users comes with the first load; a screen already open is a module already in.
+ * fetched. A screen already open is a module already in.
  */
 export function preloadTasks(queryClient: QueryClient, features: ReadonlySet<Feature>, isAdmin: boolean): PreloadTask[] {
   const tasks: PreloadTask[] = []
@@ -80,7 +80,10 @@ export function preloadTasks(queryClient: QueryClient, features: ReadonlySet<Fea
   if (WRITES_MAIL.some((feature) => features.has(feature))) {
     tasks.push({ name: 'activity', run: () => import('@/activity/activity-screen.tsx') })
   }
-  for (const category of offeredCategories(features, isAdmin)) {
+  if (isAdmin) {
+    tasks.push({ name: 'admin', run: () => import('@/admin/admin-screen.tsx') })
+  }
+  for (const category of offeredCategories(features)) {
     tasks.push({ name: `settings:${category}`, run: CATEGORY_CODE[category] })
   }
   tasks.push({ name: 'data', run: () => prefetchScreenData(queryClient, features) })
