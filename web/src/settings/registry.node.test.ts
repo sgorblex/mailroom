@@ -28,12 +28,9 @@ describe('the settings registry', () => {
     }
   })
 
-  it('keeps account sections under Accounts and the instance one under Instance', () => {
+  it('keeps account sections under Accounts', () => {
     const accountCategories = SETTINGS_SECTIONS.filter((section) => section.scope === 'account').map((section) => section.category)
     expect(new Set(accountCategories)).toEqual(new Set(['accounts']))
-    for (const section of SETTINGS_SECTIONS) {
-      expect(section.scope === 'instance').toBe(section.category === 'instance')
-    }
   })
 
   it("holds each account's own settings on its page, in the mockup's order", () => {
@@ -58,17 +55,16 @@ describe('the settings registry', () => {
     { feature: 'filters' as const, gone: ['account-run-filters'] },
   ])('hides the sections only $feature offers', ({ feature, gone }) => {
     const without = new Set([...ALL_FEATURES].filter((each) => each !== feature))
-    const all = offeredSections(ALL_FEATURES, true).map((section) => section.id)
-    const left = offeredSections(without, true).map((section) => section.id)
+    const all = offeredSections(ALL_FEATURES).map((section) => section.id)
+    const left = offeredSections(without).map((section) => section.id)
     expect(all.filter((id) => !left.includes(id))).toEqual(gone)
   })
 
-  it('offers a category only with a section in it, and Instance only to an admin', () => {
-    expect(offeredCategories(ALL_FEATURES, true)).toEqual([...SETTINGS_CATEGORIES])
-    expect(offeredCategories(ALL_FEATURES, false)).not.toContain('instance')
-    expect(offeredCategories(new Set(['filters']), false)).toEqual(['general', 'appearance', 'accounts', 'security', 'apps'])
-    expect(offeredCategories(NONE, false)).toEqual(['general', 'appearance', 'accounts', 'security'])
-    expect(offeredSections(NONE, false, 'accounts').map((section) => section.id)).toEqual([
+  it('offers a category only with a section in it', () => {
+    expect(offeredCategories(ALL_FEATURES)).toEqual([...SETTINGS_CATEGORIES])
+    expect(offeredCategories(new Set(['filters']))).toEqual(['general', 'appearance', 'accounts', 'security', 'apps'])
+    expect(offeredCategories(NONE)).toEqual(['general', 'appearance', 'accounts', 'security'])
+    expect(offeredSections(NONE, 'accounts').map((section) => section.id)).toEqual([
       'accounts',
       'account-identity',
       'account-server',

@@ -1,6 +1,6 @@
 import { createContext, createElement, Suspense, use, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, Navigate, Outlet, useBlocker, useLocation, useMatch, useParams } from '@tanstack/react-router'
+import { Link, Navigate, Outlet, useLocation, useMatch, useParams } from '@tanstack/react-router'
 import { ChevronLeft } from 'lucide-react'
 
 import { AccountName } from '@/accounts/account-name.tsx'
@@ -9,7 +9,6 @@ import { apiErrorMessage } from '@/api/http.ts'
 import { useAuth } from '@/auth/auth-context.ts'
 import { BuildInfo } from '@/components/build-info.tsx'
 import { Button } from '@/components/ui/button.tsx'
-import { Dialog } from '@/components/ui/dialog.tsx'
 import { MD_QUERY, useMediaQuery } from '@/lib/media-query.ts'
 import { usePageTitle } from '@/lib/page-title.ts'
 import { cn } from '@/lib/utils.ts'
@@ -24,18 +23,17 @@ import {
 } from './registry.ts'
 import { SettingsSearch } from './settings-search-box.tsx'
 import { PANEL } from './setting-row.tsx'
-import { UnsavedChanges, UnsavedContext } from './unsaved.ts'
+import { UnsavedGuard } from './unsaved-guard.tsx'
 
-/** The categories and sections offered: by the instance's features, and whether the user is an admin. */
+/** The categories and sections the instance's features offer. */
 function useOffered(): {
   categories: SettingsCategory[]
   sections: (category?: SettingsCategory) => SettingsSection[]
 } {
-  const auth = useAuth()
-  const isAdmin = auth.status === 'signed-in' && auth.user.is_admin
+  const { features } = useAuth()
   return {
-    categories: offeredCategories(auth.features, isAdmin),
-    sections: (category) => offeredSections(auth.features, isAdmin, category),
+    categories: offeredCategories(features),
+    sections: (category) => offeredSections(features, category),
   }
 }
 
@@ -48,29 +46,16 @@ function useCurrentCategory(): string | null {
 /**
  * The settings, one category at a time: on a desktop the menu stays at the left of the category
  * shown; on a phone the menu is a page of its own (`/settings`), each category opening from it with
- * Back; a search above the menu finds a section and opens it. While a form on the page holds
- * changes not saved, leaving the page (or the category) asks first, the browser's own prompt
- * standing in for a reload or a closed tab.
+ * Back; a search above the menu finds a section and opens it. Changes not saved are asked about
+ * before leaving the page or the category (`UnsavedGuard`).
  */
 export function SettingsLayout(): ReactElement {
   const { t } = useTranslation()
   const { categories, sections } = useOffered()
   const current = useCurrentCategory()
   const [searching, setSearching] = useState(false)
-  const [unsaved] = useState(() => new UnsavedChanges())
-  const content = useRef<HTMLDivElement>(null)
   const menu = useRef<HTMLElement>(null)
   const arrival = useArrivalFocus(menu)
-  const blocker = useBlocker({
-    shouldBlockFn: ({ current: here, next }) => here.pathname !== next.pathname && unsaved.any(),
-    enableBeforeUnload: () => unsaved.any(),
-    withResolver: true,
-  })
-
-  useEffect(() => {
-    const element = content.current
-    return element === null ? undefined : unsaved.watch(element)
-  }, [unsaved])
 
   // A category and an account's page name themselves.
   usePageTitle(current === null ? t('settings.title') : null)
@@ -89,37 +74,12 @@ export function SettingsLayout(): ReactElement {
             {!searching && <SettingsMenu categories={categories} current={current} />}
           </div>
         </nav>
-        <div ref={content} className={cn('min-w-0', current === null && 'max-md:hidden')}>
-          <UnsavedContext value={unsaved}>
-            <ArrivalContext value={arrival}>
-              <Outlet />
-            </ArrivalContext>
-          </UnsavedContext>
-        </div>
+        <UnsavedGuard className={cn('min-w-0', current === null && 'max-md:hidden')}>
+          <ArrivalContext value={arrival}>
+            <Outlet />
+          </ArrivalContext>
+        </UnsavedGuard>
       </div>
-      {blocker.status === 'blocked' && (
-        <Dialog label={t('settings.unsaved.title')} onCancel={blocker.reset}>
-          <h2 className="font-medium">{t('settings.unsaved.title')}</h2>
-          <p className="mt-2 text-sm">{t('settings.unsaved.body')}</p>
-          <div className="mt-4 flex justify-end gap-2">
-            <Button type="button" variant="ghost" size="sm" className="pointer-coarse:h-11" onClick={blocker.reset}>
-              {t('settings.unsaved.stay')}
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              size="sm"
-              className="pointer-coarse:h-11"
-              onClick={() => {
-                unsaved.drop()
-                blocker.proceed()
-              }}
-            >
-              {t('settings.unsaved.leave')}
-            </Button>
-          </div>
-        </Dialog>
-      )}
     </main>
   )
 }

@@ -143,37 +143,28 @@ describe('Settings', () => {
   it.each([
     {
       features: ['mail' as const, 'mcp' as const, 'filters' as const],
-      admin: true,
-      categories: ['General', 'Appearance', 'Reading', 'Writing', 'Notifications', 'Accounts', 'Security', 'Apps and data', 'Instance'],
+      categories: ['General', 'Appearance', 'Reading', 'Writing', 'Notifications', 'Accounts', 'Security', 'Apps and data'],
     },
     {
       features: ['mail' as const, 'mcp' as const],
-      admin: false,
       categories: ['General', 'Appearance', 'Reading', 'Writing', 'Notifications', 'Accounts', 'Security', 'Apps and data'],
     },
-    { features: ['mcp' as const], admin: false, categories: ['General', 'Appearance', 'Writing', 'Accounts', 'Security', 'Apps and data'] },
-    { features: ['filters' as const], admin: false, categories: ['General', 'Appearance', 'Accounts', 'Security', 'Apps and data'] },
-  ])('lists the categories the instance offers ($features, admin: $admin)', async ({ features, admin, categories }) => {
+    { features: ['mcp' as const], categories: ['General', 'Appearance', 'Writing', 'Accounts', 'Security', 'Apps and data'] },
+    { features: ['filters' as const], categories: ['General', 'Appearance', 'Accounts', 'Security', 'Apps and data'] },
+  ])('lists the categories the instance offers ($features)', async ({ features, categories }) => {
     stubApi()
-    renderSettings('/settings/general', { features, user: { ...ALICE, is_admin: admin } })
+    renderSettings('/settings/general', { features })
     await screen.findByRole('heading', { name: 'Time zone' })
     expect(menuLinks()).toEqual(categories)
   })
 
   it.each([
-    { path: '/settings/instance', features: undefined },
     { path: '/settings/reading', features: ['mcp' as const] },
     { path: '/settings/nowhere', features: undefined },
   ])('says a category is not offered ($path)', async ({ path, features }) => {
     stubApi()
     renderSettings(path, { features })
     expect(await screen.findByRole('alert')).toHaveTextContent('This server has no such settings page.')
-  })
-
-  it('shows the instance settings to an admin', async () => {
-    stubApi()
-    renderSettings('/settings/instance', { user: { ...ALICE, is_admin: true } })
-    expect(await screen.findByRole('heading', { name: 'Instance', level: 3 })).toBeInTheDocument()
   })
 
   it('opens on a phone on the menu, with an icon each, and a category with Back to it', async () => {

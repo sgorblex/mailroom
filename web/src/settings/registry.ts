@@ -6,7 +6,6 @@ import {
   BookOpen,
   Palette,
   PenLine,
-  Server,
   Shield,
   SlidersHorizontal,
   type LucideIcon,
@@ -25,7 +24,6 @@ export const SETTINGS_CATEGORIES = [
   'accounts',
   'security',
   'apps',
-  'instance',
 ] as const
 export type SettingsCategory = (typeof SETTINGS_CATEGORIES)[number]
 
@@ -38,7 +36,6 @@ export const CATEGORY_ICONS: Record<SettingsCategory, LucideIcon> = {
   accounts: AtSign,
   security: Shield,
   apps: Blocks,
-  instance: Server,
 }
 
 export function isSettingsCategory(name: string): name is SettingsCategory {
@@ -82,12 +79,12 @@ export interface SectionContext {
 
 /**
  * One section: `user` on its category's page; `account` on each account's page
- * (`/settings/accounts/$accountId`); `instance` on its category's page, to an admin only. The node
- * is loaded with its category's other sections, when one of them is first shown.
+ * (`/settings/accounts/$accountId`). The node is loaded with its category's other sections, when one
+ * of them is first shown.
  */
 export type SettingsSection = SectionBase &
   (
-    | { scope: 'user' | 'instance'; node: LazyExoticComponent<ComponentType> }
+    | { scope: 'user'; node: LazyExoticComponent<ComponentType> }
     | { scope: 'account'; node: LazyExoticComponent<ComponentType<AccountSectionProps>> }
   )
 
@@ -99,7 +96,6 @@ const notifications = (): Promise<typeof import('@/settings/sections/notificatio
 const accounts = (): Promise<typeof import('@/settings/sections/accounts.tsx')> => import('@/settings/sections/accounts.tsx')
 const security = (): Promise<typeof import('@/settings/sections/security.tsx')> => import('@/settings/sections/security.tsx')
 const apps = (): Promise<typeof import('@/settings/sections/apps.tsx')> => import('@/settings/sections/apps.tsx')
-const instance = (): Promise<typeof import('@/settings/sections/instance.tsx')> => import('@/settings/sections/instance.tsx')
 
 /** Each category's code, the module its sections' nodes load: what the preload fetches ahead. */
 export const CATEGORY_CODE: Record<SettingsCategory, () => Promise<unknown>> = {
@@ -111,7 +107,6 @@ export const CATEGORY_CODE: Record<SettingsCategory, () => Promise<unknown>> = {
   accounts,
   security,
   apps,
-  instance,
 }
 
 /** The names of the components in module `M` that take props `P`. */
@@ -165,7 +160,6 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   { id: 'connected-apps', category: 'apps', scope: 'user', feature: ['mcp'], keywords: keywords('connected-apps'), node: from(apps, 'Connected') },
   { id: 'api-tokens', category: 'apps', scope: 'user', feature: ANY, keywords: keywords('api-tokens'), node: from(apps, 'Tokens') },
   { id: 'your-data', category: 'apps', scope: 'user', feature: ANY, keywords: keywords('your-data'), node: from(apps, 'Data') },
-  { id: 'instance', category: 'instance', scope: 'instance', keywords: keywords('instance'), node: from(instance, 'Instance') },
 ]
 
 /** A section's name, its key in `common` (beside its `keywords`). */
@@ -173,27 +167,20 @@ export function sectionTitle(section: Pick<SettingsSection, 'id'>): `settings.se
   return `settings.sections.${section.id}.title`
 }
 
-/** Whether an instance running `features` offers `section` to a user who is an admin or not. */
-function sectionOffered(section: SettingsSection, features: ReadonlySet<Feature>, isAdmin: boolean): boolean {
-  if (section.scope === 'instance' && !isAdmin) {
-    return false
-  }
+/** Whether an instance running `features` offers `section`. */
+function sectionOffered(section: SettingsSection, features: ReadonlySet<Feature>): boolean {
   return section.feature === undefined || section.feature.some((feature) => features.has(feature))
 }
 
 /** The sections offered, in page order: those of one category, or of every one. */
-export function offeredSections(
-  features: ReadonlySet<Feature>,
-  isAdmin: boolean,
-  category?: SettingsCategory,
-): SettingsSection[] {
+export function offeredSections(features: ReadonlySet<Feature>, category?: SettingsCategory): SettingsSection[] {
   return SETTINGS_SECTIONS.filter(
-    (section) => (category === undefined || section.category === category) && sectionOffered(section, features, isAdmin),
+    (section) => (category === undefined || section.category === category) && sectionOffered(section, features),
   )
 }
 
 /** The categories with a section offered, in menu order. */
-export function offeredCategories(features: ReadonlySet<Feature>, isAdmin: boolean): SettingsCategory[] {
-  const offered = new Set(offeredSections(features, isAdmin).map((section) => section.category))
+export function offeredCategories(features: ReadonlySet<Feature>): SettingsCategory[] {
+  const offered = new Set(offeredSections(features).map((section) => section.category))
   return SETTINGS_CATEGORIES.filter((category) => offered.has(category))
 }

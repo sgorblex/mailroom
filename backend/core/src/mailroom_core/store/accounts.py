@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any, Final, Literal, Protocol
 
 from psycopg.errors import LockNotAvailable
 from sqlalchemy import and_, delete, func, insert, or_, select, text, update
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.dialects.postgresql import insert as upsert
 from sqlalchemy.exc import OperationalError
 
@@ -160,6 +161,17 @@ def current_settings(connection: Connection, user_id: str) -> StoredSettings | N
         .limit(1)
     ).one_or_none()
     return None if row is None else StoredSettings(revision=row.revision, doc=row.doc)
+
+
+def everyone_settings(connection: Connection) -> dict[str, StoredSettings]:
+    """Every user's highest revision of their settings, by user id: for a host's own overview
+    of all its users, read in one statement."""
+    rows = connection.execute(
+        select(settings.c.user_id, settings.c.revision, settings.c.doc)
+        .ext(distinct_on(settings.c.user_id))
+        .order_by(settings.c.user_id, settings.c.revision.desc())
+    )
+    return {row.user_id: StoredSettings(revision=row.revision, doc=row.doc) for row in rows}
 
 
 def write_settings(

@@ -245,6 +245,48 @@ def sign_out_user(db: Session, user: User, *, by: User, revoke_access: bool = Fa
         log_revoked()
 
 
+def _lock_for_admin(db: Session, user: User, by: User) -> bool:
+    """Lock the rows of ``user`` and of ``by``, the admin acting on them, in id order; whether
+    ``user`` is still there. Two admins acting on each other at once follow one another, and the
+    second is refused if the first removed them or took their admin away: so the one acting stays
+    an admin, and there is always one."""
+    locked: dict[int, bool] = {
+        row.id: row.is_admin
+        for row in db.execute(
+            select(User.id, User.is_admin)
+            .where(User.id.in_((user.id, by.id)))
+            .order_by(User.id)
+            .with_for_update()
+        )
+    }
+    if by.id not in locked:
+        db.rollback()
+        msg = "You have been removed."
+        raise UserError(msg, "remover_gone")
+    if not locked[by.id]:
+        db.rollback()
+        msg = "You are no longer an admin."
+        raise UserError(msg, "no_longer_admin")
+    return user.id in locked
+
+
+def set_admin(db: Session, user: User, is_admin: bool, *, by: User) -> bool:
+    """An admin makes ``user`` an admin or takes it away; whether that changed anything. Never
+    their own, so that there is always an admin."""
+    if user.id == by.id:
+        msg = "You cannot change whether you are an admin yourself."
+        raise UserError(msg, "cannot_change_own_admin")
+    if not _lock_for_admin(db, user, by):
+        db.rollback()
+        msg = "They have been removed."
+        raise UserError(msg, "user_gone")
+    db.refresh(user)
+    changed = user.is_admin != is_admin
+    user.is_admin = is_admin
+    db.commit()
+    return changed
+
+
 def remove_user(
     db: Session,
     user: User,
@@ -254,20 +296,12 @@ def remove_user(
 ) -> None:
     """Their sessions go with them, and whatever ``before_delete`` removes in the same
     transaction (called with the user's id once their row is locked; nothing is removed if it
-    raises). Nobody removes themselves, so the admin doing it remains and there is always one:
-    both rows are locked in id order, so two admins removing each other at once leave the second
-    to find themselves gone."""
+    raises). Nobody removes themselves, so the admin doing it remains and there is always one
+    (``_lock_for_admin``)."""
     if user.id == by.id:
         msg = "You cannot remove yourself."
         raise UserError(msg, "cannot_remove_self")
-    locked = db.scalars(
-        select(User.id).where(User.id.in_((user.id, by.id))).order_by(User.id).with_for_update()
-    ).all()
-    if by.id not in locked:
-        db.rollback()
-        msg = "You have been removed."
-        raise UserError(msg, "remover_gone")
-    if user.id in locked:  # else someone else removed them first
+    if _lock_for_admin(db, user, by):  # else someone else removed them first
         if before_delete is not None:
             try:
                 before_delete(db, user.id)

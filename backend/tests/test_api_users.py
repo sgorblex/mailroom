@@ -1,14 +1,17 @@
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
 
 from mailroom.auth.api_tokens import create_token, token_access
 from mailroom.auth.password import password_matches
-from mailroom.auth.sessions import SESSION_COOKIE_NAME, create_session, session_user
+from mailroom.auth.sessions import SESSION_COOKIE_NAME, create_session, end_session, session_user
 from mailroom.mail import remote_senders, sender_views
+from mailroom.models import ExternalIdentity, InstanceSetting
 from mailroom.oauth.models import OAuthAuthorizationCode, OAuthClient
 from mailroom.oauth.tokens import (
     create_grant_with_code,
@@ -19,19 +22,23 @@ from mailroom.oauth.tokens import (
     verify_refresh_token,
 )
 from mailroom.reach import WHOLE
+from mailroom_core.store import SecretChanges, write_settings
 from tests.conftest import ADMIN_USERNAME, PASSWORD, USERNAME
 
 if TYPE_CHECKING:
+    from fastapi import FastAPI
     from sqlalchemy.orm import Session
     from starlette.testclient import TestClient
 
     from mailroom.models import User
 
 NEW_PASSWORD = "a brand new passphrase"
+NOW = datetime(2026, 12, 11, 12, tzinfo=UTC)
 
 
 def test_signed_out_browsers_are_refused(api_client: TestClient) -> None:
     assert api_client.get("/api/v1/users").status_code == 401
+    assert api_client.put("/api/v1/users/1/admin", json={"is_admin": True}).status_code == 401
     change = {"current_password": PASSWORD, "new_password": NEW_PASSWORD}
     assert api_client.post("/api/v1/auth/password", json=change).status_code == 401
 
@@ -45,6 +52,7 @@ def test_users_who_are_not_admins_are_refused(user_client: TestClient) -> None:
     reset = user_client.post("/api/v1/users/1/password", json={"password": NEW_PASSWORD})
     assert reset.status_code == 403
     assert user_client.post("/api/v1/users/1/sign-out", json={}).status_code == 403
+    assert user_client.put("/api/v1/users/1/admin", json={"is_admin": True}).status_code == 403
     new = {"username": "bob", "password": NEW_PASSWORD}
     assert user_client.post("/api/v1/users", json=new).status_code == 403
 
@@ -313,3 +321,65 @@ def test_an_admin_cannot_sign_themselves_out_there(
     assert admin_client.get("/api/v1/auth/me").status_code == 200
     missing = admin_client.post("/api/v1/users/999999999/sign-out", json={})
     assert missing.status_code == 404
+
+
+def test_the_list_says_when_and_how_they_sign_in_and_their_accounts(
+    admin_client: TestClient,
+    db_session: Session,
+    user: User,
+    application: FastAPI,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def listed() -> dict[str, dict[str, object]]:
+        return {each["username"]: each for each in admin_client.get("/api/v1/users").json()}
+
+    before = listed()
+    assert before[ADMIN_USERNAME]["last_seen_at"] is not None
+    assert (before[USERNAME]["last_seen_at"], before[USERNAME]["accounts"]) == (None, 0)
+    assert before[USERNAME]["sign_in"] == ["password"]
+
+    # Kept once the session ended; of the settings' revisions, the last one counts.
+    raw = create_session(db_session, user)
+    end_session(db_session, raw)
+    for expected, accounts in ((0, [{"id": 1}]), (1, [{"id": 1}, {"id": 2}])):
+        doc = {"account": accounts}
+        write_settings(db_session.connection(), str(user.id), doc, expected, SecretChanges(), NOW)
+    issuer = "https://id.example.org"
+    for each in (issuer + "/", "https://other.example.org"):
+        db_session.add(ExternalIdentity(user_id=user.id, issuer=each, subject="alice"))
+    db_session.commit()
+    sso = SimpleNamespace(settings=SimpleNamespace(issuer=issuer))
+    monkeypatch.setattr(application.state, "sso", sso, raising=False)
+    after = listed()
+    assert after[USERNAME]["last_seen_at"] is not None
+    assert (after[USERNAME]["accounts"], after[ADMIN_USERNAME]["accounts"]) == (2, 0)
+    assert after[USERNAME]["sign_in"] == ["password", "external"]
+    assert after[ADMIN_USERNAME]["sign_in"] == ["password"]
+
+    db_session.add(InstanceSetting(key="external_sign_in_only", value=True))
+    db_session.commit()
+    last = listed()
+    assert (last[USERNAME]["sign_in"], last[ADMIN_USERNAME]["sign_in"]) == (["external"], [])
+
+
+def test_an_admin_makes_another_and_takes_it_away(
+    admin_client: TestClient, db_session: Session, user: User, caplog: pytest.LogCaptureFixture
+) -> None:
+    path = f"/api/v1/users/{user.id}/admin"
+    with caplog.at_level(logging.INFO):
+        for is_admin in (True, True, False):
+            response = admin_client.put(path, json={"is_admin": is_admin})
+            assert response.status_code == 204
+            db_session.refresh(user)
+            assert user.is_admin is is_admin
+    # The second changed nothing.
+    assert caplog.messages.count("user_admin_changed") == 2
+    missing = admin_client.put("/api/v1/users/999999999/admin", json={"is_admin": True})
+    assert missing.status_code == 404
+
+
+def test_an_admin_stays_one(admin_client: TestClient, admin: User) -> None:
+    response = admin_client.put(f"/api/v1/users/{admin.id}/admin", json={"is_admin": False})
+    assert response.status_code == 400
+    assert response.json()["detail"]["code"] == "cannot_change_own_admin"
+    assert admin_client.get("/api/v1/users").status_code == 200

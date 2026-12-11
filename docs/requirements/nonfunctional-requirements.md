@@ -335,7 +335,7 @@ What they are: [`../REQUIREMENTS.md`](../REQUIREMENTS.md) — *Editions*. Code:
   and page load): two seconds after the screen opened, once its own reads are done, and one at a
   time as the tab is shown and the page idle (`requestIdleCallback`, a timer where it is missing),
   the chunks of the screens it offers that load when first opened (Mail, Filters, a rule set, a
-  drafted filter, Activity, each settings category offered, *Instance* to an admin only), never a
+  drafted filter, Activity, each settings category offered, *Admin* to an admin only), never a
   feature's that is off. Then their data, into the cache the screens read (shown at once on
   opening, read again behind it): the accounts, and with filters each account's
   rule sets, those for all accounts and the muted conversations, kept for the page's life rather
@@ -488,7 +488,9 @@ bounded to one minor because the server relies on its handlers.
   the web groups their lists by conversation (`conversations`, true by default; revision
   `202611211400`), whether *All inboxes* takes in INBOX's subfolders (`inbox_subfolders`, false by
   default; revision `202611241400`), which built-in views the web's sidebar shows (`shown_views`,
-  *All inboxes* alone by default; revision `202611271000`), and how the web looks (`appearance`, below; revision `202611222000`).
+  *All inboxes* alone by default; revision `202611271000`), how the web looks (`appearance`, below; revision
+  `202611222000`), and when a browser of theirs last reached the API (`last_seen_at`, to within five
+  minutes, kept past the end of their sessions; revision `202612111200`).
   `mise run create-user`
   makes one; startup warns while there are none. An unknown username still checks a dummy hash, and
   both failures answer the same 401, so neither timing nor wording tells whether a user exists.
@@ -525,9 +527,12 @@ bounded to one minor because the server relies on its handlers.
   which the web container's nginx passes on and uvicorn trusts from loopback. In memory, per API
   process.
 - **Managing users** (`/api/v1/users`, admins only: 401 signed out, 403 otherwise): add,
-  remove, reset a password, sign out. Nobody removes themselves, and a removal locks both users' rows in id
-  order first, so two admins removing each other at once leave one: there is always an admin. A
-  reset ends all of that user's sessions, and is not for the admin's own password; removing a
+  remove, reset a password, sign out, make an admin or no longer one (`PUT users/{id}/admin`). Nobody
+  removes themselves or changes whether they are an admin, and both lock the two users' rows in id
+  order first and refuse whoever is no admin any more, so two admins acting on each other at once
+  leave one: there is always an admin. The list says when each was last seen, how they can sign in
+  now (`sign_in`: `password` while passwords work, `external` once linked to the provider) and how
+  many mail accounts they have. A reset ends all of that user's sessions, and is not for the admin's own password; removing a
   user deletes their sessions with them. A reset lets an admin sign in as that user, so it is
   logged; a reset that the user must complete themselves is a later option, not a promise. With
   `revoke_access` (false when absent; the web's form has it ticked) it also revokes all their API
@@ -548,7 +553,7 @@ bounded to one minor because the server relies on its handlers.
   answers the defaults (the environment's retention included), which the web shows beside each
   setting. Read through a 5-second cache in each
   process, which a change there drops (`mailroom.config.instance_settings`). The web's form is
-  *Settings › Instance*.
+  *Admin › Instance settings*.
 - **External sign-in only** (`mailroom.auth.password_sign_in`): while `external_sign_in_only` is
   on, `POST auth/login`, `POST auth/password` and an admin's `POST users/{id}/password` answer 403
   `password_sign_in_off` (logged as `password_refused`; signing in is refused before the throttle and
@@ -569,8 +574,8 @@ bounded to one minor because the server relies on its handlers.
   - **Cutting a user off:** disabling them at the provider only stops new sign-ins through it. Their
     sessions live to their end (`MAILROOM_SESSION_TTL_DAYS`), their API tokens until they expire (some
     never do) and their connected apps for as long as they keep refreshing. The user ends theirs in
-    *Settings*, and an admin ends all of them with *Sign out* and `revoke_access` on the *Users*
-    page: disable the user at the provider first.
+    *Settings*, and an admin ends all of them with *Sign out* and `revoke_access` in *Admin ›
+    Users*: disable the user at the provider first.
 - **Own password** (`POST /api/v1/auth/password`): needs the current one, checked through the
   login throttle (the same per-client counter as sign-in) so a borrowed session cannot guess it;
   keeps this session and ends the others. `revoke_access` as in a reset, unticked in the web.
@@ -634,8 +639,9 @@ bounded to one minor because the server relies on its handlers.
   each `code` itself, in the reader's language.
 - **Logs:** `login_succeeded` (with `user_id`; `via="sso"` through SSO), `login_failed`,
   `logout`, `session_ended` and `other_sessions_ended` (with `user_id`, the latter with the
-  `count`), `user_created`,
-  `user_removed`, `password_reset` and `user_signed_out` (with `user_id`, the admin, and `target_user_id`),
+  `count`), `user_created`, `user_removed`, `password_reset`, `user_signed_out` and
+  `user_admin_changed` (with `user_id`, the admin, and `target_user_id`; the last with `outcome`
+  `on` or `off`),
   `instance_settings_changed` (with `user_id`, the admin, and the `settings`' names),
   `password_changed`, `mark_read_subfolders_changed`, `index_max_age_changed`,
   `conversations_changed`, `inbox_subfolders_changed`, `shown_views_changed`, `appearance_changed`,
