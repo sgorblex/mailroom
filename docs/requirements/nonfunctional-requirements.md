@@ -545,7 +545,8 @@ bounded to one minor because the server relies on its handlers.
   `app.instance_setting`, revision `202611241000`): `audit_retention_days` (a JSON integer, 1-3650;
   until set, `MAILROOM_AUDIT_RETENTION_DAYS`, 90 without it), `session_ip` (`none`, `partial`,
   the default, or `full`: what of the client's IP a session records at sign-in, and at most shows) and
-  `external_sign_in_only` (a JSON boolean, false until set; *External sign-in only* below). A `PUT`
+  `external_sign_in_only` (a JSON boolean, false until set; *External sign-in only* below) and
+  `sign_up` (false until set; turning it on without a provider is a 409 `sign_up_not_configured`). A `PUT`
   carries only the settings to change, so that a form left open undoes no other admin's change;
   anything else (null included) is a 422. Only the settings it changes get a row, with who changed it
   and when (null once that admin is removed), so the others keep following their defaults; a stored
@@ -575,7 +576,8 @@ bounded to one minor because the server relies on its handlers.
     `password_sign_in_forced`.
   - **Against lockout:** `MAILROOM_PASSWORD_SIGN_IN=on` overrides the setting (startup warns that it
     is set, and that any other value is ignored), and without a provider the setting has no effect.
-    While passwords are off, unlinking the last sign-in of the provider is a 409 `only_sign_in`.
+    While passwords are off, or for a user without one, unlinking the last sign-in of the provider is
+    a 409 `only_sign_in`.
   - **Cutting a user off:** disabling them at the provider only stops new sign-ins through it. Their
     sessions live to their end (`MAILROOM_SESSION_TTL_DAYS`), their API tokens until they expire (some
     never do) and their connected apps for as long as they keep refreshing. The user ends theirs in
@@ -648,6 +650,8 @@ bounded to one minor because the server relies on its handlers.
   `user_admin_changed` (with `user_id`, the admin, and `target_user_id`; the last with `outcome`
   `on` or `off`),
   `instance_settings_changed` (with `user_id`, the admin, and the `settings`' names),
+  `sign_up_changed` (with `outcome` `on` or `off`), `user_signed_up` (with the new `user_id`),
+  `sign_up_refused` (with `outcome`, its code), `sign_in_unblocked`,
   `password_changed`, `mark_read_subfolders_changed`, `index_max_age_changed`,
   `conversations_changed`, `inbox_subfolders_changed`, `shown_views_changed`, `appearance_changed`,
   `password_change_failed`, `sso_refused` and `sso_failed` (with the
@@ -734,10 +738,19 @@ Code: `mailroom.auth.api_tokens`, `mailroom.api.deps`, `mailroom.api.token_acces
   unlinked sign-in whose `preferred_username` equals an existing username exactly (no case
   folding or trimming) links on first use, unless that user already has a sign-in linked from
   the issuer; an existing link never moves. The provider must not let users choose or change
-  their usernames, or one could claim another's account. Nobody is created.
+  their usernames, or one could claim another's account. Nobody is created but by sign-up
+  ([`operations.md`](operations.md) — *Sign-up through the identity provider*): with the
+  instance's `sign_up`, a `login` flow (never `link` nor `mcp`) whose `(issuer, sub)` finds nobody,
+  even through the claim, creates a user named by `preferred_username` lowercased, never an
+  admin, without a password (`password_hash` null, revision `202612111300`), with the sign-in
+  linked, in one transaction; a username taken or not allowed is `sign_up_taken` or
+  `sign_up_invalid`, and a sign-in in `app.blocked_sign_in` is `sign_up_blocked`. Removing a user
+  puts their linked sign-ins there, in the removal's transaction; `GET users/blocked-sign-ins`
+  lists them, `DELETE users/blocked-sign-ins/{id}` lets one in again.
 - **Failures** come back to `return_to` with `sso_error=<code>` (`not_linked`, `state_invalid`,
   `browser_mismatch`, `denied`, `unavailable`, `failed`, `identity_taken`, `signed_out`,
-  `not_configured`, `busy`), which the web app words.
+  `not_configured`, `busy`, `sign_up_taken`, `sign_up_invalid`, `sign_up_blocked`), which the web
+  app words.
 - **Routes:** `GET /api/v1/auth/oidc/config` (`{enabled, name, password_sign_in}`, the
   last whether passwords work: *Sign-in*, *External sign-in only*), `/start`, `/callback`;
   `GET /api/v1/me/identities` and `DELETE /api/v1/me/identities/{id}` behind the session.

@@ -65,6 +65,12 @@ export function ssoErrorMessage(t: TFunction, code: string, passwords = true): s
     case 'unavailable':
     case 'not_configured':
       return t('sso.errors.unavailable')
+    case 'sign_up_taken':
+      return t('sso.errors.signUpTaken')
+    case 'sign_up_invalid':
+      return t('sso.errors.signUpInvalid')
+    case 'sign_up_blocked':
+      return t('sso.errors.signUpBlocked')
     case 'identity_taken':
       return t('sso.errors.identityTaken')
     case 'signed_out':

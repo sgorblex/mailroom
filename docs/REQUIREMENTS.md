@@ -35,8 +35,10 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
   is shared. An [admin](GLOSSARY.md) adds and removes users, resets their passwords, signs them out and
   makes them admins in *Admin › Users* (the first admin comes from `mise run create-user <name>
   --admin`), and changes the [instance settings](GLOSSARY.md) in *Admin › Instance settings*
-  ([`requirements/operations.md`](requirements/operations.md)); there is no public sign-up. Every user changes their own password in their *Settings*. Each can revoke the
-  user's API tokens and connected apps too.
+  ([`requirements/operations.md`](requirements/operations.md)); there is no public sign-up, but
+  an admin may let the identity provider's users sign up. Every user with a password changes it in
+  their *Settings* (one who signed up has none until an admin sets it). Each can revoke the user's
+  API tokens and connected apps too.
 - **Sessions.** Each user sees in their *Settings* the browsers they are signed in on (browser
   and system, when last seen and signed in, the IP address as far as the instance's setting goes,
   and which one is this device), and signs out one or every other one.
@@ -138,7 +140,8 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
   each with its sync state and counts; while a folder the mail screen lists or searches is first
   being indexed, a line above the list says how far it has come ([`requirements/mail-client.md`](requirements/mail-client.md) — *Index*).
 - **Single sign-on** (optional): "Sign in with …" an OpenID Connect provider, for users an admin
-  already created; nobody signs up through it. A user links the provider's sign-in in their
+  already created, or who sign up through it where an admin turned that on
+  ([`requirements/operations.md`](requirements/operations.md)). A user links the provider's sign-in in their
   *Settings* (and unlinks it there), or, when the instance says so, their first SSO sign-in
   links by username. An admin may make it the only way in (*External sign-in only*, an
   [instance setting](GLOSSARY.md)): passwords are then refused and hidden, with an override in the
@@ -335,12 +338,12 @@ authorization server with its `/connect` consent screen, connected apps in the s
   expiry if they like; it is shown once and revoked there. It works on the REST API, where it
   reaches what the tool groups cover, and on `/mcp`; account settings, sign-in, users, sessions
   and tokens themselves are the signed-in user's only.
-- **Web SSO** over OIDC for users an admin created, through a [linked sign-in](GLOSSARY.md);
-  nobody signs up through it.
+- **Web SSO** over OIDC for users an admin created, through a [linked sign-in](GLOSSARY.md), or
+  who signed up through it where the instance lets them.
 
 ## Operations
 
-**Maturity: Current** — an admin area with the users, the instance's health and its settings,
+**Maturity: Done** — an admin area with the users, the instance's health and its settings,
 finished jobs deleted after 7 days, and an optional sign-up through the identity provider:
 [`requirements/operations.md`](requirements/operations.md).
 

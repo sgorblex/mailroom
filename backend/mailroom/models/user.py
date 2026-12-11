@@ -35,7 +35,8 @@ class User(Base):
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     # Stored as normalised by ``mailroom.auth.users.normalized_username``: lowercase.
     username: Mapped[str] = mapped_column(String(64), unique=True)
-    password_hash: Mapped[str] = mapped_column(String(255))
+    # None for one who signed up through the identity provider, until an admin sets one.
+    password_hash: Mapped[str | None] = mapped_column(String(255))
     is_admin: Mapped[bool] = mapped_column(Boolean, server_default=false())
     # An IANA name, canonical case; None until set, and UTC is used.
     time_zone: Mapped[str | None] = mapped_column(String(64))

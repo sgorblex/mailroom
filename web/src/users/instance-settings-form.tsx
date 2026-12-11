@@ -69,17 +69,21 @@ function changesFrom(loaded: InstanceSettings, wanted: InstanceSettings): Partia
   if (wanted.external_sign_in_only !== loaded.external_sign_in_only) {
     changes.external_sign_in_only = wanted.external_sign_in_only
   }
+  if (wanted.sign_up !== loaded.sign_up) {
+    changes.sign_up = wanted.sign_up
+  }
   return changes
 }
 
 const REFUSALS = {
   external_sign_in_not_configured: 'instance.externalNotConfigured',
   external_sign_in_not_linked: 'instance.externalNotLinked',
+  sign_up_not_configured: 'instance.signUpNotConfigured',
 } as const
 
 function failureMessage(t: TFunction, failure: unknown): string {
   const code = failure instanceof ApiRequestError ? failure.code : undefined
-  if (code === 'external_sign_in_not_configured' || code === 'external_sign_in_not_linked') {
+  if (code === 'external_sign_in_not_configured' || code === 'external_sign_in_not_linked' || code === 'sign_up_not_configured') {
     return t(REFUSALS[code])
   }
   return apiErrorMessage(failure, t('instance.saveFailed'))
@@ -96,6 +100,7 @@ function InstanceSettingsFields({
   const [days, setDays] = useState(String(initial.audit_retention_days))
   const [sessionIp, setSessionIp] = useState(initial.session_ip)
   const [externalOnly, setExternalOnly] = useState(initial.external_sign_in_only)
+  const [signUp, setSignUp] = useState(initial.sign_up)
   const [stored, setStored] = useState(initial)
   const [saving, setSaving] = useState(false)
   const [outcome, setOutcome] = useState<Outcome>({ kind: 'idle' })
@@ -110,11 +115,13 @@ function InstanceSettingsFields({
           audit_retention_days: Number(days),
           session_ip: sessionIp,
           external_sign_in_only: externalOnly,
+          sign_up: signUp,
         }),
       )
       setDays(String(saved.audit_retention_days))
       setSessionIp(saved.session_ip)
       setExternalOnly(saved.external_sign_in_only)
+      setSignUp(saved.sign_up)
       setStored(saved)
       setOutcome({ kind: 'saved' })
     } catch (failure) {
@@ -210,6 +217,28 @@ function InstanceSettingsFields({
             {defaults !== null && (
               <DefaultHint value={defaults.external_sign_in_only ? t('settings.on') : t('settings.off')} />
             )}
+          </div>
+        </>
+      )}
+      {(stored.external_sign_in !== 'not_configured' || stored.sign_up) && (
+        <>
+          <label className="flex items-center gap-2 text-sm font-medium">
+            <input
+              type="checkbox"
+              checked={signUp}
+              disabled={stored.external_sign_in === 'not_configured' && !stored.sign_up}
+              aria-describedby="instance-sign-up-hint"
+              onChange={(event) => {
+                setSignUp(event.target.checked)
+                setOutcome({ kind: 'idle' })
+              }}
+            />
+            {t('instance.signUp')}
+          </label>
+          <div id="instance-sign-up-hint" className="flex flex-col gap-2 text-sm text-muted-foreground">
+            <p>{t('instance.signUpHint')}</p>
+            {stored.external_sign_in === 'not_configured' && <p>{t('instance.signUpNoProvider')}</p>}
+            {defaults !== null && <DefaultHint value={defaults.sign_up ? t('settings.on') : t('settings.off')} />}
           </div>
         </>
       )}

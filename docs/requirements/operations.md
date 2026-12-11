@@ -50,7 +50,7 @@ with its events, in batches. One waiting or running is never deleted.
 
 ## Sign-up through the identity provider
 
-**Maturity: Current**
+**Maturity: Done**
 
 An [instance setting](../GLOSSARY.md), off by default and offered only with an SSO provider: whoever
 the provider lets into Mailroom becomes a user at their first web sign-in. Who that is, is decided at
@@ -62,9 +62,12 @@ the provider (in Authentik, by the application's bindings).
 - A new user is never an admin, whatever the provider says, and has no password until an admin sets
   one.
 - Removing a user blocks the provider's sign-ins linked to them, or the next click would bring them
-  back. The *Users* tab lists the blocked ones, and an admin lets them in again.
-- Only the web sign-in creates a user, never an app being connected (`intent=mcp`), nor a token of an
-  external issuer.
+  back. The *Users* tab lists the blocked ones, and an admin lets them in again. One who never linked
+  a sign-in leaves nothing to block: the admin shuts them out at the provider too.
+- A user without a password cannot unlink the provider's last sign-in: it is their only way in.
+- Only a web sign-in (`intent=login`) creates a user, never connecting an app (`intent=mcp`), nor a
+  token of an external issuer. Signed out on the page connecting an app, the person signs in
+  first, and may sign up there.
 
 Invite links were left out: they would serve only people without a sign-in at the provider
 ([`../IDEAS.md`](../IDEAS.md)).

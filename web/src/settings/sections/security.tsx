@@ -1,6 +1,7 @@
 import { useSyncExternalStore, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { useAuth } from '@/auth/auth-context.ts'
 import { useSignInWays } from '@/auth/sso.ts'
 import { PasswordForm } from '@/settings/password-form.tsx'
 import { Sessions } from '@/settings/sessions.tsx'
@@ -23,7 +24,9 @@ function subscribe(listener: () => void): () => void {
 export function Password(): ReactElement | null {
   const { t } = useTranslation()
   const { passwords } = useSignInWays()
-  if (passwords !== true) {
+  const auth = useAuth()
+  // One who signed up through the identity provider has none to change, until an admin sets one.
+  if (passwords !== true || (auth.status === 'signed-in' && !auth.user.has_password)) {
     return null
   }
   return (
