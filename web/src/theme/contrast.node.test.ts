@@ -101,6 +101,12 @@ const NON_TEXT: [string, string][] = [
   ['ring', 'accent'],
   ['ring', 'muted'],
   ['primary', 'muted'],
+  // The edge of a field, all that shows where it is.
+  ['input', 'background'],
+  ['input', 'card'],
+  ['input', 'popover'],
+  ['input', 'sidebar'],
+  ['input', 'muted'],
   // Checked at 4.5:1 in PAIRS, so not again here: an unread row's dot (primary on background, card
   // and accent: a row, the open, hovered or selected one, a swiped one), a selected row's bar and
   // tick on its tint, and select mode's empty circle (muted-foreground on background or accent).

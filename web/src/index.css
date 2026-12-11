@@ -73,7 +73,7 @@
   --warning: #b45309;
   --star: #b45309;
   --border: #d2e1dd;
-  --input: #d2e1dd;
+  --input: #708c85;
   --radius: 12px;
 }
 
@@ -105,7 +105,7 @@
   --warning: #f0b95b;
   --star: #f0b95b;
   --border: #253a34;
-  --input: #253a34;
+  --input: #5a7c73;
 }
 
 [data-accent='blue'] {
@@ -217,6 +217,11 @@
   * {
     @apply border-border outline-ring;
     accent-color: var(--primary);
+  }
+
+  /* As the text fields (`border-input`): their edge is what shows where to click. */
+  select {
+    @apply border-input;
   }
 
   /* A focus ring on whatever the keyboard reaches; an element with its own (`outline-none` and a
