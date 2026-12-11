@@ -27,8 +27,8 @@ function stubApi(
   passwords = true,
 ): ReturnType<typeof vi.fn> {
   let users = [
-    { id: 2, username: 'alice', is_admin: false, created_at: CREATED },
-    { id: 1, username: 'root', is_admin: true, created_at: CREATED },
+    { id: 2, username: 'alice', is_admin: false, created_at: CREATED, last_seen_at: null, sign_in: ['external'], accounts: 1 },
+    { id: 1, username: 'root', is_admin: true, created_at: CREATED, last_seen_at: '2026-12-11T17:20:00Z', sign_in: ['password', 'external'], accounts: 2 },
   ]
   const fetchMock = vi.fn((path: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
@@ -50,7 +50,7 @@ function stubApi(
         const detail = { code: 'username_taken', message: `The username '${username}' is taken.` }
         return Promise.resolve(json(400, { detail }))
       }
-      const created = { id: 3, username, is_admin, created_at: CREATED }
+      const created = { id: 3, username, is_admin, created_at: CREATED, last_seen_at: null, sign_in: [], accounts: 0 }
       users = [...users, created].sort((a, b) => a.username.localeCompare(b.username))
       return Promise.resolve(json(201, created))
     }
@@ -60,6 +60,11 @@ function stubApi(
         return Promise.resolve(json(refuseRemoval.status, { detail }))
       }
       users = users.filter((user) => user.id !== 2)
+      return Promise.resolve(new Response(null, { status: 204 }))
+    }
+    if (path === '/api/v1/users/2/admin' && method === 'PUT') {
+      const { is_admin } = JSON.parse(init?.body as string) as { is_admin: boolean }
+      users = users.map((user) => (user.id === 2 ? { ...user, is_admin } : user))
       return Promise.resolve(new Response(null, { status: 204 }))
     }
     if (path === '/api/v1/users/2/sign-out' && method === 'POST') {
@@ -79,12 +84,49 @@ afterEach(() => {
 })
 
 describe('UsersScreen', () => {
-  it('tells a user who is not an admin that only admins manage users', () => {
+  it("says when each user last came, in the admin's time zone, how they sign in and their accounts", async () => {
+    stubApi()
+    renderSignedIn(<UsersScreen />, { ...ROOT, time_zone: 'Europe/Rome' })
+    expect(await screen.findByText('No visit yet · Authentik · 1 mail account')).toBeInTheDocument()
+    expect(
+      screen.getByText((text) => text.startsWith('Last visit Dec 11, 2026, 6:20') && text.endsWith('· Password, Authentik · 2 mail accounts')),
+    ).toBeInTheDocument()
+  })
+
+  it('makes a user an admin after confirming, and takes it away', async () => {
     const fetchMock = stubApi()
-    renderSignedIn(<UsersScreen />, { username: 'alice', is_admin: false, time_zone: null, mark_read_subfolders: true, index_max_age_days: null, conversations: true, undo_send_seconds: 10 })
-    expect(screen.queryByRole('region', { name: 'Instance' })).not.toBeInTheDocument()
-    expect(screen.getByRole('alert')).toHaveTextContent('Only admins manage users.')
-    expect(fetchMock).not.toHaveBeenCalled()
+    renderSignedIn(<UsersScreen />, ROOT)
+    await userEvent.click(await screen.findByRole('button', { name: 'Make alice an admin' }))
+    expect(screen.getByText(/They can manage every user and the instance settings/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Make admin' })).toHaveFocus()
+    await userEvent.click(screen.getByRole('button', { name: 'Make admin' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('They are now an admin.')
+
+    const take = await screen.findByRole('button', { name: 'Remove admin from alice' })
+    expect(take).toHaveFocus()
+    await userEvent.click(take)
+    await userEvent.click(screen.getByRole('button', { name: 'Remove admin' }))
+    expect(await screen.findByRole('button', { name: 'Make alice an admin' })).toBeInTheDocument()
+    const sent = fetchMock.mock.calls.filter(([path]) => path === '/api/v1/users/2/admin').map(([, init]) => (init as RequestInit).body)
+    expect(sent).toEqual(['{"is_admin":true}', '{"is_admin":false}'])
+    expect(screen.queryByRole('button', { name: 'Remove admin from root' })).toBeNull()
+  })
+
+  it('says why a change of admin was refused', async () => {
+    const api = stubApi() as unknown as (path: string, init?: RequestInit) => Promise<Response>
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((path: string, init?: RequestInit) =>
+        path === '/api/v1/users/2/admin'
+          ? Promise.resolve(json(400, { detail: { code: 'no_longer_admin', message: 'no longer an admin' } }))
+          : api(path, init),
+      ),
+    )
+    renderSignedIn(<UsersScreen />, ROOT)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Make alice an admin' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Make admin' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('You are no longer an admin.')
   })
 
   it('lists users, adds one and refuses a taken name', async () => {

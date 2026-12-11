@@ -24,7 +24,7 @@ SESSION_COOKIE_NAME = "mailroom_session"
 SESSION_TTL_DAYS_ENV = "MAILROOM_SESSION_TTL_DAYS"
 _DEFAULT_TTL_DAYS = 14
 SEEN_EVERY = timedelta(minutes=5)
-"""``last_seen_at`` is written at most this often."""
+"""``last_seen_at``, a session's and its user's, is written at most this often."""
 
 
 def session_ttl() -> timedelta:
@@ -62,6 +62,7 @@ def create_session(db: Session, user: User, client: SignInClient = UNKNOWN_CLIEN
     sessions are swept on the way."""
     now = datetime.now(UTC)
     db.execute(delete(UserSession).where(UserSession.expires_at <= now))
+    db.execute(update(User).where(User.id == user.id).values(last_seen_at=now))
     raw_token = secrets.token_urlsafe(32)
     db.add(
         UserSession(
@@ -98,6 +99,8 @@ def seen_session(db: Session, raw_token: str | None) -> tuple[User, UserSession]
         return None
     user, session = found
     if session.last_seen_at <= now - SEEN_EVERY:
+        # The user's row first, as ``remove_user`` locks it before their sessions.
+        db.execute(update(User).where(User.id == user.id).values(last_seen_at=now))
         db.execute(
             update(UserSession)
             .where(UserSession.id == session.id, UserSession.last_seen_at <= now - SEEN_EVERY)

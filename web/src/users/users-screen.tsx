@@ -6,10 +6,12 @@ import {
   type ReactElement,
   type SubmitEvent,
 } from 'react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 
 import { ApiRequestError, apiErrorMessage } from '@/api/http.ts'
 import {
+  changeAdmin,
   createUser,
   listUsers,
   removeUser,
@@ -21,7 +23,7 @@ import { useAuth } from '@/auth/auth-context.ts'
 import { useSignInWays } from '@/auth/sso.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
-import { usePageTitle } from '@/lib/page-title.ts'
+import { formatDateTime } from '@/lib/format.ts'
 import { userErrorMessage } from '@/users/messages.ts'
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '@/users/password.ts'
 
@@ -30,24 +32,12 @@ type ListState =
   | { kind: 'failed'; message: string }
   | { kind: 'loaded'; users: ListedUser[] }
 
-/** Admins add and remove users and reset their passwords; the instance's settings are under Settings. */
+/** The admin area's *Users*: admins add and remove users, reset their passwords and make them admins. */
 export function UsersScreen(): ReactElement {
   const { t } = useTranslation()
   const auth = useAuth()
-  usePageTitle(t('users.title'))
-  if (auth.status !== 'signed-in' || !auth.user.is_admin) {
-    return (
-      <main className="mx-auto w-full max-w-2xl flex-1 p-6">
-        <p role="alert">{t('users.adminsOnly')}</p>
-      </main>
-    )
-  }
-  return <UsersList self={auth.user.username} />
-}
-
-function UsersList({ self }: { self: string }): ReactElement {
-  const { t } = useTranslation()
-  const { passwords } = useSignInWays()
+  const self = auth.status === 'signed-in' ? auth.user : null
+  const { passwords, sso } = useSignInWays()
   const [list, setList] = useState<ListState>({ kind: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const reload = useCallback(() => {
@@ -71,10 +61,10 @@ function UsersList({ self }: { self: string }): ReactElement {
     }
   }, [attempt, t])
 
-
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 p-6">
-      <h1 className="text-2xl font-semibold tracking-tight">{t('users.title')}</h1>
+    <>
+      {/* Its tab shows the name already. */}
+      <h2 className="sr-only">{t('users.title')}</h2>
       {list.kind === 'loading' && (
         <p role="status" className="text-muted-foreground">
           {t('users.loading')}
@@ -94,7 +84,9 @@ function UsersList({ self }: { self: string }): ReactElement {
             <UserRow
               key={user.id}
               user={user}
-              isSelf={user.username === self}
+              isSelf={user.username === self?.username}
+              timeZone={self?.time_zone ?? undefined}
+              provider={sso?.name ?? null}
               passwords={passwords === true}
               onChange={reload}
             />
@@ -102,43 +94,65 @@ function UsersList({ self }: { self: string }): ReactElement {
         </ul>
       )}
       <AddUserForm onAdded={reload} passwords={passwords !== false} />
-    </main>
+    </>
   )
 }
 
-type RowMode = 'idle' | 'resetting' | 'signing-out' | 'confirming-removal'
+type RowMode = 'idle' | 'changing-admin' | 'resetting' | 'signing-out' | 'confirming-removal'
+
+/** When they last came, how they sign in and how many mail accounts they have, on one line. */
+function userDetails(t: TFunction, language: string, user: ListedUser, timeZone: string | undefined, provider: string | null): string {
+  const ways = user.sign_in.map((way) => (way === 'password' ? t('users.signInPassword') : (provider ?? t('users.signInExternal'))))
+  return [
+    user.last_seen_at === null
+      ? t('users.neverVisited')
+      : t('users.lastVisit', { when: formatDateTime(language, user.last_seen_at, timeZone) }),
+    ways.length === 0 ? t('users.noSignIn') : ways.join(', '),
+    t('users.accounts', { count: user.accounts }),
+  ].join(' · ')
+}
 
 function UserRow({
   user,
   isSelf,
+  timeZone,
+  provider,
   passwords,
   onChange,
 }: {
   user: ListedUser
   isSelf: boolean
+  /** The admin's time zone, for the dates. */
+  timeZone: string | undefined
+  /** The identity provider's name, where one is set. */
+  provider: string | null
   /** Whether passwords work, so that resetting one does something. */
   passwords: boolean
   onChange: () => void
 }): ReactElement {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [mode, setMode] = useState<RowMode>('idle')
   const [password, setPassword] = useState('')
   const [revokeAccess, setRevokeAccess] = useState(true)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const adminTrigger = useRef<HTMLButtonElement>(null)
   const resetTrigger = useRef<HTMLButtonElement>(null)
   const signOutTrigger = useRef<HTMLButtonElement>(null)
   const removeTrigger = useRef<HTMLButtonElement>(null)
   /** The mode being left, so focus goes back to the button that opened it. */
   const returnFocus = useRef<RowMode | null>(null)
   const passwordInput = useRef<HTMLInputElement>(null)
+  const confirmAdmin = useRef<HTMLButtonElement>(null)
   const confirmSignOut = useRef<HTMLButtonElement>(null)
   const confirmRemoval = useRef<HTMLButtonElement>(null)
 
   // The button that was clicked is gone once the mode changes, so focus moves on by hand.
   useEffect(() => {
-    if (mode === 'resetting') {
+    if (mode === 'changing-admin') {
+      confirmAdmin.current?.focus()
+    } else if (mode === 'resetting') {
       passwordInput.current?.focus()
     } else if (mode === 'signing-out') {
       confirmSignOut.current?.focus()
@@ -147,6 +161,7 @@ function UserRow({
     } else if (returnFocus.current !== null) {
       const trigger = {
         idle: null,
+        'changing-admin': adminTrigger,
         resetting: resetTrigger,
         'signing-out': signOutTrigger,
         'confirming-removal': removeTrigger,
@@ -205,9 +220,20 @@ function UserRow({
         <span className="font-medium">{user.username}</span>
         {user.is_admin && <span className="text-sm text-muted-foreground">{t('users.admin')}</span>}
         {isSelf && <span className="text-sm text-muted-foreground">{t('users.you')}</span>}
-        <span className="ml-auto flex gap-2">
+        <span className="ml-auto flex flex-wrap gap-2">
           {mode === 'idle' && !isSelf && (
             <>
+              <Button
+                ref={adminTrigger}
+                variant="outline"
+                size="sm"
+                aria-label={t(user.is_admin ? 'users.takeAdminFrom' : 'users.giveAdminTo', { username: user.username })}
+                onClick={() => {
+                  enter('changing-admin')
+                }}
+              >
+                {t(user.is_admin ? 'users.takeAdmin' : 'users.giveAdmin')}
+              </Button>
               {passwords && (
                 <Button
                   ref={resetTrigger}
@@ -247,6 +273,40 @@ function UserRow({
           )}
         </span>
       </div>
+      <p className="-mt-2 text-sm text-muted-foreground">{userDetails(t, i18n.language, user, timeZone, provider)}</p>
+      {mode === 'changing-admin' && (
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-sm">
+            {t(user.is_admin ? 'users.confirmTakeAdmin' : 'users.confirmGiveAdmin', { username: user.username })}
+          </p>
+          <Button
+            ref={confirmAdmin}
+            size="sm"
+            disabled={pending}
+            onClick={() => {
+              void run(
+                () => changeAdmin(user.id, !user.is_admin),
+                () => {
+                  enter('idle')
+                  setNotice(t(user.is_admin ? 'users.adminTaken' : 'users.adminGiven'))
+                  onChange()
+                },
+              )
+            }}
+          >
+            {t(user.is_admin ? 'users.takeAdmin' : 'users.giveAdmin')}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              enter('idle')
+            }}
+          >
+            {t('users.cancel')}
+          </Button>
+        </div>
+      )}
       {mode === 'resetting' && (
         <form className="flex flex-wrap items-center gap-2" onSubmit={reset}>
           <label htmlFor={`user-${String(user.id)}-password`} className="text-sm font-medium">
