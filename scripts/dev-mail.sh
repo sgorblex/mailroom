@@ -26,15 +26,19 @@ mailpit_volume=mailroom-app-dev-mailpit
 make_certs() {
   [[ -f "$certs/tls.crt" ]] && return
   mkdir -p "$certs"
-  # Explicit keyUsage on both: Python 3.14's strict X.509 verification rejects a CA without it.
+  # Python's strict X.509 verification wants the keyUsage and key identifiers; OpenSSL 4.1 adds
+  # neither identifier to a certificate it signs unless asked.
   openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3650 \
     -subj "/CN=mailroom app dev CA" -keyout "$certs/ca.key" -out "$certs/ca.pem" \
-    -addext 'basicConstraints=critical,CA:true' -addext 'keyUsage=critical,keyCertSign,cRLSign' 2>/dev/null
+    -addext 'basicConstraints=critical,CA:true' -addext 'keyUsage=critical,keyCertSign,cRLSign' \
+    -addext 'subjectKeyIdentifier=hash' 2>/dev/null
   openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj "/CN=localhost" \
     -keyout "$certs/tls.key" -out "$certs/tls.csr" 2>/dev/null
   openssl x509 -req -in "$certs/tls.csr" -CA "$certs/ca.pem" -CAkey "$certs/ca.key" \
     -CAcreateserial -days 3650 -out "$certs/tls.crt" \
-    -extfile <(printf 'subjectAltName=DNS:localhost,IP:127.0.0.1\nkeyUsage=digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth') 2>/dev/null
+    -extfile <(printf '%s\n' 'subjectAltName=DNS:localhost,IP:127.0.0.1' \
+      'keyUsage=digitalSignature,keyEncipherment' 'extendedKeyUsage=serverAuth' \
+      'subjectKeyIdentifier=hash' 'authorityKeyIdentifier=keyid') 2>/dev/null
   # Read by the services' own users inside the containers; it guards nothing outside them.
   chmod 644 "$certs/tls.key"
 }
