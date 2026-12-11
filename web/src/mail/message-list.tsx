@@ -398,6 +398,7 @@ export const MessageList = memo(function MessageList({
           >
             <ul
               id={TOAST_RETURN_ID}
+              data-skip-to
               aria-label={searching ? t('list.results') : t('list.messages')}
               data-density={density}
               className="relative divide-y"

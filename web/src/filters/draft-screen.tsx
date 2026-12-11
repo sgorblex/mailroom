@@ -23,6 +23,7 @@ import type { SearchQuery } from '@/api/mail.ts'
 import type { MailSearch } from '@/mail/route-search.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
+import { usePageTitle } from '@/lib/page-title.ts'
 import { useLoad } from '@/lib/use-load.ts'
 
 import { describeCriterion, isInbox, type Wording } from './describe.ts'
@@ -132,6 +133,9 @@ export function FilterDraftScreen({ source }: { source: Source | null }): ReactE
     source === null ? t('filters.draft.loadFailed') : failureMessage(t, source, error),
   )
 
+  const title = source?.kind === 'search' ? t('filters.draft.fromSearch') : t('filters.draft.fromMessage')
+  usePageTitle(title, t('filters.title'))
+
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 p-6">
       {source === null ? (
@@ -146,9 +150,7 @@ export function FilterDraftScreen({ source }: { source: Source | null }): ReactE
         </Link>
       )}
       <header className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">
-          {source?.kind === 'search' ? t('filters.draft.fromSearch') : t('filters.draft.fromMessage')}
-        </h1>
+        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
         <p className="max-w-[65ch] text-sm text-muted-foreground">{t('filters.draft.intro')}</p>
       </header>
       {state.kind === 'loading' && (

@@ -21,6 +21,7 @@ import { useAuth } from '@/auth/auth-context.ts'
 import { useSignInWays } from '@/auth/sso.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
+import { usePageTitle } from '@/lib/page-title.ts'
 import { userErrorMessage } from '@/users/messages.ts'
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '@/users/password.ts'
 
@@ -33,6 +34,7 @@ type ListState =
 export function UsersScreen(): ReactElement {
   const { t } = useTranslation()
   const auth = useAuth()
+  usePageTitle(t('users.title'))
   if (auth.status !== 'signed-in' || !auth.user.is_admin) {
     return (
       <main className="mx-auto w-full max-w-2xl flex-1 p-6">
@@ -68,6 +70,7 @@ function UsersList({ self }: { self: string }): ReactElement {
       controller.abort()
     }
   }, [attempt, t])
+
 
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 p-6">

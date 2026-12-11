@@ -5,6 +5,7 @@ import { OutdatedPage } from '@/components/build-info.tsx'
 import { shortSha } from '@/lib/build-version.ts'
 import { bannerEnv, showStagingHead } from '@/lib/deploy-env.ts'
 import { heightVariable } from '@/lib/height-variable.ts'
+import { useTitleLabel } from '@/lib/page-title.ts'
 import { useServerVersion } from '@/lib/use-server-version.ts'
 
 // Measured, not assumed: a narrow phone wraps the text onto two lines.
@@ -25,14 +26,7 @@ export function DeployBanner(): ReactElement | null {
   useEffect(() => (env === null ? undefined : showStagingHead()), [env])
 
   const label = env === null ? null : env.toUpperCase()
-  useEffect(() => {
-    if (label === null) return
-    const before = document.title
-    document.title = `[${label}] ${before}`
-    return () => {
-      document.title = before
-    }
-  }, [label])
+  useTitleLabel(label)
 
   if (label === null) return null
   // Above the shell's header and the mail panes (z-30), below menus, toasts (z-50) and dialogs

@@ -21,6 +21,7 @@ import {
 import { ApiRequestError } from '@/api/http.ts'
 import { ConfirmRemoval } from '@/components/confirm-removal.tsx'
 import { Button } from '@/components/ui/button.tsx'
+import { usePageTitle } from '@/lib/page-title.ts'
 import { useLoad } from '@/lib/use-load.ts'
 
 import { isInbox, placeLabel, triggerSummary } from './describe.ts'
@@ -88,6 +89,9 @@ export function RuleSetScreen({ ruleSetId }: { ruleSetId: number | null }): Reac
       : filterErrorMessage(t, error, t('filters.ruleSet.loadFailed')),
   )
 
+  // Once loaded, the editor names it.
+  usePageTitle(state.kind === 'loaded' && state.value !== null ? null : t('filters.title'))
+
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-8 p-6">
       <Link
@@ -120,7 +124,9 @@ export function RuleSetScreen({ ruleSetId }: { ruleSetId: number | null }): Reac
 
 function RuleSetEditor({ ruleSet: initial, account, accounts, vocabulary, siblings }: Loaded): ReactElement {
   const { filters: initialFilters, ...initialSettings } = initial
+  const { t } = useTranslation(FILTERS_NS)
   const [ruleSet, setRuleSet] = useState<RuleSet>(initialSettings)
+  usePageTitle(ruleSet.name, t('filters.title'))
   const [filters, setFilters] = useState<Filter[]>(initialFilters)
   const [historyVersion, setHistoryVersion] = useState(0)
   const folders = useFolders(ruleSet.account_id)

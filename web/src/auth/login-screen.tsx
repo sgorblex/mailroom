@@ -8,6 +8,7 @@ import { currentReturnTo, ssoErrorMessage, useSignInWays, useSsoError } from '@/
 import { Button } from '@/components/ui/button.tsx'
 import { buttonVariants } from '@/components/ui/button-variants.ts'
 import { Input } from '@/components/ui/input.tsx'
+import { usePageTitle } from '@/lib/page-title.ts'
 
 /**
  * Shown in place of any page while signed out, so the URL survives signing in. The password form
@@ -53,6 +54,8 @@ export function LoginScreen(): ReactElement {
       }
     }
   }
+
+  usePageTitle(t('login.signIn'))
 
   return (
     <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-6 p-6">

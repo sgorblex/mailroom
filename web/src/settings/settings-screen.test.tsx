@@ -127,6 +127,7 @@ describe('Settings', () => {
     const router = renderSettings('/settings')
     expect(await screen.findByRole('heading', { name: 'Time zone' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/settings/general')
+    expect(document.title).toBe('General · Settings · Mailroom')
     const menu = screen.getByRole('navigation', { name: 'Settings menu' })
     expect(within(menu).getByRole('link', { name: 'General' })).toHaveAttribute('aria-current', 'page')
     expect(within(menu).getByRole('link', { name: 'Security' })).not.toHaveAttribute('aria-current')
