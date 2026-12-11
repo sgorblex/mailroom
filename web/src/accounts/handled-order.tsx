@@ -126,7 +126,7 @@ function OrderForm({
   function move(from: number, to: number): void {
     const next = [...order]
     const [moved] = next.splice(from, 1)
-    if (moved !== undefined) {
+    if (moved !== undefined && to >= 0 && to < order.length) {
       next.splice(to, 0, moved)
       setOrder(next)
       setError(null)
@@ -199,7 +199,9 @@ function OrderForm({
                 size="icon"
                 variant="ghost"
                 aria-label={t('accounts.handledOrder.up', { kind })}
-                disabled={at === 0}
+                // Not `disabled`, which would drop the focus of who just moved it to the end.
+                aria-disabled={at === 0}
+                className="aria-disabled:opacity-50"
                 onClick={() => {
                   move(at, at - 1)
                 }}
@@ -211,7 +213,8 @@ function OrderForm({
                 size="icon"
                 variant="ghost"
                 aria-label={t('accounts.handledOrder.down', { kind })}
-                disabled={at === order.length - 1}
+                aria-disabled={at === order.length - 1}
+                className="aria-disabled:opacity-50"
                 onClick={() => {
                   move(at, at + 1)
                 }}

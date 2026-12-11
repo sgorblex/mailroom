@@ -889,6 +889,9 @@ describe('signatures', () => {
     await user.selectOptions(picker, 'Short')
     await user.click(within(form).getByRole('button', { name: 'Rich text' }))
     const editor = await body(form)
+    await waitFor(() => {
+      expect(editor).toHaveFocus()
+    })
     expect(picker).toHaveDisplayValue('Short')
     expect(editor.querySelector('[data-mailroom-signature]')).toHaveTextContent('M.')
   })
@@ -1891,6 +1894,7 @@ describe('address suggestions', () => {
     const form = await compose(user)
 
     await user.click(within(form).getByRole('button', { name: 'Cc and Bcc' }))
+    expect(within(form).getByRole('combobox', { name: 'Cc' })).toHaveFocus()
     await user.type(field(form, 'Cc'), 'lovel')
     await user.click(await within(form).findByRole('option', { name: /ada@example.org/ }))
     expect(within(form).getByRole('list', { name: 'Cc recipients' })).toHaveTextContent('Ada Lovelace <ada@example.org>')

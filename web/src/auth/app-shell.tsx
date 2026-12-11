@@ -10,6 +10,7 @@ import { usePreloadScreens } from '@/auth/preload-screens.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Menu, type MenuItem } from '@/components/ui/menu.tsx'
 import { heightVariable } from '@/lib/height-variable.ts'
+import { useKeptFocus } from '@/lib/keep-focus.ts'
 import { cn } from '@/lib/utils.ts'
 import { LiveUpdatesProvider } from '@/mail/live-provider.tsx'
 import { PaletteButton, PaletteHost } from '@/palette/palette-host.tsx'
@@ -48,6 +49,7 @@ export function AppShell({
   const pages = navPages(features, isAdmin)
   // The screens not opened yet, fetched while the app is idle.
   usePreloadScreens(features, isAdmin, username)
+  useKeptFocus()
   const onMail = useMatchRoute()({ to: '/mail', fuzzy: true }) !== false
 
   function onSignOut(): void {
