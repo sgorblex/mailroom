@@ -174,6 +174,16 @@ def everyone_settings(connection: Connection) -> dict[str, StoredSettings]:
     return {row.user_id: StoredSettings(revision=row.revision, doc=row.doc) for row in rows}
 
 
+def everyone_secrets(connection: Connection) -> frozenset[tuple[str, int]]:
+    """The user and account ids of every stored account password, never the secrets."""
+    rows = connection.execute(
+        select(account_secrets.c.user_id, account_secrets.c.account_id).where(
+            account_secrets.c.purpose == "password"
+        )
+    )
+    return frozenset((row.user_id, row.account_id) for row in rows)
+
+
 def write_settings(
     connection: Connection,
     user_id: str,

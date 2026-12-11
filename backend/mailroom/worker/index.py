@@ -31,7 +31,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-_OUT_OF_REACH: Final = frozenset(
+OUT_OF_REACH: Final = frozenset(
     {"unreachable", "timeout", "auth_failed", PASSWORD_MISSING, SECRETS_KEY_MISSING}
 )
 """The errors of a folder's sync that every other folder of its account would meet too."""
@@ -139,7 +139,7 @@ def run_turn_share(
     whatever it takes. One no longer due (synced meanwhile, switched off, gone) is passed over; one
     whose sync breaks outside the mailbox is logged by the exception's type and holds up no other.
     ``refreshing``, it syncs them however lately they were, and ends at once, with no rest, when
-    the account cannot be reached or logged in to (``_OUT_OF_REACH``): the turn's work is to fail
+    the account cannot be reached or logged in to (``OUT_OF_REACH``): the turn's work is to fail
     each folder in its time. Each folder's sync commits ``db``."""
     until = time.monotonic() + SHARE_SECONDS
     unfinished: list[int] = []
@@ -174,4 +174,4 @@ def _out_of_reach(db: Session, user_id: int, folder_id: int) -> bool:
         )
     )
     db.commit()
-    return error in _OUT_OF_REACH
+    return error in OUT_OF_REACH

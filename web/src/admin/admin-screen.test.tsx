@@ -48,6 +48,7 @@ describe('the admin area', () => {
     expect(tabs.getByRole('link', { name: 'Users' })).toHaveAttribute('aria-current', 'page')
     await expectNoAxeViolations(screen.getByRole('main'))
 
+    expect(tabs.getAllByRole('link').map((link) => link.textContent)).toEqual(['Users', 'Health', 'Instance settings'])
     await userEvent.click(tabs.getByRole('link', { name: 'Instance settings' }))
     expect(await screen.findByLabelText('Days the activity is kept')).toBeInTheDocument()
     expect(document.title).toBe('Instance settings · Admin · Mailroom')

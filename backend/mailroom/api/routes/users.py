@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from datetime import datetime
 from typing import TYPE_CHECKING, Annotated, Literal
 
@@ -10,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from pydantic import BaseModel, Field
 
 from mailroom.accounts.app_data import forget_user_accounts
-from mailroom.accounts.store import account_counts, core_user_id
+from mailroom.accounts.store import core_user_id, every_account
 from mailroom.api.deps import (
     ConfiguredSso,
     Context,
@@ -115,7 +116,7 @@ def _target(db: DbSession, user_id: int) -> User:
 def _listed(db: Session, sso: Sso | None, users: Sequence[User]) -> list[ListedUser]:
     passwords = password_sign_in(db, sso)
     linked = frozenset[int]() if sso is None else users_signing_in_with(db, sso)
-    accounts = account_counts(db)
+    accounts = Counter(account.user_id for account in every_account(db))
 
     def ways(user: User) -> list[SignInWay]:
         external: list[SignInWay] = ["external"] if user.id in linked else []
@@ -129,7 +130,7 @@ def _listed(db: Session, sso: Sso | None, users: Sequence[User]) -> list[ListedU
             created_at=user.created_at,
             last_seen_at=user.last_seen_at,
             sign_in=ways(user),
-            accounts=accounts.get(core_user_id(user.id), 0),
+            accounts=accounts[core_user_id(user.id)],
         )
         for user in users
     ]

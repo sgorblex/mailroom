@@ -119,8 +119,8 @@ shares a database with the app's (`mailroom_core.store`, `AccountStore`):
   the old one does not guard a send of the same draft after the upgrade.
 
 `forget_user` (or `AccountStore.forget`) deletes one user's rows, under the lock a save of their
-settings takes, in the host's transaction. `everyone_settings` reads every user's latest settings at once, for a
-host's overview of its users. Times are `timestamptz` and JSON is `jsonb`. The tests
+settings takes, in the host's transaction. `everyone_settings` reads every user's latest settings at once, and
+`everyone_secrets` which accounts have a password stored, for a host's overview of its users. Times are `timestamptz` and JSON is `jsonb`. The tests
 copy a migrated template database on the server `TEST_DATABASE_URL` names
 (`mailroom_core.testing`).
 
