@@ -21,6 +21,7 @@ from mailroom_core.store import (
     SendCount,
     SettingsBusy,
     downgrade,
+    everyone_secrets,
     everyone_settings,
     forget_user,
     migrate,
@@ -174,6 +175,13 @@ def test_read_everyones_latest_settings_at_once(core_engine) -> None:
         ALICE: (2, {"rev": 2}),
         BOB: (1, {"who": BOB}),
     }
+
+
+def test_name_everyones_stored_passwords_without_them(core_engine) -> None:
+    AccountStore(core_engine, ALICE).save_settings({}, 0, SecretChanges(set={1: b"x", 2: b"y"}))
+    AccountStore(core_engine, BOB).save_settings({}, 0)
+    with core_engine.connect() as connection:
+        assert everyone_secrets(connection) == {(ALICE, 1), (ALICE, 2)}
 
 
 def test_forget_a_user_inside_the_callers_transaction(core_engine) -> None:
