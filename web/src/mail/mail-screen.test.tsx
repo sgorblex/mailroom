@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { DEFAULT_APPEARANCE } from '@/api/auth.ts'
 import { bodiesTo, type FakeMailState, HOME, messageItem, messageView, queriesTo, refusal, stubMailApi, WORK } from '@/test/fake-mail-api.ts'
 import { onSessionEnded } from '@/api/http.ts'
 import { expectNoAxeViolations } from '@/test/axe.ts'
@@ -1242,6 +1243,38 @@ describe('MailScreen', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Keyboard shortcuts' }))
     await userEvent.click(within(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).getByRole('button', { name: 'Close' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('takes and names no single-key shortcut with them off', async () => {
+    stubMailApi(state())
+    const history = renderMailApp('/mail', {
+      user: {
+        username: 'alice',
+        is_admin: false,
+        time_zone: null,
+        mark_read_subfolders: true,
+        index_max_age_days: null,
+        conversations: true,
+        undo_send_seconds: 10,
+        appearance: { ...DEFAULT_APPEARANCE, single_key_shortcuts: false },
+      },
+    })
+    await messagesList()
+
+    await userEvent.keyboard('j?*')
+    expect(history.location.search).not.toContain('message')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Select' })).not.toHaveAttribute('aria-keyshortcuts')
+    expect(screen.getByRole('button', { name: 'Compose' })).toHaveAttribute('title', 'Compose')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Keyboard shortcuts' }))
+    const sheet = screen.getByRole('dialog', { name: 'Keyboard shortcuts' })
+    expect(within(sheet).getByText(/turn them on in Settings/)).toBeInTheDocument()
+    expect(within(sheet).getAllByRole('term').map((key) => key.textContent)).toEqual(['Esc', 'Ctrl/⌘ K'])
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Select' }))
+    await userEvent.keyboard('{Escape}')
+    expect(screen.getByRole('button', { name: 'Select' })).toBeInTheDocument()
   })
 
   it('points to Accounts when there is no account', async () => {

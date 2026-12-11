@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { RefreshCw } from 'lucide-react'
 
 import { Button } from '@/components/ui/button.tsx'
+import { titleWithKey, useKeyName } from '@/lib/single-keys.ts'
 import { cn } from '@/lib/utils.ts'
 
 import { MAIL_NS } from './i18n.ts'
@@ -15,6 +16,7 @@ import { useRefresh } from './refresh-context.ts'
 export function RefreshButton(): ReactElement {
   const { t } = useTranslation(MAIL_NS)
   const { busy, refresh } = useRefresh()
+  const keyName = useKeyName()
   return (
     <>
       <Button
@@ -23,8 +25,8 @@ export function RefreshButton(): ReactElement {
         size="icon-sm"
         className="ml-auto shrink-0 max-lg:hidden pointer-coarse:size-11"
         aria-label={t('refresh.label')}
-        title={`${t('refresh.label')} (${t('shortcuts.refreshKey')})`}
-        aria-keyshortcuts="Shift+R"
+        title={titleWithKey(t('refresh.label'), keyName(t('shortcuts.refreshKey')))}
+        aria-keyshortcuts={keyName('Shift+R')}
         aria-disabled={busy}
         onClick={refresh}
       >

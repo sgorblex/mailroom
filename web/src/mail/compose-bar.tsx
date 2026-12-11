@@ -4,6 +4,7 @@ import { FileUp, PenLine } from 'lucide-react'
 
 import type { AccountId } from '@/api/accounts.ts'
 import { Button } from '@/components/ui/button.tsx'
+import { titleWithKey, useKeyName } from '@/lib/single-keys.ts'
 import { cn } from '@/lib/utils.ts'
 
 import { useComposeAction } from './compose-action.ts'
@@ -35,6 +36,7 @@ export function ComposeBar({
   const open = session !== null
   const importing = useImportDraft(accountId)
   const withCompose = starts === 'all'
+  const key = useKeyName()(action.shortcut)
 
   return (
     <div className={cn('flex flex-col gap-2', className)}>
@@ -46,8 +48,8 @@ export function ComposeBar({
               type="button"
               size="sm"
               className="self-start"
-              title={`${t(action.label(context))} (${action.shortcut ?? ''})`}
-              aria-keyshortcuts={action.shortcut}
+              title={titleWithKey(t(action.label(context)), key)}
+              aria-keyshortcuts={key}
               aria-disabled={!allowed}
               aria-describedby={allowed ? undefined : hintId}
               onClick={run}

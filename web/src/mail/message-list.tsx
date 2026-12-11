@@ -12,6 +12,7 @@ import type { RowPart } from '@/api/quick-views.ts'
 import { useAppearance, useTimeZone } from '@/auth/auth-context.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Menu, type MenuItem, type MenuPoint } from '@/components/ui/menu.tsx'
+import { titleWithKey, useKeyName } from '@/lib/single-keys.ts'
 import { useUnmountSignal } from '@/lib/use-unmount-signal.ts'
 import { cn } from '@/lib/utils.ts'
 
@@ -107,6 +108,7 @@ export const MessageList = memo(function MessageList({
   const [tail, setTail] = useState<Tail | null>(null)
   const [more, setMore] = useState<More>({ kind: 'idle' })
   const triage = useTriage()
+  const keyName = useKeyName()
   const { removed, setVisible, refreshed, flagsOf } = triage
   const { refreshes } = useRefresh()
   // A refresh, or a bulk action here, since the list was last read: its next read shows the list as it is.
@@ -365,8 +367,8 @@ export const MessageList = memo(function MessageList({
               ref={selectButton}
               variant="ghost"
               size="sm"
-              title={`${t('triage.selectMode')} (${SELECT_MODE_KEY})`}
-              aria-keyshortcuts={SELECT_MODE_KEY}
+              title={titleWithKey(t('triage.selectMode'), keyName(SELECT_MODE_KEY))}
+              aria-keyshortcuts={keyName(SELECT_MODE_KEY)}
               // On a narrow screen the header's menu has it, and a finger held on a row starts it.
               className="self-start max-lg:hidden pointer-coarse:min-h-11"
               onClick={() => {
@@ -624,6 +626,7 @@ function MessageMenu({
   const draftFilter = useDraftFilter()
   const muting = useMuting()
   const snoozing = useSnoozing()
+  const keyName = useKeyName()
   const targets = selected ? [...triage.selection.values()] : [row]
   // On the selection, the toolbar's actions: on every matching message when they are selected.
   const actions = useTriageActions(selected ? undefined : targets)
@@ -656,7 +659,7 @@ function MessageMenu({
     return {
       label: t(action.label(context)),
       icon: createElement(action.icon(context), { 'aria-hidden': true }),
-      shortcut: action.shortcut,
+      shortcut: keyName(action.shortcut),
       disabledReason: reason === null ? null : t(reason),
       destructive: action.destructive,
       onSelect: () => {

@@ -10,7 +10,15 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal, get_args
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    ValidationError,
+    model_validator,
+)
 
 Theme = Literal["system", "light", "dark"]
 Accent = Literal["default", "blue", "violet", "green", "terracotta", "rose"]
@@ -80,6 +88,8 @@ class Appearance(BaseModel):
     """The actions always on show at a message list row's end on a touch screen; none when empty."""
     selection_actions: SelectionActions = list(get_args(SelectionAction))
     """The order of the actions on selected messages; one left out comes after those named."""
+    single_key_shortcuts: StrictBool = True
+    """Whether the web's shortcuts of one character alone work (WCAG 2.1.4)."""
 
 
 class AppearanceChange(BaseModel):
@@ -98,6 +108,7 @@ class AppearanceChange(BaseModel):
     row_actions: RowActions | None = None
     touch_row_actions: TouchRowActions | None = None
     selection_actions: SelectionActions | None = None
+    single_key_shortcuts: StrictBool | None = None
 
     @model_validator(mode="after")
     def _some_choice(self) -> AppearanceChange:

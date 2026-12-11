@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 
 import type { AccountId } from '@/api/accounts.ts'
+import { useSingleKeys } from '@/lib/single-keys.ts'
 import { isTyping } from '@/lib/typing.ts'
 
 import { MAIL_ACTIONS, shortcutAction, type ActionContext, type MailAction } from './action-registry.ts'
@@ -24,6 +25,9 @@ const LETTER = /^[a-z]$/i
 
 /** Held down, only these repeat: the others would toggle or send again and again. */
 const REPEATING = new Set(['j', 'k'])
+
+/** A shortcut the user can turn off (`useSingleKeys`): not Escape, nor those with Ctrl or Meta. */
+export const isSingleKey = (key: string): boolean => key.length === 1
 
 /** Shift+R: Ctrl+R, ⌘+R and plain `r` are taken. */
 const REFRESH_KEY = 'R'
@@ -108,7 +112,8 @@ export function screenContext(
  * there), or else leaves select mode (clearing the selection), `?` calls `onHelp` (the shortcut sheet);
  * the other keys are the action registry's, on the selection or the open message (a reply on the
  * open one, a new message on `accountId`). None while typing, none with Ctrl or Meta (but for
- * AltGr, which types characters), and no letter with Alt.
+ * AltGr, which types characters), and no letter with Alt; Escape alone with the single-key
+ * shortcuts off.
  */
 export function useMailShortcuts(accountId: AccountId, onHelp: () => void, onRefresh: () => void): void {
   const triage = useTriage()
@@ -121,9 +126,10 @@ export function useMailShortcuts(accountId: AccountId, onHelp: () => void, onRef
   const { message: shownMessage, thread } = useSearch({ from: '/mail' })
   const message = thread ?? shownMessage
   const { fullView } = useReadingPane()
-  const latest = useRef({ triage, actions, navigate, message, compose, accountId, onHelp, onRefresh, fullView })
+  const singleKeys = useSingleKeys()
+  const latest = useRef({ triage, actions, navigate, message, compose, accountId, onHelp, onRefresh, fullView, singleKeys })
   useEffect(() => {
-    latest.current = { triage, actions, navigate, message, compose, accountId, onHelp, onRefresh, fullView }
+    latest.current = { triage, actions, navigate, message, compose, accountId, onHelp, onRefresh, fullView, singleKeys }
   })
 
   useEffect(() => {
@@ -223,6 +229,7 @@ export function useMailShortcuts(accountId: AccountId, onHelp: () => void, onRef
         ((event.ctrlKey || event.metaKey) && !altGraph) ||
         (event.altKey && LETTER.test(event.key)) ||
         (event.repeat && !REPEATING.has(event.key)) ||
+        (isSingleKey(event.key) && !latest.current.singleKeys) ||
         event.defaultPrevented ||
         isTyping(event.target) ||
         // A modal leaves the page behind it out of reach, and Escape to the dialog; an open menu

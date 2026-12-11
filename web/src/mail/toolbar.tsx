@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button.tsx'
 import { Menu } from '@/components/ui/menu.tsx'
 import { Sheet } from '@/components/ui/sheet.tsx'
 import { MD_QUERY, useMediaQuery, usePhoneAtOpen } from '@/lib/media-query.ts'
+import { titleWithKey, useSingleKeys } from '@/lib/single-keys.ts'
 import { cn } from '@/lib/utils.ts'
 
 import { AccountMovePicker, MoveForGoodDialog } from './account-move-picker.tsx'
@@ -46,6 +47,7 @@ const ALERT_ID = 'triage-outcome-alert'
 export function Toolbar({ className }: { className?: string }): ReactElement | null {
   const { t } = useTranslation(MAIL_NS)
   const triage = useTriage()
+  const singleKeys = useSingleKeys()
   const actions = useTriageActions()
   const compose = useCompose()
   const trigger = useRef<HTMLButtonElement>(null)
@@ -122,7 +124,7 @@ export function Toolbar({ className }: { className?: string }): ReactElement | n
               listed={listed}
               context={context}
               busy={triage.busy}
-              shortcuts
+              shortcuts={singleKeys}
               picker={picker}
               accountPicker={accountPicker}
               trigger={trigger}
@@ -389,7 +391,7 @@ function ToolButton({
   ref?: Ref<HTMLButtonElement>
   children: ReactNode
 }): ReactElement {
-  const named = shortcut === undefined ? label : `${label} (${shortcut})`
+  const named = titleWithKey(label, shortcut)
   return (
     <Button
       ref={ref}

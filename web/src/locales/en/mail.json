@@ -767,6 +767,7 @@
   },
   "shortcuts": {
     "title": "Keyboard shortcuts",
+    "singleKeysOff": "The shortcuts of one character are off: turn them on in Settings, Appearance.",
     "moving": "Moving around",
     "writing": "Writing",
     "acting": "Acting on messages",

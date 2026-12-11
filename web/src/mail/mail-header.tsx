@@ -7,6 +7,7 @@ import type { ViewKey } from '@/api/mail.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Dialog } from '@/components/ui/dialog.tsx'
 import { Menu, type MenuItem } from '@/components/ui/menu.tsx'
+import { titleWithKey, useKeyName } from '@/lib/single-keys.ts'
 import { PaletteButton } from '@/palette/palette-host.tsx'
 
 import { useComposeAction } from './compose-action.ts'
@@ -124,13 +125,14 @@ function ListMenu({ accountId }: { accountId: AccountId }): ReactElement {
   const { busy, refresh } = useRefresh()
   const { reason } = useComposeAction(accountId)
   const importing = useImportDraft(accountId)
+  const keyName = useKeyName()
   const items: MenuItem[] = [
     ...(triage.selectMode
       ? []
       : [{
           label: t('triage.selectMode'),
           icon: <ListChecks aria-hidden="true" />,
-          shortcut: SELECT_MODE_KEY,
+          shortcut: keyName(SELECT_MODE_KEY),
           onSelect: () => {
             triage.setSelectMode(true)
           },
@@ -183,14 +185,15 @@ function ComposeButton({ accountId }: { accountId: AccountId }): ReactElement {
   const { t } = useTranslation(MAIL_NS)
   const { action, context, reason, run, button } = useComposeAction(accountId)
   const label = t(action.label(context))
+  const key = useKeyName()(action.shortcut)
   return (
     <Button
       ref={button}
       type="button"
       size="icon"
       aria-label={label}
-      title={reason === null ? `${label} (${action.shortcut ?? ''})` : t(reason)}
-      aria-keyshortcuts={action.shortcut}
+      title={reason === null ? titleWithKey(label, key) : t(reason)}
+      aria-keyshortcuts={key}
       aria-disabled={reason !== null}
       onClick={run}
     >

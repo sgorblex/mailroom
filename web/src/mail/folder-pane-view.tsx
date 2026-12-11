@@ -7,6 +7,7 @@ import type { Account, AccountId } from '@/api/accounts.ts'
 import { ALL_INBOXES, type FolderRole, type ViewKey } from '@/api/mail.ts'
 import { useInboxSubfolders } from '@/auth/auth-context.ts'
 import { Button } from '@/components/ui/button.tsx'
+import { titleWithKey, useKeyName } from '@/lib/single-keys.ts'
 import { isTyping } from '@/lib/typing.ts'
 import { cn } from '@/lib/utils.ts'
 
@@ -221,6 +222,7 @@ function PaneToggle({
 }): ReactElement {
   const { t } = useTranslation(MAIL_NS)
   const label = collapsed ? t('folderPane.expand') : t('folderPane.collapse')
+  const key = useKeyName()('[')
   const Icon = collapsed ? PanelLeftOpen : PanelLeftClose
   return (
     <Button
@@ -229,8 +231,8 @@ function PaneToggle({
       variant="ghost"
       size="icon-sm"
       aria-label={label}
-      title={`${label} ([)`}
-      aria-keyshortcuts="["
+      title={titleWithKey(label, key)}
+      aria-keyshortcuts={key}
       aria-expanded={!collapsed}
       aria-controls={controls}
       className={collapsed ? undefined : 'self-end'}
