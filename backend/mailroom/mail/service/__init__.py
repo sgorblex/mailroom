@@ -29,7 +29,7 @@ recipient field's suggestions, from the index too), with what more than one of t
 keep calling ``service.X``.
 """
 
-from mailroom.mail.index.reads import Conversation, ConversationPage, ListedSummary
+from mailroom.mail.index.reads import Conversation, ConversationPage, IndexPage, ListedSummary
 from mailroom.mail.service._shared import (
     MAX_CURSOR,
     MAX_FOLDER,
@@ -187,6 +187,7 @@ __all__ = [
     "FolderRenamed",
     "HtmlViews",
     "ImportFields",
+    "IndexPage",
     "KeptPart",
     "KeywordFailures",
     "ListedSummary",

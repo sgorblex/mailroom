@@ -761,6 +761,100 @@ def test_folders_and_views_read_by_conversation(
     assert viewed["not_indexed"] == []
 
 
+def test_lists_searches_and_views_read_oldest_first(
+    user_client: TestClient, db_session: Session, user: User
+) -> None:
+    work = added(user_client, new_account("work"))
+    inbox = ready(db_session, user, work, "INBOX", role="inbox")
+    sent = ready(db_session, user, work, "Sent", role="sent")
+    hours = [timedelta(hours=n) for n in range(4)]
+    db_session.add_all(
+        [
+            message(inbox, user.id, 1, received=DAY, subject="plan", thread_key="<plan>"),
+            # At the same time as the next: by UID.
+            message(inbox, user.id, 2, received=DAY + hours[1], subject="lunch"),
+            message(inbox, user.id, 3, received=DAY + hours[1], subject="dinner"),
+            message(
+                inbox,
+                user.id,
+                4,
+                received=DAY + hours[3],
+                subject="Re: plan",
+                thread_key="<plan>",
+            ),
+            message(sent, user.id, 1, received=DAY, subject="s1"),
+            message(sent, user.id, 2, received=DAY + hours[1], subject="s2"),
+        ]
+    )
+    db_session.commit()
+
+    def pages(read: Any) -> list[str]:
+        subjects: list[str] = []
+        cursor: str | None = None
+        while True:
+            page = read(cursor)
+            assert page["order"] == "oldest"
+            subjects += _subjects(page)
+            cursor = page["next_cursor"]
+            if cursor is None:
+                return subjects
+
+    def got(url: str, **asked: Any) -> list[str]:
+        # The cursor alone keeps the order: a later page need not ask it.
+        return pages(
+            lambda cursor: user_client.get(
+                url,
+                params={
+                    "limit": 1,
+                    **asked,
+                    **({"order": "oldest"} if cursor is None else {"cursor": cursor}),
+                },
+            ).json()
+        )
+
+    url = f"{MAIL}/accounts/{work}/messages"
+    assert got(url) == ["plan", "lunch", "dinner", "Re: plan"]
+    # A conversation stands where its latest message does.
+    assert got(url, group="thread") == ["lunch", "dinner", "Re: plan"]
+    assert got(f"{VIEWS}/all_inboxes/messages") == ["plan", "lunch", "dinner", "Re: plan"]
+    assert got(f"{VIEWS}/all_sent/messages") == ["s1", "s2"]
+    search = {"account": work, "subject": "n", "limit": 1, "order": "oldest"}
+    assert pages(lambda cursor: _search(user_client, **search, cursor=cursor).json()) == [
+        "plan",
+        "lunch",
+        "dinner",
+        "Re: plan",
+    ]
+    assert user_client.get(url).json()["order"] == "newest"
+
+
+def test_an_order_asked_where_mail_is_read_live_is_newest_first(
+    user_client: TestClient, db_session: Session, user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    work = added(user_client, new_account("work"))
+    home = added(user_client, new_account("home"))
+    for account in (work, home):
+        ready(db_session, user, account, "INBOX", role="inbox")
+    ready(db_session, user, work, "Junk", role="junk", enabled=False, state="pending")
+    junk = ready(db_session, user, home, "Spam", role="junk")
+    db_session.add_all(
+        [
+            message(
+                junk, user.id, uid, received=DAY + timedelta(hours=uid), subject=f"indexed {uid}"
+            )
+            for uid in (0, 2)
+        ]
+    )
+    db_session.commit()
+    live = _live_reader({Source(work, "Junk"): [(10, DAY + timedelta(hours=1))]})
+    plain = SimpleNamespace(
+        folders=lambda _: [], capabilities=lambda _: SimpleNamespace(gmail=False)
+    )
+    _server(monkeypatch, plain, live)
+    page = user_client.get(f"{VIEWS}/all_junk/messages", params={"order": "oldest"}).json()
+    assert (page["order"], _subjects(page)) == ("newest", ["indexed 2", "live 10", "indexed 0"])
+
+
 def _views(db_session: Session, user_id: int) -> dict[str, Any]:
     db_session.expire_all()
     rows = db_session.scalars(
@@ -928,6 +1022,9 @@ def test_quick_filters_narrow_a_view(
     # A view's own criteria stand: read mail only, and unread mail only, is nothing.
     assert subjects(read["id"], flagged=True) == ["starred"]
     assert subjects(read["id"], unread=True) == []
+    oldest = {"unread": True, "order": "oldest"}
+    nothing = user_client.get(f"{VIEWS}/{read['id']}/messages", params=oldest).json()
+    assert (nothing["messages"], nothing["order"]) == ([], "oldest")
     grouped = user_client.get(
         f"{VIEWS}/{read['id']}/messages", params={"unread": True, "group": "thread"}
     ).json()

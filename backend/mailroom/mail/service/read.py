@@ -194,12 +194,14 @@ def list_messages(
     cursor: str | None = None,
     subfolders: bool = False,
     group: bool = False,
+    oldest: bool = False,
     via: Via = "web",
 ) -> Page:
-    """One folder, newest first. A folder that cannot be read is refused with its error, not
-    reported in the page. With ``subfolders``, the folder and its subfolders merged
-    (mailroom-core's ``read_folders``): each one that cannot be read is a failure of the page.
-    Read from the index when every folder is indexed and ready (``_from_index``), else live.
+    """One folder, newest first; with ``oldest``, oldest first where the index holds all it
+    reads (``_from_index``; an ``IndexPage`` says so). A folder that cannot be read is refused
+    with its error, not reported in the page. With ``subfolders``, the folder and its subfolders
+    merged (mailroom-core's ``read_folders``): each one that cannot be read is a failure of the
+    page. Read from the index when every folder is indexed and ready (``_from_index``), else live.
     ``group``: by conversation, when read from the index (a ``ConversationPage``)."""
     accounts = _accounts(ctx, user_id)
     _usable(ctx, user_id, accounts, account_id)
@@ -219,6 +221,7 @@ def list_messages(
             limit=limit,
             cursor=cursor,
             group=group,
+            oldest=oldest,
         )
         if indexed is not None:
             return indexed
@@ -244,6 +247,7 @@ def search(
     cursor: str | None = None,
     subfolders: bool = False,
     group: bool = False,
+    oldest: bool = False,
     via: Via = "web",
 ) -> Page:
     """``query`` over one account or all (``ALL_ACCOUNTS``), in one folder (with
@@ -255,8 +259,8 @@ def search(
     again (nor checking its password), until paging ends. Over one account and one folder, its
     error is refused, as for a list, unless it reads subfolders too. Without ``text`` and
     ``gmail_query``, read from the index when every folder is indexed and ready
-    (``_from_index``), else live; ``group`` as for a list. Its cursors are bound to ``query``
-    (``_bound``)."""
+    (``_from_index``), else live; ``group`` and ``oldest`` as for a list. Its cursors
+    are bound to ``query`` (``_bound``)."""
     check_search(folder, query, subfolders=subfolders)
     cursor = _unbound(cursor, query)
     accounts = _accounts(ctx, user_id)
@@ -272,6 +276,7 @@ def search(
             cursor=cursor,
             every_folder=folder == ALL_FOLDERS,
             group=group,
+            oldest=oldest,
             via=via,
         )
         return _bound(page, query)
@@ -294,6 +299,7 @@ def search(
             cursor=cursor,
             every_folder=folder == ALL_FOLDERS,
             group=group,
+            oldest=oldest,
         )
         if indexed is not None:
             return indexed
@@ -317,6 +323,7 @@ def search_folders(
     limit: int = 25,
     cursor: str | None = None,
     group: bool = False,
+    oldest: bool = False,
     archives: Collection[Source] = (),
     subfolders: bool = False,
     bound: bool = False,
@@ -367,6 +374,7 @@ def search_folders(
         limit=limit,
         cursor=cursor,
         group=group,
+        oldest=oldest,
         via=via,
         mixed=True,
         archives=archives,
@@ -459,6 +467,7 @@ def _search_several(
     cursor: str | None,
     every_folder: bool = False,
     group: bool,
+    oldest: bool,
     via: Via,
     mixed: bool = False,
     archives: Collection[Source] = (),
@@ -487,7 +496,11 @@ def _search_several(
             usable.append(account_id)
     if not usable:
         before = [f for f in carried if f.folder is None]
-        return index_reads.page_of((), [] if group else None, None, [*before, *skipped])
+        if cursor is not None:
+            oldest = resumed is not None and resumed.oldest
+        return index_reads.page_of(
+            (), [] if group else None, None, [*before, *skipped], oldest=oldest
+        )
     page = _call(
         ctx,
         user_id,
@@ -512,6 +525,7 @@ def _search_several(
                 limit=limit,
                 every_folder=every_folder,
                 group=group,
+                oldest=oldest,
                 mixed=mixed,
                 archives=archives,
             ),
@@ -786,6 +800,7 @@ def _from_index(
     read_live: _LiveRead | None = None,
     every_folder: bool = False,
     group: bool = False,
+    oldest: bool = False,
     mixed: bool = False,
     archives: Collection[Source] = (),
 ) -> Page | None:
@@ -797,7 +812,9 @@ def _from_index(
     ``stale_reference``. ``failures``: accounts failed before a folder was chosen, carried on as
     a live search carries them. ``every_folder``: the sources are a read of all folders
     (``index_reads.index_sources``). ``group``: a page of conversations
-    (``index_reads.ConversationPage``), what is read live each message alone. ``mixed``: with
+    (``index_reads.ConversationPage``), what is read live each message alone. ``oldest``: oldest
+    first, when nothing is left to read live; else newest first, as a cursor's page goes on in
+    the order it was given in. ``mixed``: with
     some sources off the index, the others are still read from it, and only those live, merged
     by date (``_mixed_page``). ``archives``: Gmail All Mail sources read as *All archive*
     (``views._archived``), never live. A cursor a view's list gave (naming it) is
@@ -893,6 +910,7 @@ def _from_index(
             if picked is None:
                 return None
             zone = time_zone_of(db, user_id)
+            oldest = oldest and not index_reads.tail_of(picked, query, zone)
             rows = index_reads.read_page_rows(
                 db,
                 user_id,
@@ -900,6 +918,7 @@ def _from_index(
                 query,
                 zone=zone,
                 limit=limit + 1,
+                oldest=oldest,
                 group=group,
                 listing=connections.folders,
             )
@@ -908,6 +927,7 @@ def _from_index(
         with ctx.session_maker() as db:
             picked = index_reads.resumed_sources(db, user_id, resumed, accounts)
             zone = time_zone_of(db, user_id)
+            oldest = resumed.oldest
             rows = index_reads.read_page_rows(
                 db,
                 user_id,
@@ -916,6 +936,7 @@ def _from_index(
                 zone=zone,
                 limit=limit + 1,
                 after=resumed.key,
+                oldest=oldest,
                 group=group,
                 listing=connections.folders,
             )
@@ -923,11 +944,16 @@ def _from_index(
     messages = tuple(summary for summary, _, _ in rows[:limit])
     conversations = _conversations(rows[:limit]) if group else None
     if len(rows) > limit:
-        following = index_reads.IndexCursor.index(picked, rows[limit - 1][1], carried, HOST_CODES)
-        return index_reads.page_of(messages, conversations, following.encode(), carried)
-    tail = index_reads.tail_of(picked, query, zone)
+        following = index_reads.IndexCursor.index(
+            picked, rows[limit - 1][1], carried, HOST_CODES, oldest=oldest
+        )
+        return index_reads.page_of(
+            messages, conversations, following.encode(), carried, oldest=oldest
+        )
+    # Read oldest first, the index held everything when the read began.
+    tail = [] if oldest else index_reads.tail_of(picked, query, zone)
     if not tail:
-        return index_reads.page_of(messages, conversations, None, carried)
+        return index_reads.page_of(messages, conversations, None, carried, oldest=oldest)
     remaining = limit - len(messages)
     return _tail_page(
         connections,
@@ -1096,13 +1122,15 @@ def _mixed_page(
     cursor: str | None,
     failures: Sequence[PageFailure],
     group: bool,
+    oldest: bool = False,
 ) -> Page:
     """The index's rows of ``picked`` after ``key`` and the ``tail``'s folders read live from
     ``cursor`` (mailroom-core's; the folders off the index whole, those under an age limit before
     their day), merged newest first by arrival, as mailroom-core merges folders: a page of a
     search whose folders are not all on the index reads only those live. The cursor goes on in
     both, the live read from below the last message shown of each folder. With ``group``,
-    conversations from the index, each message read live alone."""
+    conversations from the index, each message read live alone. ``oldest``: oldest first, only
+    without a ``tail``."""
     rows: list[index_reads.Row] = []
     if picked:
         with ctx.session_maker() as db:
@@ -1114,6 +1142,7 @@ def _mixed_page(
                 zone=zone,
                 limit=limit + 1,
                 after=key,
+                oldest=oldest,
                 group=group,
                 listing=connections.folders,
             )
@@ -1164,12 +1193,13 @@ def _mixed_page(
     left = tuple(tail) if live_cursor is not None else ()
     following = None
     if sources or left:
-        following = index_reads.IndexCursor.mixed(
+        mixed = index_reads.IndexCursor.mixed(
             sources, last_key, left, live_cursor, page_failures, HOST_CODES
-        ).encode()
+        )
+        following = replace(mixed, oldest=oldest).encode()
     messages = [summary for summary, _ in shown]
     conversations = [c for _, c in shown if c is not None] if group else None
-    return index_reads.page_of(messages, conversations, following, page_failures)
+    return index_reads.page_of(messages, conversations, following, page_failures, oldest=oldest)
 
 
 def _arrival(summary: MessageSummary) -> datetime:

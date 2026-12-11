@@ -143,6 +143,14 @@ Group = Annotated[
     Literal["thread"] | None,
     Query(description="thread: by conversation, where the page is read from the mail index."),
 ]
+ListOrder = Literal["newest", "oldest"]
+Order = Annotated[
+    ListOrder,
+    Query(
+        description="oldest: oldest first, where the mail index holds all the page reads; the "
+        "answer's order says."
+    ),
+]
 THREAD_SIZE: Final = 30
 
 
@@ -246,6 +254,9 @@ class MessagePage(BaseModel):
     conversations: list[ConversationItem] | None = None
     """With ``group=thread``, each message's conversation (the message is its latest); null when
     the page is not grouped: not asked, or read live."""
+    order: ListOrder = "newest"
+    """The order its messages are in: ``newest`` first although ``oldest`` was asked when some
+    of them are read live."""
 
     @classmethod
     def of(cls, page: Page) -> MessagePage:
@@ -257,6 +268,9 @@ class MessagePage(BaseModel):
             conversations=None
             if grouped is None
             else [ConversationItem.model_validate(c) for c in grouped],
+            order="oldest"
+            if isinstance(page, service.IndexPage) and page.oldest_first
+            else "newest",
         )
 
 
@@ -440,6 +454,7 @@ def messages(
     cursor: Cursor = None,
     subfolders: bool = False,
     group: Group = None,
+    order: Order = "newest",
     default_filter: Annotated[
         bool, Query(description="Apply the folder's default filter, if it has one.")
     ] = False,
@@ -459,6 +474,7 @@ def messages(
             cursor=cursor,
             subfolders=subfolders,
             group=group == "thread",
+            oldest=order == "oldest",
             via=ctx.origin.via,
         )
         return MessagePage.of(filtered)
@@ -471,6 +487,7 @@ def messages(
         cursor=cursor,
         subfolders=subfolders,
         group=group == "thread",
+        oldest=order == "oldest",
         via=ctx.origin.via,
     )
     return MessagePage.of(page)
@@ -485,6 +502,7 @@ class SearchRequest(MatchRequest):
     limit: Annotated[int, Field(ge=1, le=MAX_PAGE_SIZE)] = PAGE_SIZE
     cursor: Annotated[str | None, Field(max_length=service.MAX_SEARCH_CURSOR)] = None
     group: Literal["thread"] | None = None
+    order: ListOrder = "newest"
 
     @model_validator(mode="after")
     def _one_scope(self) -> Self:
@@ -510,6 +528,7 @@ def search(request: SearchRequest, ctx: Context, db: DbSession, user: CurrentUse
             limit=request.limit,
             cursor=request.cursor,
             group=request.group == "thread",
+            oldest=request.order == "oldest",
             subfolders=request.subfolders,
             bound=True,
             via=ctx.origin.via,
@@ -531,6 +550,7 @@ def search(request: SearchRequest, ctx: Context, db: DbSession, user: CurrentUse
             limit=request.limit,
             cursor=request.cursor,
             group=request.group == "thread",
+            oldest=request.order == "oldest",
             via=ctx.origin.via,
         )
         return MessagePage.of(page)
@@ -546,6 +566,7 @@ def search(request: SearchRequest, ctx: Context, db: DbSession, user: CurrentUse
         cursor=request.cursor,
         subfolders=request.subfolders,
         group=request.group == "thread",
+        oldest=request.order == "oldest",
         via=ctx.origin.via,
     )
     return MessagePage.of(page)

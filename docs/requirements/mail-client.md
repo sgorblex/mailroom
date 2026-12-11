@@ -1988,6 +1988,13 @@ mode a folder that cannot be read is reported in `failures`, as in a search, nev
 - `group=thread` asks for the page [by conversation](#conversations); `conversations` is then
   the list of them, one for each message, else null (and always without `group`). Any other
   `group` is 422.
+- `order=oldest` asks for the oldest first (a conversation by its latest message). Only the
+  [index](#index) can: where anything the page would show is read live (a folder off the index, the
+  mail an age limit leaves out of it), the answer is newest first all the same, and its `order`
+  (`newest` or `oldest`) says which it is. A cursor goes on in the order of its page, whatever
+  `order` says: mail an age limit set meanwhile takes out of the index is skipped until the list
+  is read again, and a conversation answered meanwhile may come again, by its new message.
+  Searches and views take it too.
 
 ### `POST /search`
 
@@ -2017,6 +2024,7 @@ same page shape.
 | `view` | A saved [view](#views)'s id: its folders are searched, in place of `account`, `folder` and `subfolders` (given with any of them, 422); or `all_inboxes`: INBOX of every account, which `subfolders` `true` takes in with its subfolders. 404 `not_found` for one that is not the user's, 400 `invalid_argument` for a view that is a search alone (one keeping folders and a search reads its folders, with its subfolders when it keeps them, the criteria being the caller's). Not taken by the [count and bulk routes](#every-message-a-search-matches), which take `sources`. |
 | `limit`, `cursor` | As for the list. |
 | `group` | `"thread"`: [by conversation](#conversations), as for the list; null or absent: not. |
+| `order` | `"oldest"`: the oldest first, as for the list. |
 
 Every field is optional. The criteria and `cursor` take `null`, meaning absent; `account`,
 `folder` and `limit` do not (422). An unknown field is 422. With no criteria,
@@ -2421,7 +2429,7 @@ folder off the index is read live, as before the index.
   in a group) or `gmail_query` (over one account or all) read the index when every folder they involve is on it and `ready`; else
   they read the server as before the index, the whole request. The folder listing's counts come
   from it folder by folder ([above](#get-accountsaccount_idfolders)). Pages
-  keep their shape and order (newest first by arrival, then folder and UID), with a cursor of
+  keep their shape and order (by arrival, then folder and UID), with a cursor of
   version 3 that keeps that place. On the index `from`, `to` and `subject` match a substring of
   the sender's and To's names and addresses and of the subject, in any case; `since` and `before`
   compare the arrival time with the start of that day in the user's time zone (UTC until they
@@ -2860,8 +2868,8 @@ labels are All Mail's.
   is, on top of a search's own criteria (`is:read` with `unread` is nothing),
   answers as [a list](#get-accountsaccount_idmessagesfolderinboxlimit25cursorsubfoldersfalse),
   plus `not_indexed`: the view's folders off the index or not ready, left out, on the first page
-  (`folder` `*`: an account's every folder). Its folders' rows are merged newest first on the
-  index's cursor; nothing is read live, not even what an age limit leaves out (but in a
+  (`folder` `*`: an account's every folder). Its folders' rows are merged by arrival on the
+  index's cursor, newest first or oldest (`order`); nothing is read live, not even what an age limit leaves out (but in a
   [view by role](#views-by-role)). A search reads
   `in:`'s folder (`*`: every folder, as a search's), else INBOX, of `account:`'s account, else of
   every account, as `POST /search` does; beside folders, it is read in them only, as a search's
@@ -2988,7 +2996,7 @@ with no Message-ID is alone. References are the sender's to write: a stranger na
 conversation's Message-ID with a subject of their own gets a row of their own. A folder is
 indexed newest first, so a reply often lands before what it answers: once that is stored, its
 replies (and what was keyed under them) join its conversation. The page holds one message per
-conversation, its latest, newest first by it and paged on the index's cursor by it, and
+conversation, its latest, ordered by it and paged on the index's cursor by it, and
 `conversations` beside `messages`, in the same order:
 
 ```jsonc

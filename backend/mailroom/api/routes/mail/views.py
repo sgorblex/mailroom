@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from mailroom.api.deps import Context, CurrentUser, DbSession
 from mailroom.api.routes.mail._shared import mail_router
 from mailroom.api.routes.mail.folders import FolderPath
-from mailroom.api.routes.mail.read import PAGE_SIZE, Cursor, Group, Limit, MessagePage
+from mailroom.api.routes.mail.read import PAGE_SIZE, Cursor, Group, Limit, MessagePage, Order
 from mailroom.auth.users import BuiltInView
 from mailroom.database import release_connection
 from mailroom.mail import default_filters, saved_views, service
@@ -201,6 +201,7 @@ def view_messages(
     limit: Limit = PAGE_SIZE,
     cursor: Cursor = None,
     group: Group = None,
+    order: Order = "newest",
     subfolders: Annotated[
         bool, Query(description="All inboxes only: INBOX's subfolders too.")
     ] = False,
@@ -211,8 +212,9 @@ def view_messages(
         bool, Query(description="Apply the saved view's default filter, if it has one.")
     ] = False,
 ) -> ViewPage:
-    """The view's messages, newest first, from the mail index (a view by role reads its folders
-    off it live); narrowed by the quick filters on, as a folder's list is."""
+    """The view's messages, newest or oldest first, from the mail index (a view by role reads its
+    folders off it live, newest first then); narrowed by the quick filters on, as a folder's
+    list is."""
     view = saved_views.shown_view(db, user.id, view_id, subfolders=subfolders)
     role = view.role if isinstance(view, saved_views.RoleView) else None
     if role is None:
@@ -234,7 +236,12 @@ def view_messages(
     if narrowed is None and query is not None:
         conversations: list[Any] | None = [] if group == "thread" else None
         return ViewPage(
-            messages=[], next_cursor=None, failures=[], conversations=conversations, not_indexed=[]
+            messages=[],
+            next_cursor=None,
+            failures=[],
+            conversations=conversations,
+            order=order,
+            not_indexed=[],
         )
     release_connection(db)
     read = service.view_messages(
@@ -247,6 +254,7 @@ def view_messages(
         limit=limit,
         cursor=cursor,
         group=group == "thread",
+        oldest=order == "oldest",
         subfolders=isinstance(view, SavedView) and view.subfolders,
         via=ctx.origin.via,
     )
@@ -256,6 +264,7 @@ def view_messages(
         next_cursor=page.next_cursor,
         failures=page.failures,
         conversations=page.conversations,
+        order=page.order,
         not_indexed=[NotIndexed(account_id=s.account, folder=s.folder) for s in read.not_indexed],
         read_live=[
             ReadLive(account_id=s.account, folder=s.folder, building=s in read.building)
