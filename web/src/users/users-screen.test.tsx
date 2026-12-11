@@ -25,6 +25,7 @@ function json(status: number, body: unknown): Response {
 function stubApi(
   refuseRemoval?: { status: number; code: string },
   passwords = true,
+  blocked?: unknown[],
 ): ReturnType<typeof vi.fn> {
   let users = [
     { id: 2, username: 'alice', is_admin: false, created_at: CREATED, last_seen_at: null, sign_in: ['external'], accounts: 1 },
@@ -62,6 +63,13 @@ function stubApi(
       users = users.filter((user) => user.id !== 2)
       return Promise.resolve(new Response(null, { status: 204 }))
     }
+    if (path === '/api/v1/users/blocked-sign-ins' && blocked !== undefined) {
+      return Promise.resolve(json(200, blocked))
+    }
+    if (path === '/api/v1/users/blocked-sign-ins/5' && method === 'DELETE' && blocked !== undefined) {
+      blocked = []
+      return Promise.resolve(new Response(null, { status: 204 }))
+    }
     if (path === '/api/v1/users/2/admin' && method === 'PUT') {
       const { is_admin } = JSON.parse(init?.body as string) as { is_admin: boolean }
       users = users.map((user) => (user.id === 2 ? { ...user, is_admin } : user))
@@ -91,6 +99,19 @@ describe('UsersScreen', () => {
     expect(
       screen.getByText((text) => text.startsWith('Last visit Dec 11, 2026, 6:20') && text.endsWith('· Password, Authentik · 2 mail accounts')),
     ).toBeInTheDocument()
+  })
+
+  it('lists the blocked sign-ins, and lets one in again', async () => {
+    const fetchMock = stubApi(undefined, true, [{ id: 5, username: 'carol', blocked_at: CREATED }])
+    renderSignedIn(<UsersScreen />, ROOT)
+    const section = await screen.findByRole('region', { name: 'Blocked sign-ins' })
+    expect(within(section).getByText(/Of carol, removed/)).toBeInTheDocument()
+    await expectNoAxeViolations()
+    await userEvent.click(within(section).getByRole('button', { name: "Let carol's sign-in in" }))
+    await vi.waitFor(() => {
+      expect(screen.queryByRole('region', { name: 'Blocked sign-ins' })).not.toBeInTheDocument()
+    })
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/users/blocked-sign-ins/5', expect.objectContaining({ method: 'DELETE' }))
   })
 
   it('makes a user an admin after confirming, and takes it away', async () => {

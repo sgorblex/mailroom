@@ -75,6 +75,8 @@ export interface SectionContext {
   sso: boolean
   /** How many sign-ins the user has linked. */
   linkedSignIns: number
+  /** Whether the user has a password (one who signed up through the provider has none). */
+  hasPassword: boolean
 }
 
 /**
@@ -154,7 +156,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   { id: 'index', category: 'accounts', scope: 'account', feature: MAIL, keywords: keywords('index'), node: fromAccount(accounts, 'IndexedFolders') },
   { id: 'vacation', category: 'accounts', scope: 'account', feature: MAIL, keywords: keywords('vacation'), node: fromAccount(accounts, 'Vacation') },
   { id: 'account-quota', category: 'accounts', scope: 'account', keywords: keywords('account-quota'), node: fromAccount(accounts, 'AccountQuota') },
-  { id: 'password', category: 'security', scope: 'user', keywords: keywords('password'), available: ({ passwords }) => passwords === true, node: from(security, 'Password') },
+  { id: 'password', category: 'security', scope: 'user', keywords: keywords('password'), available: ({ passwords, hasPassword }) => passwords === true && hasPassword, node: from(security, 'Password') },
   { id: 'linked-sign-in', category: 'security', scope: 'user', keywords: keywords('linked-sign-in'), available: ({ sso, linkedSignIns }) => sso || linkedSignIns > 0, node: from(security, 'LinkedSignIns') },
   { id: 'sessions', category: 'security', scope: 'user', keywords: keywords('sessions'), node: from(security, 'SignedInSessions') },
   { id: 'connected-apps', category: 'apps', scope: 'user', feature: ['mcp'], keywords: keywords('connected-apps'), node: from(apps, 'Connected') },

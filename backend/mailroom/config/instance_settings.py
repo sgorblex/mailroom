@@ -50,6 +50,9 @@ class InstanceSettings(BaseModel):
     external_sign_in_only: StrictBool
     """Users sign in through the identity provider alone: ``mailroom.auth.password_sign_in``, which
     says when it holds."""
+    sign_up: StrictBool
+    """Whoever the identity provider lets in becomes a user at their first web sign-in
+    (``mailroom.auth.sso``); without a provider, nobody."""
 
 
 class InstanceSettingsChange(BaseModel):
@@ -60,6 +63,7 @@ class InstanceSettingsChange(BaseModel):
     audit_retention_days: RetentionDays | None = None
     session_ip: SessionIp | None = None
     external_sign_in_only: StrictBool | None = None
+    sign_up: StrictBool | None = None
 
     @field_validator("*")
     @classmethod
@@ -77,6 +81,7 @@ def default_settings() -> InstanceSettings:
         audit_retention_days=_retention_days_from_env(),
         session_ip="partial",
         external_sign_in_only=False,
+        sign_up=False,
     )
 
 

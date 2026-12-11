@@ -539,7 +539,7 @@ The design: [`requirements/operations.md`](requirements/operations.md).
       visit, ways to sign in and number of accounts, and making someone an admin.
 - [x] **Instance health** — the worker, its queue, the failing accounts and the database, for the
       admins.
-- [ ] **Sign-up through the identity provider** — an instance setting, off by default: a user
+- [x] **Sign-up through the identity provider** — an instance setting, off by default: a user
       created at their first SSO sign-in.
 
 ### Milestone K: Suggestions

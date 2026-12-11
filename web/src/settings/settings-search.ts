@@ -1,9 +1,10 @@
-import { useCallback } from 'react'
+import { useCallback, useContext } from 'react'
 import type { TFunction } from 'i18next'
 import { useNavigate } from '@tanstack/react-router'
 
 import type { Account } from '@/api/accounts.ts'
 import { listIdentities } from '@/api/sso.ts'
+import { AuthContext } from '@/auth/auth-context.ts'
 import { useSignInWays } from '@/auth/sso.ts'
 import { folded } from '@/lib/folded.ts'
 import { useLoad } from '@/lib/use-load.ts'
@@ -16,12 +17,15 @@ import { sectionTitle, type SectionContext, type SettingsSection } from './regis
  */
 export function useAvailableSections(sections: readonly SettingsSection[]): SettingsSection[] {
   const ways = useSignInWays()
+  // Outside the app's provider (the palette's tests), as for a user with a password.
+  const auth = useContext(AuthContext)
   // Failing, as on the page: no linked sign-ins to show.
   const linked = useLoad(listIdentities, () => '').state
   const context: SectionContext = {
     passwords: ways.passwords,
     sso: ways.sso?.enabled === true,
     linkedSignIns: linked.kind === 'loaded' ? linked.value.length : 0,
+    hasPassword: auth?.status !== 'signed-in' || auth.user.has_password,
   }
   return sections.filter((section) => section.available?.(context) ?? true)
 }

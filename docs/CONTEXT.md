@@ -10,7 +10,8 @@ how each user files mail by hand. The filters UI comes first; the client follows
 ## Audience
 
 **A few users on one instance.** Each has their own login, and their own mail accounts, filters
-and suggestions, which nobody else sees. An admin creates the users; there is no public sign-up.
+and suggestions, which nobody else sees. An admin creates the users, or lets those of the identity
+provider sign up; there is no public sign-up.
 Nothing is shared between users.
 
 ## The component family

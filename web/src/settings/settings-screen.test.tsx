@@ -311,6 +311,13 @@ describe('Settings', () => {
     expect(screen.queryByLabelText('Current password')).not.toBeInTheDocument()
   })
 
+  it('hides the password change from one who signed up through the provider and has none', async () => {
+    stubApi()
+    renderSettings('/settings/security', { user: { ...ALICE, has_password: false } })
+    expect(await screen.findByRole('heading', { name: 'Sessions' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Change your password' })).not.toBeInTheDocument()
+  })
+
   it('says when passwords were turned off meanwhile', async () => {
     vi.stubGlobal(
       'fetch',

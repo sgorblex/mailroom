@@ -13,10 +13,12 @@ import { ApiRequestError, apiErrorMessage } from '@/api/http.ts'
 import {
   changeAdmin,
   createUser,
+  listBlockedSignIns,
   listUsers,
   removeUser,
   resetPassword,
   signOutUser,
+  unblockSignIn,
   type ListedUser,
 } from '@/api/users.ts'
 import { useAuth } from '@/auth/auth-context.ts'
@@ -24,6 +26,7 @@ import { useSignInWays } from '@/auth/sso.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
 import { formatDateTime } from '@/lib/format.ts'
+import { useLoad } from '@/lib/use-load.ts'
 import { userErrorMessage } from '@/users/messages.ts'
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '@/users/password.ts'
 
@@ -94,7 +97,61 @@ export function UsersScreen(): ReactElement {
         </ul>
       )}
       <AddUserForm onAdded={reload} passwords={passwords !== false} />
+      <BlockedSignIns reloadKey={attempt} timeZone={self?.time_zone ?? undefined} />
     </>
+  )
+}
+
+/** The removed users' sign-ins through the identity provider, each let in again with a click; nothing while there are none. */
+function BlockedSignIns({ reloadKey, timeZone }: { reloadKey: number; timeZone: string | undefined }): ReactElement | null {
+  const { t, i18n } = useTranslation()
+  // A failure shows nothing: the list is there only for what it holds.
+  const { state, retry } = useLoad(listBlockedSignIns, () => '', reloadKey)
+  const [error, setError] = useState<string | null>(null)
+  const [letting, setLetting] = useState<number | null>(null)
+  if (state.kind !== 'loaded' || state.value.length === 0) {
+    return null
+  }
+  return (
+    <section aria-labelledby="blocked-title" className="flex flex-col gap-3 rounded-lg border p-4">
+      <h2 id="blocked-title" className="font-medium">
+        {t('users.blockedTitle')}
+      </h2>
+      <p className="text-sm text-muted-foreground">{t('users.blockedIntro')}</p>
+      <ul className="flex flex-col gap-2">
+        {state.value.map((blocked) => (
+          <li key={blocked.id} className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="min-w-0 flex-1">
+              {t('users.blockedOf', { username: blocked.username, when: formatDateTime(i18n.language, blocked.blocked_at, timeZone) })}
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              aria-label={t('users.letInOf', { username: blocked.username })}
+              disabled={letting === blocked.id}
+              onClick={() => {
+                setError(null)
+                setLetting(blocked.id)
+                unblockSignIn(blocked.id)
+                  .then(retry, (failure: unknown) => {
+                    setError(apiErrorMessage(failure, t('users.actionFailed')))
+                  })
+                  .finally(() => {
+                    setLetting(null)
+                  })
+              }}
+            >
+              {t('users.letIn')}
+            </Button>
+          </li>
+        ))}
+      </ul>
+      {error !== null && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+    </section>
   )
 }
 
