@@ -96,6 +96,8 @@ export const userSchema = z.object({
   shown_views: z.array(z.string()).default(() => ['all_inboxes']),
   undo_send_seconds: z.number(),
   notification_actions: z.array(z.string()).default(() => ['archive', 'read']),
+  /** False for one who signed up through the identity provider, until an admin sets one. */
+  has_password: z.boolean().default(true),
   appearance: appearanceSchema.catch(() => ({ ...DEFAULT_APPEARANCE })).default(() => ({ ...DEFAULT_APPEARANCE })),
 })
 export type User = z.infer<typeof userSchema>

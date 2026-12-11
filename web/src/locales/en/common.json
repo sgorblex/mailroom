@@ -40,7 +40,7 @@
     "cancel": "Cancel",
     "subject": "Account {{subject}}",
     "loadFailed": "Could not load your linked sign-ins.",
-    "onlySignIn": "Passwords are off here, so this is your only way to sign in.",
+    "onlySignIn": "This is your only way to sign in: keep it, or ask an admin for a password first.",
     "unlinkFailed": "Could not unlink it. Try again.",
     "errors": {
       "notLinked": "That sign-in is not linked to a Mailroom user. Sign in with your password, then link it on your profile.",
@@ -51,7 +51,10 @@
       "identityTaken": "That sign-in is already linked to another user.",
       "signedOut": "Sign in first, then link the sign-in.",
       "busy": "Too many sign-ins under way. Try again in a few minutes.",
-      "failed": "Signing in through the identity provider failed."
+      "failed": "Signing in through the identity provider failed.",
+      "signUpTaken": "Your username at the identity provider is taken here. Ask an admin to add you.",
+      "signUpInvalid": "Your username at the identity provider can't be used here. Ask an admin to add you.",
+      "signUpBlocked": "That sign-in belonged to a user who was removed. Ask an admin to let it in again."
     }
   },
   "sessions": {
@@ -229,7 +232,12 @@
     "revokeAccess": "Revoke API tokens and connected apps too",
     "passwordsOffHint": "Passwords are off here: this one works only if they come back, and the user signs in through the identity provider if it links users by their username.",
     "passwordHint_one": "At least {{count}} character.",
-    "passwordHint_other": "At least {{count}} characters."
+    "passwordHint_other": "At least {{count}} characters.",
+    "blockedTitle": "Blocked sign-ins",
+    "blockedIntro": "Sign-ins through the identity provider of users who were removed: they don't sign up again until let in.",
+    "blockedOf": "Of {{username}}, removed {{when}}",
+    "letIn": "Let in",
+    "letInOf": "Let {{username}}'s sign-in in"
   },
   "admin": {
     "title": "Admin",
@@ -315,6 +323,10 @@
     "externalNotConfigured": "No identity provider is configured, so nobody could sign in.",
     "externalNoProvider": "It has no effect now: no identity provider is configured, so passwords work.",
     "externalOverridden": "It has no effect now: the server's environment keeps passwords working (MAILROOM_PASSWORD_SIGN_IN=on).",
+    "signUp": "Sign-up through the identity provider",
+    "signUpHint": "Whoever the identity provider lets into Mailroom becomes a user at their first sign-in, named by their username there. Who that is, is set at the provider; a user you remove who had never linked their sign-in can come back, unless you shut them out there too. A new user is never an admin and has no password until an admin sets one.",
+    "signUpNoProvider": "It has no effect now: no identity provider is configured.",
+    "signUpNotConfigured": "No identity provider is configured, so nobody could sign up.",
     "save": "Save settings",
     "saved": "Saved.",
     "saveFailed": "Could not save the instance settings.",

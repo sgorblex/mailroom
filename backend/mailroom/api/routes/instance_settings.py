@@ -93,6 +93,9 @@ def _check_external_sign_in(db: Session, sso: Sso | None, admin: User) -> None:
 def change_settings(
     body: InstanceSettingsChange, db: DbSession, admin: CurrentAdmin, sso: ConfiguredSso
 ) -> InstanceSettingsOut:
+    if body.sign_up and sso is None:
+        msg = "No identity provider is configured: nobody could sign up."
+        raise Refusal("conflict", "sign_up_not_configured", msg)
     if body.external_sign_in_only and not stored_settings(db).external_sign_in_only:
         _check_external_sign_in(db, sso, admin)
     changed = change_instance_settings(db, admin, body)
@@ -103,6 +106,15 @@ def change_settings(
                 "event": "instance_settings_changed",
                 "user_id": admin.id,
                 "settings": changed,
+            },
+        )
+    if "sign_up" in changed:
+        logger.warning(
+            "sign_up_changed",
+            extra={
+                "event": "sign_up_changed",
+                "user_id": admin.id,
+                "outcome": "on" if body.sign_up else "off",
             },
         )
     if "external_sign_in_only" in changed:

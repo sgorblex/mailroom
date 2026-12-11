@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import html
+import logging
 import re
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
@@ -22,12 +23,15 @@ from mailroom.auth.sso import (
     MAX_PENDING_PER_CLIENT,
     STARTS_PER_MINUTE,
     Sso,
+    SsoError,
     SsoSettings,
+    begin,
+    complete,
     safe_return_to,
     with_query,
 )
 from mailroom.dev.fake_idp import FakeIdp
-from mailroom.models import ExternalIdentity, SsoLoginState, User
+from mailroom.models import BlockedSignIn, ExternalIdentity, InstanceSetting, SsoLoginState, User
 from tests.conftest import PASSWORD, USERNAME
 
 if TYPE_CHECKING:
@@ -558,3 +562,168 @@ def test_password_sign_in_still_works_with_sso_on(api_client: TestClient, sso: F
         "/api/v1/auth/login", json={"username": USERNAME, "password": PASSWORD}
     )
     assert response.status_code == 200
+
+
+# Sign-up through the identity provider: the instance's ``sign_up`` setting.
+
+
+@pytest.fixture
+def sign_up(db_session: Session) -> None:
+    db_session.add(InstanceSetting(key="sign_up", value=True))
+    db_session.commit()
+
+
+@pytest.mark.usefixtures("sign_up")
+def test_a_first_sign_in_signs_up_a_user_without_a_password_nor_admin(
+    api_client: TestClient,
+    sso: FakeIdp,
+    db_session: Session,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    sso.username, sso.id_token_claims = "New.Person", {"groups": ["admins"]}
+    with caplog.at_level(logging.INFO):
+        assert sso_error(sign_in(api_client, sso)) is None
+    assert signed_in_as(api_client) == "new.person"
+    user = db_session.scalars(select(User).where(User.username == "new.person")).one()
+    assert (user.is_admin, user.password_hash) == (False, None)
+    me = api_client.get("/api/v1/auth/me").json()["user"]
+    assert me["has_password"] is False
+    identity = db_session.scalars(select(ExternalIdentity)).one()
+    assert (identity.user_id, identity.issuer, identity.subject) == (user.id, ISSUER, sso.subject)
+    assert caplog.messages.count("user_signed_up") == 1
+    # No password signs them in.
+    login = {"username": "new.person", "password": PASSWORD}
+    assert api_client.post("/api/v1/auth/login", json=login).status_code == 401
+
+    # The next sign-in is the same user's.
+    api_client.post("/api/v1/auth/logout")
+    assert sso_error(sign_in(api_client, sso)) is None
+    assert user_count(db_session) == 1
+
+
+@pytest.mark.usefixtures("sign_up")
+def test_a_user_without_a_password_keeps_their_only_sign_in(
+    api_client: TestClient, sso: FakeIdp
+) -> None:
+    sso.username = "new.person"
+    assert sso_error(sign_in(api_client, sso)) is None
+    (identity,) = api_client.get("/api/v1/me/identities").json()
+    response = api_client.delete(f"/api/v1/me/identities/{identity['id']}")
+    assert (response.status_code, response.json()["detail"]["code"]) == (409, "only_sign_in")
+    change = {"current_password": PASSWORD, "new_password": "a brand new passphrase"}
+    response = api_client.post("/api/v1/auth/password", json=change)
+    assert (response.status_code, response.json()["detail"]["code"]) == (400, "wrong_password")
+
+
+@pytest.mark.usefixtures("sign_up")
+@pytest.mark.parametrize(
+    ("claimed", "code"),
+    [
+        (USERNAME, "sign_up_taken"),
+        (USERNAME.upper(), "sign_up_taken"),
+        ("not a name", "sign_up_invalid"),
+        ("someone@example.org", "sign_up_invalid"),
+        ("", "sign_up_invalid"),
+    ],
+)
+def test_a_taken_or_unfit_username_is_refused(
+    api_client: TestClient,
+    sso: FakeIdp,
+    db_session: Session,
+    user: User,
+    claimed: str,
+    code: str,
+) -> None:
+    sso.username = claimed
+    assert sso_error(sign_in(api_client, sso)) == code
+    assert signed_in_as(api_client) is None
+    assert user_count(db_session) == 1
+    assert db_session.scalars(select(ExternalIdentity)).all() == []
+    assert user.password_hash is not None
+
+
+@pytest.mark.usefixtures("sign_up")
+def test_the_link_claim_goes_first(
+    api_client: TestClient,
+    application: FastAPI,
+    monkeypatch: pytest.MonkeyPatch,
+    idp: FakeIdp,
+    db_session: Session,
+    user: User,
+) -> None:
+    configure(application, monkeypatch, idp, link_claim="preferred_username")
+    idp.username = USERNAME
+    assert sso_error(sign_in(api_client, idp)) is None
+    assert signed_in_as(api_client) == USERNAME
+    assert db_session.scalars(select(ExternalIdentity.user_id)).one() == user.id
+
+
+def test_nobody_signs_up_while_it_is_off(
+    api_client: TestClient, sso: FakeIdp, db_session: Session
+) -> None:
+    assert sso_error(sign_in(api_client, sso)) == "not_linked"
+    assert user_count(db_session) == 0
+
+
+@pytest.mark.usefixtures("sign_up")
+def test_connecting_an_app_signs_nobody_up(
+    application: FastAPI, sso: FakeIdp, db_session: Session
+) -> None:
+    configured = application.state.sso
+    started = begin(db_session, configured, intent="mcp", return_to="/connect", client="c")
+    params = dict(parse_qsl(urlsplit(started.authorize_url).query))
+    _, back = sso.authorize(params)
+    answer = dict(parse_qsl(urlsplit(back).query))
+    with pytest.raises(SsoError, match="not_linked"):
+        complete(
+            db_session,
+            configured,
+            state=answer["state"],
+            code=answer["code"],
+            error=None,
+            binding=started.binding,
+            sign_up=True,
+        )
+    assert user_count(db_session) == 0
+
+
+@pytest.mark.usefixtures("sign_up")
+def test_a_removed_users_sign_in_stays_out_until_let_in(
+    admin_client: TestClient,
+    sso: FakeIdp,
+    db_session: Session,
+    user: User,
+) -> None:
+    db_session.add(ExternalIdentity(user_id=user.id, issuer=ISSUER, subject=sso.subject))
+    db_session.commit()
+    assert admin_client.delete(f"/api/v1/users/{user.id}").status_code == 204
+    blocked = admin_client.get("/api/v1/users/blocked-sign-ins").json()
+    assert [each["username"] for each in blocked] == [USERNAME]
+
+    sso.username = "somebody.else"
+    assert sso_error(sign_in(admin_client, sso)) == "sign_up_blocked"
+
+    let_in = f"/api/v1/users/blocked-sign-ins/{blocked[0]['id']}"
+    assert admin_client.delete(let_in).status_code == 204
+    assert admin_client.delete(let_in).status_code == 404
+    assert db_session.scalars(select(BlockedSignIn)).all() == []
+    assert sso_error(sign_in(admin_client, sso)) is None
+    assert signed_in_as(admin_client) == "somebody.else"
+
+
+def test_only_with_a_provider_is_it_turned_on(
+    admin_client: TestClient, application: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(application.state, "sso", None, raising=False)
+    response = admin_client.put("/api/v1/admin/settings", json={"sign_up": True})
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "sign_up_not_configured"
+    assert admin_client.put("/api/v1/admin/settings", json={"sign_up": False}).status_code == 200
+
+
+@pytest.mark.usefixtures("sso")
+def test_an_admin_turns_it_on(admin_client: TestClient) -> None:
+    assert admin_client.get("/api/v1/admin/settings").json()["sign_up"] is False
+    response = admin_client.put("/api/v1/admin/settings", json={"sign_up": True})
+    assert response.status_code == 200
+    assert response.json()["sign_up"] is True

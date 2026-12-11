@@ -37,6 +37,19 @@ export function changeAdmin(id: number, isAdmin: boolean): Promise<null> {
   return apiPutJson(`/api/v1/users/${String(id)}/admin`, { is_admin: isAdmin })
 }
 
+/** A removed user's sign-in through the identity provider, which signs nobody up. */
+export const blockedSignInSchema = z.object({ id: z.number(), username: z.string(), blocked_at: z.string() })
+export type BlockedSignIn = z.infer<typeof blockedSignInSchema>
+
+export function listBlockedSignIns(signal?: AbortSignal): Promise<BlockedSignIn[]> {
+  return apiGetJson('/api/v1/users/blocked-sign-ins', { init: { signal }, schema: z.array(blockedSignInSchema) })
+}
+
+/** Lets it sign up again. */
+export function unblockSignIn(id: number): Promise<null> {
+  return apiDelete(`/api/v1/users/blocked-sign-ins/${String(id)}`)
+}
+
 export function removeUser(id: number): Promise<null> {
   return apiDelete(`/api/v1/users/${String(id)}`)
 }

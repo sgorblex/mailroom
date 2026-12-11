@@ -7,7 +7,10 @@ Authorization code flow with PKCE and a nonce. ``begin`` stores the flow under t
 the row once (single use), checks the cookie against it — so a callback another site sends the
 browser to (login CSRF) is refused — exchanges the code and checks the ID token. Only an existing
 user signs in: through a linked sign-in, or, with ``MAILROOM_OIDC_LINK_CLAIM``, a
-``preferred_username`` equal to their username on first use. Nobody is created.
+``preferred_username`` equal to their username on first use; or, with the instance's ``sign_up``
+setting, a new user named by ``preferred_username`` at a first web sign-in (``login``, never
+``mcp``), unless that username is taken or not allowed, or the sign-in was a removed user's
+(``BlockedSignIn``).
 """
 
 from __future__ import annotations
@@ -28,8 +31,8 @@ from sqlalchemy.exc import IntegrityError
 
 from mailroom.auth.oidc import OidcError, OidcProvider, checked_provider_url
 from mailroom.auth.throttle import RateLimit
-from mailroom.auth.users import user_by_username
-from mailroom.models import ExternalIdentity, Intent, SsoLoginState, User
+from mailroom.auth.users import UserError, normalized_username, user_by_username
+from mailroom.models import BlockedSignIn, ExternalIdentity, Intent, SsoLoginState, User
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -269,7 +272,9 @@ class Completed:
     intent: Intent
     return_to: str
     linked: bool
-    """A link was made by this flow (from the profile, or by the link claim)."""
+    """A link was made by this flow (from the profile, by the link claim, or signing up)."""
+    signed_up: bool = False
+    """The user was created by this flow."""
 
 
 def _take_state(db: Session, state: str | None) -> SsoLoginState:
@@ -310,6 +315,31 @@ def claimed_user(
     return None if already is not None else user
 
 
+def _signed_up(db: Session, claims: Mapping[str, Any]) -> User:
+    """A new user for the provider's ``(iss, sub)``, named by its ``preferred_username`` in lower
+    case: never an admin, without a password. Raises ``SsoError`` (``sign_up_blocked``,
+    ``sign_up_invalid``, ``sign_up_taken``); leaves the commit to the caller."""
+    blocked = db.scalar(
+        select(BlockedSignIn.id).where(
+            BlockedSignIn.issuer == claims["iss"], BlockedSignIn.subject == claims["sub"]
+        )
+    )
+    if blocked is not None:
+        raise SsoError("sign_up_blocked")
+    claimed = claims.get("preferred_username")
+    try:
+        username = normalized_username(claimed if isinstance(claimed, str) else "")
+    except UserError:
+        raise SsoError("sign_up_invalid") from None
+    user = User(username=username, password_hash=None, is_admin=False)
+    try:
+        with db.begin_nested():
+            db.add(user)
+    except IntegrityError:
+        raise SsoError("sign_up_taken") from None
+    return user
+
+
 def _intent(stored: str) -> Intent:
     """A stored flow's intent (the table's check constraint allows no other)."""
     return "link" if stored == "link" else "mcp" if stored == "mcp" else "login"
@@ -323,8 +353,10 @@ def complete(
     code: str | None,
     error: str | None,
     binding: str | None,
+    sign_up: bool = False,
 ) -> Completed:
-    """Finish the flow the provider's callback names. Raises ``SsoError``."""
+    """Finish the flow the provider's callback names; ``sign_up``: the instance's setting.
+    Raises ``SsoError``."""
     row = _take_state(db, state)
     return_to = row.return_to
     if not binding or not hmac.compare_digest(_sha256(binding), row.browser_binding_hash):
@@ -359,7 +391,7 @@ def complete(
         .with_for_update()
     )
     intent = _intent(row.intent)
-    linked = False
+    linked = signed_up = False
     if intent == "link":
         user = db.get(User, row.link_user_id) if row.link_user_id is not None else None
         if user is None:
@@ -372,6 +404,16 @@ def complete(
             if identity is not None
             else claimed_user(db, claims, settings.link_claim)
         )
+        if found is None and sign_up and intent == "login":
+            try:
+                found = _signed_up(db, claims)
+            except SsoError as refused:
+                db.rollback()
+                logger.info(
+                    "sign_up_refused", extra={"event": "sign_up_refused", "outcome": refused.code}
+                )
+                raise SsoError(refused.code, return_to) from None
+            signed_up = True
         if found is None:
             logger.info("sso_not_linked", extra={"event": "sso_not_linked"})
             raise SsoError("not_linked", return_to)
@@ -387,7 +429,9 @@ def complete(
     except IntegrityError as exc:  # the same identity linked meanwhile
         db.rollback()
         raise SsoError("identity_taken", return_to) from exc
-    if linked:
+    if signed_up:
+        logger.info("user_signed_up", extra={"event": "user_signed_up", "user_id": user.id})
+    elif linked:
         logger.info(
             "sso_identity_linked",
             extra={
@@ -396,7 +440,9 @@ def complete(
                 "via": "profile" if intent == "link" else settings.link_claim,
             },
         )
-    return Completed(user=user, intent=intent, return_to=return_to, linked=linked)
+    return Completed(
+        user=user, intent=intent, return_to=return_to, linked=linked, signed_up=signed_up
+    )
 
 
 def linked_user_id(db: Session, issuer: str, subject: str) -> int | None:

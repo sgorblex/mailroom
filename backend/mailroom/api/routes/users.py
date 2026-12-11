@@ -29,6 +29,7 @@ from mailroom.auth.sso import users_signing_in_with
 from mailroom.auth.throttle import LoginThrottle, client_key
 from mailroom.auth.users import (
     UserError,
+    blocked_sign_ins,
     create_user,
     list_users,
     remove_user,
@@ -36,6 +37,7 @@ from mailroom.auth.users import (
     set_admin,
     set_password,
     sign_out_user,
+    unblock_sign_in,
     user_by_id,
 )
 from mailroom.models import User
@@ -99,6 +101,7 @@ class PasswordChange(BaseModel):
 
 # A BIGINT, so a larger id is a 422 rather than a database error.
 UserId = Annotated[int, Path(ge=1, le=2**63 - 1)]
+BlockedSignInId = Annotated[int, Path(ge=1, le=2**63 - 1)]
 
 
 def _refused(error: UserError) -> HTTPException:
@@ -120,7 +123,8 @@ def _listed(db: Session, sso: Sso | None, users: Sequence[User]) -> list[ListedU
 
     def ways(user: User) -> list[SignInWay]:
         external: list[SignInWay] = ["external"] if user.id in linked else []
-        return ["password", *external] if passwords else external
+        has_password = passwords and user.password_hash is not None
+        return ["password", *external] if has_password else external
 
     return [
         ListedUser(
@@ -152,6 +156,29 @@ def add_user(body: NewUser, db: DbSession, admin: CurrentAdmin, sso: ConfiguredS
         extra={"event": "user_created", "user_id": admin.id, "target_user_id": user.id},
     )
     return _listed(db, sso, [user])[0]
+
+
+class BlockedSignInOut(BaseModel):
+    id: int
+    username: str
+    """The removed user's."""
+    blocked_at: datetime
+
+
+@users_router.get("/blocked-sign-ins")
+def blocked(db: DbSession) -> list[BlockedSignInOut]:
+    """The identity provider's sign-ins of removed users, which sign nobody up."""
+    return [
+        BlockedSignInOut(id=each.id, username=each.username, blocked_at=each.blocked_at)
+        for each in blocked_sign_ins(db)
+    ]
+
+
+@users_router.delete("/blocked-sign-ins/{blocked_id}", status_code=204)
+def let_in(blocked_id: BlockedSignInId, db: DbSession, admin: CurrentAdmin) -> None:
+    if not unblock_sign_in(db, blocked_id):
+        raise HTTPException(status_code=404, detail="No such blocked sign-in")
+    logger.info("sign_in_unblocked", extra={"event": "sign_in_unblocked", "user_id": admin.id})
 
 
 @users_router.put("/{user_id}/admin", status_code=204)

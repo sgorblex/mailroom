@@ -46,6 +46,7 @@ def settings(
         "audit_retention_days": days,
         "session_ip": session_ip,
         "external_sign_in_only": external,
+        "sign_up": False,
     }
 
 

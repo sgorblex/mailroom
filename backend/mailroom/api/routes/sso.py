@@ -220,7 +220,15 @@ def sso_callback(
     if sso is None:
         return _failed(SsoError("not_configured"))
     try:
-        done = complete(db, sso, state=state, code=code, error=error, binding=binding)
+        done = complete(
+            db,
+            sso,
+            state=state,
+            code=code,
+            error=error,
+            binding=binding,
+            sign_up=stored_settings(db).sign_up,
+        )
     except SsoError as failure:
         logger.info("sso_refused", extra={"event": "sso_refused", "outcome": failure.code})
         return _failed(failure)
@@ -285,11 +293,12 @@ def list_identities(db: DbSession, user: CurrentUser, sso: ConfiguredSso) -> lis
 
 @identities_router.delete("/{identity_id}", status_code=204)
 def unlink_identity(identity_id: int, db: DbSession, user: CurrentUser, sso: ConfiguredSso) -> None:
-    """Refused for the provider's last one while nothing else signs the user in."""
-    if sso is not None and not password_sign_in(db, sso):
+    """Refused for the provider's last one while nothing else signs the user in: passwords are
+    off, or they have none."""
+    if sso is not None and (user.password_hash is None or not password_sign_in(db, sso)):
         linked = [identity.id for identity in provider_identities(db, sso, user.id)]
         if linked == [identity_id]:
-            msg = "This is your only way to sign in while passwords are off."
+            msg = "This is your only way to sign in."
             raise Refusal("conflict", "only_sign_in", msg)
     if not unlink(db, user.id, identity_id):
         raise Refusal("not_found", "identity_not_found", "No such linked sign-in")

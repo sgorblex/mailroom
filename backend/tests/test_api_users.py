@@ -53,6 +53,8 @@ def test_users_who_are_not_admins_are_refused(user_client: TestClient) -> None:
     assert reset.status_code == 403
     assert user_client.post("/api/v1/users/1/sign-out", json={}).status_code == 403
     assert user_client.put("/api/v1/users/1/admin", json={"is_admin": True}).status_code == 403
+    assert user_client.get("/api/v1/users/blocked-sign-ins").status_code == 403
+    assert user_client.delete("/api/v1/users/blocked-sign-ins/1").status_code == 403
     new = {"username": "bob", "password": NEW_PASSWORD}
     assert user_client.post("/api/v1/users", json=new).status_code == 403
 
