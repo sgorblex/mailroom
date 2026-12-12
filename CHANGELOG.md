@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.1](https://github.com/sgorblex/mailroom/compare/v0.20.0...v0.20.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* **worker:** log the job queue from WARNING ([#349](https://github.com/sgorblex/mailroom/issues/349)) ([ed8c1ab](https://github.com/sgorblex/mailroom/commit/ed8c1abbc8edb8df4da6d9142f21778440f122e6))
+
 ## [0.20.0](https://github.com/sgorblex/mailroom/compare/v0.19.0...v0.20.0) (2026-12-11)
 
 
