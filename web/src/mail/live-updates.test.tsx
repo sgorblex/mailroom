@@ -351,8 +351,7 @@ describe('live updates', () => {
     await waitFor(
       () => {
         expect(sources.instances).toHaveLength(made + 1)
-      },
-      { timeout: 2000 },
+      }
     )
     await opened()
     await waitFor(() => {
@@ -378,8 +377,7 @@ describe('live updates', () => {
     await waitFor(
       () => {
         expect(sources.instances).toHaveLength(2)
-      },
-      { timeout: 2000 },
+      }
     )
     expect(sources.instances[1]?.url).toMatch(/&since=e1%3A8$/)
   })

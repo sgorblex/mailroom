@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -138,7 +138,7 @@ describe('finding a rule set', () => {
     await screen.findByRole('link', { name: 'Spam guard' })
     const toggle = screen.getByRole('switch', { name: 'Enable Newsletters' })
     await userEvent.click(toggle)
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(screen.getByRole('switch', { name: 'Enable Newsletters' })).not.toBeChecked()
     })
 
@@ -198,7 +198,7 @@ describe('finding a rule set', () => {
     renderFiltersApp('/filters')
     await screen.findByRole('link', { name: 'Spam guard' })
     const jump = screen.getByRole('navigation', { name: 'Jump to' })
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(within(jump).getAllByRole('link').map((link) => link.getAttribute('aria-label'))).toEqual([
         'Work mail, 2 rule sets',
         'home, 1 rule set',

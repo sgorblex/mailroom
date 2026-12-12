@@ -89,7 +89,7 @@ describe('Sign-in through the provider', () => {
   it('offers Google beside the app password for a new Gmail account, and goes there', async () => {
     const fetchMock = stubApi([], suggestion('Gmail'))
     renderSettings('/settings/accounts')
-    await userEvent.click(await screen.findByRole('button', { name: 'Add an account' }, { timeout: 5000 }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Add an account' }))
     const form = screen.getByRole('form', { name: 'Add an account' })
     await userEvent.type(within(form).getByLabelText('Email address'), 'me@gmail.com{Enter}')
 
@@ -118,7 +118,7 @@ describe('Sign-in through the provider', () => {
   it('offers Microsoft alone, as it takes no password', async () => {
     stubApi([], suggestion('Microsoft'))
     renderSettings('/settings/accounts')
-    await userEvent.click(await screen.findByRole('button', { name: 'Add an account' }, { timeout: 5000 }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Add an account' }))
     const form = screen.getByRole('form', { name: 'Add an account' })
     await userEvent.type(within(form).getByLabelText('Email address'), 'me@outlook.com{Enter}')
 

@@ -1,4 +1,4 @@
-import { act, screen, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -51,7 +51,7 @@ function renderAccounts(user: UserJson = ALICE): void {
 
 /** Work's folder list, its row opened once the folders have loaded. */
 async function folderList(): Promise<HTMLElement> {
-  const row = await screen.findByRole('region', { name: 'Indexed folders' }, { timeout: 10_000 })
+  const row = await screen.findByRole('region', { name: 'Indexed folders' })
   await within(row).findByRole('button', { name: /^\d+ folders?$/ })
   await openRow('Indexed folders')
   return screen.findByRole('list', { name: 'Folders of work' })
@@ -99,7 +99,7 @@ describe('The index settings', () => {
     expect(within(list).getByRole('checkbox', { name: 'Junk' })).toBeChecked()
 
     await userEvent.click(within(list).getByRole('checkbox', { name: 'INBOX' }))
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(within(list).getByRole('checkbox', { name: 'INBOX' })).not.toBeChecked()
     })
     expect(bodiesTo(fetchMock, FOLDERS_PATH)).toEqual([
@@ -207,14 +207,14 @@ describe('The index settings', () => {
     expect(lists).toBeEnabled()
 
     await userEvent.click(projects)
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(within(list).getByRole('checkbox', { name: 'Projects' })).toBeChecked()
     })
     expect(within(list).getByRole('checkbox', { name: 'Projects/Beta' })).toBeChecked()
 
     await userEvent.click(within(list).getByRole('checkbox', { name: 'Projects' }))
     await userEvent.click(screen.getByRole('button', { name: 'Stop indexing' }))
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(within(list).getByRole('checkbox', { name: 'Projects' })).not.toBeChecked()
     })
     expect(within(list).getByRole('checkbox', { name: 'INBOX' })).toBeChecked()
@@ -276,7 +276,7 @@ describe('The index settings', () => {
 
     await userEvent.type(screen.getByRole('searchbox', { name: 'Filter folders' }), 'proj')
     await userEvent.click(screen.getByRole('button', { name: 'Index every folder of work shown' }))
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(within(list).getByRole('checkbox', { name: 'Projects' })).toBeChecked()
     })
     expect(bodiesTo(fetchMock, FOLDERS_PATH)).toEqual([
@@ -288,7 +288,7 @@ describe('The index settings', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Index no folder of work shown' }))
     expect(screen.getByText('Stop indexing 3 folders of work? Their indexed mail is dropped.')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Stop indexing' }))
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(within(list).getByRole('checkbox', { name: 'INBOX' })).not.toBeChecked()
     })
     expect(within(list).getByRole('checkbox', { name: 'Projects/Alpha' })).not.toBeChecked()
@@ -349,7 +349,7 @@ describe('The index settings', () => {
 
     await userEvent.click(within(list).getByRole('checkbox', { name: 'Projects' }))
     expect(await within(indexRow()).findByRole('alert')).toBeInTheDocument()
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(within(list).getByRole('checkbox', { name: 'Projects' })).toBeEnabled()
     })
     expect(bodiesTo(fetchMock, FOLDERS_PATH)).toEqual([
@@ -385,7 +385,7 @@ describe('The index settings', () => {
   it('saves the age limit on the accounts\' page, and each account says the one in force under the cap', async () => {
     const fetchMock = stubMailApi(state({ indexMaxAgeCap: 365 }))
     renderAccounts()
-    const field = await screen.findByRole('spinbutton', { name: 'Days of mail to index' }, { timeout: 10_000 })
+    const field = await screen.findByRole('spinbutton', { name: 'Days of mail to index' })
     await userEvent.type(field, '30')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect(await screen.findByRole('status')).toHaveTextContent('Saved.')
@@ -396,14 +396,14 @@ describe('The index settings', () => {
     stubMailApi(state({ indexMaxAgeCap: 365 }))
     renderAccount()
     expect(
-      await screen.findByText(/Messages from the last 365 days are indexed. This server indexes at most 365 days./, {}, { timeout: 10_000 }),
+      await screen.findByText(/Messages from the last 365 days are indexed. This server indexes at most 365 days./),
     ).toBeInTheDocument()
   })
 
   it('says when the age limit could not be saved', async () => {
     stubMailApi(state({ refuse: { 'PUT /api/v1/auth/me/index-max-age': refusal(422, 'invalid_argument') } }))
     renderAccounts()
-    const field = await screen.findByRole('spinbutton', { name: 'Days of mail to index' }, { timeout: 10_000 })
+    const field = await screen.findByRole('spinbutton', { name: 'Days of mail to index' })
     await userEvent.type(field, '30')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect(await screen.findByRole('alert')).toBeInTheDocument()
@@ -414,7 +414,7 @@ describe('The index settings', () => {
   it('clears the age limit when the field is left empty', async () => {
     const fetchMock = stubMailApi(state({ indexMaxAgeDays: 90 }))
     renderAccounts({ ...ALICE, index_max_age_days: 90 })
-    const field = await screen.findByRole('spinbutton', { name: 'Days of mail to index' }, { timeout: 10_000 })
+    const field = await screen.findByRole('spinbutton', { name: 'Days of mail to index' })
     expect(field).toHaveValue(90)
     await userEvent.clear(field)
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
@@ -434,7 +434,7 @@ describe('The index settings', () => {
   it('opens the folders over the page from their count, with the keyboard', async () => {
     stubMailApi(state())
     renderAccount()
-    const row = await screen.findByRole('region', { name: 'Indexed folders' }, { timeout: 10_000 })
+    const row = await screen.findByRole('region', { name: 'Indexed folders' })
     const fold = await within(row).findByRole('button', { name: '4 folders' })
     expect(within(row).getByText('Indexed: 3 of 4 folders')).toBeInTheDocument()
     expect(fold).toHaveAttribute('aria-expanded', 'false')
@@ -458,7 +458,7 @@ describe('The index settings', () => {
     stubMailApi(state())
     renderAccount()
     // On the row, under the count of folders indexed it is the default of.
-    const folders = await screen.findByText(/^Default: every folder but Junk/, {}, { timeout: 10_000 })
+    const folders = await screen.findByText(/^Default: every folder but Junk/)
     expect(await within(indexRow()).findByText('Indexed: 3 of 4 folders')).toBeInTheDocument()
     expect(indexRow()).toContainElement(folders)
   })
@@ -466,8 +466,8 @@ describe('The index settings', () => {
   it('shows no age limit of its own as the default', async () => {
     stubMailApi(state())
     renderAccounts()
-    const field = await screen.findByRole('spinbutton', { name: 'Days of mail to index' }, { timeout: 10_000 })
-    await vi.waitFor(() => {
+    const field = await screen.findByRole('spinbutton', { name: 'Days of mail to index' })
+    await waitFor(() => {
       expect(field).toHaveAttribute('placeholder', 'No limit')
     })
     expect(field).toHaveAccessibleDescription(/Default: no limit$/)
@@ -476,8 +476,8 @@ describe('The index settings', () => {
   it("names the server's cap as the default where it has one", async () => {
     stubMailApi(state({ indexMaxAgeCap: 365 }))
     renderAccounts()
-    const field = await screen.findByRole('spinbutton', { name: 'Days of mail to index' }, { timeout: 10_000 })
-    await vi.waitFor(() => {
+    const field = await screen.findByRole('spinbutton', { name: 'Days of mail to index' })
+    await waitFor(() => {
       expect(field).toHaveAttribute('placeholder', "The server's cap: 365 days")
     })
     expect(field).toHaveAccessibleDescription(/Default: none of your own: the server's cap of 365 days$/)

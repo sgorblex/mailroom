@@ -140,7 +140,7 @@ describe('completion in the search box', () => {
   it("offers the folders of the account searched after in:, else every account's", async () => {
     await opened()
     await userEvent.type(box(), 'in:')
-    expect(await screen.findByRole('option', { name: 'in:Archive Archive' }, { timeout: 2000 })).toBeInTheDocument()
+    expect(await screen.findByRole('option', { name: 'in:Archive Archive' })).toBeInTheDocument()
     // The level that holds only folders is left out.
     expect(options()).toEqual(['in:Archive', 'in:INBOX', 'in:Projects/Alpha', 'in:*'])
     await userEvent.type(box(), 'alp')

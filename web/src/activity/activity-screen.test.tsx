@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -332,7 +332,7 @@ describe('ActivityScreen', () => {
     expect(screen.getByLabelText('Result')).toHaveValue('failed')
 
     await userEvent.selectOptions(screen.getByLabelText('Action'), 'Any')
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(auditQueries(fetchMock).at(-1)).toBe('?actor=agent&result=failed&account_id=2')
     })
     expect(history.location.search).toBe('?account=2&actor=agent&result=failed')
@@ -359,7 +359,7 @@ describe('ActivityScreen', () => {
     })
     const history = renderRouted(<ActivityScreen />, ALICE, '/activity')
     await userEvent.selectOptions(await screen.findByLabelText('App'), await screen.findByRole('option', { name: 'Backup (API token)' }))
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(auditQueries(fetchMock).at(-1)).toBe('?token_id=4')
     })
     expect(decodeURIComponent(history.location.search)).toBe('?app=token:4')
@@ -380,7 +380,7 @@ describe('ActivityScreen', () => {
     renderRouted(<ActivityScreen />, ALICE, `/activity?app=${encodeURIComponent(app)}`)
     expect(await screen.findByText('Nothing matches these filters.')).toBeInTheDocument()
     expect(auditQueries(fetchMock)).toEqual([query])
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(appFilter().shown).toBe(name)
     })
   })

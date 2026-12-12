@@ -312,7 +312,7 @@ describe('the command palette', () => {
     await user.click(screen.getByRole('button', { name: 'Compose' }))
     const form = await screen.findByRole('form', { name: 'New message' })
     // The rich-text editor loads on its own, the first time at some length.
-    await user.click(await within(form).findByRole('textbox', { name: 'Message' }, { timeout: 10_000 }))
+    await user.click(await within(form).findByRole('textbox', { name: 'Message' }))
     await user.keyboard('{Control>}k{/Control}')
     // There it is the editor's own: a link.
     expect(await screen.findByRole('dialog', { name: 'Link' })).toBeInTheDocument()

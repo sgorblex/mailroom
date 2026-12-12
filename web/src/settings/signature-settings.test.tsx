@@ -38,7 +38,7 @@ async function open(address: string): Promise<HTMLElement> {
 }
 
 async function text(section: HTMLElement): Promise<HTMLElement> {
-  return await within(section).findByRole('textbox', { name: 'Text' }, { timeout: 10_000 })
+  return await within(section).findByRole('textbox', { name: 'Text' })
 }
 
 const PATH = `/api/v1/accounts/${String(WORK)}/signatures`
@@ -99,5 +99,5 @@ describe("An account's signatures", () => {
       expect(within(mine).getByRole('status')).toHaveTextContent('Signature removed.')
     })
     expect(within(mine).getByRole('listitem')).toHaveTextContent('Short · Default')
-  }, 15_000)
+  })
 })

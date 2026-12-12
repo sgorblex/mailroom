@@ -43,7 +43,7 @@ function state(overrides: Partial<FakeMailState> = {}): FakeMailState {
 }
 
 // The first wait after a render: on a busy CI runner the cold mount of the mail screen alone can take a second.
-const messagesList = (): Promise<HTMLElement> => screen.findByRole('list', { name: 'Messages' }, { timeout: 3_000 })
+const messagesList = (): Promise<HTMLElement> => screen.findByRole('list', { name: 'Messages' })
 const FLAG = '/api/v1/mail/messages/flag'
 const TRASH = '/api/v1/mail/messages/trash'
 

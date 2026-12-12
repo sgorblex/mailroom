@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -81,7 +81,7 @@ describe('the Filters screen on the cache', () => {
     const queryClient = createQueryClient()
     renderFiltersApp('/filters', { queryClient })
     await userEvent.click(await screen.findByRole('switch', { name: 'Enable Newsletters' }))
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(queryClient.getQueryData<RuleSetListed[]>(ruleSetsKey(WORK))?.[0]?.enabled).toBe(false)
     })
     expect(screen.getByRole('switch', { name: 'Enable Newsletters' })).not.toBeChecked()
@@ -93,7 +93,7 @@ describe('the Filters screen on the cache', () => {
     renderFiltersApp('/filters', { queryClient })
     await userEvent.click(await screen.findByRole('button', { name: 'Remove Newsletters' }))
     await userEvent.click(screen.getByRole('button', { name: 'Remove for good' }))
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(queryClient.getQueryData<RuleSetListed[]>(ruleSetsKey(WORK))).toEqual([])
     })
   })

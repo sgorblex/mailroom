@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -79,7 +79,7 @@ describe('The settings search', () => {
     await expectNoAxeViolations()
 
     await userEvent.keyboard('{Enter}')
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(document.activeElement).toBe(document.getElementById('undo-send'))
     })
     expect(router.state.location.pathname).toBe('/settings/writing')
@@ -93,7 +93,7 @@ describe('The settings search', () => {
     const router = renderSettings('/settings/general')
     await userEvent.type(await box(), 'undo')
     await userEvent.keyboard('{Enter}')
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(document.activeElement).toBe(document.getElementById('undo-send'))
     })
     const scrolled = vi.fn()
@@ -101,7 +101,7 @@ describe('The settings search', () => {
 
     await userEvent.type(await box(), 'undo')
     await userEvent.keyboard('{Enter}')
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(document.activeElement).toBe(document.getElementById('undo-send'))
     })
     expect(scrolled.mock.contexts).toContain(document.getElementById('undo-send'))
@@ -132,7 +132,7 @@ describe('The settings search', () => {
 
     await userEvent.type(search, 'sessions')
     await userEvent.keyboard('{ArrowUp}{Enter}')
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(router.state.location.pathname).toBe('/settings/instance')
     })
     expect(router.state.location.hash).toBe('instance')
@@ -179,7 +179,7 @@ describe('The settings search', () => {
       })
       renderSettings('/settings/general')
       await userEvent.type(await box(), 'security')
-      await vi.waitFor(() => {
+      await waitFor(() => {
         expect(results()).toEqual([...found, 'Sessions Security'])
       })
     },
@@ -199,7 +199,7 @@ describe('The settings search', () => {
     expect(await screen.findByRole('option', { name: 'Mailbox usage Accounts · home' })).toBeInTheDocument()
     expect(results()).toEqual(['Mailbox usage Accounts · work', 'Mailbox usage Accounts · home'])
     await userEvent.click(screen.getByRole('option', { name: 'Mailbox usage Accounts · home' }))
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(router.state.location.pathname).toBe('/settings/accounts/2')
     })
     expect(router.state.location.hash).toBe('account-quota')
@@ -213,11 +213,10 @@ describe('The settings search', () => {
     expect(results()).toEqual(['Vacation reply Accounts · work', 'Vacation reply Accounts · home'])
     await userEvent.click(screen.getByRole('option', { name: 'Vacation reply Accounts · home' }))
     // The account's page, once its category's code is in.
-    await vi.waitFor(
+    await waitFor(
       () => {
         expect(document.activeElement).toBe(document.getElementById('vacation'))
-      },
-      { timeout: 10_000 },
+      }
     )
     expect(router.state.location.pathname).toBe('/settings/accounts/2')
     expect(router.state.location.hash).toBe('vacation')
@@ -229,7 +228,7 @@ describe('The settings search', () => {
     ] as const) {
       await userEvent.type(await box(), query)
       await userEvent.click(await screen.findByRole('option', { name }))
-      await vi.waitFor(() => {
+      await waitFor(() => {
         expect(document.activeElement).toBe(document.getElementById(id))
       })
       expect(router.state.location.pathname).toBe('/settings/accounts/1')
@@ -241,7 +240,7 @@ describe('The settings search', () => {
     const router = renderSettings('/settings/general')
     await userEvent.type(await box(), 'quota')
     await userEvent.click(await screen.findByRole('option', { name: 'Mailbox usage Accounts' }))
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(router.state.location.pathname).toBe('/settings/accounts')
     })
     expect(router.state.location.hash).toBe('accounts')

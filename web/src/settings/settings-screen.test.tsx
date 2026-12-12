@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -224,10 +224,10 @@ describe('Settings', () => {
         name: 'Leave without saving',
       }),
     )
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(router.state.location.pathname).toBe('/settings/security')
     })
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(zone).not.toBeInTheDocument()
     })
 
@@ -236,7 +236,7 @@ describe('Settings', () => {
     await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Time zone' }), 'Europe/Rome')
     await userEvent.click(screen.getByRole('button', { name: 'Save time zone' }))
     await userEvent.click(within(menu).getByRole('link', { name: 'Appearance' }))
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(router.state.location.pathname).toBe('/settings/appearance')
     })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -258,7 +258,7 @@ describe('Settings', () => {
     renderSettings('/settings/general')
     await screen.findByRole('heading', { name: 'Time zone' })
     await userEvent.click(within(screen.getByRole('navigation', { name: 'Settings menu' })).getByRole('link', { name: 'Security' }))
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'Security', level: 2 })).toHaveFocus()
     })
   })
@@ -269,11 +269,11 @@ describe('Settings', () => {
     renderSettings('/settings')
     const menu = await screen.findByRole('navigation', { name: 'Settings menu' })
     await userEvent.click(within(menu).getByRole('link', { name: 'Reading' }))
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'Reading', level: 2 })).toHaveFocus()
     })
     await userEvent.click(screen.getByRole('link', { name: 'Settings' }))
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(within(menu).getByRole('link', { name: 'Reading' })).toHaveFocus()
     })
   })
@@ -284,7 +284,7 @@ describe('Settings', () => {
     Element.prototype.scrollIntoView = scrolled
     renderSettings('/settings/reading#conversations')
     expect(await screen.findByRole('heading', { name: 'Conversations' })).toBeInTheDocument()
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(scrolled.mock.contexts).toContain(document.getElementById('conversations'))
     })
     // The card is the anchor; the section inside it is named by its own heading.
@@ -379,7 +379,7 @@ describe('Settings', () => {
       }),
     )
     // The other sessions were signed out: list what is left.
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(fetchMock.mock.calls.filter(([path]) => path === SESSIONS_PATH)).toHaveLength(2)
     })
   })
@@ -420,7 +420,7 @@ describe('Settings', () => {
     // Read once its row is opened.
     expect(fetchMock.mock.calls.some(([path]) => path === LIMITS_PATH)).toBe(false)
     await openRow('Mail limits')
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(fetchMock.mock.calls.some(([path]) => path === LIMITS_PATH)).toBe(true)
     })
   })
@@ -438,7 +438,7 @@ describe('Settings', () => {
     renderSettings('/settings/reading', { features: ['mail'] })
     expect(await screen.findByRole('heading', { name: 'Remote images' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Read as text' })).toBeInTheDocument()
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(fetchMock.mock.calls.some(([path]) => path === REMOTE_SENDERS_PATH)).toBe(true)
     })
     expect(fetchMock.mock.calls.some(([path]) => path === TEXT_SENDERS_PATH)).toBe(true)

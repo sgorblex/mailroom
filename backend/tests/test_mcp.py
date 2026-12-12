@@ -136,6 +136,13 @@ class Mcp:
         body: dict[str, Any] = {"jsonrpc": "2.0", "id": next(self._ids), "method": method}
         if params is not None:
             body["params"] = params
+        if method == "tools/call":
+            # A send answers once settled, its thread still bringing the index in step after it.
+            # In production that thread has a connection of its own; here it shares the test's
+            # with this call, and released this call's savepoints under it.
+            runner = getattr(self.app.state, "send_runner", None)
+            if runner is not None:
+                settle_sends(runner)
         response = self.post(body, token)
         assert response.status_code == 200, response.text
         answer = response.json()

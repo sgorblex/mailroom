@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -88,7 +88,7 @@ describe('FiltersScreen', () => {
     const form = screen.getByRole('form', { name: 'Add a rule set' })
     await userEvent.type(within(form).getByLabelText('Name'), 'Old mail')
     const folder = within(form).getByLabelText('Folder')
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(folder).toBeEnabled()
     })
     await chooseFolder(folder, 'Lists / Nerds')
@@ -121,7 +121,7 @@ describe('FiltersScreen', () => {
     const form = screen.getByRole('form', { name: 'Add a rule set' })
     await userEvent.type(within(form).getByLabelText('Name'), 'Sorting')
     const folder = within(form).getByLabelText('Folder')
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(folder).toBeEnabled()
     })
     await chooseFolder(folder, 'INBOX')
@@ -156,7 +156,7 @@ describe('FiltersScreen', () => {
     const toggle = await screen.findByRole('switch', { name: 'Enable Newsletters' })
     expect(toggle).toBeChecked()
     await userEvent.click(toggle)
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(toggle).not.toBeChecked()
     })
     expect(sentBody(fetchMock, 'PATCH', '/api/v1/rule-sets/1')).toEqual({ enabled: false })
@@ -175,7 +175,7 @@ describe('FiltersScreen', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Remove for good' }))
     const work = screen.getByRole('region', { name: 'Work mail' })
     expect(await within(work).findByText('No rule sets yet.')).toBeInTheDocument()
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(within(work).getByRole('button', { name: 'Add a rule set to Work mail' })).toHaveFocus()
     })
   })
@@ -199,13 +199,13 @@ describe('FiltersScreen', () => {
     expect(screen.getByRole('region', { name: 'Work mail' })).not.toHaveTextContent('muting has no effect')
 
     await userEvent.click(within(home).getByRole('button', { name: /^Unmute the conversation muted / }))
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(screen.queryByRole('list', { name: 'Muted conversations of home' })).not.toBeInTheDocument()
     })
     expect(sentRequests(fetchMock)).toContain('DELETE /api/v1/mail/muted/4')
     expect(fake.muted).toEqual([muted[1]])
     // The list goes with its last conversation: focus stays in the account's section.
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Add a rule set to home' })).toHaveFocus()
     })
   })
@@ -246,7 +246,7 @@ describe('FiltersScreen', () => {
     const work = await screen.findByRole('list', { name: 'Muted conversations of Work mail' })
     fake.muted = []
     await userEvent.click(within(work).getByRole('button', { name: /^Unmute the conversation muted / }))
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(screen.queryByRole('list', { name: 'Muted conversations of Work mail' })).not.toBeInTheDocument()
     })
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()

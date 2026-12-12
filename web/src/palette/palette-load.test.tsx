@@ -1,11 +1,13 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
 import { PaletteButton, PaletteHost } from './palette-host.tsx'
 
 // The palette's own chunk does not load (a deploy replaced it, the network dropped).
+const chunk = vi.hoisted(() => ({ failures: 0 }))
 vi.mock('./command-palette.tsx', () => {
+  chunk.failures += 1
   throw new Error('chunk failed')
 })
 
@@ -18,7 +20,11 @@ describe('the command palette whose code could not load', () => {
       </PaletteHost>,
     )
     // Read ahead at once: failing then says nothing, nobody asked yet.
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await waitFor(() => {
+      expect(chunk.failures).toBe(1)
+    })
+    // The failure reaches the host in microtasks, all run before the next task.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
     expect(onFailure).not.toHaveBeenCalledWith(expect.any(String))
 
     const keys = new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true })

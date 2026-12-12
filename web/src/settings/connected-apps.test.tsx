@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -147,7 +147,7 @@ describe('ConnectedApps', () => {
       '/api/v1/oauth/grants/1',
       expect.objectContaining({ method: 'DELETE' }),
     )
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(screen.getAllByRole('listitem')).toHaveLength(1)
     })
     expect(screen.queryByRole('button', { name: 'Disconnect Claude' })).not.toBeInTheDocument()
@@ -161,7 +161,7 @@ describe('ConnectedApps', () => {
 
     expect(screen.queryByText(/Disconnect Claude\?/)).not.toBeInTheDocument()
     const trigger = screen.getByRole('button', { name: 'Disconnect Claude' })
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(trigger).toHaveFocus()
     })
     expect(deleted(fetchMock)).toHaveLength(0)
@@ -176,7 +176,7 @@ describe('ConnectedApps', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not disconnect it.')
     expect(deleted(fetchMock)).toHaveLength(1)
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(listed(fetchMock)).toHaveLength(2)
     })
     expect(screen.getByRole('button', { name: 'Disconnect Claude' })).toBeInTheDocument()
@@ -211,7 +211,7 @@ describe('ConnectedApps', () => {
   it('stays out of the way while the MCP server is off and nothing is connected', async () => {
     const fetchMock = stubApi('off', [])
     renderRouted(<ConnectedApps />, ALICE, '/profile')
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledTimes(1)
     })
     await new Promise((resolve) => setTimeout(resolve, 0))
