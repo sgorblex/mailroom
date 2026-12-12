@@ -16,8 +16,11 @@ const POLL_MS = 1000
 /** How long the button stays busy: past it, the list still takes what arrives as live updates. */
 const WAIT_MS = 45_000
 
-/** Resolves after `ms`, or as soon as `signal` aborts. */
+/** Resolves after `ms`, or as soon as `signal` aborts (at once when it has). */
 function pause(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) {
+    return Promise.resolve()
+  }
   return new Promise((resolve) => {
     const done = (): void => {
       window.clearTimeout(timer)
@@ -29,10 +32,10 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
   })
 }
 
-/** Follows the refresh to its end; `false` when it is still running after `WAIT_MS`. */
+/** Follows the refresh to its end; `false` when it is still running after `WAIT_MS`, or `signal` aborts. */
 async function finished(refreshId: string, signal: AbortSignal): Promise<boolean> {
   const deadline = Date.now() + WAIT_MS
-  while (Date.now() < deadline) {
+  while (Date.now() < deadline && !signal.aborted) {
     await pause(POLL_MS, signal)
     if (!(await refreshRunning(refreshId, signal))) {
       return true
