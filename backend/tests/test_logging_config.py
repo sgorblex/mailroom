@@ -6,7 +6,9 @@ import logging
 import sys
 from typing import TYPE_CHECKING
 
+import procrastinate
 import pytest
+from procrastinate.testing import InMemoryConnector
 
 from mailroom.observability.logging_config import (
     configure_logging,
@@ -66,3 +68,79 @@ def test_the_filter_engine_stays_quiet_below_warning(json_logs: io.StringIO) -> 
     logging.getLogger("mailroom_core.filters.account").info("searching")
     logging.getLogger("mailroom_core.filters.account").warning("skipped")
     assert [line["message"] for line in _lines(json_logs)] == ["skipped"]
+
+
+def _procrastinate_app() -> procrastinate.App:
+    """A procrastinate app of its own, in memory, with a job that succeeds and one that fails,
+    is retried once, and fails again."""
+    app = procrastinate.App(connector=InMemoryConnector())
+
+    @app.task(name="succeeds")
+    def succeeds() -> None:
+        return None
+
+    @app.task(name="fails", retry=1)
+    def fails() -> None:
+        msg = "boom"
+        raise RuntimeError(msg)
+
+    return app
+
+
+def _run_jobs(app: procrastinate.App) -> None:
+    with app.open():
+        app.configure_task("succeeds").defer()
+        app.configure_task("fails").defer()
+        app.run_worker(wait=False, install_signal_handlers=False)
+
+
+def _procrastinate_lines(stream: io.StringIO) -> list[tuple[object, object]]:
+    return [
+        (line["level"], line["message"])
+        for line in _lines(stream)
+        if str(line["logger"]).startswith("procrastinate")
+    ]
+
+
+def test_procrastinate_keeps_only_retries_and_failures_by_default(
+    json_logs: io.StringIO,
+) -> None:
+    """One line per job deferred, started and succeeded is most of a worker's journal: by default
+    only a retry (a WARNING, though procrastinate logs it at INFO) and a failure for good show."""
+    _run_jobs(_procrastinate_app())
+    lines = _procrastinate_lines(json_logs)
+    assert [level for level, _ in lines] == ["WARNING", "ERROR"]
+    retry, failure = (str(message) for _, message in lines)
+    assert "fails" in retry
+    assert "Error, to retry" in retry
+    assert "fails" in failure
+    assert "Error," in failure
+    assert "to retry" not in failure
+
+
+def test_procrastinate_at_info_logs_every_job_again(
+    json_logs: io.StringIO, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("MAILROOM_PROCRASTINATE_LOG_LEVEL", "info")
+    monkeypatch.setattr(sys, "stderr", json_logs)  # pytest's capture took it back after setup.
+    configure_logging(force=True)
+    _run_jobs(_procrastinate_app())
+    lines = _procrastinate_lines(json_logs)
+    messages = [str(message) for _, message in lines]
+    assert any("succeeds" in message and "Success" in message for message in messages)
+    assert ("WARNING", next(m for m in messages if "Error, to retry" in m)) in lines
+    logging.getLogger("mailroom.worker").info("still here")
+    assert _lines(json_logs)[-1]["message"] == "still here"
+
+
+def test_mailroom_keeps_info_while_procrastinate_is_quiet(json_logs: io.StringIO) -> None:
+    logging.getLogger("mailroom.worker").info("job_run")
+    logging.getLogger("procrastinate.jobs").info("Deferred job")
+    assert [line["message"] for line in _lines(json_logs)] == ["job_run"]
+
+
+def test_an_unknown_procrastinate_level_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MAILROOM_PROCRASTINATE_LOG_LEVEL", "loud")
+    with pytest.raises(ValueError, match="MAILROOM_PROCRASTINATE_LOG_LEVEL"):
+        configure_logging(force=True)
+    reset_logging_configuration_for_tests()
