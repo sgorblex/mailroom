@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -23,7 +23,7 @@ function renderEditor(spec: Record<string, unknown>): ReturnType<typeof vi.fn> {
 
 async function saved(save: ReturnType<typeof vi.fn>): Promise<unknown> {
   await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-  await vi.waitFor(() => {
+  await waitFor(() => {
     expect(save).toHaveBeenCalled()
   })
   return (save.mock.lastCall?.[0] as FilterFields).spec

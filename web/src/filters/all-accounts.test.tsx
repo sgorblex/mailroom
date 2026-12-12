@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -141,7 +141,7 @@ describe('a rule set on chosen folders', () => {
     const add = within(form).getByRole('button', { name: 'Add folder' })
     const pick = async (path: string): Promise<void> => {
       const picker = within(form).getByLabelText('Folder', { selector: 'button' })
-      await vi.waitFor(() => {
+      await waitFor(() => {
         expect(picker).toBeEnabled()
       })
       await chooseFolder(picker, path)
@@ -192,7 +192,7 @@ describe('a rule set on chosen folders', () => {
     await userEvent.click(run)
     expect(await screen.findByText('Run queued on 1 folder: follow it in the run history.')).toBeInTheDocument()
     const history = await screen.findByRole('list', { name: 'Run history' })
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(within(history).getAllByRole('listitem')).toHaveLength(2)
     })
     expect(within(history).getByText('Lists / Nerds')).toBeInTheDocument()
@@ -225,7 +225,7 @@ describe('the editor of a rule set for all accounts', () => {
     await userEvent.type(folder, 'Receipts/2026')
     await userEvent.click(within(form).getByRole('button', { name: 'Add filter' }))
 
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(sentBody(fetchMock, 'POST', '/api/v1/rule-sets/2/filters')).toMatchObject({
         spec: { action: { type: 'move_to', args: { folder: ['Receipts', '2026'] } } },
       })
@@ -253,7 +253,7 @@ describe('the editor of a rule set for all accounts', () => {
     await userEvent.selectOptions(way, "Each account's own trash")
     await userEvent.click(within(form).getByRole('button', { name: 'Add filter' }))
 
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(sentBody(fetchMock, 'POST', '/api/v1/rule-sets/2/filters')).toMatchObject({
         spec: { action: { type: 'trash' } },
       })
@@ -311,7 +311,7 @@ describe('the editor of a rule set for all accounts', () => {
 
     expect(await screen.findByText('Runs queued on 2 accounts: follow them in the run history.')).toBeInTheDocument()
     const history = await screen.findByRole('list', { name: 'Run history' })
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(within(history).getAllByRole('listitem')).toHaveLength(2)
     })
     expect(within(history).getByText('Work mail')).toBeInTheDocument()

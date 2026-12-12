@@ -1518,6 +1518,12 @@ clear (hash them, as mailroom-mcp's audit does).
   lays nothing out): every row is rendered, and `scrollListToEnd` reads the next page. It also
   gives ranges and the document the empty measures ProseMirror asks for. Test by accessible role
   and label.
+- **Under load:** a CI agent runs several pipelines at once, so no test measures wall time. A speed
+  check measures CPU time (`time.process_time()`), with room for a slower agent. A test waits for
+  what it expects (an event, a callback, `findBy*` / `waitFor`), never a fixed sleep, before
+  asserting that something happened. The web tests' waits share one limit, `asyncUtilTimeout` in
+  `src/test/setup.ts` (10 s), and `testTimeout` (60 s) only guards against a hang; neither is set
+  per test.
 - **Editions:** the shared test apps pass `features=ALL_FEATURES`, so a developer's
   `MAILROOM_FEATURES` does not change the suite; `tests/test_editions.py` builds the others.
 - **OIDC** tests run against `mailroom.dev.fake_idp` (also `mise run dev-idp`) through

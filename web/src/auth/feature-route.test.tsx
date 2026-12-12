@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import { createMemoryHistory, createRouter, RouterProvider, type RouterHistory } from '@tanstack/react-router'
 import type { ReactElement } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -93,7 +93,7 @@ describe('featureRoute', () => {
   it('asks for the consent request with mcp', async () => {
     const fetchMock = stubFetch()
     renderApp('/connect?request=req-1', ['mcp'])
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith('/api/v1/oauth/requests/req-1', expect.anything())
     })
   })
@@ -112,7 +112,7 @@ describe('the opening page', () => {
     async ({ home, features, at }) => {
       stubFetch()
       const history = renderApp('/', features, home)
-      await vi.waitFor(() => {
+      await waitFor(() => {
         expect(history.location.href).toBe(at)
       })
       // In place of `/`, so Back does not come round to it.

@@ -465,8 +465,7 @@ describe('a quick view', () => {
     await waitFor(
       async () => {
         expect(subjects(await list())).toEqual(['Also open'])
-      },
-      { timeout: 5000 },
+      }
     )
     // The refresh reads it again.
     expect(counts()).toBe(2)

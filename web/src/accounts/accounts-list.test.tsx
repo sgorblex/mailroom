@@ -273,7 +273,7 @@ describe('Accounts settings', () => {
   it('passes axe, listing an account and adding one', async () => {
     stubApi([WORK])
     renderSettings('/settings/accounts')
-    const list = await screen.findByRole('list', { name: 'Mail accounts' }, { timeout: 10_000 })
+    const list = await screen.findByRole('list', { name: 'Mail accounts' })
     await expectNoAxeViolations()
     await userEvent.click(screen.getByRole('button', { name: 'Add an account' }))
     const form = screen.getByRole('form', { name: 'Add an account' })
@@ -293,7 +293,7 @@ describe('Accounts settings', () => {
     stubApi()
     renderSettings('/settings/accounts/1')
 
-    await screen.findByRole('region', { name: 'Mailbox usage' }, { timeout: 10_000 })
+    await screen.findByRole('region', { name: 'Mailbox usage' })
     const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' })
     expect(within(crumbs).getByRole('link', { name: 'Accounts' })).toHaveAttribute('href', '/settings/accounts')
     expect(within(crumbs).getByText('work').closest('li')).toHaveAttribute('aria-current', 'page')
@@ -346,7 +346,7 @@ describe('Accounts settings', () => {
     // Cancel drops it, and the focus goes back to Edit.
     await userEvent.click(within(screen.getByRole('form', { name: 'Edit work' })).getByRole('button', { name: 'Cancel' }))
     expect(screen.queryByRole('form', { name: 'Edit work' })).not.toBeInTheDocument()
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(edit).toHaveFocus()
     })
   })
@@ -470,7 +470,7 @@ describe('Accounts settings', () => {
     const fetchMock = stubApi([WORK], NOTHING_FOUND, NO_QUOTA, { plan })
     renderSettings('/settings/accounts')
 
-    expect(await screen.findByText('Keyword $MailroomHandled → Gmail label Handled → Star', { selector: 'p' }, { timeout: 10_000 })).toBeInTheDocument()
+    expect(await screen.findByText('Keyword $MailroomHandled → Gmail label Handled → Star', { selector: 'p' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Change' }))
     const form = screen.getByRole('form', { name: 'Your list of Handled marks' })
     const keywordUp = within(form).getByRole('button', { name: 'Move Keyword up' })
@@ -1032,7 +1032,7 @@ describe('Accounts settings', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Remove work' }))
     await userEvent.click(screen.getByRole('button', { name: 'Remove for good' }))
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(router.state.location.pathname).toBe('/settings/accounts')
     })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -1078,14 +1078,14 @@ describe('Accounts settings', () => {
     )
     expect(screen.getByText('Default: Follow your list')).toBeInTheDocument()
     await userEvent.click(toggle)
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(toggle).toBeChecked()
     })
     expect(sent(fetchMock, 'PUT', '/api/v1/accounts/1/filter-settings')).toEqual({
       run_filters: true,
     })
     await userEvent.click(toggle)
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(toggle).not.toBeChecked()
     })
   })

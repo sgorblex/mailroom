@@ -83,25 +83,25 @@ describe('the invitation card', () => {
 
     await userEvent.click(within(shown).getByRole('button', { name: 'Accept' }))
     await userEvent.click(within(shown).getByRole('button', { name: 'Decline' }))
-    expect(await within(shown).findByText('You accepted. The organizer was told.', {}, { timeout: 5_000 })).toBeInTheDocument()
+    expect(await within(shown).findByText('You accepted. The organizer was told.')).toBeInTheDocument()
     expect(within(shown).getByRole('button', { name: 'Accept' })).toHaveAttribute('aria-pressed', 'true')
     expect(within(shown).getByRole('button', { name: 'Maybe' })).toHaveAttribute('aria-pressed', 'false')
     expect(fake.invitesAnswered?.map((each) => each.answer)).toEqual(['accepted'])
-  }, 10_000)
+  })
 
   it('keeps the earlier answer when the new one is not sent, or cannot be confirmed', async () => {
     const fake: FakeMailState = { ...state({ answers_as: 'me@example.org' }), sendOutcome: { state: 'failed', code: null } }
     const shown = await card({}, fake)
     await userEvent.click(within(shown).getByRole('button', { name: 'Accept' }))
-    expect(await within(shown).findByText('Your answer was not sent.', {}, { timeout: 5_000 })).toBeInTheDocument()
+    expect(await within(shown).findByText('Your answer was not sent.')).toBeInTheDocument()
     expect(within(shown).getByRole('button', { name: 'Accept' })).toHaveAttribute('aria-pressed', 'false')
 
     fake.sendOutcome = { state: 'unknown' }
     await userEvent.click(within(shown).getByRole('button', { name: 'Accept' }))
-    expect(await within(shown).findByText(/Look in Sent before/, {}, { timeout: 5_000 })).toBeInTheDocument()
+    expect(await within(shown).findByText(/Look in Sent before/)).toBeInTheDocument()
     // Each was a click of its own.
     expect(new Set(fake.invitesAnswered?.map((each) => each.answer_id)).size).toBe(2)
-  }, 15_000)
+  })
 
   it('repeats the same click when the request was lost', async () => {
     const fake = state({ answers_as: 'me@example.org' })
@@ -123,10 +123,10 @@ describe('the invitation card', () => {
     await userEvent.click(within(shown).getByRole('button', { name: 'Accept' }))
     expect(await within(shown).findByRole('alert')).toHaveTextContent('Your answer was not sent.')
     await userEvent.click(within(shown).getByRole('button', { name: 'Accept' }))
-    expect(await within(shown).findByText('You accepted. The organizer was told.', {}, { timeout: 5_000 })).toBeInTheDocument()
+    expect(await within(shown).findByText('You accepted. The organizer was told.')).toBeInTheDocument()
     expect(ids).toHaveLength(2)
     expect(ids[0]).toBe(ids[1])
-  }, 10_000)
+  })
 
   it('takes no answer while the account sends nothing', async () => {
     const fake: FakeMailState = { ...state({ answers_as: 'me@example.org' }), sendModes: { [WORK]: 'off' } }

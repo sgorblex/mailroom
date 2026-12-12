@@ -108,7 +108,7 @@ describe('designed mail', () => {
     renderMailApp(`/mail?folder=Drafts&compose=${encodeURIComponent(designed.ref)}`)
     const form = await composer()
     await user.click(within(form).getByRole('button', { name: 'Send a test to me' }))
-    expect(await within(form).findByText(/Test sent to me@work.example/, {}, { timeout: 5_000 })).toBeInTheDocument()
+    expect(await within(form).findByText(/Test sent to me@work.example/)).toBeInTheDocument()
     expect(fake.tested).toEqual([designed.ref])
     expect(fake.drafts).toHaveLength(1)
     expect(fake.delivered ?? []).toEqual([])
@@ -121,7 +121,7 @@ describe('designed mail', () => {
     renderMailApp(`/mail?folder=Drafts&compose=${encodeURIComponent(designed.ref)}`)
     const form = await composer()
     await user.click(within(form).getByRole('button', { name: 'Send a test to me' }))
-    expect(await within(form).findByText(/^The test was not sent\. ./, {}, { timeout: 5_000 })).toHaveAttribute('role', 'alert')
+    expect(await within(form).findByText(/^The test was not sent\. ./)).toHaveAttribute('role', 'alert')
     await user.click(within(form).getByRole('button', { name: 'Send a test to me' }))
     await waitFor(() => {
       expect(fake.tested).toHaveLength(2)
@@ -143,7 +143,7 @@ describe('designed mail', () => {
     expect(within(form).queryByLabelText('Attach')).not.toBeInTheDocument()
     expect(within(form).queryByRole('button', { name: /Remove/ })).not.toBeInTheDocument()
     await user.type(field(form, 'To'), 'ada@example.org{Enter}')
-    await within(form).findByText('Saved', {}, { timeout: 5_000 })
+    await within(form).findByText('Saved')
 
     // Every save of it is a keep: none composes it again.
     expect(savesOf(fetchMock)).toHaveLength(importsOf(fetchMock).length)
@@ -156,8 +156,7 @@ describe('designed mail', () => {
     await waitFor(
       () => {
         expect(Object.values(fake.scheduled ?? {}).length + (fake.delivered ?? []).length).toBe(1)
-      },
-      { timeout: 5_000 },
+      }
     )
   })
 
@@ -169,7 +168,7 @@ describe('designed mail', () => {
     const form = await composer()
     await user.type(field(form, 'To'), 'ada@example.org{Enter}')
     expect(
-      await within(form).findByText(/^Not saved\. This draft is not as it was imported, so it can't be saved as built\. Replace imports its message again\.$/, {}, { timeout: 5_000 }),
+      await within(form).findByText(/^Not saved\. This draft is not as it was imported, so it can't be saved as built\. Replace imports its message again\.$/),
     ).toBeInTheDocument()
     expect(fake.drafts).toEqual([designed])
   })
@@ -210,8 +209,7 @@ describe('designed mail', () => {
     await waitFor(
       () => {
         expect(importsOf(fetchMock).at(-1)?.fields).toMatchObject({ ref: replacement, to: [{ name: '', address: 'ada@example.org' }] })
-      },
-      { timeout: 5_000 },
+      }
     )
   })
 })

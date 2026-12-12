@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -215,7 +215,7 @@ describe('ApiTokens', () => {
     await openRow('API tokens')
     const form = await openForm()
     await userEvent.click(within(form).getByRole('button', { name: 'Cancel' }))
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(screen.getByRole('button', { name: 'New token' })).toHaveFocus()
     })
   })
@@ -227,13 +227,13 @@ describe('ApiTokens', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Revoke Script 1' }))
     expect(screen.getByText(/^Revoke Script 1\? It stops working at once/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Revoke Script 1' })).toHaveFocus()
     })
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'DELETE')).toEqual([])
     await userEvent.click(screen.getByRole('button', { name: 'Revoke Script 1' }))
     await userEvent.click(screen.getByRole('button', { name: 'Revoke' }))
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(screen.getAllByRole('listitem')).toHaveLength(1)
     })
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'DELETE').map(([path]) => path)).toEqual([`${PATH}/1`])
@@ -246,7 +246,7 @@ describe('ApiTokens', () => {
     await openRow('API tokens')
     await userEvent.click(await screen.findByRole('button', { name: 'Revoke Script 1' }))
     await userEvent.click(screen.getByRole('button', { name: 'Revoke' }))
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(screen.queryByRole('listitem')).not.toBeInTheDocument()
     })
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
@@ -266,7 +266,7 @@ describe('ApiTokens', () => {
     stubApi([], { groups: [] })
     renderSignedIn(<ApiTokens />, ALICE)
     expect(screen.getByRole('heading', { name: 'API tokens' })).toBeInTheDocument()
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(screen.queryByRole('heading', { name: 'API tokens' })).not.toBeInTheDocument()
     })
   })

@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -94,7 +94,7 @@ describe('Sessions', () => {
     expect(screen.getByText('Sign out Safari · iOS?')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus()
     await userEvent.click(screen.getByRole('button', { name: 'Sign out' }))
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(screen.getAllByRole('listitem')).toHaveLength(1)
     })
     expect(changes(fetchMock)).toEqual([`DELETE ${PATH}/2`])
@@ -109,7 +109,7 @@ describe('Sessions', () => {
     await openRow('Sessions')
     await userEvent.click(await screen.findByRole('button', { name: /^Sign out Safari/ }))
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(screen.getByRole('button', { name: /^Sign out Safari/ })).toHaveFocus()
     })
     expect(changes(fetchMock)).toEqual([])
@@ -123,7 +123,7 @@ describe('Sessions', () => {
     expect(screen.getByText('Sign out every session but this one?')).toBeInTheDocument()
     expect(changes(fetchMock)).toEqual([])
     await userEvent.click(screen.getByRole('button', { name: 'Sign out' }))
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(screen.getAllByRole('listitem')).toHaveLength(1)
     })
     expect(changes(fetchMock)).toEqual([`POST ${PATH}/end-others`])
@@ -136,7 +136,7 @@ describe('Sessions', () => {
     await openRow('Sessions')
     await userEvent.click(await screen.findByRole('button', { name: /^Sign out Safari/ }))
     await userEvent.click(screen.getByRole('button', { name: 'Sign out' }))
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(screen.getAllByRole('listitem')).toHaveLength(1)
     })
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()

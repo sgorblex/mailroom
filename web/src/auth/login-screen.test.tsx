@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -112,7 +112,7 @@ describe('LoginScreen and SSO', () => {
     await userEvent.type(await screen.findByLabelText('Username'), 'alice')
     await userEvent.type(screen.getByLabelText('Password'), 'a long enough password')
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(screen.queryByLabelText('Password')).not.toBeInTheDocument()
     })
     expect(screen.getByRole('alert')).toHaveTextContent('Passwords are off here')

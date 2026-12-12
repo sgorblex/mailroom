@@ -33,8 +33,7 @@ async function idle(): Promise<void> {
   await waitFor(
     () => {
       expect(button()).toHaveAttribute('aria-disabled', 'false')
-    },
-    { timeout: 4000 },
+    }
   )
 }
 
@@ -60,7 +59,7 @@ describe('refreshing the list', () => {
     expect(bodiesTo(fetchMock, ASK)).toEqual([{ account: 1, folder: 'INBOX' }])
 
     fake.messages['1/INBOX'] = [fresh, old]
-    expect(await screen.findByRole('link', { name: /Fresh/ }, { timeout: 4000 })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: /Fresh/ })).toBeInTheDocument()
     await idle()
     expect(screen.queryByText('Refreshing…')).not.toBeInTheDocument()
   })

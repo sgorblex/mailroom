@@ -7,10 +7,12 @@ import i18n, { i18nReady } from '@/i18n/i18n.ts'
 // jsdom lays nothing out, so a virtualised list would show no row.
 vi.mock('@tanstack/react-virtual', () => import('./fake-virtualizer.ts'))
 
-// findBy* and waitFor give up after 1 s by default. A busy CI runner can take longer than that to
-// mount the mail screen and answer its first reads, and a wait that fails there says nothing about
-// the code; 3 s leaves room without hiding a real hang (each test still has testTimeout).
-configure({ asyncUtilTimeout: 3_000 })
+// findBy* and waitFor wait on the app's own work: rendering, the fake server's answers, a lazy
+// screen's code, a debounce. Under load that takes several times as long, so this limit is no
+// measure of anything; it only turns a wait that never ends into a failure that shows the page, well
+// within testTimeout. Tests take it as it is, and wait with these rather than vi.waitFor, whose
+// limit is 1 s, unless fake timers need its stepping.
+configure({ asyncUtilTimeout: 10_000 })
 
 await i18nReady
 // Tests assert on the English copy whatever the machine's locale.

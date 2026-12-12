@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -57,7 +57,7 @@ const fromSearch = (query: Record<string, unknown>): string =>
 /** The editor, once its rule sets are listed. */
 async function editor(): Promise<HTMLElement> {
   const form = await screen.findByRole('form', { name: 'Add a filter' })
-  await vi.waitFor(() => {
+  await waitFor(() => {
     expect(within(form).queryByText('Loading the rule sets…')).not.toBeInTheDocument()
   })
   return form

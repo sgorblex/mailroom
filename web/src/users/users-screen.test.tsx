@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -176,7 +176,7 @@ describe('UsersScreen', () => {
     await userEvent.click(revoke)
     await userEvent.type(screen.getByLabelText('New password for alice'), 'another passphrase')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         '/api/v1/users/2/password',
         expect.objectContaining({
@@ -189,7 +189,7 @@ describe('UsersScreen', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Remove alice' }))
     expect(screen.getByText('Remove alice and all their data?')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Remove for good' }))
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(screen.queryByText('alice')).not.toBeInTheDocument()
     })
   })

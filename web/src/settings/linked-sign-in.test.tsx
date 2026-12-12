@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -102,7 +102,7 @@ describe('LinkedSignIn', () => {
 
     expect(screen.queryByText(/Unlink Authentik\?/)).not.toBeInTheDocument()
     const trigger = screen.getByRole('button', { name: 'Unlink Authentik' })
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(trigger).toHaveFocus()
     })
     expect(deleted(fetchMock)).toHaveLength(0)
@@ -121,7 +121,7 @@ describe('LinkedSignIn', () => {
   it('stays out of the way while SSO is off and nothing is linked', async () => {
     const fetchMock = stubApi({ enabled: false, name: null }, [])
     renderSignedIn(<LinkedSignIn />, ALICE)
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledTimes(2)
     })
     expect(screen.queryByRole('heading')).not.toBeInTheDocument()

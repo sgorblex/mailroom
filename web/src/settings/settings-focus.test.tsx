@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -47,18 +47,18 @@ describe('Settings focus', () => {
         name: 'Leave without saving',
       }),
     )
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(router.state.location.pathname).toBe('/settings/appearance')
     })
     appearanceCode.release()
     expect(await screen.findByText('Appearance stub')).toBeInTheDocument()
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'Appearance', level: 2 })).toHaveFocus()
     })
 
     // Between two pages of different routes too.
     await userEvent.click(within(menu).getByRole('link', { name: 'Accounts' }))
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'Accounts', level: 2 })).toHaveFocus()
     })
   })

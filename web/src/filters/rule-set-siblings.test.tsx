@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -102,7 +102,7 @@ describe('RuleSetSiblings', () => {
 
     await userEvent.click(within(sheet).getByRole('menuitem', { name: 'Inbox sorting' }))
     const title = await screen.findByRole('heading', { level: 1, name: 'Inbox sorting' })
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(title).toHaveFocus()
     })
   })

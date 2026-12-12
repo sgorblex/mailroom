@@ -1,4 +1,4 @@
-import { cleanup, screen, within } from '@testing-library/react'
+import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -66,7 +66,7 @@ describe('RuleSetScreen', () => {
     queryClient.setQueryData(ruleSetsKey(WORK), [])
     expect(queryClient.getQueryState(ruleSetsKey(WORK))?.isInvalidated).toBe(false)
     await userEvent.click(within(await filterList()).getByRole('switch', { name: 'Enable Newsletters' }))
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(queryClient.getQueryState(ruleSetsKey(WORK))?.isInvalidated).toBe(true)
     })
   })
@@ -105,7 +105,7 @@ describe('RuleSetScreen', () => {
     expect(old).toHaveTextContent(`12 matches in 30 days · ${edited}`)
 
     await userEvent.click(screen.getByRole('switch', { name: 'Enable Old mail' }))
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(old).toHaveTextContent('12 matches in 30 days · edited Nov 18, 2026')
     })
   })
@@ -152,7 +152,7 @@ describe('RuleSetScreen', () => {
       .getAllByRole('listitem')
       .map((item) => item.querySelector('.font-medium')?.textContent)
     expect(names).toEqual(['Old mail', 'Newsletters'])
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Move Newsletters up' })).toHaveFocus()
     })
     expect(sentBody(fetchMock, 'PUT', '/api/v1/rule-sets/1/order')).toEqual({ filter_ids: [11, 10] })
@@ -164,14 +164,14 @@ describe('RuleSetScreen', () => {
 
     const toggle = within(await filterList()).getByRole('switch', { name: 'Enable Old mail' })
     await userEvent.click(toggle)
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(toggle).not.toBeChecked()
     })
     expect(sentBody(fetchMock, 'PATCH', '/api/v1/filters/11')).toEqual({ enabled: false })
 
     await userEvent.click(screen.getByRole('button', { name: 'Remove Newsletters' }))
     await userEvent.click(screen.getByRole('button', { name: 'Remove for good' }))
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(screen.queryByText('Newsletters')).not.toBeInTheDocument()
     })
   })
@@ -216,7 +216,7 @@ describe('RuleSetScreen', () => {
 
     // The actions: mark as read, then move to a folder.
     const first = within(form).getByRole('group', { name: 'Action 1' })
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(within(first).getByLabelText('Folder')).toBeEnabled()
     })
     await userEvent.click(within(form).getByRole('button', { name: 'Add an action' }))
@@ -413,7 +413,7 @@ describe('RuleSetScreen', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Run now' }))
     expect(await screen.findByRole('status')).toHaveTextContent('Run queued')
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(within(screen.getByRole('list', { name: 'Run history' })).getByText('Queued')).toBeInTheDocument()
     })
   })
@@ -515,7 +515,7 @@ describe('RuleSetScreen', () => {
     await userEvent.type(within(form).getByLabelText('Name'), 'Family')
     await userEvent.type(within(form).getByLabelText('Address'), 'mum@')
     const action = within(form).getByRole('group', { name: 'Action 1' })
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(within(action).getByLabelText('Folder')).toBeEnabled()
     })
     await chooseFolder(within(action).getByLabelText('Folder'), 'Archive')
@@ -533,7 +533,7 @@ describe('RuleSetScreen', () => {
 
     await userEvent.selectOptions(account, 'home')
     const folder = within(action).getByLabelText('Folder')
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(folder).toBeEnabled()
     })
     expect(folder).toHaveTextContent('Choose a folder')
@@ -709,11 +709,11 @@ describe('RuleSetScreen', () => {
     const old = within(list).getByRole('switch', { name: 'Enable Old mail' })
     await userEvent.click(news)
     await userEvent.click(old)
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(old).not.toBeChecked()
     })
     release()
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(news).not.toBeChecked()
     })
     expect(old).not.toBeChecked()
@@ -766,7 +766,7 @@ describe('RuleSetScreen', () => {
     expect(folder).toHaveValue('Archive/2026')
     await userEvent.click(within(form).getByRole('button', { name: 'Save' }))
 
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(sentBody(fetchMock, 'PATCH', '/api/v1/rule-sets/1')).toMatchObject({ folder: ['Archive', '2026'] })
     })
   })
@@ -849,7 +849,7 @@ describe('when a rule set runs', () => {
     expect(automatic).toHaveAccessibleDescription(/^Runs when something in the folder concerns it/)
     expect(automatic).not.toHaveAccessibleDescription(/within 5 minutes/)
     const folder = screen.getByLabelText('Folder')
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(folder).toBeEnabled()
     })
     await chooseFolder(folder, 'Archive')
@@ -888,7 +888,7 @@ describe('when a rule set runs', () => {
     expect(await screen.findByText(OFFER)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Keep the schedule' }))
     expect(sentBody(fetchMock, 'PATCH', '/api/v1/rule-sets/1')).toEqual({ schedule_kept: true })
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(screen.queryByText(OFFER)).not.toBeInTheDocument()
     })
     expect(screen.getByText('work · Archive · every 30 minutes · enabled')).toBeInTheDocument()

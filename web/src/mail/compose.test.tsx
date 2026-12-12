@@ -39,11 +39,11 @@ const compose = async (user: ReturnType<typeof userEvent.setup>) => {
   return composer()
 }
 /** The visible notice; the live region says the same. Three polls of a send take 4 s, so wait past them. */
-const sentNotice = (text: string | RegExp = 'Sent.') => screen.findByText(text, { selector: 'p' }, { timeout: 6_000 })
+const sentNotice = (text: string | RegExp = 'Sent.') => screen.findByText(text, { selector: 'p' })
 /** A recipient field is a combobox (it suggests addresses), the rest text boxes. */
 const field = (form: HTMLElement, name: string) => within(form).queryByRole('combobox', { name }) ?? within(form).getByRole('textbox', { name })
 /** The body: a rich-text editor loads on its own, after the rest of the form, the first time at some length. */
-const body = (form: HTMLElement) => within(form).findByRole('textbox', { name: 'Message' }, { timeout: 10_000 })
+const body = (form: HTMLElement) => within(form).findByRole('textbox', { name: 'Message' })
 
 /** The compose live regions: the last of each kind, after the toast's and the toolbar's. */
 function live(kind: 'polite' | 'assertive'): HTMLElement | undefined {
@@ -77,8 +77,7 @@ const firstSave = (fetchMock: ReturnType<typeof stubMailApi>) =>
   waitFor(
     () => {
       expect(savesOf(fetchMock)).toHaveLength(1)
-    },
-    { timeout: 4_000 },
+    }
   )
 const sendsOf = (fetchMock: ReturnType<typeof stubMailApi>) =>
   fetchMock.mock.calls.filter(([path]) => String(path).endsWith('/send'))
@@ -114,7 +113,7 @@ describe('composing', () => {
     expect(field(form, 'To')).toHaveAttribute('aria-invalid', 'true')
     expect(field(form, 'To')).toHaveAccessibleDescription(/not an address/)
 
-    await within(form).findByText('Saved', {}, { timeout: 5_000 })
+    await within(form).findByText('Saved')
     const [save] = savesOf(fetchMock)
     expect(save?.fields.to).toEqual([{ name: '', address: 'ada@example.org' }])
     expect(save?.fields.html).toBe('<p>Hello</p>')
@@ -128,9 +127,9 @@ describe('composing', () => {
     renderMailApp('/mail')
     const form = await compose(user)
     await user.type(field(form, 'Subject'), 'One')
-    await within(form).findByText('Saved', {}, { timeout: 5_000 })
+    await within(form).findByText('Saved')
     await user.type(field(form, 'Subject'), ' two')
-    await within(form).findByText('Saved', {}, { timeout: 5_000 })
+    await within(form).findByText('Saved')
 
     const [one, two] = savesOf(fetchMock)
     expect(two?.fields.compose_id).toBe(one?.fields.compose_id)
@@ -239,7 +238,7 @@ describe('composing', () => {
     renderMailApp('/mail', { strict: true })
     const form = await compose(user)
     await user.type(await body(form), 'Hello')
-    await within(form).findByText('Saved', {}, { timeout: 5_000 })
+    await within(form).findByText('Saved')
     expect(fake.drafts?.map((each) => each.text)).toEqual(['Hello'])
   })
 
@@ -299,7 +298,7 @@ describe('composing', () => {
     renderMailApp('/mail')
     const form = await compose(user)
     await user.type(await body(form), 'Unsaved')
-    await within(form).findByText(/Not saved\./, {}, { timeout: 5_000 })
+    await within(form).findByText(/Not saved\./)
     await waitFor(() => {
       expect(live('assertive')).toHaveTextContent('Not saved.')
     })
@@ -327,8 +326,7 @@ describe('composing', () => {
     await waitFor(
       () => {
         expect(screen.queryByRole('form')).not.toBeInTheDocument()
-      },
-      { timeout: 6_000 },
+      }
     )
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(fake.drafts?.map((each) => each.text)).toEqual(['Stored'])
@@ -371,8 +369,7 @@ describe('composing', () => {
     await waitFor(
       () => {
         expect(savesOf(fetchMock)[1]?.files).toEqual(['big.bin'])
-      },
-      { timeout: 5_000 },
+      }
     )
   })
 
@@ -408,7 +405,7 @@ describe('composing', () => {
     renderMailApp('/mail')
     const form = await compose(user)
     await user.type(await body(form), 'a')
-    await within(form).findByText(/saved only when you ask/, {}, { timeout: 5_000 })
+    await within(form).findByText(/saved only when you ask/)
     await user.type(await body(form), 'b')
     const save = await within(form).findByRole('button', { name: 'Save draft' })
     await new Promise((resolve) => setTimeout(resolve, 2_500))
@@ -595,8 +592,7 @@ describe('identities', () => {
     await waitFor(
       () => {
         expect(fake.drafts).toMatchObject([{ account: HOME, from: 'me@home.example', subject: 'Moving', text: expect.stringContaining('At home') as string }])
-      },
-      { timeout: 4_000 },
+      }
     )
     const [before, after] = savesOf(fetchMock).map((save) => save.fields)
     expect(after?.compose_id).toBe(before?.compose_id)
@@ -651,7 +647,7 @@ describe('identities', () => {
     fake.refuse = { [SAVE]: { status: 409, body } }
     const from = within(form).getByRole('combobox', { name: 'From' })
     await user.selectOptions(from, 'me@home.example')
-    await within(form).findByText(/can't be changed here/, {}, { timeout: 5_000 })
+    await within(form).findByText(/can't be changed here/)
     expect(from).toHaveValue('me@work.example')
     await user.click(await within(form).findByRole('button', { name: 'Open Sent' }))
     await waitFor(() => {
@@ -690,11 +686,10 @@ describe('identities', () => {
     await waitFor(
       () => {
         expect(savesOf(fetchMock).at(-1)?.fields).toMatchObject({ account: HOME, subject: 'Moving on' })
-      },
-      { timeout: 8_000 },
+      }
     )
     expect(savesOf(fetchMock).at(-1)?.fields.ref).toBe(moved)
-  }, 15_000)
+  })
 })
 
 describe('signatures', () => {
@@ -904,9 +899,9 @@ describe('attachments', () => {
     renderMailApp('/mail')
     const form = await compose(user)
     await user.upload(within(form).getByLabelText('Attach files'), new File(['hello'], 'notes.txt', { type: 'text/plain' }))
-    await within(form).findByText('Saved', {}, { timeout: 5_000 })
+    await within(form).findByText('Saved')
     await user.type(await body(form), 'x')
-    await within(form).findByText('Saved', {}, { timeout: 5_000 })
+    await within(form).findByText('Saved')
 
     const [one, two] = savesOf(fetchMock)
     expect(one?.files).toEqual(['notes.txt'])
@@ -931,7 +926,7 @@ describe('attachments', () => {
     await waitFor(() => {
       expect(within(form).getByRole('button', { name: 'Rename plan.txt' })).toHaveFocus()
     })
-    await within(form).findByText('Saved', {}, { timeout: 5_000 })
+    await within(form).findByText('Saved')
 
     // Saved, it is the draft's own part, whose field a save under way leaves open.
     await user.click(within(form).getByRole('button', { name: 'Rename plan.txt' }))
@@ -939,8 +934,7 @@ describe('attachments', () => {
     await waitFor(
       () => {
         expect(fake.drafts?.at(-1)?.parts).toMatchObject([{ name: 'final.txt' }])
-      },
-      { timeout: 5_000 },
+      }
     )
     expect(savesOf(fetchMock).map((save) => save.files)).toEqual([['plan.txt'], []])
 
@@ -974,8 +968,8 @@ describe('attachments', () => {
 
     fake.drafts = []
     await user.type(await body(form), ' more')
-    await within(form).findByText(/went with it/, {}, { timeout: 5_000 })
-    await within(form).findByText('Saved', {}, { timeout: 5_000 })
+    await within(form).findByText(/went with it/)
+    await within(form).findByText('Saved')
     expect(savesOf(fetchMock).at(-1)?.fields.keep).toEqual([])
     expect(fake.drafts).toHaveLength(1)
     expect(fake.drafts[0]?.text).toBe('Mine more')
@@ -1175,7 +1169,7 @@ describe('drafts', () => {
     const form = await composer('Draft')
     await user.clear(field(form, 'Subject'))
     await user.type(field(form, 'Subject'), 'Renamed')
-    await screen.findByRole('link', { name: /Renamed/ }, { timeout: 5_000 })
+    await screen.findByRole('link', { name: /Renamed/ })
     expect(screen.queryByRole('link', { name: /Half written/ })).not.toBeInTheDocument()
   })
 
@@ -1185,13 +1179,12 @@ describe('drafts', () => {
     renderMailApp(`/mail?folder=Drafts&compose=${draft.ref}`)
     const form = await composer('Draft')
     await user.type(await body(form), ', and more')
-    await within(form).findByText('Saved', {}, { timeout: 5_000 })
+    await within(form).findByText('Saved')
     await user.type(await body(await composer('Draft')), ' and again')
     await waitFor(
       () => {
         expect(savesOf(fetchMock)).toHaveLength(2)
-      },
-      { timeout: 5_000 },
+      }
     )
     const [firstSave, secondSave] = savesOf(fetchMock)
     expect(firstSave?.fields.ref).toBe(draft.ref)
@@ -1271,7 +1264,7 @@ describe('drafts', () => {
     renderMailApp(`/mail?compose=${draft.ref}`)
     const form = await composer('Draft')
     await user.click(within(form).getByRole('button', { name: 'Send' }))
-    await within(form).findByText(/Can't confirm/, {}, { timeout: 3_000 })
+    await within(form).findByText(/Can't confirm/)
 
     await user.click(within(form).getByRole('button', { name: 'Keep draft' }))
     expect(await body(form)).toHaveAttribute('readonly')
@@ -1287,7 +1280,7 @@ describe('drafts', () => {
     const form = await composer('Draft')
     await user.type(await body(form), '!')
     await user.click(within(form).getByRole('button', { name: 'Send' }))
-    await within(form).findByText(/Can't confirm/, {}, { timeout: 3_000 })
+    await within(form).findByText(/Can't confirm/)
     expect(await body(form)).toBeEnabled()
   })
 
@@ -1311,7 +1304,7 @@ describe('drafts', () => {
       const form = await composer('Draft')
       fake.sends = { [draft.ref]: send(state) }
       await user.type(await body(form), '!')
-      await within(form).findByText(/can't be changed here/, {}, { timeout: 5_000 })
+      await within(form).findByText(/can't be changed here/)
       return { user, fetchMock, form }
     }
 
@@ -1353,7 +1346,7 @@ describe('drafts', () => {
 
       await user.type(await body(form), '!')
 
-      await within(form).findByText(/can't be changed here/, {}, { timeout: 5_000 })
+      await within(form).findByText(/can't be changed here/)
       expect(savesOf(fetchMock).map((save) => save.fields.ref)).toEqual([draft.ref])
       expect(fake.drafts).toEqual([])
     })
@@ -1389,7 +1382,7 @@ describe('drafts', () => {
 
       await user.click(within(form).getByRole('button', { name: 'Send' }))
 
-      await within(form).findByRole('button', { name: 'Send anyway' }, { timeout: 3_000 })
+      await within(form).findByRole('button', { name: 'Send anyway' })
       expect(savesOf(fetchMock)).toEqual([])
     })
 
@@ -1401,7 +1394,7 @@ describe('drafts', () => {
         Object.assign(running, send('sent'))
       }
 
-      await within(form).findByText(/already sent/, {}, { timeout: 4_000 })
+      await within(form).findByText(/already sent/)
 
       expect(await body(form)).toHaveValue('So far!')
       expect(screen.queryByText('Sent.')).not.toBeInTheDocument()
@@ -1431,13 +1424,12 @@ describe('drafts', () => {
         Object.assign(running, send('failed'), { code: 'server_error' })
       }
 
-      await within(form).findByText(/Not sent/, {}, { timeout: 4_000 })
+      await within(form).findByText(/Not sent/)
       expect(await body(form)).not.toHaveAttribute('readonly')
       await waitFor(
         () => {
           expect(savesOf(fetchMock)).toHaveLength(2)
-        },
-        { timeout: 5_000 },
+        }
       )
       expect(fake.drafts?.at(-1)?.text).toBe('So far!')
     })
@@ -1453,7 +1445,7 @@ describe('drafts', () => {
 
       await user.click(within(form).getByRole('button', { name: 'Send' }))
 
-      await within(form).findByText(/already sent/, {}, { timeout: 3_000 })
+      await within(form).findByText(/already sent/)
       expect(await body(form)).toHaveAttribute('readonly')
       expect(savesOf(fetchMock)).toEqual([])
     })
@@ -1501,7 +1493,7 @@ describe('drafts', () => {
 
       await user.click(within(form).getByRole('button', { name: 'Send' }))
 
-      await within(form).findByText(/Can't confirm/, {}, { timeout: 3_000 })
+      await within(form).findByText(/Can't confirm/)
       expect(await body(form)).toHaveAttribute('readonly')
       await new Promise((resolve) => setTimeout(resolve, 2_500))
       expect(savesOf(fetchMock)).toEqual([])
@@ -1515,7 +1507,7 @@ describe('drafts', () => {
       const form = await composer('Draft')
       fake.sends = { [draft.ref]: send('unknown') }
       await user.click(within(form).getByRole('button', { name: 'Send' }))
-      await user.click(await within(form).findByRole('button', { name: 'Send anyway' }, { timeout: 3_000 }))
+      await user.click(await within(form).findByRole('button', { name: 'Send anyway' }))
       fake.drafts = []
 
       await user.click(within(await screen.findByRole('dialog', { name: 'Send anyway' })).getByRole('button', { name: 'Send anyway' }))
@@ -1523,8 +1515,7 @@ describe('drafts', () => {
       await waitFor(
         () => {
           expect(savesOf(fetchMock).map((save) => save.fields.ref)).toEqual([null])
-        },
-        { timeout: 5_000 },
+        }
       )
       expect(await body(form)).not.toHaveAttribute('readonly')
     })
@@ -1540,7 +1531,7 @@ describe('drafts', () => {
 
     await user.click(within(form).getByRole('button', { name: 'Send' }))
 
-    expect(await within(form).findByText(/can't be sent as it is stored/, {}, { timeout: 3_000 })).toBeInTheDocument()
+    expect(await within(form).findByText(/can't be sent as it is stored/)).toBeInTheDocument()
     expect(live('assertive')).toHaveTextContent(/Change anything in it/)
   })
 
@@ -1563,7 +1554,7 @@ describe('drafts', () => {
     renderMailApp(`/mail?compose=${draft.ref}`)
     const form = await composer('Draft')
     expect(within(form).getAllByText('Sending…').length).toBeGreaterThan(0)
-    await within(form).findByText(/Not sent/, {}, { timeout: 3_000 })
+    await within(form).findByText(/Not sent/)
   })
 
   it('say when they were already sent, and cannot be sent again', async () => {
@@ -1603,7 +1594,7 @@ describe('drafts', () => {
     await user.type(await body(form), ' and edited')
     await user.click(within(form).getByRole('button', { name: 'Send' }))
 
-    await within(form).findByText(/already sent/, {}, { timeout: 3_000 })
+    await within(form).findByText(/already sent/)
     expect(live('assertive')).toHaveTextContent('already sent')
     expect(live('polite')).not.toHaveTextContent('Sent.')
     expect(screen.queryByText('Sent.', { selector: 'p' })).not.toBeInTheDocument()
@@ -1619,7 +1610,7 @@ describe('drafts', () => {
 describe('rich text', () => {
   /** The latest save, once the queue has settled on it. */
   const savedLast = async (form: HTMLElement, fetchMock: ReturnType<typeof stubMailApi>) => {
-    await within(form).findByText('Saved', {}, { timeout: 5_000 })
+    await within(form).findByText('Saved')
     return savesOf(fetchMock).at(-1)
   }
 
@@ -1729,8 +1720,7 @@ describe('rich text', () => {
     await waitFor(
       () => {
         expect(savesOf(fetchMock)).toHaveLength(2)
-      },
-      { timeout: 5_000 },
+      }
     )
     const second = await savedLast(form, fetchMock)
     expect(second?.files).toEqual([])
@@ -1793,15 +1783,14 @@ describe('rich text', () => {
 
     await user.click(editor)
     await user.keyboard('{Control>}a{/Control}{Backspace}Bye')
-    await within(form).findByText('Saved', {}, { timeout: 5_000 })
+    await within(form).findByText('Saved')
     await user.keyboard('{Control>}z{/Control}{Control>}z{/Control}{Control>}z{/Control}!')
     await waitFor(
       () => {
         expect(savesOf(fetchMock).length).toBeGreaterThanOrEqual(2)
-      },
-      { timeout: 5_000 },
+      }
     )
-    await within(form).findByText('Saved', {}, { timeout: 5_000 })
+    await within(form).findByText('Saved')
     for (const save of savesOf(fetchMock)) {
       expect(save.fields.keep).not.toContainEqual(expect.objectContaining({ ref: draft.ref, inline: true }))
     }
@@ -1869,7 +1858,7 @@ describe('address suggestions', () => {
     expect(field(form, 'To')).toHaveFocus()
 
     await user.type(await body(form), 'Hello')
-    await within(form).findByText('Saved', {}, { timeout: 5_000 })
+    await within(form).findByText('Saved')
     expect(savesOf(fetchMock).at(-1)?.fields.to).toEqual([
       { name: 'Ada Lovelace', address: 'ada@example.org' },
       { name: '', address: 'adam@example.org' },
@@ -1999,7 +1988,7 @@ describe('sending', () => {
     stubMailApi(fake)
     renderMailApp('/mail')
     const form = await ready(user)
-    await within(form).findByText('Saved', {}, { timeout: 5_000 })
+    await within(form).findByText('Saved')
     const [saved] = fake.drafts ?? []
     if (saved === undefined) {
       throw new Error('no draft')
@@ -2031,7 +2020,7 @@ describe('sending', () => {
     stubMailApi(fake)
     renderMailApp('/mail')
     const form = await ready(user)
-    await within(form).findByText('Saved', {}, { timeout: 5_000 })
+    await within(form).findByText('Saved')
     const [saved] = fake.drafts ?? []
     if (saved === undefined) {
       throw new Error('no draft')
@@ -2050,12 +2039,12 @@ describe('sending', () => {
     stubMailApi(fake)
     renderMailApp('/mail')
     const form = await ready(user)
-    await within(form).findByText('Saved', {}, { timeout: 5_000 })
+    await within(form).findByText('Saved')
     fake.saveWithoutRef = true
     await user.type(await body(form), ' more')
     await user.click(within(form).getByRole('button', { name: 'Send' }))
 
-    const problem = await within(form).findByRole('alert', {}, { timeout: 6_000 })
+    const problem = await within(form).findByRole('alert')
     expect(problem).toHaveTextContent('still being saved')
     expect(fake.delivered).toBeUndefined()
 
@@ -2072,7 +2061,7 @@ describe('sending', () => {
     renderMailApp('/mail')
     const form = await ready(user)
     await user.click(within(form).getByRole('button', { name: 'Send' }))
-    expect(await within(form).findByRole('alert', {}, { timeout: 6_000 })).toHaveTextContent('still being saved')
+    expect(await within(form).findByRole('alert')).toHaveTextContent('still being saved')
 
     const finds = queriesTo(fetchMock, '/api/v1/mail/drafts/find').length
     await user.click(within(form).getByRole('button', { name: 'Send' }))
@@ -2096,7 +2085,7 @@ describe('sending', () => {
     expect(sendsOf(fetchMock)).toHaveLength(0)
 
     // Autosave meets the same limit on the server, and says the same rather than something vague.
-    await within(form).findByText(/Not saved\..*At most 2 recipients/, {}, { timeout: 5_000 })
+    await within(form).findByText(/Not saved\..*At most 2 recipients/)
   })
 
   it('drops the recipient limit from what is wrong once the count is back within it', async () => {
@@ -2190,7 +2179,7 @@ describe('sending', () => {
     renderMailApp('/mail')
     const form = await ready(user)
     await user.click(within(form).getByRole('button', { name: 'Send' }))
-    const failure = await within(form).findByText(/Not sent\. The message stayed in Drafts\./, {}, { timeout: 3_000 })
+    const failure = await within(form).findByText(/Not sent\. The message stayed in Drafts\./)
     expect(failure).toHaveTextContent('refused the message')
     expect(live('assertive')).toHaveTextContent('Not sent')
     expect(fake.drafts).toHaveLength(1)
@@ -2208,7 +2197,7 @@ describe('sending', () => {
     renderMailApp('/mail')
     const form = await ready(user)
     await user.click(within(form).getByRole('button', { name: 'Send' }))
-    await within(form).findByText("Can't confirm delivery. The message stayed in Drafts.", {}, { timeout: 3_000 })
+    await within(form).findByText("Can't confirm delivery. The message stayed in Drafts.")
 
     // Keep draft dismisses; a plain Send then brings the question back, it never resends.
     await user.click(within(form).getByRole('button', { name: 'Keep draft' }))
@@ -2235,7 +2224,7 @@ describe('sending', () => {
     const history = renderMailApp('/mail')
     const form = await ready(user)
     await user.click(within(form).getByRole('button', { name: 'Send' }))
-    const open = await within(form).findByRole('button', { name: 'Open Sent' }, { timeout: 3_000 })
+    const open = await within(form).findByRole('button', { name: 'Open Sent' })
     await user.click(open)
     await waitFor(() => {
       expect(history.location.search).toContain('folder=Sent')
@@ -2310,7 +2299,7 @@ describe('sending', () => {
       const form = await ready(user)
       await user.click(within(form).getByRole('button', { name: 'Send' }))
 
-      const undo = await screen.findByRole('button', { name: 'Undo' }, { timeout: 3_000 })
+      const undo = await screen.findByRole('button', { name: 'Undo' })
       expect(screen.queryByRole('form')).not.toBeInTheDocument()
       expect(sendBodies(fetchMock)).toEqual([{ undoable: true }])
       expect(Object.keys(fake.scheduled ?? {})).toHaveLength(1)
@@ -2342,7 +2331,7 @@ describe('sending', () => {
       const form = await ready(user)
       await user.click(within(form).getByRole('button', { name: 'Send' }))
       // Shown once the 1 s hold runs out, which started before this wait: the default 1 s races it.
-      expect(await screen.findByText('Sending to ada@example.org…', { selector: 'p' }, { timeout: 3_000 })).toBeInTheDocument()
+      expect(await screen.findByText('Sending to ada@example.org…', { selector: 'p' })).toBeInTheDocument()
 
       await sentNotice()
       expect(fake.delivered).toHaveLength(1)
@@ -2355,7 +2344,7 @@ describe('sending', () => {
       stubMailApi(fake)
       renderMailApp('/mail', { user: undoing(3) })
       await user.click(within(await ready(user)).getByRole('button', { name: 'Send' }))
-      await user.click(await screen.findByRole('button', { name: 'Undo' }, { timeout: 3_000 }))
+      await user.click(await screen.findByRole('button', { name: 'Undo' }))
       const reopened = await composer('Draft')
       await waitFor(() => {
         expect(within(reopened).getByRole('textbox', { name: 'Message' })).toHaveTextContent('Hello')
@@ -2364,7 +2353,7 @@ describe('sending', () => {
 
       await user.click(within(reopened).getByRole('button', { name: 'Send' }))
 
-      await screen.findByText('Sent.', { selector: 'p' }, { timeout: 10_000 })
+      await screen.findByText('Sent.', { selector: 'p' })
       expect(fake.delivered).toHaveLength(1)
       expect(fake.drafts).toEqual([])
       expect(fake.scheduled).toEqual({})
@@ -2376,13 +2365,13 @@ describe('sending', () => {
       stubMailApi(state({ heldPolls: 100 }))
       renderMailApp('/mail', { user: undoing(1) })
       await user.click(within(await ready(user)).getByRole('button', { name: 'Send' }))
-      const undo = await screen.findByRole('button', { name: 'Undo' }, { timeout: 3_000 })
+      const undo = await screen.findByRole('button', { name: 'Undo' })
       act(() => {
         undo.focus()
       })
       expect(undo).toHaveFocus()
 
-      expect(await screen.findByText('Sending to ada@example.org…', { selector: 'p' }, { timeout: 3_000 })).toBeInTheDocument()
+      expect(await screen.findByText('Sending to ada@example.org…', { selector: 'p' })).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
       // Back on what had it before the toast: Compose, where the closed composer left it.
       expect(screen.getByRole('button', { name: 'Compose' })).toHaveFocus()
@@ -2395,7 +2384,7 @@ describe('sending', () => {
       renderMailApp('/mail', { user: undoing(10) })
       const form = await ready(user)
       await user.click(within(form).getByRole('button', { name: 'Send' }))
-      const undo = await screen.findByRole('button', { name: 'Undo' }, { timeout: 3_000 })
+      const undo = await screen.findByRole('button', { name: 'Undo' })
       const [id] = Object.keys(fake.scheduled ?? {})
       fake.refuse = { [`DELETE /api/v1/mail/scheduled/${id ?? ''}`]: refusal(409, 'send_started') }
 
@@ -2412,13 +2401,13 @@ describe('sending', () => {
       stubMailApi(state({ heldPolls: 100 }))
       renderMailApp('/mail', { user: undoing(10) })
       await user.click(within(await ready(user)).getByRole('button', { name: 'Send' }))
-      await screen.findByRole('button', { name: 'Undo' }, { timeout: 3_000 })
+      await screen.findByRole('button', { name: 'Undo' })
 
       const spoken = 'Sending to ada@example.org. You can undo it for 10 seconds.'
       expect(document.getElementById(PINNED_STATUS_ID)).toHaveTextContent(spoken)
       expect(screen.getByRole('button', { name: 'Undo' })).toHaveAccessibleDescription(spoken)
       expect(screen.getByText(/^Sending to ada@example\.org in (10|9) s$/, { selector: 'p' })).toBeInTheDocument()
-      expect(await screen.findByText('Sending to ada@example.org in 8 s', { selector: 'p' }, { timeout: 3_000 })).toBeInTheDocument()
+      expect(await screen.findByText('Sending to ada@example.org in 8 s', { selector: 'p' })).toBeInTheDocument()
       expect(document.getElementById(PINNED_STATUS_ID)).toHaveTextContent(spoken)
       expect(document.getElementById(PINNED_STATUS_ID)).not.toHaveTextContent(/ in \d+ s/)
     })
@@ -2429,13 +2418,13 @@ describe('sending', () => {
       stubMailApi(fake)
       renderMailApp('/mail', { user: undoing(1) })
       await user.click(within(await ready(user)).getByRole('button', { name: 'Send' }))
-      await screen.findByRole('button', { name: 'Undo' }, { timeout: 3_000 })
+      await screen.findByRole('button', { name: 'Undo' })
       for (const held of Object.values(fake.scheduled ?? {})) {
         held.state = 'failed'
         held.code = 'unreachable'
       }
 
-      const open = await screen.findByRole('button', { name: 'Open draft' }, { timeout: 3_000 })
+      const open = await screen.findByRole('button', { name: 'Open draft' })
       expect(document.getElementById(PINNED_ALERT_ID)).toHaveTextContent(/^Not sent\./)
       expect(fake.delivered).toBeUndefined()
       await user.click(open)
@@ -2453,7 +2442,7 @@ describe('sending', () => {
       stubMailApi(fake)
       renderMailApp('/mail', { user: undoing(10) })
       await user.click(within(await ready(user)).getByRole('button', { name: 'Send' }))
-      await screen.findByRole('button', { name: 'Undo' }, { timeout: 3_000 })
+      await screen.findByRole('button', { name: 'Undo' })
 
       await user.click(within(await ready(user)).getByRole('button', { name: 'Send' }))
 
