@@ -234,9 +234,9 @@ def test_references_keep_the_root_and_the_newest() -> None:
 def test_an_adversarial_references_field_is_read_in_one_pass() -> None:
     """Runs of `@` and of brackets that a backtracking pattern would take quadratic time over."""
     for value in ("<" + "@" * 200_000, "<a" * 100_000, "<" + "a@" * 100_000 + "<"):
-        started = time.monotonic()
+        started = time.process_time()
         parsed = parsed_message(message(f"References: {value}\nMessage-ID: {value}\n"))
-        assert time.monotonic() - started < 2
+        assert time.process_time() - started < 2
         assert parsed.references == ()
 
 

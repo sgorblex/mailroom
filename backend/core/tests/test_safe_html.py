@@ -239,17 +239,19 @@ def test_drops_comments_and_conditional_comments():
 
 def test_is_linear_on_deep_nesting():
     html = f"<p>top</p>{'<div>' * 400_000}x{'</div>' * 400_000}"
-    started = time.perf_counter()
+    started = time.process_time()
     out = clean(html)
-    assert time.perf_counter() - started < 1.0
+    assert time.process_time() - started < 1.0
     assert out.html.startswith("<p>top</p>")
 
 
 def test_stays_fast_on_a_wide_flat_body():
     html = '<p class="c" style="color:red">x</p><a href="https://x/">l</a><br>' * 100_000
-    started = time.perf_counter()
+    # CPU time, which other work on the machine does not stretch; about 5 s on a CI agent, while a
+    # quadratic pass over this much would take minutes.
+    started = time.process_time()
     out = clean(html)
-    assert time.perf_counter() - started < 10.0
+    assert time.process_time() - started < 30.0
     assert out.html.count("<p") == 100_000
 
 
@@ -391,9 +393,10 @@ def test_a_title_cannot_come_through_markup_lxml_reads_as_text():
 
 def test_marks_links_on_a_wide_body_quickly():
     html = '<a href="https://evil.example/">paypal.com</a> ' * 50_000
-    started = time.perf_counter()
+    # CPU time, and room, as on the wide flat body above.
+    started = time.process_time()
     out = link(html)
-    assert time.perf_counter() - started < 10.0
+    assert time.process_time() - started < 30.0
     assert out.count("⚠ evil.example") == 50_000
 
 

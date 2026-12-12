@@ -172,9 +172,9 @@ class TestRenderBody:
             ),
         }
         for name, text in hostile.items():
-            started = time.monotonic()
+            started = time.process_time()
             body(text, "text")
-            assert time.monotonic() - started < 15, name
+            assert time.process_time() - started < 15, name
 
     def test_keeps_forwarded_content(self):
         plain = (

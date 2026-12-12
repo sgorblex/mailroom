@@ -667,9 +667,9 @@ class TestCrlfLines:
         assert crlf_lines(lines) == lines
 
     def test_is_linear_on_a_long_run_of_crs(self) -> None:
-        started = time.perf_counter()
+        started = time.process_time()
         lines = crlf_lines(b"\r" * 200_000)
-        assert time.perf_counter() - started < 1.0
+        assert time.process_time() - started < 1.0
         assert lines == b"\r\n" * 200_000
 
 
