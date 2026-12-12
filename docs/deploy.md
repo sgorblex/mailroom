@@ -69,6 +69,12 @@ PostgreSQL restart) exits 1, so `Restart=on-failure` starts it again; only a sto
 (SIGTERM, SIGINT) exits 0. After adding `mail` or `filters`, start the worker
 unit (`systemctl start mailroom-worker`), or install it if it was left out.
 
+Logs go to the journal, JSON lines from INFO (`MAILROOM_LOG_LEVEL`). The job queue's own loggers
+(`procrastinate.*`) log from WARNING: a job retried (a WARNING, though procrastinate itself logs
+it at INFO) or failed for good (ERROR), not one line per job deferred, started and succeeded, which
+were most of a worker's journal. To see every job while debugging the worker, set
+`MAILROOM_PROCRASTINATE_LOG_LEVEL=INFO` in the env file and restart it.
+
 ## MCP server and OAuth
 
 Specification: [`requirements/mcp.md`](requirements/mcp.md). Variables:

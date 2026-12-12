@@ -97,7 +97,6 @@ class JsonFormatter(logging.Formatter):
 
 
 LIBRARY_LOGGERS = {
-    "procrastinate": logging.INFO,
     "mailroom_core": logging.INFO,
     "mailroom_core.filters": logging.WARNING,
     "httpx": logging.WARNING,
@@ -105,7 +104,38 @@ LIBRARY_LOGGERS = {
 """Libraries whose records go through Mailroom's handler too (not Python's last-resort one, which
 prints the bare message), each from at least its level. ``mailroom_core`` covers its mail and send
 loggers; the filter engine's own is quieter. httpx logs each request's URL at INFO, and a push
-endpoint is a secret: only its warnings."""
+endpoint is a secret: only its warnings. procrastinate's are set apart: see
+``ProcrastinateLevelFilter``."""
+
+PROCRASTINATE_LOGGER = "procrastinate"
+
+_PROCRASTINATE_RETRY_ACTIONS = frozenset({"job_error_retry", "job_aborted_retry"})
+"""procrastinate logs a job that failed and will be retried at INFO, as it does a success; only a
+failure for good is an ERROR."""
+
+
+class ProcrastinateLevelFilter(logging.Filter):
+    """procrastinate's records from ``level`` (``MAILROOM_PROCRASTINATE_LOG_LEVEL``, WARNING unless
+    set), its job retries raised to WARNING first.
+
+    Its INFO lines (a job deferred, started, succeeded: one each per job) are most of a worker's
+    log and say nothing an operator needs day to day; a retry does, so it is kept and shown as the
+    warning it is. procrastinate's logger is left at INFO so that the retries reach this filter.
+    """
+
+    def __init__(self, level: int) -> None:
+        super().__init__()
+        self.level = level
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if (
+            record.levelno < logging.WARNING
+            and getattr(record, "action", None) in _PROCRASTINATE_RETRY_ACTIONS
+        ):
+            record.levelno = logging.WARNING
+            record.levelname = logging.getLevelName(logging.WARNING)
+        return record.levelno >= self.level
+
 
 _REQUEST_ID_DISPLAY_LEN = 8
 
@@ -202,15 +232,36 @@ def _default_log_format() -> str:
 _LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
 
 
-def _log_level() -> int:
-    raw = os.environ.get("MAILROOM_LOG_LEVEL", "").strip()
+def _level_from_env(variable: str, default: int) -> int:
+    raw = os.environ.get(variable, "").strip()
     if not raw:
-        return logging.INFO
+        return default
     name = raw.upper()
     if name not in _LOG_LEVELS:
-        msg = f"MAILROOM_LOG_LEVEL must be one of {', '.join(_LOG_LEVELS)}; got {raw!r}"
+        msg = f"{variable} must be one of {', '.join(_LOG_LEVELS)}; got {raw!r}"
         raise ValueError(msg)
     return logging.getLevelNamesMapping()[name]
+
+
+def _log_level() -> int:
+    return _level_from_env("MAILROOM_LOG_LEVEL", logging.INFO)
+
+
+def _procrastinate_log_level() -> int:
+    """``MAILROOM_PROCRASTINATE_LOG_LEVEL`` when set (INFO to see every job again); otherwise
+    WARNING, or Mailroom's own level when that is higher."""
+    return _level_from_env("MAILROOM_PROCRASTINATE_LOG_LEVEL", max(_log_level(), logging.WARNING))
+
+
+def _stderr_handler(log_format: str) -> logging.Handler:
+    handler = logging.StreamHandler(sys.stderr)
+    handler.addFilter(RequestIdFilter())
+    if log_format == "json":
+        handler.setFormatter(JsonFormatter())
+    else:
+        use_color = sys.stderr.isatty() and not os.environ.get("NO_COLOR")
+        handler.setFormatter(HumanFormatter(use_color=use_color))
+    return handler
 
 
 def configure_logging(*, force: bool = False) -> None:
@@ -225,13 +276,7 @@ def configure_logging(*, force: bool = False) -> None:
     mailroom_log.handlers.clear()
     mailroom_log.setLevel(_log_level())
 
-    handler = logging.StreamHandler(sys.stderr)
-    handler.addFilter(RequestIdFilter())
-    if log_format == "json":
-        handler.setFormatter(JsonFormatter())
-    else:
-        use_color = sys.stderr.isatty() and not os.environ.get("NO_COLOR")
-        handler.setFormatter(HumanFormatter(use_color=use_color))
+    handler = _stderr_handler(log_format)
     mailroom_log.addHandler(handler)
     mailroom_log.propagate = False
     for name, floor in LIBRARY_LOGGERS.items():
@@ -240,6 +285,14 @@ def configure_logging(*, force: bool = False) -> None:
         library_log.setLevel(max(_log_level(), floor))
         library_log.addHandler(handler)
         library_log.propagate = False
+    procrastinate_level = _procrastinate_log_level()
+    procrastinate_handler = _stderr_handler(log_format)
+    procrastinate_handler.addFilter(ProcrastinateLevelFilter(procrastinate_level))
+    procrastinate_log = logging.getLogger(PROCRASTINATE_LOGGER)
+    procrastinate_log.handlers.clear()
+    procrastinate_log.setLevel(min(procrastinate_level, logging.INFO))
+    procrastinate_log.addHandler(procrastinate_handler)
+    procrastinate_log.propagate = False
     _CONFIGURED = True
 
 
@@ -249,7 +302,7 @@ def reset_logging_configuration_for_tests() -> None:
     mailroom_log = logging.getLogger("mailroom")
     mailroom_log.handlers.clear()
     mailroom_log.propagate = True
-    for name in LIBRARY_LOGGERS:
+    for name in (*LIBRARY_LOGGERS, PROCRASTINATE_LOGGER):
         library_log = logging.getLogger(name)
         library_log.handlers.clear()
         library_log.propagate = True
