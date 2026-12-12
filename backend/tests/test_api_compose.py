@@ -1841,15 +1841,23 @@ def test_a_deadline_after_delivery_only_loses_the_filing(
         monkeypatch.setattr(pool, "deadline_seconds", 0.05)
         return sent
 
+    filed = threading.Event()
+
     def slow_filing(*args: Any) -> bool:
         time.sleep(0.3)
-        return real_filing(*args)
+        try:
+            return real_filing(*args)
+        finally:
+            filed.set()
 
     monkeypatch.setattr(gate, "deliver", delivered)
     monkeypatch.setattr(gate, "file_sent", slow_filing)
     response = composer.post_send(ref)
     assert response.status_code == 202
     composer.settled()
+    # The filing given up on still runs to its end, writing its audit record; not during a request
+    # below, whose session would then seem to take a second connection.
+    assert filed.wait(30)
     monkeypatch.setattr(pool, "deadline_seconds", 30.0)
     result = composer.follow(response.json()["send_id"])
     assert result["state"] == "sent"
