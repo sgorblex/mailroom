@@ -73,13 +73,11 @@ In order. The reasons are in [`CONTEXT.md`](CONTEXT.md) — *Where the family is
 ## Next: milestones and batches
 
 In order. A batch is one stack, its items one branch each, in the order listed; a milestone is
-released and checked in production before the next one starts. Batch 17 is the roadmap's:
-*Suggestions*; the command-line tools follow it.
+released and checked in production before the next one starts. Batch 16 is the roadmap's:
+*Suggestions*; the command-line tools follow the last one.
 
-The order after G, agreed on 2026-11-25 as H mobile app, I integrations, J operations,
-K suggestions, changed on 2026-12-03: provider sign-in moved ahead
-of the rest, as most accounts are Gmail's, so H is now *Account sign-in* and the others moved one
-letter on.
+H became *Account sign-in* on 2026-12-03, as most accounts are Gmail's. The order after H,
+agreed on 2026-12-11: I integrations, J operations, K suggestions, L mobile app.
 
 ### Milestone A: Urgent and accounts
 
@@ -516,23 +514,9 @@ Sign-in through the provider instead of an app password
 - [x] **App password help** — for the providers that keep app passwords (iCloud, Yahoo, AOL,
       Fastmail, and Gmail without a client), a link to the provider's page that makes one.
 
-### Milestone I: Mobile app
+### Milestone I: Integrations
 
-Agreed on 2026-11-25: a PWA first, a native shell only if it falls short. Push came in G.
-
-#### 14. Mobile app
-
-- [ ] **Opens offline** — the app shell cached by the service worker.
-- [ ] **Offline reading** — opt-in per device, wiped on sign-out: 30 days of INBOX and chosen
-      folders, no large attachments.
-- [ ] **Offline actions** — queued and sent when back online.
-- [ ] **Search on the device** — over the offline mail (*Body search on the device* in
-      [`IDEAS.md`](IDEAS.md)).
-- [ ] **App feel** — to list after a first look on the owner's phones.
-
-### Milestone J: Integrations
-
-#### 15. Integrations
+#### 14. Integrations
 
 - [x] **Calendar invites** — an `.ics` invite shown as a card, with Accept, Tentative and Decline.
 - [x] **Filter import** — Sieve scripts and Thunderbird filters turned into rule sets.
@@ -542,22 +526,41 @@ Agreed on 2026-11-25: a PWA first, a native shell only if it falls short. Push c
       request to private or loopback addresses (SSRF), images only, size and time limits, never
       an open proxy.
 
-### Milestone K: Operations
+### Milestone J: Operations
 
-#### 16. Operations
+The design: [`requirements/operations.md`](requirements/operations.md).
+
+#### 15. Operations
 
 - [x] **Staging pipeline** — a staging instance on the same host, deployed from CI by pushing
       to the `staging` branch (*ci-cd.md*, *Staging*).
-- [ ] **Admin page** — users, invites and instance settings in the web, not only on the command
-      line.
-- [ ] **Instance health** — the worker's last run, its queue and the failing accounts, for the
-      admin.
+- [ ] **Finished jobs deleted** — after 7 days; the worker kept every one it ever ran.
+- [ ] **Admin area** — *Users* and the instance settings in one place for admins, each user's last
+      visit, ways to sign in and number of accounts, and making someone an admin.
+- [ ] **Instance health** — the worker, its queue, the failing accounts and the database, for the
+      admins.
+- [ ] **Sign-up through the identity provider** — an instance setting, off by default: a user
+      created at their first SSO sign-in.
 
-### Milestone L: Suggestions
+### Milestone K: Suggestions
 
-#### 17. Suggestions
+#### 16. Suggestions
 
 - [ ] **Suggestions** — see *MCP and suggestions* below.
+
+### Milestone L: Mobile app
+
+Agreed on 2026-11-25: a PWA first, a native shell only if it falls short. Push came in G.
+
+#### 17. Mobile app
+
+- [ ] **Opens offline** — the app shell cached by the service worker.
+- [ ] **Offline reading** — opt-in per device, wiped on sign-out: 30 days of INBOX and chosen
+      folders, no large attachments.
+- [ ] **Offline actions** — queued and sent when back online.
+- [ ] **Search on the device** — over the offline mail (*Body search on the device* in
+      [`IDEAS.md`](IDEAS.md)).
+- [ ] **App feel** — to list after a first look on the owner's phones.
 
 ## Folders and moves across accounts
 

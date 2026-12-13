@@ -338,6 +338,12 @@ authorization server with its `/connect` consent screen, connected apps in the s
 - **Web SSO** over OIDC for users an admin created, through a [linked sign-in](GLOSSARY.md);
   nobody signs up through it.
 
+## Operations
+
+**Maturity: Current** — an admin area with the users, the instance's health and its settings,
+finished jobs deleted after 7 days, and an optional sign-up through the identity provider:
+[`requirements/operations.md`](requirements/operations.md).
+
 ## Your data
 
 **Maturity: Done** — the exports; reading a rule sets' export back is not built.

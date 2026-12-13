@@ -2810,7 +2810,7 @@ user's, left behind) is dropped, never kept for whoever signed in.
 `/sw.js` (`web/src/sw/`), registered for the whole origin on every load once the API said which
 environment it is (`/sw.js?env=staging` on an instance that is not production, for staging's
 icon); a browser without service workers, or one that refuses it, runs the app as before. It
-handles pushes and notification clicks only: no fetch handler, no cache (offline is milestone H).
+handles pushes and notification clicks only: no fetch handler, no cache (offline is milestone L).
 
 - **What a push shows** (always something, as `userVisibleOnly` requires; the browser's language
   as the pages pick it, English or Italian; the app's 192 px icon, staging's there, and the mark
