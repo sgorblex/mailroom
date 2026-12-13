@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from pydantic import BaseModel, Field
 
 from mailroom.accounts.app_data import forget_user_accounts
+from mailroom.accounts.store import account_counts, core_user_id
 from mailroom.api.deps import (
+    ConfiguredSso,
     Context,
     CurrentAdmin,
     CurrentUser,
@@ -21,6 +23,8 @@ from mailroom.api.deps import (
 )
 from mailroom.api.refusals import refused
 from mailroom.auth.password import MAX_PASSWORD_LENGTH, password_matches
+from mailroom.auth.password_sign_in import password_sign_in
+from mailroom.auth.sso import users_signing_in_with
 from mailroom.auth.throttle import LoginThrottle, client_key
 from mailroom.auth.users import (
     UserError,
@@ -28,6 +32,7 @@ from mailroom.auth.users import (
     list_users,
     remove_user,
     reset_password,
+    set_admin,
     set_password,
     sign_out_user,
     user_by_id,
@@ -35,10 +40,20 @@ from mailroom.auth.users import (
 from mailroom.models import User
 from mailroom_core.store import SettingsBusy
 
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from sqlalchemy.orm import Session
+
+    from mailroom.auth.sso import Sso
+
 logger = logging.getLogger(__name__)
 
 users_router = APIRouter(prefix="/users", dependencies=[Depends(require_admin)])
 own_password_router = APIRouter(prefix="/auth")
+
+
+SignInWay = Literal["password", "external"]
 
 
 class ListedUser(BaseModel):
@@ -46,12 +61,17 @@ class ListedUser(BaseModel):
     username: str
     is_admin: bool
     created_at: datetime
+    last_seen_at: datetime | None
+    """When a browser of theirs last reached Mailroom; None: never, as far as is known."""
+    sign_in: list[SignInWay]
+    """How they can sign in now: with a password while passwords work, through the identity
+    provider once linked to it."""
+    accounts: int
+    """How many mail accounts they have."""
 
-    @classmethod
-    def of(cls, user: User) -> ListedUser:
-        return cls(
-            id=user.id, username=user.username, is_admin=user.is_admin, created_at=user.created_at
-        )
+
+class AdminChange(BaseModel):
+    is_admin: bool
 
 
 class NewUser(BaseModel):
@@ -92,13 +112,36 @@ def _target(db: DbSession, user_id: int) -> User:
     return user
 
 
+def _listed(db: Session, sso: Sso | None, users: Sequence[User]) -> list[ListedUser]:
+    passwords = password_sign_in(db, sso)
+    linked = frozenset[int]() if sso is None else users_signing_in_with(db, sso)
+    accounts = account_counts(db)
+
+    def ways(user: User) -> list[SignInWay]:
+        external: list[SignInWay] = ["external"] if user.id in linked else []
+        return ["password", *external] if passwords else external
+
+    return [
+        ListedUser(
+            id=user.id,
+            username=user.username,
+            is_admin=user.is_admin,
+            created_at=user.created_at,
+            last_seen_at=user.last_seen_at,
+            sign_in=ways(user),
+            accounts=accounts.get(core_user_id(user.id), 0),
+        )
+        for user in users
+    ]
+
+
 @users_router.get("")
-def users(db: DbSession) -> list[ListedUser]:
-    return [ListedUser.of(user) for user in list_users(db)]
+def users(db: DbSession, sso: ConfiguredSso) -> list[ListedUser]:
+    return _listed(db, sso, list_users(db))
 
 
 @users_router.post("", status_code=201)
-def add_user(body: NewUser, db: DbSession, admin: CurrentAdmin) -> ListedUser:
+def add_user(body: NewUser, db: DbSession, admin: CurrentAdmin, sso: ConfiguredSso) -> ListedUser:
     try:
         user = create_user(db, body.username, body.password, is_admin=body.is_admin)
     except UserError as exc:
@@ -107,7 +150,26 @@ def add_user(body: NewUser, db: DbSession, admin: CurrentAdmin) -> ListedUser:
         "user_created",
         extra={"event": "user_created", "user_id": admin.id, "target_user_id": user.id},
     )
-    return ListedUser.of(user)
+    return _listed(db, sso, [user])[0]
+
+
+@users_router.put("/{user_id}/admin", status_code=204)
+def change_admin(user_id: UserId, body: AdminChange, db: DbSession, admin: CurrentAdmin) -> None:
+    user = _target(db, user_id)
+    try:
+        changed = set_admin(db, user, body.is_admin, by=admin)
+    except UserError as exc:
+        raise _refused(exc) from None
+    if changed:
+        logger.info(
+            "user_admin_changed",
+            extra={
+                "event": "user_admin_changed",
+                "user_id": admin.id,
+                "target_user_id": user_id,
+                "outcome": "on" if body.is_admin else "off",
+            },
+        )
 
 
 @users_router.delete("/{user_id}", status_code=204)

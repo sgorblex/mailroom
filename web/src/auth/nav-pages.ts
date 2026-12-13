@@ -1,9 +1,9 @@
-import { Activity, AtSign, HeartPulse, ListFilter, Mail, Settings, Users, type LucideIcon } from 'lucide-react'
+import { Activity, AtSign, HeartPulse, ListFilter, Mail, ServerCog, Settings, type LucideIcon } from 'lucide-react'
 
 import { HOMES, type Appearance, type Feature } from '@/api/auth.ts'
 import { WRITES_MAIL } from '@/auth/feature-route.tsx'
 
-export type NavPath = '/mail' | '/settings/accounts' | '/filters' | '/activity' | '/users' | '/settings' | '/health'
+export type NavPath = '/mail' | '/settings/accounts' | '/filters' | '/activity' | '/admin' | '/settings' | '/health'
 
 export interface NavPage {
   to: NavPath
@@ -17,14 +17,14 @@ export interface NavPage {
   place: 'tab' | 'nav' | 'user'
 }
 
-/** The pages the app shell and its command palette offer: only the instance's features, Users only to an admin. */
+/** The pages the app shell and its command palette offer: only the instance's features, Admin only to an admin. */
 export function navPages(features: ReadonlySet<Feature>, isAdmin: boolean): NavPage[] {
   const pages: (NavPage | false)[] = [
     features.has('mail') && { to: '/mail', label: 'nav.mail', icon: Mail, place: 'tab' },
     { to: '/settings/accounts', label: 'nav.accounts', icon: AtSign, place: 'nav' },
     features.has('filters') && { to: '/filters', label: 'nav.filters', icon: ListFilter, place: 'tab' },
     WRITES_MAIL.some((feature) => features.has(feature)) && { to: '/activity', label: 'nav.activity', icon: Activity, place: 'nav' },
-    isAdmin && { to: '/users', label: 'nav.users', icon: Users, place: 'nav' },
+    isAdmin && { to: '/admin', label: 'nav.admin', icon: ServerCog, place: 'nav' },
     { to: '/settings', label: 'nav.settings', icon: Settings, place: 'user' },
     { to: '/health', label: 'health.title', icon: HeartPulse, place: 'user' },
   ]

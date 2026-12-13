@@ -22,6 +22,12 @@ export function userErrorMessage(t: TFunction, failure: unknown, fallback: strin
         return t('errors.cannotResetSelf')
       case 'cannot_sign_out_self':
         return t('errors.cannotSignOutSelf')
+      case 'cannot_change_own_admin':
+        return t('errors.cannotChangeOwnAdmin')
+      case 'no_longer_admin':
+        return t('errors.noLongerAdmin')
+      case 'user_gone':
+        return t('errors.userGone')
       case 'remover_gone':
         return t('errors.removerGone')
       case 'user_accounts_busy':

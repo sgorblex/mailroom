@@ -32,8 +32,8 @@ mise run dev          # Postgres + API + worker + Vite; Ctrl+C stops them all
 ```
 
 To sign in, create the first user once the database is up (`mise run migrate` if the API has not
-run yet): `mise run create-user <name> --admin`. That admin adds the rest on the app's *Users*
-page. For mail to try things on, `mise run dev-mail`, then `mise run seed-dev-mail <name>` gives
+run yet): `mise run create-user <name> --admin`. That admin adds the rest in the app's *Admin ›
+Users*. For mail to try things on, `mise run dev-mail`, then `mise run seed-dev-mail <name>` gives
 that user the dev Dovecot's accounts `dev` and `team` with sample mail, HTML mail among it. To
 try SSO, run `mise run dev-idp` and put `MAILROOM_PUBLIC_URL=http://127.0.0.1:5180` and the
 `MAILROOM_OIDC_*` lines it prints in `.env` (see `.env.example`); open the app at that same

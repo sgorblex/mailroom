@@ -14,6 +14,7 @@ from mailroom.auth.users import (
     create_user,
     list_users,
     remove_user,
+    set_admin,
     set_appearance,
     set_password,
     time_zone_of,
@@ -90,6 +91,21 @@ def test_a_removed_admin_removes_nobody(db_session: Session) -> None:
     with pytest.raises(UserError, match="You have been removed"):
         remove_user(db_session, first, by=second)
     assert [user.username for user in list_users(db_session)] == ["root"]
+
+
+def test_an_admin_no_more_acts_on_nobody(db_session: Session) -> None:
+    """Each taking the other's admin away at once: the second is refused, so one stays."""
+    first = create_user(db_session, "root", "correct horse battery staple", is_admin=True)
+    second = create_user(db_session, "ops", "correct horse battery staple", is_admin=True)
+    assert set_admin(db_session, second, False, by=first)
+    with pytest.raises(UserError, match="no longer an admin"):
+        set_admin(db_session, first, False, by=second)
+    with pytest.raises(UserError, match="no longer an admin"):
+        remove_user(db_session, first, by=second)
+    remove_user(db_session, second, by=first)
+    with pytest.raises(UserError, match="They have been removed"):
+        set_admin(db_session, second, True, by=first)
+    assert [(user.username, user.is_admin) for user in list_users(db_session)] == [("root", True)]
 
 
 def test_a_stored_zone_this_machine_no_longer_knows_reads_as_the_default(

@@ -183,16 +183,30 @@
     "accounts": "Accounts",
     "filters": "Filters",
     "activity": "Activity",
-    "users": "Users",
+    "admin": "Admin",
     "settings": "Settings"
   },
   "users": {
     "title": "Users",
     "loading": "Loading users…",
     "loadFailed": "Could not load the users.",
-    "adminsOnly": "Only admins manage users.",
     "admin": "admin",
     "you": "(you)",
+    "lastVisit": "Last visit {{when}}",
+    "neverVisited": "No visit yet",
+    "signInPassword": "Password",
+    "signInExternal": "Identity provider",
+    "noSignIn": "No way to sign in",
+    "accounts_one": "{{count}} mail account",
+    "accounts_other": "{{count}} mail accounts",
+    "giveAdmin": "Make admin",
+    "giveAdminTo": "Make {{username}} an admin",
+    "confirmGiveAdmin": "Make {{username}} an admin? They can manage every user and the instance settings.",
+    "takeAdmin": "Remove admin",
+    "takeAdminFrom": "Remove admin from {{username}}",
+    "confirmTakeAdmin": "Stop {{username}} being an admin? They stay a user.",
+    "adminGiven": "They are now an admin.",
+    "adminTaken": "They are no longer an admin.",
     "resetPassword": "Reset password",
     "resetPasswordOf": "Reset the password of {{username}}",
     "newPasswordFor": "New password for {{username}}",
@@ -216,6 +230,19 @@
     "passwordsOffHint": "Passwords are off here: this one works only if they come back, and the user signs in through the identity provider if it links users by their username.",
     "passwordHint_one": "At least {{count}} character.",
     "passwordHint_other": "At least {{count}} characters."
+  },
+  "admin": {
+    "title": "Admin",
+    "menu": "Admin pages",
+    "adminsOnly": "Only admins see this page.",
+    "tabs": {
+      "users": "Users",
+      "settings": "Instance settings"
+    },
+    "keywords": {
+      "users": "users people accounts password last visit remove add",
+      "settings": "instance settings activity retention sessions ip external sign-in"
+    }
   },
   "instance": {
     "title": "Instance",
@@ -895,6 +922,9 @@
     "cannotSignOutSelf": "End your own sessions on your profile.",
     "cannotResetSelf": "Change your own password on your profile.",
     "removerGone": "You have been removed.",
+    "cannotChangeOwnAdmin": "Only another admin can change whether you are an admin.",
+    "noLongerAdmin": "You are no longer an admin.",
+    "userGone": "They have been removed.",
     "userAccountsBusy": "Their accounts are being saved. Try again.",
     "passwordsOff": "Passwords are off here: users sign in through the identity provider.",
     "wrongPassword": "Your current password is wrong."
@@ -1018,6 +1048,7 @@
       "sections": "Settings sections"
     },
     "settingsCategory": "Settings: {{category}}",
+    "adminTab": "Admin: {{tab}}",
     "settingsSection": "Settings: {{section}}",
     "settingsKeywords": "settings preferences",
     "allAccounts": "All accounts",
@@ -1060,8 +1091,7 @@
       "notifications": "Notifications",
       "accounts": "Accounts",
       "security": "Security",
-      "apps": "Apps and data",
-      "instance": "Instance"
+      "apps": "Apps and data"
     },
     "sections": {
       "time-zone": {
@@ -1155,10 +1185,6 @@
       "your-data": {
         "title": "Your data",
         "keywords": "download export rule sets activity backup"
-      },
-      "instance": {
-        "title": "Instance",
-        "keywords": "instance admin activity retention sessions ip external sign-in"
       },
       "account-identity": {
         "title": "Name, colour and addresses",
