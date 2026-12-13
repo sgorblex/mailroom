@@ -78,6 +78,8 @@ class UserOut(BaseModel):
     ``star``, ``trash``)."""
     appearance: Appearance
     """How the web looks, on every device: every choice, a default where the user made none."""
+    has_password: bool
+    """False for one who signed up through the identity provider, until an admin sets one."""
 
     @classmethod
     def of(cls, user: User) -> UserOut:
@@ -93,6 +95,7 @@ class UserOut(BaseModel):
             undo_send_seconds=user.undo_send_seconds,
             notification_actions=list(user.notification_actions),
             appearance=appearance_of(user.appearance),
+            has_password=user.password_hash is not None,
         )
 
 

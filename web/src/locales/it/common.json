@@ -40,7 +40,7 @@
     "cancel": "Annulla",
     "subject": "Account {{subject}}",
     "loadFailed": "Impossibile caricare i tuoi accessi collegati.",
-    "onlySignIn": "Qui le password sono disattivate, quindi questo è il tuo unico modo di accedere.",
+    "onlySignIn": "Questo è il tuo unico modo di accedere: tienilo, o chiedi prima una password a un amministratore.",
     "unlinkFailed": "Impossibile scollegarlo. Riprova.",
     "errors": {
       "notLinked": "Questo accesso non è collegato a un utente di Mailroom. Accedi con la password, poi collegalo dal tuo profilo.",
@@ -51,7 +51,10 @@
       "identityTaken": "Questo accesso è già collegato a un altro utente.",
       "signedOut": "Accedi prima, poi collega l'accesso.",
       "busy": "Troppi accessi in corso. Riprova tra qualche minuto.",
-      "failed": "L'accesso tramite il provider di identità non è riuscito."
+      "failed": "L'accesso tramite il provider di identità non è riuscito.",
+      "signUpTaken": "Il tuo nome utente presso il provider di identità è già usato qui. Chiedi a un amministratore di aggiungerti.",
+      "signUpInvalid": "Il tuo nome utente presso il provider di identità non si può usare qui. Chiedi a un amministratore di aggiungerti.",
+      "signUpBlocked": "Quell'accesso era di un utente rimosso. Chiedi a un amministratore di riammetterlo."
     }
   },
   "sessions": {
@@ -229,7 +232,12 @@
     "revokeAccess": "Revoca anche i token API e le app collegate",
     "passwordsOffHint": "Qui le password sono disattivate: questa vale solo se vengono riattivate, e l'utente accede tramite il provider di identità se questo collega gli utenti in base al nome utente.",
     "passwordHint_one": "Almeno {{count}} carattere.",
-    "passwordHint_other": "Almeno {{count}} caratteri."
+    "passwordHint_other": "Almeno {{count}} caratteri.",
+    "blockedTitle": "Accessi bloccati",
+    "blockedIntro": "Accessi tramite il provider di identità di utenti rimossi: non si registrano di nuovo finché non vengono riammessi.",
+    "blockedOf": "Di {{username}}, rimosso il {{when}}",
+    "letIn": "Riammetti",
+    "letInOf": "Riammetti l'accesso di {{username}}"
   },
   "admin": {
     "title": "Amministrazione",
@@ -315,6 +323,10 @@
     "externalNotConfigured": "Nessun provider di identità è configurato, quindi nessuno potrebbe accedere.",
     "externalNoProvider": "Ora non ha effetto: nessun provider di identità è configurato, quindi le password funzionano.",
     "externalOverridden": "Ora non ha effetto: l'ambiente del server mantiene attive le password (MAILROOM_PASSWORD_SIGN_IN=on).",
+    "signUp": "Registrazione tramite il provider di identità",
+    "signUpHint": "Chi il provider di identità fa entrare in Mailroom diventa un utente al primo accesso, con il suo nome utente del provider. Chi sia, si decide presso il provider; un utente che rimuovi e che non aveva mai collegato il suo accesso può tornare, se non lo escludi anche lì. Un nuovo utente non è mai amministratore e non ha una password finché un amministratore non la imposta.",
+    "signUpNoProvider": "Ora non ha effetto: nessun provider di identità è configurato.",
+    "signUpNotConfigured": "Nessun provider di identità è configurato, quindi nessuno potrebbe registrarsi.",
     "save": "Salva impostazioni",
     "saved": "Salvato.",
     "saveFailed": "Impossibile salvare le impostazioni dell'istanza.",

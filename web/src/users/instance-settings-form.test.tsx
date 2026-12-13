@@ -18,13 +18,14 @@ function stubApi(refusal?: Response, held: Record<string, unknown> = {}): Return
     audit_retention_days: 90,
     session_ip: 'partial',
     external_sign_in_only: false,
+    sign_up: false,
     external_sign_in: 'available',
     password_sign_in_forced: false,
     ...held,
   }
   const fetchMock = vi.fn((path: string, init?: RequestInit) => {
     if (path === `${PATH}/defaults`) {
-      return Promise.resolve(json(200, { audit_retention_days: 90, session_ip: 'partial', external_sign_in_only: false }))
+      return Promise.resolve(json(200, { audit_retention_days: 90, session_ip: 'partial', external_sign_in_only: false, sign_up: false }))
     }
     if (init?.method === 'PUT') {
       if (refusal !== undefined) {
@@ -149,6 +150,28 @@ describe('InstanceSettingsForm', () => {
     render(<InstanceSettingsForm />)
     await screen.findByLabelText('Days the activity is kept')
     expect(screen.queryByLabelText('External sign-in only')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Sign-up through the identity provider')).not.toBeInTheDocument()
+  })
+
+  it('turns sign-up through the identity provider on, off by default', async () => {
+    const fetchMock = stubApi()
+    render(<InstanceSettingsForm />)
+    const signUp = await screen.findByRole('checkbox', { name: 'Sign-up through the identity provider' })
+    expect(signUp).not.toBeChecked()
+    expect(signUp).toHaveAccessibleDescription(/never an admin/)
+    await userEvent.click(signUp)
+    await userEvent.click(screen.getByRole('button', { name: 'Save settings' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('Saved.')
+    expect(fetchMock.mock.lastCall?.[1]).toHaveProperty('body', '{"sign_up":true}')
+    await expectNoAxeViolations()
+  })
+
+  it('lets sign-up be turned off once the provider is gone', async () => {
+    stubApi(undefined, { external_sign_in: 'not_configured', sign_up: true })
+    render(<InstanceSettingsForm />)
+    const signUp = await screen.findByRole('checkbox', { name: 'Sign-up through the identity provider' })
+    expect(signUp).toBeEnabled()
+    expect(screen.getByText('It has no effect now: no identity provider is configured.')).toBeInTheDocument()
   })
 
   it('asks the admin to link their own sign-in first', async () => {

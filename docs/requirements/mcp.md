@@ -422,7 +422,7 @@ SSO configured, the MCP server is off, with a warning.
   request, and comes back to `/connect?request=<id>` whatever `return_to` says.
 - The callback finds the user as an SSO sign-in does (a linked sign-in, or
   `MAILROOM_OIDC_LINK_CLAIM`); an identity linked to nobody is refused (`sso_error=not_linked`
-  on the consent screen) and nobody is created. It then signs the browser in with a new session,
+  on the consent screen) and nobody is created, sign-up or not. It then signs the browser in with a new session,
   as an SSO sign-in does, and claims the request for that user and that session; a request gone
   meanwhile (expired, or claimed by another user) is `sso_error=request_gone`, without a session.
 - Only that session can show or decide the request: any other, the same user's password session
@@ -470,7 +470,9 @@ metadata answer 404), and nothing is stored about the client.
 ## Web SSO
 
 "Sign in with `MAILROOM_OIDC_NAME`" on the sign-in screen (and on the consent screen), over OIDC,
-for users an admin has already created. **Nobody signs up through SSO.**
+for users an admin has already created, or, with the instance's *Sign-up through the identity
+provider*, whoever the provider lets in ([`operations.md`](operations.md) — *Sign-up through the
+identity provider*).
 
 - Authorization code flow with PKCE and a nonce. The callback is a cross-site GET, so its `state`
   is checked against a database row and against a separate `SameSite=Lax` binding cookie set when

@@ -56,6 +56,7 @@ SIGNED_IN = {
         "undo_send_seconds": 10,
         "notification_actions": ["archive", "read"],
         "appearance": APPEARANCE,
+        "has_password": True,
     },
     "features": EVERY_FEATURE,
 }

@@ -5,14 +5,15 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Final, Literal, get_args
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 
 from mailroom.auth.app_access import revoke_app_access
 from mailroom.auth.appearance import valid_choices
 from mailroom.auth.password import MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, hash_password
 from mailroom.auth.sessions import end_user_sessions
-from mailroom.models import User
+from mailroom.models import BlockedSignIn, ExternalIdentity, User
 from mailroom_core.config import ConfigError, TimeZoneName, time_zone_name
 
 if TYPE_CHECKING:
@@ -270,6 +271,37 @@ def _lock_for_admin(db: Session, user: User, by: User) -> bool:
     return user.id in locked
 
 
+def block_sign_ins(db: Session, user: User) -> None:
+    """Keep ``user``'s linked sign-ins from signing anyone up once they are removed; leaves the
+    commit to the caller."""
+    identities = db.execute(
+        select(ExternalIdentity.issuer, ExternalIdentity.subject).where(
+            ExternalIdentity.user_id == user.id
+        )
+    ).all()
+    if identities:
+        rows = [
+            {"issuer": row.issuer, "subject": row.subject, "username": user.username}
+            for row in identities
+        ]
+        db.execute(insert(BlockedSignIn).values(rows).on_conflict_do_nothing())
+
+
+def blocked_sign_ins(db: Session) -> list[BlockedSignIn]:
+    """The sign-ins blocked, the latest first."""
+    latest = BlockedSignIn.blocked_at.desc(), BlockedSignIn.id
+    return list(db.scalars(select(BlockedSignIn).order_by(*latest)))
+
+
+def unblock_sign_in(db: Session, blocked_id: int) -> bool:
+    """Let a blocked sign-in sign up again; ``False`` when there is no such one."""
+    gone = db.scalar(
+        delete(BlockedSignIn).where(BlockedSignIn.id == blocked_id).returning(BlockedSignIn.id)
+    )
+    db.commit()
+    return gone is not None
+
+
 def set_admin(db: Session, user: User, is_admin: bool, *, by: User) -> bool:
     """An admin makes ``user`` an admin or takes it away; whether that changed anything. Never
     their own, so that there is always an admin."""
@@ -302,6 +334,7 @@ def remove_user(
         msg = "You cannot remove yourself."
         raise UserError(msg, "cannot_remove_self")
     if _lock_for_admin(db, user, by):  # else someone else removed them first
+        block_sign_ins(db, user)
         if before_delete is not None:
             try:
                 before_delete(db, user.id)

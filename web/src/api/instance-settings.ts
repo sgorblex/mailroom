@@ -11,6 +11,8 @@ export const instanceSettingsSchema = z.object({
   audit_retention_days: z.number(),
   session_ip: z.enum(SESSION_IP_CHOICES),
   external_sign_in_only: z.boolean(),
+  /** Whoever the identity provider lets in becomes a user at their first sign-in. */
+  sign_up: z.boolean().default(false),
 })
 export type InstanceSettings = z.infer<typeof instanceSettingsSchema>
 
