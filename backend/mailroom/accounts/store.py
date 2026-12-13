@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Final
 
 from mailroom_core.config import AccountConfig, CoreSettings, core_settings_or_issues
 from mailroom_core.crypto import SealedSecretError, open_secret, seal_secret
-from mailroom_core.store import AccountStore, SecretChanges, everyone_settings
+from mailroom_core.store import AccountStore, SecretChanges, everyone_secrets, everyone_settings
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -99,12 +99,38 @@ def load_accounts(store: AccountStore) -> UserAccounts:
     )
 
 
-def account_counts(db: Session) -> dict[str, int]:
-    """How many accounts each user has, by ``core_user_id``; none for one who never saved any."""
-    return {
-        user_id: len(_stored_accounts(stored.doc))
-        for user_id, stored in everyone_settings(db.connection()).items()
-    }
+@dataclass(frozen=True, slots=True)
+class AnyAccount:
+    """One of the instance's accounts, as an admin may know of it: never its address."""
+
+    user_id: str
+    """Its user's ``core_user_id``."""
+    account_id: int
+    name: str | None
+    has_secret: bool
+    """Whether its password, or its provider's sign-in, is stored."""
+
+
+def every_account(db: Session) -> list[AnyAccount]:
+    """Every user's accounts, read in ``db``'s transaction: each user's latest settings."""
+    connection = db.connection()
+    stored = everyone_secrets(connection)
+    found = []
+    for user_id, settings in everyone_settings(connection).items():
+        for account in _stored_accounts(settings.doc):
+            account_id = account.get("id") if isinstance(account, dict) else None
+            if not isinstance(account, dict) or not isinstance(account_id, int):
+                continue
+            name = account.get("name")
+            found.append(
+                AnyAccount(
+                    user_id=user_id,
+                    account_id=account_id,
+                    name=name if isinstance(name, str) else None,
+                    has_secret=(user_id, account_id) in stored,
+                )
+            )
+    return found
 
 
 def _stored_accounts(doc: Json) -> list[Json]:

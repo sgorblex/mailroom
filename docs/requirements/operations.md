@@ -5,7 +5,7 @@ in [`../TODO.md`](../TODO.md)).
 
 ## Admin area
 
-**Maturity: Done** — but for the *Health* tab, below.
+**Maturity: Done**
 
 *Admin* in the navigation, for admins only, at `/admin`, with a tab each for *Users*
 (`/admin/users`), *Health* (`/admin/health`) and *Instance settings* (`/admin/settings`). It takes the place
@@ -20,9 +20,11 @@ is no admin is told so. The *API status* page (`/health`) stays everyone's.
 
 ## Health
 
-**Maturity: Current**
+**Maturity: Done**
 
-Read again by itself while it is shown. Its first line says that all is well, or how many things
+`GET /api/v1/admin/health` (admins only; `mailroom.instance_health`) answers each part and
+`problems`, the codes of what needs attention; the web words them. Read again by itself every 15
+seconds while it is shown. Its first line says that all is well, or how many things
 need attention.
 
 | Part | Shows | Needs attention when |
@@ -30,7 +32,7 @@ need attention.
 | Worker | running or stopped, and when it last finished a job | its heartbeat is over 30 s old |
 | Queue | jobs waiting now and the oldest one's wait, jobs running, jobs failed in the last 24 hours, by kind | the oldest has waited over 10 minutes, or a job failed |
 | Waiting for their time | held sends and snoozes, as counts | one is over 10 minutes late |
-| Accounts | the failing ones only: user, account name, reason, last good sync | any is listed |
+| Accounts | the failing ones only: user, account name, reason (one every folder fails with, a missing password or sign-in, or some folders failing), last good sync | any is listed |
 | Database | its size, and the server's connections in use of those it allows | over 80 % are in use |
 
 - **What an admin learns of another user's mail:** the account's name, the reason and the time.

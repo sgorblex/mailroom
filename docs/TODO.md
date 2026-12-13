@@ -537,7 +537,7 @@ The design: [`requirements/operations.md`](requirements/operations.md).
 - [x] **Finished jobs deleted** — after 7 days; the worker kept every one it ever ran.
 - [x] **Admin area** — *Users* and the instance settings in one place for admins, each user's last
       visit, ways to sign in and number of accounts, and making someone an admin.
-- [ ] **Instance health** — the worker, its queue, the failing accounts and the database, for the
+- [x] **Instance health** — the worker, its queue, the failing accounts and the database, for the
       admins.
 - [ ] **Sign-up through the identity provider** — an instance setting, off by default: a user
       created at their first SSO sign-in.
