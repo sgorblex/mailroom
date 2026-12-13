@@ -41,7 +41,6 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Final, Literal, cast
 
@@ -73,7 +72,7 @@ from mailroom.push.new_mail import prune as prune_candidates
 from mailroom.push.new_mail import settle as settle_candidates
 from mailroom.push.sender import URGENCIES, is_topic
 from mailroom.push.sender import send_push as push_to_devices
-from mailroom.worker.app import PROCRASTINATE_SCHEMA, app
+from mailroom.worker.app import PROCRASTINATE_SCHEMA, app, procrastinate_sql
 from mailroom.worker.context import worker_context
 from mailroom.worker.index import (
     account_folders_due,
@@ -81,6 +80,7 @@ from mailroom.worker.index import (
     run_folder_sync,
     run_turn_share,
 )
+from mailroom.worker.old_jobs import delete_old_jobs as delete_ended_jobs
 from mailroom.worker.rule_folders import check_rule_folders as check_folders
 from mailroom.worker.rule_folders import push_watched_accounts
 from mailroom.worker.runs import execute_run
@@ -89,7 +89,7 @@ from mailroom.worker.snoozes import wake_snooze as wake_snoozed
 from mailroom.worker.vacation import reply_vacation
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping, Sequence
+    from collections.abc import Mapping, Sequence
 
     from procrastinate.types import JSONDict, JSONValue
     from sqlalchemy import ColumnElement, Select
@@ -139,6 +139,8 @@ SETTLE_NEW_MAIL_LATER: Final = "settle_new_mail_later"
 CLEAR_PUSHED: Final = "clear_pushed"
 """The job clearing an account's pushed mail read, moved or Handled since
 (``mailroom.push.cleared``)."""
+DELETE_OLD_JOBS: Final = "delete_old_jobs"
+"""The periodic job deleting the jobs that ended a while ago (``mailroom.worker.old_jobs``)."""
 REFRESH_PRIORITY: Final = 1
 """The priority of a refresh's first share, which the user waits for on the screen; its later ones
 take their turn at ``ASKED_PRIORITY``."""
@@ -312,6 +314,16 @@ def dispatch_rule_folders(timestamp: int) -> None:
         for user_id, account_id in sorted(accounts):
             queue_rule_folder_check(db, user_id, account_id, priority=ROUTINE_PRIORITY)
         db.commit()
+
+
+@app.periodic(cron="17 * * * *")
+@app.task(name=DELETE_OLD_JOBS, queueing_lock=DELETE_OLD_JOBS, priority=ROUTINE_PRIORITY)
+def delete_old_jobs(timestamp: int) -> None:
+    """Every hour: delete the jobs that ended over 7 days ago."""
+    with worker_context().sessions() as db:
+        deleted = delete_ended_jobs(db, datetime.fromtimestamp(timestamp, UTC))
+    if deleted:
+        logger.info("old_jobs_deleted", extra={"event": "old_jobs_deleted", "deleted": deleted})
 
 
 @app.task(name=CHECK_RULE_FOLDERS)
@@ -546,20 +558,6 @@ def _chosen_key(chosen: Sequence[str] | None) -> str:
         return ""
     digest = hashlib.sha256(json.dumps(list(chosen)).encode()).hexdigest()
     return f":{digest[:16]}"
-
-
-@contextmanager
-def procrastinate_sql(db: Session) -> Iterator[Any]:
-    """``db``'s psycopg connection with procrastinate's schema first on its search path, for the
-    block: procrastinate's SQL names its tables and functions unqualified."""
-    connection = db.connection()
-    search_path = connection.execute(text("SELECT current_setting('search_path')")).scalar_one()
-    connection.execute(
-        text("SELECT set_config('search_path', :path, true)"),
-        {"path": f"{PROCRASTINATE_SCHEMA}, {search_path}"},
-    )
-    yield connection.connection.driver_connection
-    connection.execute(text("SELECT set_config('search_path', :path, true)"), {"path": search_path})
 
 
 def _defer(
