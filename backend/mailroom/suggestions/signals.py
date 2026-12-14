@@ -22,15 +22,16 @@ from __future__ import annotations
 import contextlib
 import logging
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Final, Literal
 
-from sqlalchemy import delete, func, insert, select, tuple_, update
+from sqlalchemy import delete, func, insert, select, tuple_, union, update
 
-from mailroom.models import MailIndexMessage, TriageSignal, User
+from mailroom.config.instance_settings import instance_settings
+from mailroom.models import FilterSuggestion, MailIndexMessage, TriageSignal, User
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Sequence
+    from collections.abc import Iterable, Sequence
 
     from sqlalchemy.orm import Session, sessionmaker
 
@@ -47,9 +48,6 @@ TAKEN_BACK_WITHIN: Final = timedelta(days=1)
 """How soon a move back to where a signal took the message from takes the signal back."""
 MARKS_TAKEN_BACK_WITHIN: Final = timedelta(days=30)
 """How soon clearing a star or Handled takes back the signal that set it."""
-
-type Noted = Callable[[int], None]
-"""Told the user once signals of theirs were noted: the suggestions' job is queued."""
 
 
 type SignalAction = Literal["move", "trash", "junk", "star", "handled"]
@@ -142,15 +140,18 @@ def _learns(db: Session, user_id: int, actor: Literal["user", "agent"]) -> bool:
     return actor == "user" or bool(row.learn_from_agents)
 
 
-def _take_back(db: Session, user_id: int, backs: Sequence[_TakeBack]) -> set[tuple[int, str]]:
+def _take_back(
+    db: Session, user_id: int, backs: Sequence[_TakeBack]
+) -> tuple[set[tuple[int, str]], int]:
     """Mark the signals ``backs`` take back undone; the (account, Message-ID) of those a move took
-    back."""
+    back, and how many were taken back."""
     moves = {(b.account_id, b.message_id, b.folder) for b in backs if b.folder is not None}
     marks = {(b.account_id, b.message_id, b.action) for b in backs if b.action is not None}
     undone = update(TriageSignal).where(
         TriageSignal.user_id == user_id, TriageSignal.undone.is_(False)
     )
     moved_back: set[tuple[int, str]] = set()
+    count = 0
     if moves:
         rows = db.execute(
             undone.where(
@@ -163,17 +164,19 @@ def _take_back(db: Session, user_id: int, backs: Sequence[_TakeBack]) -> set[tup
             .values(undone=True)
             .returning(TriageSignal.account_id, TriageSignal.message_id)
         )
-        moved_back = {(account, message) for account, message in rows if message}
+        taken = rows.all()
+        moved_back = {(account, message) for account, message in taken if message}
+        count += len(taken)
     if marks:
-        db.execute(
+        count += db.execute(
             undone.where(
                 tuple_(TriageSignal.account_id, TriageSignal.message_id, TriageSignal.action).in_(
                     marks
                 ),
                 TriageSignal.at > func.now() - MARKS_TAKEN_BACK_WITHIN,
             ).values(undone=True)
-        )
-    return moved_back
+        ).rowcount  # type: ignore[attr-defined]
+    return moved_back, count
 
 
 def _list_ids(db: Session, user_id: int, message_ids: Sequence[str]) -> dict[str, str]:
@@ -200,7 +203,7 @@ def _write(
     """Note ``notes`` and take back what ``backs`` take back; how many were noted."""
     if not _learns(db, user_id, actor):
         return 0
-    moved_back = _take_back(db, user_id, backs)
+    moved_back, taken = _take_back(db, user_id, backs)
     kept = [
         note
         for note in notes
@@ -226,8 +229,18 @@ def _write(
                 for note in kept
             ],
         )
+    if kept or taken:
+        _queue(db, user_id)
     db.commit()
     return len(kept)
+
+
+def _queue(db: Session, user_id: int) -> None:
+    """Queue the user's suggestions to be computed again, with the signals' commit."""
+    # Late: the worker's tasks read the audit trail, which notes signals through this module.
+    from mailroom.worker.tasks import queue_suggest
+
+    queue_suggest(db, user_id)
 
 
 def note(
@@ -236,7 +249,6 @@ def note(
     actor: Literal["user", "agent", "filter"],
     action: str,
     items: Sequence[AuditItem],
-    noted: Noted | None = None,
 ) -> None:
     """The signals of ``items``, which an ``action`` call by ``actor`` wrote. Never raises."""
     if actor == "filter" or action not in LEARNED:
@@ -247,7 +259,7 @@ def note(
     try:
         with sessions() as db:
             try:
-                written = _write(db, user_id, actor, notes, backs)
+                _write(db, user_id, actor, notes, backs)
             except Exception:
                 with contextlib.suppress(Exception):
                     db.rollback()
@@ -262,12 +274,34 @@ def note(
                 "error": type(exc).__name__,
             },
         )
-        return
-    if written and noted is not None:
-        noted(user_id)
 
 
 def forget(db: Session, user_id: int) -> None:
-    """*Forget what was learned*: the user's signals go."""
+    """*Forget what was learned*: the user's signals and open suggestions go; their dismissals
+    stay, as the user's word, and so do the suggestions they accepted."""
     db.execute(delete(TriageSignal).where(TriageSignal.user_id == user_id))
+    db.execute(
+        delete(FilterSuggestion).where(
+            FilterSuggestion.user_id == user_id, FilterSuggestion.status == "open"
+        )
+    )
     db.commit()
+
+
+def nightly(db: Session, now: datetime) -> list[int]:
+    """Forget every user's signals older than the instance's audit retention (the caller
+    commits); the users whose suggestions to compute again: those who learn, with signals or
+    open suggestions."""
+    kept = timedelta(days=instance_settings(db).audit_retention_days)
+    db.execute(delete(TriageSignal).where(TriageSignal.at < now - kept))
+    active = union(
+        select(TriageSignal.user_id),
+        select(FilterSuggestion.user_id).where(FilterSuggestion.status == "open"),
+    ).subquery()
+    return list(
+        db.scalars(
+            select(User.id)
+            .where(User.learn_from_triage.is_(True), User.id.in_(select(active.c.user_id)))
+            .order_by(User.id)
+        )
+    )

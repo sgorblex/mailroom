@@ -29,7 +29,7 @@ from mailroom.models.sends import ScheduledSend
 from mailroom.models.signatures import IdentitySignature
 from mailroom.models.snoozes import Snooze
 from mailroom.models.sso import BlockedSignIn, ExternalIdentity, Intent, SsoLoginState
-from mailroom.models.suggestions import TriageSignal
+from mailroom.models.suggestions import FilterSuggestion, SuggestionDismissal, TriageSignal
 from mailroom.models.user import User, UserSession
 from mailroom.models.vacation import Vacation, VacationReplied
 from mailroom.models.views import SavedView
@@ -46,6 +46,7 @@ __all__ = [
     "Filter",
     "FilterMatchDay",
     "FilterRun",
+    "FilterSuggestion",
     "IdentitySignature",
     "InstanceSetting",
     "Intent",
@@ -69,6 +70,7 @@ __all__ = [
     "SenderViewPreference",
     "Snooze",
     "SsoLoginState",
+    "SuggestionDismissal",
     "TransferLedger",
     "TriageSignal",
     "User",
