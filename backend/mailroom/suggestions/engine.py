@@ -549,11 +549,49 @@ def _health(
     ]
 
 
+def _senders_of(keys: Sequence[dict[str, str]] | Sequence[Key]) -> set[str] | None:
+    """The senders of a suggestion keyed by senders alone, else None."""
+    pairs = [(k.kind, k.value) if isinstance(k, Key) else (k["kind"], k["value"]) for k in keys]
+    if not pairs or any(kind != "from" for kind, _ in pairs):
+        return None
+    return {value for _, value in pairs}
+
+
+def _grown(
+    proposal: Proposal, rows: Iterable[FilterSuggestion], wanted: set[str]
+) -> FilterSuggestion | None:
+    """The open suggestion ``proposal`` continues with other senders (one joined it, or left):
+    the same place, action and filter, a sender in common. It keeps its id, so it is not offered
+    again."""
+    senders = _senders_of(proposal.keys)
+    if senders is None:
+        return None
+    for row in rows:
+        before = _senders_of(row.keys)
+        if (
+            row.status == "open"
+            and row.fingerprint not in wanted
+            and before is not None
+            and before & senders
+            and (row.account_id, row.folder, row.kind, row.action, row.destination, row.filter_id)
+            == (
+                proposal.account_id,
+                proposal.folder,
+                proposal.kind,
+                proposal.action,
+                proposal.destination,
+                proposal.filter_id,
+            )
+        ):
+            return row
+    return None
+
+
 def refresh(db: Session, user_id: int, now: datetime | None = None) -> list[int]:
     """Keep the user's suggestions as ``compute`` finds them now: an open one keeps its id while
-    it qualifies and goes once it does not; an accepted one stays as it is. Announces each new
-    one on ``NOTIFY_CHANNEL`` (``{"user_id", "suggestion"}``) with the commit, and commits; the
-    ids of the new ones."""
+    it qualifies (a sender suggestion too as senders join or leave it) and goes once it does not;
+    an accepted one stays as it is. Announces each new one on ``NOTIFY_CHANNEL``
+    (``{"user_id", "suggestion"}``) with the commit, and commits; the ids of the new ones."""
     proposals = compute(db, user_id, now)
     kept = {
         row.fingerprint: row
@@ -564,8 +602,14 @@ def refresh(db: Session, user_id: int, now: datetime | None = None) -> list[int]
     for proposal in proposals:
         fingerprint = proposal.fingerprint
         row = kept.get(fingerprint)
+        if row is not None and row.fingerprint != fingerprint:
+            row = None  # taken over meanwhile by a suggestion it grew into
         if row is not None and row.status != "open":
             continue
+        if row is None:
+            row = _grown(proposal, kept.values(), wanted)
+            if row is not None:
+                row.fingerprint = fingerprint
         wanted.add(fingerprint)
         fields = {
             "account_id": proposal.account_id,
@@ -592,9 +636,7 @@ def refresh(db: Session, user_id: int, now: datetime | None = None) -> list[int]
                 setattr(row, name, value)
             row.updated_at = func.now()
     gone = [
-        row.id
-        for fingerprint, row in kept.items()
-        if row.status == "open" and fingerprint not in wanted
+        row.id for row in kept.values() if row.status == "open" and row.fingerprint not in wanted
     ]
     if gone:
         db.execute(

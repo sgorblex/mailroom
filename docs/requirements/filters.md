@@ -605,8 +605,9 @@ would: no rule set and no *Run filters* is turned on by it.
   90 days or more); and **review** a filter whose moves the user took back (moved
   the message out of the filter's destination again, within 7 days) 3 times or more in 30 days.
 - **Kept.** The worker computes a user's suggestions again shortly after each new signal (one job
-  per user at a time) and every night; a suggestion keeps its id while it still qualifies, and one
-  that no longer does goes, unless it was accepted. At most 20 are open per user, the best
+  per user at a time) and every night; a suggestion keeps its id while it still qualifies (one of
+  senders also as senders join or leave it, so it is not offered again), and one that no longer
+  does goes, unless it was accepted. At most 20 are open per user, the best
   supported first, besides those about the filters themselves. Each carries its plain-words parts (key, action, destination, counts, first and
   last day), the messages it rests on (at most 20: when, sender, folder and, where the index still
   holds the message, its ref), and how many messages of the folder it would match now, counted
