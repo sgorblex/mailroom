@@ -160,6 +160,7 @@ def test_the_tools_follow_their_groups(planned_group: str) -> None:
         "rule_sets_list",
         "rule_set_get",
         "runs_list",
+        "suggestions_list",
     }
     assert tools_for(()) == []
     every_group = {group.name for group in groups.GROUPS}

@@ -270,6 +270,10 @@ def test_every_tool_naming_an_account_or_a_message_is_tried_above() -> None:
         # tests/test_mcp_views.py, with an app narrowed to one account.
         "views_list",
         "view_messages",
+        # tests/test_mcp_suggestions.py, with a token narrowed to another account.
+        "suggestions_list",
+        "suggestion_accept",
+        "suggestion_dismiss",
     }
     assert {tool.name for tool in TOOLS} == tried | elsewhere
 
