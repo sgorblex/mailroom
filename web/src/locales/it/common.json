@@ -187,7 +187,9 @@
     "filters": "Filtri",
     "activity": "Attività",
     "admin": "Amministrazione",
-    "settings": "Impostazioni"
+    "settings": "Impostazioni",
+    "suggestions_one": "{{count}} suggerimento di filtro",
+    "suggestions_other": "{{count}} suggerimenti di filtro"
   },
   "users": {
     "title": "Utenti",

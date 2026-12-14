@@ -85,9 +85,9 @@ describe('featureRoute', () => {
       await screen.findByRole('heading', { name: 'Not available on this instance' }),
     ).toBeInTheDocument()
     await new Promise((resolve) => setTimeout(resolve, 0))
-    // Only the deploy banner's read of the version, never the consent request.
+    // Only the deploy banner's read of the version and the nav's of the filter suggestions, never the consent request.
     const urls = fetchMock.mock.calls.map(([input]) => String(input))
-    expect(urls.filter((url) => !url.endsWith('/api/v1/version'))).toEqual([])
+    expect(urls.filter((url) => !url.endsWith('/api/v1/version') && !url.endsWith('/api/v1/suggestions'))).toEqual([])
   })
 
   it('asks for the consent request with mcp', async () => {

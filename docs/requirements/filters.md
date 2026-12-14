@@ -531,6 +531,9 @@ picks what it does.
   enabled, an enabled one acting on new mail at once) or a new one, made `automatic` and disabled
   as any new rule set; a search over all accounts asks which. Adding the filter opens its rule
   set; a rule set made when adding the filter then failed is the one the next try adds to.
+  A [suggestion](#suggestions)'s *Create filter* opens `/filters/new?suggestion=<id>` the same
+  way, on a rule set of the suggestion's folder (`folder_path`), and marks it accepted once the
+  filter is added; back goes to the Filters page.
 - **Finding a rule set** <a id="finding-a-rule-set"></a>: a search above the Filters page's
   sections keeps, live, the rule sets in which every word typed occurs, case and accents aside:
   in the name, the account (or *All accounts*), the folder, the trigger in the user's language
@@ -621,7 +624,7 @@ would: no rule set and no *Run filters* is turned on by it.
   existing one, or a new disabled *Automatic* one on the folder), and *add to filter* and *turn
   off* only on a disabled rule set (`rule_set_enabled`).
 - **Dismissing** remembers the suggestion's keys and action, so it is not proposed again;
-  **Never for this sender** remembers the key for every action.
+  **Never for this sender** (*list*, *domain*, *these senders*) remembers the key for every action.
 
 ### Export
 
@@ -746,7 +749,7 @@ Under `/api/v1`, signed-in user's own data only (another user's id is a 404).
 | `GET /suggestions/{id}` | One suggestion, with `folder_path` (its folder split as the account lists it) and a move's folder split the same way in `spec` |
 | `POST /suggestions/{id}/accept` | `{"rule_set_id"?}`: a `new` one's filter added to that rule set (a new disabled *Automatic* one on its folder without it), an `extend` one's senders added to its filter, a `disable` one's filter turned off; answers `{"rule_set_id", "filter_id"}`; `400` `not_acceptable` for a `review` |
 | `POST /suggestions/{id}/accepted` | `{"filter_id"}`: the web's editor added the filter itself; marks the suggestion accepted |
-| `POST /suggestions/{id}/dismiss` | `{"every_action"?}`: dismissed; with `every_action`, *Never for this sender* |
+| `POST /suggestions/{id}/dismiss` | `{"every_action"?}`: dismissed; with `every_action`, *Never for this sender* (or list, domain, senders) |
 | `POST /suggestions/{id}/offered` | Claims the toast's offer, once: `{"claimed"}`, true for the first call only (that browser offers it; another tab does not) |
 | `PUT /auth/me/learning` | `{"learn_from_triage": bool, "learn_from_agents": bool}`, answering the user (`GET /auth/me` has both) |
 | `DELETE /auth/me/learning` | *Forget what was learned* |

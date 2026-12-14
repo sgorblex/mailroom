@@ -45,8 +45,8 @@ export function text(value: unknown): string | undefined {
   return typeof value === 'string' && value !== '' ? value : undefined
 }
 
-/** A positive safe integer, given as one or as its digits: an account's or a saved view's id. */
-function positiveId(value: unknown): number | undefined {
+/** A positive safe integer, given as one or as its digits: an account's, a saved view's or a suggestion's id. */
+export function positiveId(value: unknown): number | undefined {
   const number = typeof value === 'string' && /^[1-9][0-9]*$/.test(value) ? Number(value) : value
   return typeof number === 'number' && Number.isSafeInteger(number) && number > 0 ? number : undefined
 }

@@ -297,7 +297,9 @@
       "newRuleSetDefault": "Inbox",
       "startsOff": "A new rule set starts disabled: try it with a dry run, then enable it.",
       "ruleSetOff": "This rule set is disabled: the filter runs once you enable it.",
-      "actsAtOnce": "This rule set is enabled: the filter acts on new mail as soon as you add it."
+      "actsAtOnce": "This rule set is enabled: the filter acts on new mail as soon as you add it.",
+      "fromSuggestion": "Create a suggested filter",
+      "ruleSetOf": "Add it to a rule set of {{folder}}"
     },
     "scheduleOffer": {
       "text": "None of these filters looks at how old a message is, so this rule set needs no schedule: Automatic runs it as soon as something in the folder concerns it.",
@@ -398,6 +400,63 @@
       "importing": "Importing…",
       "failed": "The filters could not be imported.",
       "noAction": "It does nothing a filter can do."
+    },
+    "suggestions": {
+      "title": "Suggestions",
+      "intro": "Filters proposed from what you did with your mail. Nothing changes until you accept one.",
+      "who": {
+        "list": "the list {{value}}",
+        "domain": "anyone at {{value}}"
+      },
+      "ask": {
+        "move": "Always move mail from {{who}} to {{folder}}?",
+        "trash": "Always delete mail from {{who}}?",
+        "junk": "Always send mail from {{who}} to spam?",
+        "star": "Always star mail from {{who}}?",
+        "handled": "Always mark mail from {{who}} Handled?",
+        "extend": "Add {{who}} to the filter “{{filter}}”?",
+        "disable": "Turn off the filter “{{filter}}”?",
+        "review": "Review the filter “{{filter}}”?"
+      },
+      "grounds": {
+        "move_one": "You moved {{count}} message like this to {{folder}}.",
+        "move_other": "You moved {{count}} messages like this to {{folder}}.",
+        "trash_one": "You deleted {{count}} message like this.",
+        "trash_other": "You deleted {{count}} messages like this.",
+        "junk_one": "You reported {{count}} message like this as spam.",
+        "junk_other": "You reported {{count}} messages like this as spam.",
+        "star_one": "You starred {{count}} message like this.",
+        "star_other": "You starred {{count}} messages like this.",
+        "handled_one": "You marked {{count}} message like this Handled.",
+        "handled_other": "You marked {{count}} messages like this Handled.",
+        "otherwise_one": "{{count}} went otherwise.",
+        "otherwise_other": "{{count}} went otherwise.",
+        "disable": "It has acted on nothing for 90 days.",
+        "review_one": "You took back {{count}} of its moves in the last 30 days.",
+        "review_other": "You took back {{count}} of its moves in the last 30 days."
+      },
+      "between": "Between {{first}} and {{last}}.",
+      "matchingNow_one": "It would match {{count}} message there now.",
+      "matchingNow_other": "It would match {{count}} messages there now.",
+      "evidence_one": "The message it rests on",
+      "evidence_other": "The {{count}} messages it rests on",
+      "create": "Create filter",
+      "extend": "Add to filter",
+      "disable": "Turn off filter",
+      "open": "Open filter",
+      "dismiss": "Dismiss",
+      "dismissLabel": "Dismiss: {{question}}",
+      "never": {
+        "from": "Never for this sender",
+        "senders": "Never for these senders",
+        "list": "Never for this list",
+        "domain": "Never for this domain"
+      },
+      "neverLabel": "{{label}}: {{who}}",
+      "extended": "Added to the filter “{{filter}}”.",
+      "disabled": "The filter “{{filter}}” is off.",
+      "dismissed": "Dismissed: {{question}} It will not be suggested again.",
+      "gone": "This suggestion is not there any more."
     }
   },
   "filterTypes": {

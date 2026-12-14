@@ -20,31 +20,39 @@ import {
 } from '@/api/filters.ts'
 import { ApiRequestError } from '@/api/http.ts'
 import type { SearchQuery } from '@/api/mail.ts'
+import { acceptedSuggestion, getSuggestion } from '@/api/suggestions.ts'
 import type { MailSearch } from '@/mail/route-search.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
 import { usePageTitle } from '@/lib/page-title.ts'
 import { useLoad } from '@/lib/use-load.ts'
 
-import { describeCriterion, isInbox, type Wording } from './describe.ts'
+import { describeCriterion, folderLabel, isInbox, type Wording } from './describe.ts'
 import type { FilterDraftSearch } from './draft-search.ts'
 import { FilterEditor, type FilterStart } from './filter-editor.tsx'
 import { useFolders } from './folders.ts'
 import { filterErrorMessage } from './messages.ts'
 import { readSpec } from './spec.ts'
 import { readVocabulary, VocabularyError, type Vocabulary } from './vocabulary.ts'
-import { useRuleSetsChanged } from './queries.ts'
+import { useRuleSetsChanged, useSuggestionsChanged } from './queries.ts'
 import { FILTERS_NS } from './i18n.ts'
 
 const DRAFT_ACTION = { type: 'no_op' }
 const backClass = 'inline-flex items-center gap-1 self-start text-sm text-muted-foreground hover:text-foreground'
 const INBOX = ['INBOX']
 
-type Source = { kind: 'message'; ref: string; account: AccountId } | { kind: 'search'; query: SearchQuery }
+type Source =
+  | { kind: 'message'; ref: string; account: AccountId }
+  | { kind: 'search'; query: SearchQuery }
+  | { kind: 'suggestion'; id: number }
 
 type Draft =
   | { kind: 'message'; account: AccountId; criteria: Record<string, unknown>[]; name: string }
   | { kind: 'search'; account: AccountId | null; spec: Record<string, unknown>; dropped: string[]; name: string }
+  | { kind: 'suggestion'; account: AccountId; place: string[]; spec: Record<string, unknown>; name: string }
+
+/** A suggestion the editor cannot draft: not a new filter (any more), or its folder gone. */
+class NotDraftable extends Error {}
 
 interface Loaded {
   draft: Draft
@@ -53,6 +61,9 @@ interface Loaded {
 }
 
 function sourceOf(search: FilterDraftSearch): Source | null {
+  if (search.suggestion !== undefined) {
+    return { kind: 'suggestion', id: search.suggestion }
+  }
   if (search.message !== undefined && search.account !== undefined) {
     return { kind: 'message', ref: search.message, account: search.account }
   }
@@ -68,6 +79,14 @@ async function loadDraft(source: Source, signal: AbortSignal): Promise<Draft> {
   if (source.kind === 'message') {
     const draft = await draftFromMessage(source.ref, signal)
     return { kind: 'message', account: source.account, criteria: draft.criteria, name: draft.name }
+  }
+  if (source.kind === 'suggestion') {
+    const suggestion = await getSuggestion(source.id, signal)
+    const { account_id: account, folder_path: place, spec } = suggestion
+    if (suggestion.kind !== 'new' || account === null || place === null || spec === null) {
+      throw new NotDraftable()
+    }
+    return { kind: 'suggestion', account, place, spec, name: suggestion.name }
   }
   const draft = await draftFromSearch(source.query, signal)
   const { query } = source
@@ -89,6 +108,9 @@ function failureMessage(t: TFunction, source: Source, error: unknown): string {
   if (error instanceof VocabularyError) {
     return t('filters.schemaFailed')
   }
+  if (error instanceof NotDraftable || (error instanceof ApiRequestError && error.code === 'suggestion_not_found')) {
+    return t('filters.suggestions.gone')
+  }
   if (error instanceof ApiRequestError && error.code === 'nothing_to_filter') {
     if (source.kind === 'message') {
       return t('filters.draft.nothingInMessage')
@@ -99,7 +121,10 @@ function failureMessage(t: TFunction, source: Source, error: unknown): string {
   return filterErrorMessage(t, error, t('filters.draft.loadFailed'))
 }
 
-/** `/filters/new`: a filter drafted from a message or a search, added to a rule set of its inbox. */
+/**
+ * `/filters/new`: a filter drafted from a message or a search, added to a rule set of its inbox; or
+ * a suggestion's, added to a rule set of its folder.
+ */
 export function FilterDraftRoute(): ReactElement {
   const search = useSearch({ from: '/filters/new' })
   const key = JSON.stringify(search)
@@ -108,10 +133,16 @@ export function FilterDraftRoute(): ReactElement {
   return <FilterDraftScreen key={key} source={source} />
 }
 
-/** The mail screen where the draft came from, to go back to. */
-function mailSearch(source: Source): MailSearch {
+/** The mail screen where a message's or a search's draft came from, to go back to. */
+function mailSearch(source: Exclude<Source, { kind: 'suggestion' }>): MailSearch {
   return source.kind === 'message' ? { account: source.account, message: source.ref } : { view: source.query.view, q: source.query }
 }
+
+const TITLES = {
+  message: 'filters.draft.fromMessage',
+  search: 'filters.draft.fromSearch',
+  suggestion: 'filters.draft.fromSuggestion',
+} as const
 
 export function FilterDraftScreen({ source }: { source: Source | null }): ReactElement {
   const { t } = useTranslation(FILTERS_NS)
@@ -133,12 +164,12 @@ export function FilterDraftScreen({ source }: { source: Source | null }): ReactE
     source === null ? t('filters.draft.loadFailed') : failureMessage(t, source, error),
   )
 
-  const title = source?.kind === 'search' ? t('filters.draft.fromSearch') : t('filters.draft.fromMessage')
+  const title = t(TITLES[source?.kind ?? 'message'])
   usePageTitle(title, t('filters.title'))
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 p-6">
-      {source === null ? (
+      {source === null || source.kind === 'suggestion' ? (
         <Link to="/filters" className={backClass}>
           <ArrowLeft aria-hidden="true" className="size-4" />
           {t('filters.backToList')}
@@ -196,6 +227,7 @@ function DraftEditor({ draft, accounts, vocabulary, source }: Loaded & { source:
     draft.kind === 'message'
       ? { name: draft.name, spec: { criterion: draft.criteria[0] ?? {}, action: DRAFT_ACTION } }
       : { name: draft.name, spec: draft.spec }
+  const place = draft.kind === 'suggestion' ? draft.place : INBOX
 
   return (
     <div className="flex flex-col gap-4">
@@ -255,14 +287,16 @@ function DraftEditor({ draft, accounts, vocabulary, source }: Loaded & { source:
         criterion={draft.kind === 'message' ? draft.criteria[criterionIndex] : undefined}
         vocabulary={vocabulary}
         source={source}
+        place={place}
       />
     </div>
   )
 }
 
 /**
- * The rule set of the account's inbox the filter goes to, a new one or one it has, and the editor,
- * which keeps what the user wrote when the account or the criterion changes.
+ * The rule set of the account's folder `place` (its inbox, but for a suggestion's) the filter goes
+ * to, a new one or one it has, and the editor, which keeps what the user wrote when the account or
+ * the criterion changes. A suggestion's filter, once added, marks it accepted.
  */
 function DraftTarget({
   account,
@@ -271,6 +305,7 @@ function DraftTarget({
   criterion,
   vocabulary,
   source,
+  place,
 }: {
   account: Account
   targets: readonly Account[]
@@ -278,9 +313,12 @@ function DraftTarget({
   criterion: Record<string, unknown> | undefined
   vocabulary: Vocabulary
   source: Source
+  place: string[]
 }): ReactElement {
   const { t } = useTranslation(FILTERS_NS)
   const ruleSetsChanged = useRuleSetsChanged()
+  const suggestionsChanged = useSuggestionsChanged()
+  const inboxPlace = isInbox(place)
   const navigate = useNavigate()
   const folders = useFolders(account.id)
   const keywordsOf = useAccountKeywords()
@@ -297,14 +335,14 @@ function DraftTarget({
     setShownAccount(account.id)
     setChoice(null)
   }
-  const [newName, setNewName] = useState(() => t('filters.draft.newRuleSetDefault'))
+  const [newName, setNewName] = useState(() => (inboxPlace ? t('filters.draft.newRuleSetDefault') : folderLabel(place)))
   const prefix = useId()
 
   // A reload keeps the other account's answer until this one's comes.
   const ready = loaded.kind === 'loaded' && loaded.value.account === account.id
   const inbox = ready
     ? [...loaded.value.ruleSets, ...created].filter(
-        (ruleSet) => ruleSet.account_id === account.id && isInbox(ruleSet.folder),
+        (ruleSet) => ruleSet.account_id === account.id && samePlace(ruleSet.folder, place),
       )
     : []
   const chosen = choice ?? inbox[0]?.id ?? 'new'
@@ -318,7 +356,7 @@ function DraftTarget({
     if (ruleSet === undefined) {
       ruleSet = await addRuleSet(account.id, {
         name: newName.trim(),
-        folder: INBOX,
+        folder: place,
         trigger: 'automatic',
         interval_minutes: null,
         marker: 'none',
@@ -328,8 +366,13 @@ function DraftTarget({
       setCreated((current) => [...current, made])
       setChoice(made.id)
     }
-    await addFilter(ruleSet.id, fields)
+    const added = await addFilter(ruleSet.id, fields)
     ruleSetsChanged()
+    if (source.kind === 'suggestion') {
+      // Added all the same: left open, the suggestion goes once it is computed again (the filter names its key).
+      await acceptedSuggestion(source.id, added.id).catch(() => null)
+      suggestionsChanged()
+    }
     await navigate({ to: '/filters/$ruleSetId', params: { ruleSetId: String(ruleSet.id) } })
   }
 
@@ -343,11 +386,13 @@ function DraftTarget({
       targets={targets}
       save={save}
       onCancel={() => {
-        void navigate({ to: '/mail', search: mailSearch(source) })
+        void (source.kind === 'suggestion' ? navigate({ to: '/filters' }) : navigate({ to: '/mail', search: mailSearch(source) }))
       }}
     >
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1 text-sm font-medium">{t('filters.draft.ruleSet')}</legend>
+        <legend className="mb-1 text-sm font-medium">
+          {inboxPlace ? t('filters.draft.ruleSet') : t('filters.draft.ruleSetOf', { folder: folderLabel(place) })}
+        </legend>
         {loaded.kind === 'failed' ? (
           <div className="flex flex-col items-start gap-3">
             <p role="alert" className="text-sm">
@@ -419,4 +464,9 @@ function DraftTarget({
       </fieldset>
     </FilterEditor>
   )
+}
+
+/** Whether a rule set's folder is `place`: INBOX in any case, any other as listed. */
+function samePlace(folder: readonly string[], place: readonly string[]): boolean {
+  return isInbox(place) ? isInbox(folder) : folder.length === place.length && folder.every((segment, index) => segment === place[index])
 }
