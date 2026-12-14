@@ -57,6 +57,23 @@ def test_retriable(stage, code, read_only, expected) -> None:
     assert retriable(stage, code, read_only) is expected
 
 
+@pytest.mark.parametrize(
+    ("stage", "read_only", "quiet", "expected"),
+    [
+        ("lock", False, True, True),
+        ("fn", True, True, True),
+        # A write left unanswered may have happened; without `quiet`, a timeout ends the call.
+        ("fn", False, True, False),
+        ("fn", True, False, False),
+        ("lock", False, False, False),
+    ],
+)
+def test_a_timeout_is_retried_as_a_lost_connection_only_with_quiet(
+    stage, read_only, quiet, expected
+) -> None:
+    assert retriable(stage, "timeout", read_only, quiet=quiet) is expected
+
+
 def test_folder_roles_and_order() -> None:
     listing = [
         ((b"\\HasNoChildren",), b"/", "Projects"),
@@ -472,6 +489,78 @@ def test_a_connection_gone_silent_is_replaced_not_waited_on(
             assert mail.with_connection(1, lambda client: client is not silent)
         assert time.monotonic() - started < 5
     assert _client_of(mail) is not silent
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("read", ["folders", "mailbox"])
+def test_a_read_left_unanswered_runs_again_on_a_new_connection(
+    imap_server, connections, monkeypatch, read
+) -> None:
+    """The server answers the connection's earlier commands, then not this one: a read waits
+    `quiet`, not `read`, and runs once more on a connection of its own."""
+    import time
+
+    user = imap_server.unique_user("unanswered")
+    mail = connections(test_account(1, user, imap_server), timeouts=Timeouts(quiet=0.3, read=8))
+    first = _client_of(mail)
+    protocol = first._imap  # noqa: SLF001
+    nowhere, peer = socket.socketpair()
+    with nowhere, peer:
+        monkeypatch.setattr(protocol, "readline", lambda: _read_nothing(first, nowhere))
+        started = time.monotonic()
+        if read == "folders":
+            assert mail.folders(1)
+        else:
+            assert _client_of(mail) is not first
+        assert time.monotonic() - started < 3
+    assert _client_of(mail) is not first
+
+
+@pytest.mark.integration
+def test_a_write_left_unanswered_is_never_repeated(imap_server, connections, monkeypatch) -> None:
+    user = imap_server.unique_user("unanswered_write")
+    mail = connections(test_account(1, user, imap_server), timeouts=Timeouts(quiet=0.2, read=0.6))
+    calls = []
+
+    def write(ctx: MailboxContext) -> None:
+        calls.append(ctx.client)
+        nowhere, peer = socket.socketpair()
+        with nowhere, peer:
+            monkeypatch.setattr(
+                ctx.client._imap,  # noqa: SLF001
+                "readline",
+                lambda: _read_nothing(ctx.client, nowhere),
+            )
+            # Bounded by `read`, a write's own, not `quiet`.
+            assert ctx.client.socket().gettimeout() == 0.6
+            ctx.client.noop()
+
+    with pytest.raises(MailError) as caught:
+        mail.with_mailbox(1, "INBOX", False, write)
+    assert (caught.value.code, len(calls)) == ("timeout", 1)
+
+
+def test_an_opening_left_unanswered_is_tried_once_more_within_quiet(opened) -> None:
+    import time
+
+    from mailroom_core.testing import unverified_context
+
+    with socket.create_server(("127.0.0.1", 0)) as silent:
+        server = ImapTestServer("127.0.0.1", silent.getsockname()[1])
+        mail = MailConnections(
+            {1: test_account(1, "someone", server)}.get,
+            lambda _id: "pass",
+            ssl_context=unverified_context(),
+            timeouts=Timeouts(quiet=0.3),
+        )
+        opened.append(mail)
+        started = time.monotonic()
+        with pytest.raises(MailError) as caught:
+            mail.folders(1)
+        elapsed = time.monotonic() - started
+        assert caught.value.code == "timeout"
+        # Two openings, each bounded by `quiet` rather than the 15 s connect one.
+        assert 0.5 < elapsed < 2
 
 
 @pytest.mark.integration

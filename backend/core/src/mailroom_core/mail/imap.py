@@ -88,7 +88,14 @@ class Timeouts:
     NAT dropped silently would otherwise hang the next command for `read`), the bound on
     each connect and reply of a `reachability` probe, and how long a connection may sit unused
     before it has to answer a NOOP within `check` to be reused (one gone silent sooner than
-    `idle` is replaced after `check`, not waited on for `read`)."""
+    `idle` is replaced after `check`, not waited on for `read`).
+
+    `quiet`, when set, is how long a command that changes nothing (a read-only call, a folder
+    list, the replies that open a connection) waits on a server gone silent instead of `read`:
+    the attempt then fails with `timeout` and runs once more on a newly opened connection, as
+    for a connection found dead. A server sometimes leaves one connection's command unanswered
+    while its others answer; `read` still bounds every reply of a call that writes, which is
+    never repeated."""
 
     connect: float = 15.0
     read: float = 300.0
@@ -97,6 +104,7 @@ class Timeouts:
     probe: float = 10.0
     unused: float = 30.0
     check: float = 5.0
+    quiet: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -213,18 +221,20 @@ class Folder:
 type Stage = Literal["lock", "fn"]
 
 
-def retriable(stage: Stage, code: MailErrorCode, read_only: bool) -> bool:
+def retriable(stage: Stage, code: MailErrorCode, read_only: bool, *, quiet: bool = False) -> bool:
     """Whether a failed attempt may run again on a fresh connection, by the stage it failed in
     (`lock`: selecting the folder, or readying a connection, before `fn` started).
 
     Selecting a folder changes nothing, so a lost connection before `fn` always qualifies. A
     read-only `fn` is idempotent, so it also retries on a server error: a folder deleted by
     another client makes Dovecot answer NO, or drop the connection. A write that may have started
-    is never repeated.
+    is never repeated. With `quiet` (`Timeouts.quiet` set), a `timeout` counts as a lost
+    connection: the server left that one connection's command unanswered.
     """
-    if stage == "lock" and code == "unreachable":
+    lost = code == "unreachable" or (quiet and code == "timeout")
+    if stage == "lock" and lost:
         return True
-    return read_only and code in ("unreachable", "server_error")
+    return read_only and (lost or code == "server_error")
 
 
 class _AttemptFailedError(Exception):
@@ -679,6 +689,24 @@ class MailConnections:
                 else:
                     _log_out(stale)
 
+    def _ready(self, account_id: int, state: _Account, slot: _Slot, *, quiet: bool) -> IMAPClient:
+        """The slot's connection (`_client`), opened within `Timeouts.quiet` when set (opening
+        changes nothing, so an opening left unanswered is tried once more), its replies then
+        bounded by `quiet` for a call that changes nothing, else by `Timeouts.read`."""
+        silence = self._timeouts.quiet
+        try:
+            client = self._client(account_id, state, slot, read=silence)
+        except MailError as error:
+            # The login went unanswered: once more, on a connection of its own.
+            if error.code != "timeout" or silence is None or slot.interrupted:
+                raise
+            client = self._client(account_id, state, slot, read=silence)
+        with suppress(Exception):  # a dead socket fails the next command, as it should
+            client.socket().settimeout(
+                silence if quiet and silence is not None else self._timeouts.read
+            )
+        return client
+
     def _client(
         self, account_id: int, state: _Account, slot: _Slot, *, read: float | None = None
     ) -> IMAPClient:
@@ -780,7 +808,7 @@ class MailConnections:
         reusable = read_only and not reselect
         examining = path if reusable and not fresh else None
         with self._slot(account_id, fresh=fresh, wait=wait, examining=examining) as (state, slot):
-            client = self._client(account_id, state, slot)
+            client = self._ready(account_id, state, slot, quiet=read_only)
             epoch = state.folders_epoch
             current = slot.folders_epoch == epoch
             kept, slot.examined = slot.examined, None
@@ -836,7 +864,7 @@ class MailConnections:
         with self._slot(account_id, fresh=fresh) as (state, slot):
             slot.examined = None
             reused = slot.client is not None
-            client = self._client(account_id, state, slot)
+            client = self._ready(account_id, state, slot, quiet=False)
             try:
                 client = self._unselected(account_id, state, slot, client, reused=reused)
             except Exception as error:
@@ -884,7 +912,7 @@ class MailConnections:
         retry = (
             not slot.interrupted
             and (isinstance(error, MailError) or is_connection_error(error))
-            and retriable(stage, mapped.code, read_only)
+            and retriable(stage, mapped.code, read_only, quiet=self._timeouts.quiet is not None)
         )
         if retry:
             # Dropped while this attempt still holds the slot, so no other caller starts on it.
@@ -913,12 +941,15 @@ class MailConnections:
         (imapflow notices a closed socket before use, imaplib only on it)."""
         for last in (False, True):
             with self._slot(account_id, fresh=last, wait=wait) as (state, slot):
-                client = self._client(account_id, state, slot)
+                client = self._ready(account_id, state, slot, quiet=True)
                 try:
                     return fn(client)
                 except Exception as error:
                     mapped = self._mapped(account_id, state, slot, error)
-                    if last or mapped.code != "unreachable" or slot.interrupted:
+                    lost = mapped.code == "unreachable" or (
+                        mapped.code == "timeout" and self._timeouts.quiet is not None
+                    )
+                    if last or not lost or slot.interrupted:
                         raise mapped from None
                 except BaseException:
                     self._discard(slot)
