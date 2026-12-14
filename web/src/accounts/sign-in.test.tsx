@@ -3,7 +3,9 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { goTo } from '@/accounts/sign-in.ts'
-import { renderSettings } from '@/test/settings-app.tsx'
+import { renderSettings, loadSettingsCode } from '@/test/settings-app.tsx'
+
+await loadSettingsCode()
 
 vi.mock('@/accounts/sign-in.ts', async (original) => ({
   ...(await original<typeof import('@/accounts/sign-in.ts')>()),

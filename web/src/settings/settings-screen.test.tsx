@@ -4,7 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { expectNoAxeViolations } from '@/test/axe.ts'
 import { openRow } from '@/test/setting-rows.ts'
-import { ALICE, renderSettings } from '@/test/settings-app.tsx'
+import { ALICE, renderSettings, loadSettingsCode } from '@/test/settings-app.tsx'
+
+await loadSettingsCode()
 const CURRENT = 'correct horse battery staple'
 const NEXT = 'a brand new passphrase'
 

@@ -4,7 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Feature } from '@/api/auth.ts'
 import { expectNoAxeViolations } from '@/test/axe.ts'
-import { renderSettings } from '@/test/settings-app.tsx'
+import { renderSettings, loadSettingsCode } from '@/test/settings-app.tsx'
+
+await loadSettingsCode()
 
 const ACCOUNTS = [
   { id: 1, name: 'work' },
