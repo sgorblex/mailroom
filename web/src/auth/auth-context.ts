@@ -1,6 +1,6 @@
 import { createContext, useContext, useMemo } from 'react'
 
-import { DEFAULT_APPEARANCE, type Appearance, type Feature, type NotificationAction, type User } from '@/api/auth.ts'
+import { DEFAULT_APPEARANCE, type Appearance, type Feature, type Learning, type NotificationAction, type User } from '@/api/auth.ts'
 import { ALL_INBOXES, isBuiltInView, type BuiltInView } from '@/api/mail.ts'
 import { writableTimeZone } from '@/lib/time-zone.ts'
 
@@ -33,6 +33,8 @@ export type AuthContextValue = AuthState & {
   changeUndoSend: (seconds: number) => Promise<void>
   /** Saves the buttons a new-mail notification offers, in order; rejects with the API error. */
   changeNotificationActions: (actions: readonly NotificationAction[]) => Promise<void>
+  /** Saves what filter suggestions learn from; rejects with the API error. */
+  changeLearning: (learning: Learning) => Promise<void>
   /** Saves some of the appearance choices, kept over the others; rejects with the API error. */
   changeAppearance: (change: Partial<Appearance>) => Promise<void>
   /** Ask the API again, after it could not be reached. */

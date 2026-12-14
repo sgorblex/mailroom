@@ -11,7 +11,7 @@ import { AuthContext, useAppearance } from '@/auth/auth-context.ts'
 import { folderLabel } from '@/filters/describe.ts'
 import { ADMIN_TABS } from '@/admin/tabs.ts'
 import { navPages } from '@/auth/nav-pages.ts'
-import { ruleSetsQuery } from '@/filters/queries.ts'
+import { ruleSetsQuery, useSuggestionCount } from '@/filters/queries.ts'
 import { ACCOUNTS_KEY } from '@/mail/queries.ts'
 import { offeredCategories, offeredSections, sectionTitle, type SettingsSection } from '@/settings/registry.ts'
 import { placeWhere, sectionPlaces, useAvailableSections, useOpenPlace } from '@/settings/settings-search.ts'
@@ -30,7 +30,7 @@ const LOOK_CHOICES = [
 /**
  * The entries of every page: the app's pages (Admin's tabs to an admin), the settings' categories and their sections (an
  * account section once per account), each rule set by name, account, folder and trigger where the
- * instance runs filters, the look's choices other than the current ones, and Sign out. A choice
+ * instance runs filters (and *Review filter suggestions* while some are open), the look's choices other than the current ones, and Sign out. A choice
  * the server refuses goes to `onFailure`.
  */
 export function useAppPaletteItems(signOut: SignOutEntry | undefined, onFailure: (message: string) => void): PaletteItem[] {
@@ -147,10 +147,27 @@ export function useAppPaletteItems(signOut: SignOutEntry | undefined, onFailure:
           ),
       )
 
+  const suggestionCount = useSuggestionCount(filters)
+  const suggestions: PaletteItem[] =
+    suggestionCount === 0
+      ? []
+      : [
+          {
+            id: 'filterSuggestions',
+            group: 'pages',
+            label: t('palette.suggestions'),
+            detail: t('nav.suggestions', { count: suggestionCount }),
+            keywords: t('palette.suggestionsKeywords'),
+            run: () => {
+              void navigate({ to: '/filters', hash: 'filter-suggestions' })
+            },
+          },
+        ]
+
   const account: PaletteItem[] =
     signOut === undefined
       ? []
       : [{ id: 'signOut', group: 'account', label: t('auth.signOut'), disabledReason: signOut.disabledReason, run: signOut.run }]
   // The sections last: many, they give way to the rest where both match as well.
-  return [...pages, ...adminTabs, ...categories, ...ruleSetItems, ...look, ...account, ...sections]
+  return [...pages, ...suggestions, ...adminTabs, ...categories, ...ruleSetItems, ...look, ...account, ...sections]
 }

@@ -199,8 +199,9 @@ export function stubFiltersApi(state: FakeState): Mock {
         return Promise.resolve(json(200, found))
       }
       if (step === 'offered') {
+        const claimed = found['offered'] !== true
         found['offered'] = true
-        return Promise.resolve(new Response(null, { status: 204 }))
+        return Promise.resolve(json(200, { claimed }))
       }
       state.suggestions = state.suggestions?.filter((item) => item !== found)
       if (step === 'accept') {

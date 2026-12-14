@@ -1059,5 +1059,23 @@
         "has_attachment": "Senza allegati"
       }
     }
+  },
+  "suggestionOffer": {
+    "who": {
+      "list": "la lista {{value}}",
+      "domain": "chiunque su {{value}}"
+    },
+    "ask": {
+      "move": "Spostare sempre la posta di {{who}} in {{folder}}?",
+      "trash": "Eliminare sempre la posta di {{who}}?",
+      "junk": "Mandare sempre la posta di {{who}} nello spam?",
+      "star": "Aggiungere sempre a Speciali la posta di {{who}}?",
+      "handled": "Segnare sempre come Gestita la posta di {{who}}?",
+      "extend": "Aggiungere {{who}} al filtro «{{filter}}»?",
+      "disable": "Disattivare il filtro «{{filter}}»?",
+      "review": "Rivedere il filtro «{{filter}}»?"
+    },
+    "create": "Crea filtro",
+    "review": "Rivedi"
   }
 }

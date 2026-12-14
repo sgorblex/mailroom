@@ -28,6 +28,7 @@ export function SignedIn({ user, features, children }: { user: User; features: R
         },
         changeUndoSend: reject,
         changeNotificationActions: reject,
+        changeLearning: reject,
         changeAppearance: async (change) => {
           setShown(await changeAppearance(change))
         },

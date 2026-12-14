@@ -137,6 +137,7 @@ const keywords = (id: string): SectionBase['keywords'] => `settings.sections.${i
 /** Every section of the settings, in page order. */
 export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   { id: 'time-zone', category: 'general', scope: 'user', keywords: keywords('time-zone'), node: from(general, 'TimeZone') },
+  { id: 'suggestions', category: 'general', scope: 'user', feature: ['filters'], keywords: keywords('suggestions'), node: from(general, 'Learning') },
   { id: 'appearance', category: 'appearance', scope: 'user', keywords: keywords('appearance'), node: from(appearance, 'Appearance') },
   { id: 'mark-read', category: 'reading', scope: 'user', feature: MAIL, keywords: keywords('mark-read'), node: from(reading, 'MarkRead') },
   { id: 'conversations', category: 'reading', scope: 'user', feature: MAIL, keywords: keywords('conversations'), node: from(reading, 'Conversations') },
