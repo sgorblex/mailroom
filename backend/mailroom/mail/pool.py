@@ -51,9 +51,17 @@ logger = logging.getLogger(__name__)
 IDLE_SECONDS: Final = 300.0
 DEADLINE_SECONDS: Final = 30.0
 GATE_SECONDS: Final = 10.0
-TIMEOUTS: Final = Timeouts(connect=10.0, read=DEADLINE_SECONDS, lock=GATE_SECONDS)
-"""A reply slower than the deadline drops its connection; a call waits 10 s at most for one of
-the account's connections (then ``busy``)."""
+QUIET_SECONDS: Final = 20.0
+"""How long a call that changes nothing waits on a silent server before it tries once more on a
+new connection: Gmail sometimes leaves one connection's command unanswered while its others
+answer, and waiting the whole deadline left no time to try again. Its own slow answers (a search
+of a large folder) take under 20 s; a retry then has the rest of the deadline."""
+TIMEOUTS: Final = Timeouts(
+    connect=10.0, read=DEADLINE_SECONDS, lock=GATE_SECONDS, quiet=QUIET_SECONDS
+)
+"""A reply slower than the deadline drops its connection (one to a call that changes nothing,
+slower than ``QUIET_SECONDS``); a call waits 10 s at most for one of the account's connections
+(then ``busy``)."""
 CONNECTIONS_PER_ACCOUNT: Final = 2
 """The web opens a message list, a message and its HTML view at once."""
 USER_CALLS: Final = 4
