@@ -15,6 +15,7 @@ import { setShownPlace } from '@/push/service-worker.ts'
 import { DesktopNotifications } from './desktop-notifications.tsx'
 import { LiveUpdatesContext, type LiveStatus, type LiveUpdates, type Viewing } from './live-context.ts'
 import { liveCountReach } from './live-counts.ts'
+import { refreshLive } from './live-refresh.ts'
 import { ALL_FOLDERS_KEY, ALL_MESSAGES_KEY, foldersKey, INDEX_KEY, indexStatusKey } from './queries.ts'
 import { isSameFolder } from './triage-context.ts'
 
@@ -32,7 +33,7 @@ function applyEvent(queryClient: QueryClient, event: LiveEvent): void {
     }
     if (reach.kind === 'account') {
       // On Gmail INBOX and the labels read from All Mail: their counts are not in the event.
-      void queryClient.invalidateQueries({ queryKey: foldersKey(event.account) })
+      refreshLive(queryClient, foldersKey(event.account))
       return
     }
     queryClient.setQueryData<MailFolder[]>(

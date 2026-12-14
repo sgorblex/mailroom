@@ -427,6 +427,57 @@ describe('live updates', () => {
     expect(within(folders).getByRole('treeitem', { name: 'Inbox, 1 unread' })).toBeInTheDocument()
   })
 
+  it("reads a Gmail account's folders once more for a burst of All Mail changes, never cutting a read short", async () => {
+    stubEventSource()
+    let gate: Promise<void> | undefined
+    let release = (): void => undefined
+    const fake = state({
+      folders: {
+        [WORK]: [
+          { path: 'INBOX', role: 'inbox', unread: 0, total: 30 },
+          { path: '[Gmail]/All Mail', role: 'all', unread: 0, total: 40 },
+        ],
+        [HOME]: [{ path: 'INBOX', role: 'inbox', unread: 0, total: 0 }],
+      },
+      hold: (request) => (request === 'GET /api/v1/mail/accounts/1/folders' ? gate : undefined),
+    })
+    const fetchMock = stubMailApi(fake)
+    renderMailApp('/mail')
+    const source = await opened()
+    await screen.findByRole('tree', { name: 'Folders of work' })
+    await waitFor(() => {
+      expect(queriesTo(fetchMock, '/api/v1/mail/accounts/1/folders').length).toBeGreaterThan(0)
+    })
+    const reads = queriesTo(fetchMock, '/api/v1/mail/accounts/1/folders').length
+    gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const aborted = (): number =>
+      fetchMock.mock.calls.filter(
+        ([path, init]) =>
+          new URL(path as string, 'http://mailroom.test').pathname === '/api/v1/mail/accounts/1/folders' &&
+          (init as RequestInit | undefined)?.signal?.aborted === true,
+      ).length
+
+    for (const total of [41, 42, 43]) {
+      send(source, 'folder_changed', { account: WORK, folder: '[Gmail]/All Mail', unread: 0, total })
+    }
+    await waitFor(() => {
+      expect(queriesTo(fetchMock, '/api/v1/mail/accounts/1/folders')).toHaveLength(reads + 1)
+    })
+    gate = undefined
+    act(() => {
+      release()
+    })
+    // The changes that came while it ran ask for one more read, not one each.
+    await waitFor(() => {
+      expect(queriesTo(fetchMock, '/api/v1/mail/accounts/1/folders')).toHaveLength(reads + 2)
+    })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(queriesTo(fetchMock, '/api/v1/mail/accounts/1/folders')).toHaveLength(reads + 2)
+    expect(aborted()).toBe(0)
+  })
+
   it('ignores an event whose data is not what its type says', async () => {
     stubEventSource()
     stubMailApi(state())
