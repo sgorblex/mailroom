@@ -8,7 +8,8 @@ over those plus the ones that disagree (its signals taken back, the key's messag
 treated otherwise, and the key's mail of the folder still there, or still unmarked, a day after
 it came). The narrowest key wins; a filter of the folder already naming the key, and a key the
 user dismissed, leave it out. Senders of one folder and action are merged into one
-``from_is_any``, or into a filter that already does that action on such a list.
+``from_is_any``, or into a filter that already does that action on such a list. Beside them, the
+suggestions about the filters themselves (``health``).
 """
 
 from __future__ import annotations
@@ -38,6 +39,7 @@ from mailroom.models import (
     SuggestionDismissal,
     TriageSignal,
 )
+from mailroom.suggestions import health
 from mailroom_core.mail import STAR
 
 if TYPE_CHECKING:
@@ -115,19 +117,20 @@ class _Group:
 class Proposal:
     """A suggestion as computed, before it is kept (``refresh``)."""
 
-    account_id: int
+    account_id: int | None
+    """None: about a filter of a rule set for all accounts."""
     folder: str
-    kind: Literal["new", "extend"]
+    kind: Literal["new", "extend", "disable", "review"]
     keys: list[Key]
     action: str
     destination: str | None
-    spec: dict[str, Any]
+    spec: dict[str, Any] | None
     agree: int
     disagree: int
     evidence: list[dict[str, Any]]
     matching_now: int
-    first_at: datetime
-    last_at: datetime
+    first_at: datetime | None
+    last_at: datetime | None
     filter_id: int | None = None
 
     @property
@@ -379,11 +382,12 @@ def _narrowest(groups: Iterable[_Group]) -> list[_Group]:
 
 
 def _evidence(groups: Sequence[_Group]) -> list[dict[str, Any]]:
-    signals = sorted(
-        (signal for group in groups for signal in group.agree.values()),
-        key=lambda s: s.at,
-        reverse=True,
-    )
+    return _listed(signal for group in groups for signal in group.agree.values())
+
+
+def _listed(signals: Iterable[TriageSignal]) -> list[dict[str, Any]]:
+    """The signals as a suggestion's evidence: newest first, each once, ``MAX_EVIDENCE``."""
+    signals = sorted(signals, key=lambda s: s.at, reverse=True)
     seen: set[int] = set()
     found: list[dict[str, Any]] = []
     for signal in signals:
@@ -462,7 +466,8 @@ def _same_action(existing: object, proposed: dict[str, Any], destination: str | 
 
 
 def compute(db: Session, user_id: int, now: datetime | None = None) -> list[Proposal]:
-    """The user's proposals now, best supported first, ``MAX_OPEN`` at most."""
+    """The user's proposals now, best supported first, ``MAX_OPEN`` at most, then those about
+    filters (filter health)."""
     now = now or datetime.now(UTC)
     signals = db.scalars(
         select(TriageSignal).where(
@@ -500,8 +505,48 @@ def compute(db: Session, user_id: int, now: datetime | None = None) -> list[Prop
         made = _proposal(db, user_id, senders, on_folder)
         if made is not None:
             proposals.append(made)
-    proposals.sort(key=lambda p: (-p.agree, -p.last_at.timestamp(), p.fingerprint))
-    return proposals[:MAX_OPEN]
+    proposals.sort(key=lambda p: (-p.agree, -_timestamp(p.last_at), p.fingerprint))
+    # About the filters themselves, few and unranked by agreement: past the cap, never cut by it.
+    return proposals[:MAX_OPEN] + _health(db, user_id, signals, dismissals, now)
+
+
+def _timestamp(at: datetime | None) -> float:
+    return at.timestamp() if at is not None else 0
+
+
+def _health(
+    db: Session,
+    user_id: int,
+    signals: Sequence[TriageSignal],
+    dismissals: Sequence[SuggestionDismissal],
+    now: datetime,
+) -> list[Proposal]:
+    """The filter health suggestions (``health``) the user did not dismiss."""
+    filters = health.live_filters(db, user_id)
+    found = [
+        *health.unused(db, user_id, filters, now),
+        *health.taken_back(db, user_id, filters, signals, now - WINDOW),
+    ]
+    return [
+        Proposal(
+            account_id=each.filter.account_id,
+            folder=each.filter.place,
+            kind="disable" if each.kind == "disable" else "review",
+            keys=[],
+            action=each.kind,
+            destination=None,
+            spec=None,
+            agree=len(each.signals),
+            disagree=0,
+            evidence=_listed(each.signals),
+            matching_now=0,
+            first_at=min((s.at for s in each.signals), default=None),
+            last_at=max((s.at for s in each.signals), default=None),
+            filter_id=each.filter.id,
+        )
+        for each in found
+        if not health.dismissed(each, dismissals)
+    ]
 
 
 def refresh(db: Session, user_id: int, now: datetime | None = None) -> list[int]:
@@ -549,7 +594,7 @@ def refresh(db: Session, user_id: int, now: datetime | None = None) -> list[int]
     gone = [
         row.id
         for fingerprint, row in kept.items()
-        if row.status == "open" and row.kind in ("new", "extend") and fingerprint not in wanted
+        if row.status == "open" and fingerprint not in wanted
     ]
     if gone:
         db.execute(

@@ -298,7 +298,7 @@ the index and live updates; tier 3 items arrive one at a time.
 
 ## Filter suggestions (learning)
 
-**Maturity: Planned** — milestone K ([`requirements/filters.md`](requirements/filters.md#suggestions)).
+**Maturity: Done** — as specified in [`requirements/filters.md`](requirements/filters.md#suggestions) (milestone K).
 
 - Observes each user's own triage (moves, archive, trash, reports of spam, the star and Handled;
   an agent's only when they allow it) and proposes **filters** that would have done the same: the

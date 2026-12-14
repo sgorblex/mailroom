@@ -4,7 +4,7 @@
 
 Mail for a few people, each kept separate, on one instance they run themselves: a **web mail
 client** over each user's IMAP/SMTP accounts, a **filters UI** for the rules that sort that mail on the server, its **own MCP
-server** that lets Claude work with it, and — later — **suggestions** for new filters learned from
+server** that lets Claude work with it, and **suggestions** for new filters learned from
 how each user files mail by hand. The filters UI comes first; the client follows.
 
 ## Audience

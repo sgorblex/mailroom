@@ -601,12 +601,13 @@ would: no rule set and no *Run filters* is turned on by it.
   `from_is_any` list, the suggestion is to **add them to that filter** instead.
 - **Filter health.** Suggestions about the filters themselves: **turn off** an enabled filter of
   an enabled rule set that is 90 days old or more (since its last edit) and acted on nothing in
-  real runs over the last 90 days; and **review** a filter whose moves the user took back (moved
+  real runs over the last 90 days, while its rule set did run (only where the audit trail is kept
+  90 days or more); and **review** a filter whose moves the user took back (moved
   the message out of the filter's destination again, within 7 days) 3 times or more in 30 days.
 - **Kept.** The worker computes a user's suggestions again shortly after each new signal (one job
   per user at a time) and every night; a suggestion keeps its id while it still qualifies, and one
   that no longer does goes, unless it was accepted. At most 20 are open per user, the best
-  supported first. Each carries its plain-words parts (key, action, destination, counts, first and
+  supported first, besides those about the filters themselves. Each carries its plain-words parts (key, action, destination, counts, first and
   last day), the messages it rests on (at most 20: when, sender, folder and, where the index still
   holds the message, its ref), and how many messages of the folder it would match now, counted
   on the mail index.

@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING, Final, Literal
 from sqlalchemy import delete, func, insert, select, tuple_, union, update
 
 from mailroom.config.instance_settings import instance_settings
-from mailroom.models import FilterSuggestion, MailIndexMessage, TriageSignal, User
+from mailroom.models import FilterSuggestion, MailIndexMessage, RuleSet, TriageSignal, User
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
@@ -290,13 +290,14 @@ def forget(db: Session, user_id: int) -> None:
 
 def nightly(db: Session, now: datetime) -> list[int]:
     """Forget every user's signals older than the instance's audit retention (the caller
-    commits); the users whose suggestions to compute again: those who learn, with signals or
-    open suggestions."""
+    commits); the users whose suggestions to compute again: those who learn, with signals, open
+    suggestions or an enabled rule set (whose filters' health is looked at)."""
     kept = timedelta(days=instance_settings(db).audit_retention_days)
     db.execute(delete(TriageSignal).where(TriageSignal.at < now - kept))
     active = union(
         select(TriageSignal.user_id),
         select(FilterSuggestion.user_id).where(FilterSuggestion.status == "open"),
+        select(RuleSet.user_id).where(RuleSet.enabled.is_(True), RuleSet.kind == "user"),
     ).subquery()
     return list(
         db.scalars(

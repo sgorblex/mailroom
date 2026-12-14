@@ -290,3 +290,61 @@ def test_extending_a_filter_that_now_does_something_else_is_refused(
 
     assert response.status_code == 409
     assert response.json()["detail"]["code"] == "filter_changed"
+
+
+def test_accepting_a_disable_suggestion_turns_its_filter_off(
+    user_client: TestClient, db_session: Session, user: User, proposed: tuple[int, int]
+) -> None:
+    account, made = proposed
+    added = user_client.post(f"/api/v1/suggestions/{made}/accept", json={}).json()["filter_id"]
+    unused = FilterSuggestion(
+        user_id=user.id,
+        account_id=account,
+        folder="INBOX",
+        kind="disable",
+        filter_id=added,
+        keys=[],
+        action="disable",
+        fingerprint=f"disable:{added}",
+        agree=0,
+        disagree=0,
+        evidence=[],
+    )
+    db_session.add(unused)
+    db_session.commit()
+
+    response = user_client.post(f"/api/v1/suggestions/{unused.id}/accept", json={})
+
+    assert response.status_code == 200, response.json()
+    assert response.json()["filter_id"] == added
+    db_session.expire_all()
+    turned_off = db_session.get(Filter, added)
+    assert turned_off is not None
+    assert turned_off.enabled is False
+
+
+def test_a_review_suggestion_cannot_be_accepted(
+    user_client: TestClient, db_session: Session, user: User, proposed: tuple[int, int]
+) -> None:
+    account, made = proposed
+    added = user_client.post(f"/api/v1/suggestions/{made}/accept", json={}).json()["filter_id"]
+    review = FilterSuggestion(
+        user_id=user.id,
+        account_id=account,
+        folder="INBOX",
+        kind="review",
+        filter_id=added,
+        keys=[],
+        action="review",
+        fingerprint=f"review:{added}",
+        agree=3,
+        disagree=0,
+        evidence=[],
+    )
+    db_session.add(review)
+    db_session.commit()
+
+    response = user_client.post(f"/api/v1/suggestions/{review.id}/accept", json={})
+
+    assert response.status_code == 400
+    assert response.json()["detail"]["code"] == "not_acceptable"
