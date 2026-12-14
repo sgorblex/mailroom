@@ -40,6 +40,7 @@ import { MAIL_NS } from './i18n.ts'
 import { indexScope, scopeReads } from './index-progress.ts'
 import { IndexingNotice } from './indexing-notice.tsx'
 import { useLiveEvents, useLiveStatus, useLiveViewedFolders, useLiveViewing, VIEWED_FOLDERS } from './live-context.ts'
+import { refreshLive } from './live-refresh.ts'
 import { ListPane } from './list-pane.tsx'
 import { MailHeader } from './mail-header.tsx'
 import { MessageList } from './message-list.tsx'
@@ -864,7 +865,7 @@ const Listing = memo(function Listing({
     const allMail = roleFolder(loadedFolders(folders[event.account]), 'all')
     const isAllMail = allMail !== undefined && isSameFolder(allMail.path, event.folder)
     if (scopes.some((each) => scopeReads(each, event.account, event.folder, isAllMail))) {
-      void queryClient.invalidateQueries({ queryKey: messagesKey(key, null) })
+      refreshLive(queryClient, messagesKey(key, null))
     }
   })
   return (
@@ -950,7 +951,7 @@ const ViewListing = memo(function ViewListing({ accounts, view }: { accounts: Ac
         : scopeReads(scope, event.account, event.folder, allMail !== undefined && isSameFolder(allMail.path, event.folder)),
     )
     if (reads) {
-      void queryClient.invalidateQueries({ queryKey: messagesKey(source, null) })
+      refreshLive(queryClient, messagesKey(source, null))
     }
   })
   const noFolders = shown !== undefined && !isBuiltInView(shown) && shown.sources?.length === 0

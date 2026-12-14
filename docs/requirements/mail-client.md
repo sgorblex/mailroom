@@ -2635,7 +2635,9 @@ Mailroom tab is open: no push service.
   shows; the rows read again carry their flags as
   changed elsewhere, the open message's too. A search the index never answers (a body's text,
   Gmail's syntax) is not read again. `sync` moves the indexing line (*Index*) on, and takes it away
-  once the folder is ready.
+  once the folder is ready. A read an event asks for runs one at a time: events that come while
+  it runs ask for one more read once it is done, never cutting it short (a read the browser cuts
+  short still runs on the server, and a Gmail sync announces each of its steps).
 - How: the worker's sync and the API's own writes announce each folder change on Postgres's
   `mailroom_index` (ids only, and the new mail's UID range), delivered at their commit; each API
   process LISTENs on one connection of its own and, for a user with a stream open there, reads

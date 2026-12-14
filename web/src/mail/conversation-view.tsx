@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils.ts'
 
 import { isConversation } from './conversations.ts'
 import { useLiveEvents } from './live-context.ts'
+import { refreshLive } from './live-refresh.ts'
 import { addressLabel, formatListDate } from './format.ts'
 import { MAIL_NS } from './i18n.ts'
 import { MessageView } from './message-view.tsx'
@@ -64,7 +65,7 @@ export function ConversationView({
   // A change to one of its accounts' folders may have brought a reply, or moved a message.
   useLiveEvents((event) => {
     if (event.type !== 'sync' && messages.some((message) => message.account_id === event.account)) {
-      void queryClient.invalidateQueries({ queryKey: threadKey(threadRef) })
+      refreshLive(queryClient, threadKey(threadRef))
     }
   })
 
