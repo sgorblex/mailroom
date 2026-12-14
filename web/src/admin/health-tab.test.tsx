@@ -2,10 +2,12 @@ import { act, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { expectNoAxeViolations } from '@/test/axe.ts'
-import { ALICE } from '@/test/settings-app.tsx'
+import { ALICE, loadSettingsCode } from '@/test/settings-app.tsx'
 import { renderSignedIn } from '@/test/signed-in.tsx'
 
 import { HealthTab, REFRESH_MS } from './health-tab.tsx'
+
+await loadSettingsCode()
 
 const WELL = {
   checked_at: '2026-12-11T17:00:00Z',

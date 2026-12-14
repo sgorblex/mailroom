@@ -1549,7 +1549,8 @@ clear (hash them, as mailroom-mcp's audit does).
   what it expects (an event, a callback, `findBy*` / `waitFor`), never a fixed sleep, before
   asserting that something happened. The web tests' waits share one limit, `asyncUtilTimeout` in
   `src/test/setup.ts` (10 s), and `testTimeout` (60 s) only guards against a hang; neither is set
-  per test.
+  per test. A file whose screens load code lazily loads it as it starts (the Settings
+  categories: `await loadSettingsCode()`), so its first compile is not inside a test's wait.
 - **Editions:** the shared test apps pass `features=ALL_FEATURES`, so a developer's
   `MAILROOM_FEATURES` does not change the suite; `tests/test_editions.py` builds the others.
 - **OIDC** tests run against `mailroom.dev.fake_idp` (also `mise run dev-idp`) through

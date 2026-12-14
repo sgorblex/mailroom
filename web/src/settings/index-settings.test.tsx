@@ -5,7 +5,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { UserJson } from '@/api/auth.ts'
 import { bodiesTo, HOME, indexFolder, refusal, stubMailApi, WORK, type FakeMailState } from '@/test/fake-mail-api.ts'
 import { openRow } from '@/test/setting-rows.ts'
-import { renderSettings } from '@/test/settings-app.tsx'
+import { renderSettings, loadSettingsCode } from '@/test/settings-app.tsx'
+
+await loadSettingsCode()
 
 const ALICE: UserJson = { username: 'alice', is_admin: false, time_zone: 'UTC', mark_read_subfolders: true, index_max_age_days: null, conversations: true, undo_send_seconds: 10 }
 const STATUS_PATH = `/api/v1/mail/index/accounts/${String(WORK)}`

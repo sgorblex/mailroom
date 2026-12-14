@@ -12,9 +12,20 @@ import { vi } from 'vitest'
 
 import { ALL_FEATURES, type Feature, type UserJson } from '@/api/auth.ts'
 import { createQueryClient } from '@/lib/query-client.ts'
+import { CATEGORY_CODE } from '@/settings/registry.ts'
 import { AccountRoute, AccountsRoute, CategoryRoute, SettingsIndex, SettingsLayout } from '@/settings/settings-screen.tsx'
 
 import { renderSignedIn } from './signed-in.tsx'
+
+/**
+ * Every Settings category's code, for a test file to load as it starts (a top-level await) rather
+ * than in its first test: the first load, compiled on the spot, takes seconds, many times that on
+ * a busy CI agent, and inside a test's wait it ran out (`asyncUtilTimeout`, `src/test/setup.ts`).
+ * Not for a file that holds a category's code back on purpose.
+ */
+export async function loadSettingsCode(): Promise<void> {
+  await Promise.all(Object.values(CATEGORY_CODE).map((load) => load()))
+}
 
 export const ALICE: UserJson = {
   username: 'alice',

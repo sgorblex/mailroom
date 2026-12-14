@@ -5,8 +5,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { routeTree } from '@/router.tsx'
 import { expectNoAxeViolations } from '@/test/axe.ts'
-import { ALICE } from '@/test/settings-app.tsx'
+import { ALICE, loadSettingsCode } from '@/test/settings-app.tsx'
 import { renderSignedIn } from '@/test/signed-in.tsx'
+
+await loadSettingsCode()
 
 const USERS = [
   { id: 1, username: 'alice', is_admin: true, created_at: '2026-10-17T10:00:00Z', last_seen_at: null, sign_in: ['password'], accounts: 0 },

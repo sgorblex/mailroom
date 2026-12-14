@@ -4,7 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { bodiesTo, HOME, stubMailApi, WORK } from '@/test/fake-mail-api.ts'
 import { openRow } from '@/test/setting-rows.ts'
-import { renderSettings } from '@/test/settings-app.tsx'
+import { renderSettings, loadSettingsCode } from '@/test/settings-app.tsx'
+
+await loadSettingsCode()
 
 afterEach(() => {
   vi.unstubAllGlobals()

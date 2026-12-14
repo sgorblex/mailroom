@@ -5,7 +5,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { KEYWORDS_KEY } from '@/accounts/keywords.ts'
 import { createQueryClient } from '@/lib/query-client.ts'
 import { expectNoAxeViolations } from '@/test/axe.ts'
-import { renderSettings } from '@/test/settings-app.tsx'
+import { renderSettings, loadSettingsCode } from '@/test/settings-app.tsx'
+
+await loadSettingsCode()
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status })
