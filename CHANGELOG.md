@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.21.0](https://github.com/sgorblex/mailroom/compare/v0.20.0...v0.21.0) (2026-12-13)
+
+
+### Features
+
+* **admin:** put the users and the instance settings in one admin area ([#345](https://github.com/sgorblex/mailroom/issues/345)) ([05f5e77](https://github.com/sgorblex/mailroom/commit/05f5e7785be77edca14569e6284153bc79951b35))
+* **admin:** show the instance's health to its admins ([#346](https://github.com/sgorblex/mailroom/issues/346)) ([aac430e](https://github.com/sgorblex/mailroom/commit/aac430e3d746f1c83a3722a961cf4b8f45076d38))
+* **auth:** let the identity provider's users sign up ([#347](https://github.com/sgorblex/mailroom/issues/347)) ([900d1fd](https://github.com/sgorblex/mailroom/commit/900d1fd57b89b28fb7cafeaf3f9a25d9d5aaf54e))
+
+
+### Bug Fixes
+
+* **web:** stop polling a refresh once the list lets go of it ([#351](https://github.com/sgorblex/mailroom/issues/351)) ([4a65604](https://github.com/sgorblex/mailroom/commit/4a6560461c510f6fb00f546c52cb01ae21e3f58b))
+* **worker:** delete finished jobs after 7 days ([#344](https://github.com/sgorblex/mailroom/issues/344)) ([04a4e2a](https://github.com/sgorblex/mailroom/commit/04a4e2a4e61e7eaae81b72d72e709f359fe3d7bb))
+* **worker:** log the job queue from WARNING ([#349](https://github.com/sgorblex/mailroom/issues/349)) ([ed8c1ab](https://github.com/sgorblex/mailroom/commit/ed8c1abbc8edb8df4da6d9142f21778440f122e6))
+
 ## [0.20.0](https://github.com/sgorblex/mailroom/compare/v0.19.0...v0.20.0) (2026-12-11)
 
 
