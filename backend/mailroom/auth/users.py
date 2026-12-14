@@ -140,6 +140,13 @@ def set_inbox_subfolders(db: Session, user: User, included: bool) -> None:
     db.commit()
 
 
+def set_learning(db: Session, user: User, from_triage: bool, *, from_agents: bool) -> None:
+    """Keep whether ``user``'s own triage, and their agents', is noted for filter suggestions."""
+    user.learn_from_triage = from_triage
+    user.learn_from_agents = from_agents
+    db.commit()
+
+
 def inbox_subfolders_of(db: Session, user_id: int) -> bool:
     """Whether the user's *All inboxes* takes in INBOX's subfolders."""
     return db.scalar(select(User.inbox_subfolders).where(User.id == user_id)) is True

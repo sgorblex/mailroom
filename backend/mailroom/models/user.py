@@ -62,6 +62,10 @@ class User(Base):
     notification_actions: Mapped[list[str]] = mapped_column(
         ARRAY(Text), server_default=text("'{archive,read}'")
     )
+    # Whether the user's own triage is noted for filter suggestions (``mailroom.suggestions``), and
+    # whether an agent's is too.
+    learn_from_triage: Mapped[bool] = mapped_column(Boolean, server_default=true())
+    learn_from_agents: Mapped[bool] = mapped_column(Boolean, server_default=false())
     # How the web looks, on every device: only the choices made (``mailroom.auth.appearance``).
     appearance: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -567,8 +567,8 @@ would: no rule set and no *Run filters* is turned on by it.
   setting the star or Handled. A signal keeps the account, the folder acted from, what was done
   (`move` with the destination's path, `trash`, `junk`, `star`, `handled`), the sender's address
   (lower case), its domain, the List-Id (read from the mail index by the message's `Message-ID`,
-  when it holds the message), the `Message-ID` and when. Never the subject, the body or a display
-  name. Only an action that went through (`ok`) is noted; never a filter's, never a move to
+  when it holds the message), the `Message-ID` and when. A move into Junk is noted as `junk`.
+  Never the subject, the body or a display name. Only an action that went through (`ok`) is noted; never a filter's, never a move to
   another account, never a mark read (opening a message marks it read the same way), never a
   delete. An agent's action (MCP or an API token) is noted only with **Learn from agents' actions**
   on (off by default). Turning learning off notes nothing from then on; **Forget what was
