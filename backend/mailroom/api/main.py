@@ -39,6 +39,7 @@ from mailroom.api.routes.oauth_consent import consent_router, grants_router
 from mailroom.api.routes.push import push_router, push_test_limit
 from mailroom.api.routes.sessions import sessions_router
 from mailroom.api.routes.sso import identities_router, sso_router
+from mailroom.api.routes.suggestions import suggestions_router
 from mailroom.api.routes.users import own_password_router, users_router
 from mailroom.auth.oidc import OidcProvider
 from mailroom.auth.password_sign_in import warn_about_environment
@@ -381,6 +382,7 @@ def create_application(
     if features.filters:
         protected_v1.include_router(filters_router)
         protected_v1.include_router(rule_sets_export_router)
+        protected_v1.include_router(suggestions_router)
     if features.mail_layer:
         protected_v1.include_router(limits_router)
     if features.mail_layer or features.filters:

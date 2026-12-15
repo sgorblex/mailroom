@@ -743,11 +743,11 @@ Under `/api/v1`, signed-in user's own data only (another user's id is a 404).
 | `GET /me/export/rule-sets` | [Export](#export) |
 | `GET /rule-sets/{id}/runs` | Run history, newest first, each run with its `account_id`, `folder`, `cause`, `woken_by_rule_set`, `depth` and `chain_stopped` |
 | `GET /suggestions` | The user's open [suggestions](#suggestions), best supported first |
-| `GET /suggestions/{id}` | One suggestion |
+| `GET /suggestions/{id}` | One suggestion, with `folder_path` (its folder split as the account lists it) and a move's folder split the same way in `spec` |
 | `POST /suggestions/{id}/accept` | `{"rule_set_id"?}`: a `new` one's filter added to that rule set (a new disabled *Automatic* one on its folder without it), an `extend` one's senders added to its filter, a `disable` one's filter turned off; answers `{"rule_set_id", "filter_id"}`; `400` `not_acceptable` for a `review` |
 | `POST /suggestions/{id}/accepted` | `{"filter_id"}`: the web's editor added the filter itself; marks the suggestion accepted |
 | `POST /suggestions/{id}/dismiss` | `{"every_action"?}`: dismissed; with `every_action`, *Never for this sender* |
-| `POST /suggestions/{id}/offered` | The toast offered it: not offered again |
+| `POST /suggestions/{id}/offered` | Claims the toast's offer, once: `{"claimed"}`, true for the first call only (that browser offers it; another tab does not) |
 | `PUT /auth/me/learning` | `{"learn_from_triage": bool, "learn_from_agents": bool}`, answering the user (`GET /auth/me` has both) |
 | `DELETE /auth/me/learning` | *Forget what was learned* |
 
