@@ -8,9 +8,10 @@ and hands the events to each of that user's streams. A stream's queue is bounded
 ``QUEUE_BOUND`` events behind is dropped, and its browser connects again and reads afresh.
 
 The events, each the user's own: ``folder_changed`` (the folder's counts), ``sync`` (its state
-and how many messages it holds, while it is not ready and when it becomes ready) and ``new_mail``
+and how many messages it holds, while it is not ready and when it becomes ready), ``new_mail``
 (how many unread messages arrived, with the ref, sender, subject and preview of the newest
-``NEW_MAIL_SHOWN``, for the user's own browser to notify). Mail-derived text goes to the stream
+``NEW_MAIL_SHOWN``, for the user's own browser to notify) and ``suggestion`` (a new filter
+suggestion's id, for the web to offer it). Mail-derived text goes to the stream
 only, never to a log.
 
 Each event handed out gets an id, ``<epoch>:<seq>`` (``epoch`` drawn as the hub starts, ``seq``
@@ -68,7 +69,7 @@ REPLAY_SECONDS: Final = 300.0
 _TOO_MANY: Final = "Too many live update streams are open; close a tab and try again."
 _SEEN: Final = "\\Seen"
 
-type EventName = Literal["folder_changed", "new_mail", "sync"]
+type EventName = Literal["folder_changed", "new_mail", "suggestion", "sync"]
 type Interest = tuple[int, str]
 """A folder a stream's browser is viewing: its account's id and its path."""
 
@@ -108,6 +109,25 @@ class IndexNote:
                 new=None if new is None else (int(new[0]), int(new[1])),
             )
         except ValueError, TypeError, KeyError, IndexError, AttributeError:
+            return None
+
+
+@dataclass(frozen=True, slots=True)
+class SuggestionNote:
+    """A new filter suggestion of the user's, announced on ``NOTIFY_CHANNEL`` by the worker
+    (``mailroom.suggestions.engine.refresh``): a ``suggestion`` event, its id only."""
+
+    user_id: int
+    suggestion: int
+
+    @classmethod
+    def parse(cls, payload: str) -> SuggestionNote | None:
+        try:
+            note = json.loads(payload)
+            if "suggestion" not in note:
+                return None
+            return cls(user_id=int(note["user_id"]), suggestion=int(note["suggestion"]))
+        except ValueError, TypeError, KeyError, AttributeError:
             return None
 
 
@@ -393,6 +413,13 @@ class EventHub:
                 await asyncio.sleep(RELISTEN_SECONDS)
 
     async def _dispatch(self, payload: str) -> None:
+        suggested = SuggestionNote.parse(payload)
+        if suggested is not None:
+            self._prune()
+            if suggested.user_id in self._replays:
+                event = MailEvent("suggestion", {"id": suggested.suggestion})
+                self.publish(suggested.user_id, [event])
+            return
         note = IndexNote.parse(payload)
         self._prune()
         if note is None or note.user_id not in self._replays:

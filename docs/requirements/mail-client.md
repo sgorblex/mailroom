@@ -2611,6 +2611,8 @@ Mailroom tab is open: no push service.
     one; each text cut at 200 characters), for the user's own browser to
     notify. On Gmail, only All Mail's messages labelled `\Inbox`, as INBOX's, with All Mail's
     refs.
+  - `suggestion` `{"id"}`: a new [filter suggestion](filters.md#suggestions) of the user's,
+    for the web to offer once and count.
 - Refusals: 400 `invalid_interest` for `account` without `folder` or the other way round; 503
   `events_unavailable` without the database; 429 `too_many_streams` past 10 open streams of one
   user on one API process. A stream that falls 100 events behind is closed. Events are not

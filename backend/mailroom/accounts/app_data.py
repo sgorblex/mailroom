@@ -22,6 +22,7 @@ from mailroom.models import (
     AccountHandled,
     ApiToken,
     FilterRun,
+    FilterSuggestion,
     IdentitySignature,
     MailIndexFolder,
     MailNotificationFolders,
@@ -36,6 +37,7 @@ from mailroom.models import (
     RuleSetFolder,
     SavedView,
     SenderViewPreference,
+    SuggestionDismissal,
     TransferLedger,
     TriageSignal,
 )
@@ -109,7 +111,14 @@ def forget_account(store: AccountStore, db: Session, user_id: int, account_id: i
             MutedThread.user_id == user_id, MutedThread.account_id == account_id
         )
     )
-    for kept in (OwnChange, RuleFolderStatus, PushCandidate, TriageSignal):
+    for kept in (
+        OwnChange,
+        RuleFolderStatus,
+        PushCandidate,
+        TriageSignal,
+        FilterSuggestion,
+        SuggestionDismissal,
+    ):
         db.execute(delete(kept).where(kept.user_id == user_id, kept.account_id == account_id))
     db.execute(
         delete(MailIndexFolder).where(
@@ -211,7 +220,8 @@ def forget_user_accounts(db: Session, user_id: int) -> None:
     db.execute(delete(MailIndexFolder).where(MailIndexFolder.user_id == user_id))
     db.execute(delete(MailNotificationFolders).where(MailNotificationFolders.user_id == user_id))
     db.execute(delete(PushCandidate).where(PushCandidate.user_id == user_id))
-    db.execute(delete(TriageSignal).where(TriageSignal.user_id == user_id))
+    for learned in (TriageSignal, FilterSuggestion, SuggestionDismissal):
+        db.execute(delete(learned).where(learned.user_id == user_id))
     db.execute(delete(RemoteContentSender).where(RemoteContentSender.user_id == user_id))
     db.execute(delete(SenderViewPreference).where(SenderViewPreference.user_id == user_id))
     db.execute(delete(QuickView).where(QuickView.user_id == user_id))

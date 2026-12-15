@@ -72,6 +72,7 @@ from mailroom.push.new_mail import prune as prune_candidates
 from mailroom.push.new_mail import settle as settle_candidates
 from mailroom.push.sender import URGENCIES, is_topic
 from mailroom.push.sender import send_push as push_to_devices
+from mailroom.suggestions.signals import nightly as nightly_suggestions
 from mailroom.worker.app import PROCRASTINATE_SCHEMA, app, procrastinate_sql
 from mailroom.worker.context import worker_context
 from mailroom.worker.index import (
@@ -139,6 +140,11 @@ SETTLE_NEW_MAIL_LATER: Final = "settle_new_mail_later"
 CLEAR_PUSHED: Final = "clear_pushed"
 """The job clearing an account's pushed mail read, moved or Handled since
 (``mailroom.push.cleared``)."""
+SUGGEST_FILTERS: Final = "suggest_filters"
+"""The job computing one user's filter suggestions again (``mailroom.suggestions.engine``)."""
+DISPATCH_SUGGESTIONS: Final = "dispatch_suggestions"
+"""The nightly job queueing ``suggest_filters`` for every user who learns, and forgetting the
+triage signals past the audit retention."""
 DELETE_OLD_JOBS: Final = "delete_old_jobs"
 """The periodic job deleting the jobs that ended a while ago (``mailroom.worker.old_jobs``)."""
 REFRESH_PRIORITY: Final = 1
@@ -466,6 +472,46 @@ def settle_new_mail_later(user_id: int, account_id: int) -> None:
     with worker_context().sessions() as db:
         queue_settle(db, user_id, account_id)
         db.commit()
+
+
+@app.task(name=SUGGEST_FILTERS)
+def suggest_filters(user_id: int) -> None:
+    """Compute the user's filter suggestions again (``mailroom.suggestions.engine.refresh``)."""
+    if not features_from_env().filters:
+        return
+    # Late: the engine reads the filters' service, which queues runs through this module.
+    from mailroom.suggestions.engine import refresh as refresh_suggestions
+
+    with worker_context().sessions() as db:
+        refresh_suggestions(db, user_id)
+
+
+@app.periodic(cron="23 3 * * *")
+@app.task(name=DISPATCH_SUGGESTIONS, queueing_lock=DISPATCH_SUGGESTIONS)
+def dispatch_suggestions(timestamp: int) -> None:
+    """Every night: forget the triage signals past the audit retention, and queue
+    ``suggest_filters`` for every user who learns, so that suggestions age out."""
+    if not features_from_env().filters:
+        return
+    with worker_context().sessions() as db:
+        for user_id in nightly_suggestions(db, datetime.fromtimestamp(timestamp, UTC)):
+            queue_suggest(db, user_id)
+        db.commit()
+
+
+def queue_suggest(db: Session, user_id: int) -> None:
+    """Queue ``suggest_filters`` for the user (the caller commits): one waiting and one running at
+    a time, so two never write the same suggestion; it reads the signals once it runs, after the
+    change that queued it."""
+    lock = f"suggest:{user_id}"
+    _defer_once(
+        db,
+        SUGGEST_FILTERS,
+        lock=lock,
+        queueing_lock=lock,
+        priority=ROUTINE_PRIORITY,
+        user_id=user_id,
+    )
 
 
 @app.task(name=CLEAR_PUSHED)
