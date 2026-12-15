@@ -614,7 +614,9 @@
       "read": "Mark as read or unread",
       "star": "Star or unstar",
       "handled": "Mark Handled or clear the mark",
-      "menu": "Show the row actions"
+      "menu": "Show the row actions",
+      "move": "Move to a folder",
+      "snooze": "Snooze"
     },
     "swipeTouch": "What swiping a message row sideways does, on a touch screen. A mouse drags the row to a folder instead.",
     "rowActions": "Row actions with a mouse",

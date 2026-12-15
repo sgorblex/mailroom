@@ -424,6 +424,18 @@ def test_the_user_picks_how_the_web_looks(
     assert api_client.put(route, json={"theme": "light"}).status_code == 401
 
 
+def test_a_swipe_can_open_the_move_or_snooze_picker(user_client: TestClient) -> None:
+    response = user_client.put(
+        "/api/v1/auth/me/appearance", json={"swipe_left": "move", "swipe_right": "snooze"}
+    )
+    assert response.status_code == 200
+    assert response.json()["appearance"] == {
+        **APPEARANCE,
+        "swipe_left": "move",
+        "swipe_right": "snooze",
+    }
+
+
 def test_the_user_picks_the_actions_a_row_shows(
     user_client: TestClient, db_session: Session, user: User
 ) -> None:

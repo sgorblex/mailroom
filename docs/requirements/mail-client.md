@@ -217,7 +217,8 @@ takes the whole screen down to the on-screen keyboard, with a Close button, and 
 On a touch screen (whatever its width) a **swipe** of a message row runs the action the user chose
 for that side in the *Settings* (the same on every device): left moves to Trash and right archives
 unless changed; each side may instead mark read or unread, star or unstar, mark Handled or clear it,
-show the row's actions (below), or do nothing; in select mode rows do not swipe (a tap selects). It acts on that row alone, whatever is selected, through the same path as the
+open the Move to… or Snooze picker for the row (as its button does; the row stays in place), show
+the row's actions (below), or do nothing; in select mode rows do not swipe (a tap selects). It acts on that row alone, whatever is selected, through the same path as the
 toolbar, with its toast and Undo. While the finger moves, the action's icon and name show behind
 the row in its colour, one colour all the way, the icon growing once letting go would run it: past 35% of the row's width, or a
 quick flick of at least 40 px; short of that the row goes back, its colour behind it until it is in place. A row the action takes away (Trash,

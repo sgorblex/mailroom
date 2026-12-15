@@ -7,7 +7,7 @@ export const DENSITIES = ['comfortable', 'compact'] as const
 export const TEXT_SIZES = ['small', 'default', 'large'] as const
 export const READING_PANES = ['right', 'below', 'off'] as const
 export const HOMES = ['all_inboxes', 'mail', 'filters', 'accounts', 'activity'] as const
-export const SWIPE_ACTIONS = ['none', 'archive', 'trash', 'read', 'star', 'handled', 'menu'] as const
+export const SWIPE_ACTIONS = ['none', 'archive', 'trash', 'read', 'star', 'handled', 'move', 'snooze', 'menu'] as const
 export const ROW_ACTIONS = [
   'star',
   'handled',
