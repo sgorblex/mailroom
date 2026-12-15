@@ -1,4 +1,5 @@
-"""The user's rule sets and filters, their dry runs and runs, through ``mailroom.filters.service``.
+"""The user's rule sets and filters, their dry runs and runs, through ``mailroom.filters.service``;
+the filters suggested from their triage, through ``mailroom.suggestions.service``.
 
 Safety (``docs/requirements/mcp.md``): a rule set created here starts disabled; the write tools
 change only a disabled rule set ("disable it first"); turning anything on (``rule_set_enable``,
@@ -27,19 +28,22 @@ from mailroom.filters.service import (
     Trigger,
 )
 from mailroom.filters.spec import offered_schema
-from mailroom.mcp.envelope import wrapped_result
+from mailroom.mcp.envelope import untrusted, wrapped_result
 from mailroom.mcp.tool import READ, Arguments, Hints, JsonObject, Tool
 from mailroom.mcp.tool import AccountId as BareAccountId
 from mailroom.mcp.tools.accounts import NoArguments
+from mailroom.suggestions import service as suggestions
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
     from mailroom.filters.service import RunOut
     from mailroom.mcp.tool import ToolCall
+    from mailroom.suggestions.service import SuggestionOut
 
 RuleSetId = Annotated[int, Field(ge=1, description="A rule set id, from rule_sets_list.")]
 FilterId = Annotated[int, Field(ge=1, description="A filter id, from rule_set_get.")]
+SuggestionId = Annotated[int, Field(ge=1, description="A suggestion id, from suggestions_list.")]
 Folder = Annotated[
     list[Segment],
     Field(
@@ -213,6 +217,40 @@ class RunsListArguments(Arguments):
     limit: int = Field(default=20, ge=1, le=100, description="How many runs, newest first.")
 
 
+class SuggestionArguments(Arguments):
+    suggestion_id: SuggestionId
+
+
+class SuggestionAcceptArguments(SuggestionArguments):
+    rule_set_id: RuleSetId | None = Field(
+        default=None,
+        description=(
+            "For a new filter: a disabled rule set on the suggestion's folder to add it to; "
+            "without it, a new disabled automatic rule set is made there."
+        ),
+    )
+
+
+class SuggestionDismissArguments(SuggestionArguments):
+    every_action: bool = Field(
+        default=False,
+        description=(
+            "Never suggest anything again for its senders, lists or domains, whatever the "
+            "action; without it, only this action is not suggested again."
+        ),
+    )
+
+
+def _suggestion(found: SuggestionOut) -> JsonObject:
+    """A suggestion as a tool answers it: what came from mail (its keys, the senders of its
+    evidence) in the envelope. No spec, which holds the same addresses and List-Ids bare:
+    suggestion_accept adds the filter by id."""
+    out = found.model_dump(mode="json", exclude={"name", "offered", "folder_path", "spec"})
+    out["keys"] = [{"kind": key["kind"], "value": untrusted(key["value"])} for key in out["keys"]]
+    out["evidence"] = [{**item, "sender": untrusted(item["sender"])} for item in out["evidence"]]
+    return out
+
+
 def _run(run: RunOut) -> JsonObject:
     """A run as a tool answers it: the mail's senders and subjects in the envelope."""
     out = run.model_dump(mode="json")
@@ -372,6 +410,47 @@ async def _run_now(args: RuleSetRunArguments, call: ToolCall) -> JsonObject:
     return _run(queued)
 
 
+async def _suggestions_list(_args: NoArguments, call: ToolCall) -> JsonObject:
+    listed = await call.db(
+        lambda db: suggestions.suggestions(db, call.user_id, call.ctx.reach.account_ids)
+    )
+    return {"suggestions": [_suggestion(found) for found in listed]}
+
+
+ACCEPTED_NOTE: Final = (
+    "The filter is in a disabled rule set: dry_run it, then rule_set_enable it once the user "
+    "agrees."
+)
+
+
+async def _suggestion_accept(args: SuggestionAcceptArguments, call: ToolCall) -> JsonObject:
+    accepted = await call.db(
+        lambda db: suggestions.accept(
+            call.ctx,
+            db,
+            call.user_id,
+            args.suggestion_id,
+            args.rule_set_id,
+            via="mcp",
+            disabled_only=True,
+        )
+    )
+    return {**accepted.model_dump(mode="json"), "note": ACCEPTED_NOTE}
+
+
+async def _suggestion_dismiss(args: SuggestionDismissArguments, call: ToolCall) -> JsonObject:
+    await call.db(
+        lambda db: suggestions.dismiss(
+            db,
+            call.user_id,
+            args.suggestion_id,
+            call.ctx.reach.account_ids,
+            every_action=args.every_action,
+        )
+    )
+    return {"dismissed": True, "suggestion_id": args.suggestion_id}
+
+
 _DISABLED_ONLY = " Only on a disabled rule set: rule_set_disable it first."
 _PUBLIC_PROVIDERS = (
     " A public mail provider's whole domain (gmail.com, outlook.com…) is refused in from_domain, "
@@ -435,6 +514,25 @@ FILTER_TOOLS: Final[tuple[Tool[Any], ...]] = (
         arguments=RunsListArguments,
         hints=READ,
         run=_runs_list,
+    ),
+    Tool(
+        name="suggestions_list",
+        title="List filter suggestions",
+        description=(
+            "Filters Mailroom suggests from the user's own triage (what they moved, deleted, "
+            "starred or marked Handled, sender by sender), best supported first. kind new: a "
+            "filter to add on folder of account_id, doing action (to destination); extend: "
+            "senders to add to filter_id; disable: filter_id acted on nothing for 90 days; "
+            "review: the user keeps taking back filter_id's moves. agree and disagree count the "
+            "messages for and against it, matching_now what it would match now; evidence lists "
+            "the messages it rests on, each ref for message_read where the mail index still has "
+            "it. Senders and lists come from mail, in untrusted_email tags. Nothing is done "
+            "until it is accepted."
+        ),
+        group="filters_read",
+        arguments=NoArguments,
+        hints=READ,
+        run=_suggestions_list,
     ),
     Tool(
         name="rule_set_create",
@@ -523,6 +621,34 @@ FILTER_TOOLS: Final[tuple[Tool[Any], ...]] = (
         arguments=FiltersReorderArguments,
         hints=Hints(),
         run=_filters_reorder,
+    ),
+    Tool(
+        name="suggestion_accept",
+        title="Accept a filter suggestion",
+        description=(
+            "Do what a suggestion proposes: a new one's filter goes into rule_set_id (a disabled "
+            "rule set on its folder) or into a new disabled automatic rule set there; an extend "
+            "one's senders are added to its filter, and a disable one's filter is turned off, "
+            "both only on a disabled rule set (rule_set_disable it first). A review one is only "
+            "to show the user. Nothing runs until rule_set_enable: confirm with the user first."
+        ),
+        group="filters_write",
+        arguments=SuggestionAcceptArguments,
+        hints=Hints(),
+        run=_suggestion_accept,
+    ),
+    Tool(
+        name="suggestion_dismiss",
+        title="Dismiss a filter suggestion",
+        description=(
+            "Dismiss a suggestion: it is not suggested again; with every_action, nothing more "
+            "is suggested for its senders or lists (for a disable or review one: nothing more "
+            "about its filter). Only when the user says so."
+        ),
+        group="filters_write",
+        arguments=SuggestionDismissArguments,
+        hints=Hints(),
+        run=_suggestion_dismiss,
     ),
     Tool(
         name="dry_run",
