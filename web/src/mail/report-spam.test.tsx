@@ -26,6 +26,7 @@ const inboxRules: RuleSet = {
   interval_minutes: null,
   marker: 'none',
   enabled: true,
+  disabled_reason: null,
   schedule_kept: false,
 }
 

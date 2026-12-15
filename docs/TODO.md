@@ -152,10 +152,10 @@ agreed on 2026-12-11: I integrations, J operations, K suggestions, L mobile app.
 - [x] **Match counts per filter** — how often each filter matched lately, so dead ones stand out.
 - [x] **Rules for all accounts** — one rule set applied to every account of the user
       ([`filters.md`](requirements/filters.md)).
-- [ ] **Filters that move to another account** — the action, its checks and the loop-guard
-      ledger are in, and the filter editor's account and folder picker
-      ([`filters.md`](requirements/filters.md#moves-to-another-account)); left: the rule set's
-      `disabled_reason` in the web.
+- [x] **Filters that move to another account** — the action, its checks and the loop-guard
+      ledger, the filter editor's account and folder picker
+      ([`filters.md`](requirements/filters.md#moves-to-another-account)), and the rule set's
+      `disabled_reason` shown on the web where the app turned it off.
 
 ### Milestone C: The index
 
