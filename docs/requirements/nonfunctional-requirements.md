@@ -246,7 +246,8 @@ and may try to run script, track the reader, phish, or — through the MCP — i
   kept plain and never logged; they go with their account and their user.
 - **Held sends** (`app.scheduled_send`, [`mail-client.md`](mail-client.md) — *Send state
   machine*): per user, the account, the draft's ref and send key, its subject and addresses (for
-  the Scheduled list), an agent's connected app and grant, and when it goes, never logged
+  the Scheduled list), its Message-ID and the key of the conversation it answers (for the
+  message list's mark), an agent's connected app and grant, and when it goes, never logged
   but by id; read only scoped to their user, they go with their account and their user, their
   jobs with them.
 - **Snoozes** (`app.snooze`, [`mail-client.md`](mail-client.md#snooze)): per user, the account,

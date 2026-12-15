@@ -20,6 +20,7 @@ from sqlalchemy.exc import IntegrityError
 from mailroom.accounts.store import load_accounts
 from mailroom.audit import WEB, AuditTrail, Origin
 from mailroom.errors import Refusal
+from mailroom.mail.index.threads import answered_thread_key
 from mailroom.mail.service._shared import (
     _Accounts,
     _accounts,
@@ -48,7 +49,7 @@ from mailroom_core import mail as core
 from mailroom_core import send as gate
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Mapping, Sequence
     from contextlib import AbstractContextManager
 
     from sqlalchemy.orm import Session
@@ -101,6 +102,78 @@ class ScheduledView:
     app: str | None = None
     """An agent's connected app: its name, its client id when it gave none. Or its API token's
     name, while it has one."""
+
+
+@dataclass(frozen=True, slots=True)
+class ScheduledMark:
+    """What a list row shows of a held send: when it goes, or that it failed."""
+
+    send_at: datetime
+    failed: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ScheduledMarks:
+    """The user's held sends as the message list marks them: by the draft's Message-ID (its
+    row) and by the account and key of the conversation it answers (that conversation's row);
+    the soonest where several share one."""
+
+    by_message_id: Mapping[str, ScheduledMark]
+    by_thread: Mapping[tuple[int, str], ScheduledMark]
+
+    def of_message(self, message_id: str | None) -> ScheduledMark | None:
+        """The mark of the draft whose Message-ID is ``message_id``."""
+        return None if message_id is None else self.by_message_id.get(message_id)
+
+    def of_thread(self, key: tuple[int, str] | None) -> ScheduledMark | None:
+        """The mark of the conversation keyed ``key``."""
+        return None if key is None else self.by_thread.get(key)
+
+
+NO_MARKS: Final = ScheduledMarks(by_message_id={}, by_thread={})
+
+
+def scheduled_marks(ctx: AppContext, user_id: int) -> ScheduledMarks:
+    """The user's held sends (held, being sent or failed) in the accounts the caller reaches, as
+    ``ScheduledMarks``. A failed one is marked so; one held or being sent, with its time. Only a
+    mark on the list: when they cannot be read, the list goes on unmarked (``NO_MARKS``), logged."""
+    try:
+        rows = _mark_rows(ctx, user_id)
+    except Exception:
+        logger.warning(
+            "scheduled_marks_failed",
+            exc_info=True,
+            extra={"event": "scheduled_marks_failed", "user_id": user_id},
+        )
+        return NO_MARKS
+    by_message_id: dict[str, ScheduledMark] = {}
+    by_thread: dict[tuple[int, str], ScheduledMark] = {}
+    # Latest first, so the soonest is written last and kept.
+    for account_id, message_id, thread_key, send_at, state in rows:
+        mark = ScheduledMark(send_at=send_at, failed=state == "failed")
+        if message_id is not None:
+            by_message_id[message_id] = mark
+        if thread_key is not None:
+            by_thread[(account_id, thread_key)] = mark
+    return ScheduledMarks(by_message_id=by_message_id, by_thread=by_thread)
+
+
+def _mark_rows(
+    ctx: AppContext, user_id: int
+) -> list[tuple[int, str | None, str | None, datetime, str]]:
+    with ctx.session_maker() as db:
+        rows = db.execute(
+            select(
+                ScheduledSend.account_id,
+                ScheduledSend.message_id,
+                ScheduledSend.thread_key,
+                ScheduledSend.send_at,
+                ScheduledSend.state,
+            )
+            .where(ScheduledSend.user_id == user_id, ctx.reach.covers(ScheduledSend.account_id))
+            .order_by(ScheduledSend.send_at.desc())
+        ).tuples()
+        return list(rows)
 
 
 def _view(db: Session, row: ScheduledSend) -> ScheduledView:
@@ -219,6 +292,14 @@ def schedule_send(
             client_id=origin.client_id,
             grant_id=origin.grant_id,
             token_id=origin.token_id,
+            message_id=draft.message_id,
+            thread_key=answered_thread_key(
+                db,
+                user_id,
+                account.id,
+                [*draft.references[:1], *([draft.in_reply_to] if draft.in_reply_to else [])],
+                subject,
+            ),
             send_at=send_at,
             state="held",
         )

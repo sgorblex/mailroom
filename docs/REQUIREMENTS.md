@@ -120,7 +120,8 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
   message for an Undo, 0 (off) to 30 seconds, 10 by default
   ([`requirements/mail-client.md`](requirements/mail-client.md#undo-send)).
 - **Send later.** The composer schedules a message for a time in the user's time zone, and the
-  mail screen's *Scheduled* list cancels or edits what is scheduled; an agent schedules with
+  mail screen's *Scheduled* list cancels or edits what is scheduled, and the message list marks
+  the draft and the conversation it answers with when it goes; an agent schedules with
   `draft_send`'s `send_at` ([`requirements/mail-client.md`](requirements/mail-client.md#send-later)).
 - **Snooze.** A message's *Snooze* moves it to the account's Snoozed folder until a time in the
   user's time zone, when the worker brings it back unread; the mail screen's *Snoozed* list

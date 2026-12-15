@@ -150,3 +150,37 @@ def rejoin(
             )
             .values(thread_key=new)
         )
+
+
+def answered_thread_key(
+    db: Session, user_id: int, account_id: int, parents: Sequence[str], subject: str
+) -> str | None:
+    """The key of the conversation a draft of ``account_id`` answers: that of the first of
+    ``parents`` (its References root, else its In-Reply-To id) the account's index holds with the
+    same normalized subject, as ``thread_keys`` would join it; None when it holds none of them."""
+    wanted = [parent for parent in dict.fromkeys(parents) if parent]
+    if not wanted:
+        return None
+    rows = db.execute(
+        select(MailIndexMessage.message_id, MailIndexMessage.subject, MailIndexMessage.thread_key)
+        .join(
+            MailIndexFolder,
+            and_(
+                MailIndexFolder.id == MailIndexMessage.folder_id,
+                MailIndexFolder.user_id == MailIndexMessage.user_id,
+            ),
+        )
+        .where(
+            MailIndexMessage.user_id == user_id,
+            MailIndexFolder.account_id == account_id,
+            MailIndexMessage.message_id.in_(wanted),
+            MailIndexMessage.thread_key.is_not(None),
+        )
+    ).all()
+    own = normalized_subject(subject)
+    keys = {
+        message_id: key
+        for message_id, theirs, key in rows
+        if normalized_subject(theirs) == own and key is not None
+    }
+    return next((keys[parent] for parent in wanted if parent in keys), None)

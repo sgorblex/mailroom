@@ -1530,7 +1530,13 @@ user next sends, so a direct send's `GET /sends/{id}` is `not_found` after a day
   sends of every account (`GET /scheduled`, soonest first, the ones that failed included with why,
   and an Undo's while it waits, gone from the count once undone): the subject, the addresses, the
   account and when it goes, with **Edit** (cancels it and opens the draft in the composer) and
-  **Cancel send** (cancels it, the draft left in Drafts); one the worker has taken shows *Sending…* with neither. Editing the
+  **Cancel send** (cancels it, the draft left in Drafts); one the worker has taken shows *Sending…* with neither.
+  The message list marks a held send too: the draft's own row (matched by its Message-ID, so a
+  Gmail row read from All Mail is marked as well) and the row of the conversation it answers
+  (the index's `thread_key` of the message its References root or In-Reply-To names, with the
+  same subject, kept on the held send when it is scheduled) show a clock and when it goes, or
+  *Not sent* once it failed; each list answer's `scheduled` (`send_at`, `failed`), on a message
+  and on a conversation. Editing the
   draft any other way before it goes makes it another version, so the held send then fails and
   stays listed, with why, until cancelled. A draft with a held send still to go, opened from
   Drafts, says *Scheduled for …* in the composer (`GET /drafts/{ref}` gives it as `scheduled`):

@@ -10,6 +10,7 @@ import type {
   IndexFolder,
   MailFolder,
   MessageItem,
+  ScheduledMark,
   MessagePage,
   MessagePart,
   MessageView,
@@ -161,6 +162,8 @@ export interface FakeMailState {
   threads?: Record<string, string>
   /** The conversations (by their latest ref) whose latest sender is new to them (`latest_from_new_sender`); none unless it says otherwise. */
   newSenders?: string[]
+  /** Conversation (by its `threads` key) → the mark of a reply to it held to send later; none unless it says otherwise. */
+  scheduledThreads?: Record<string, ScheduledMark>
   /** Refuses the choice of All inboxes with subfolders. */
   failSave?: boolean
   /** `POST /mail/events/interest` answers 404 `stream_not_found`, as for a stream the server lost. */
@@ -254,6 +257,7 @@ function byConversation(state: FakeMailState, rows: MessageItem[]): Pick<Message
       refs: items.map((item) => item.ref),
       listed_folders: Object.fromEntries(items.flatMap((item) => (item.listed_folder == null ? [] : [[item.ref, item.listed_folder]]))),
       latest_from_new_sender: items.length > 1 && (state.newSenders ?? []).includes(items[0]?.ref ?? ''),
+      scheduled: state.scheduledThreads?.[state.threads?.[items[0]?.ref ?? ''] ?? ''] ?? null,
     })),
   }
 }

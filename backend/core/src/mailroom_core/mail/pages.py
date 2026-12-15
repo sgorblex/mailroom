@@ -248,6 +248,9 @@ class MessageSummary:
     """RFC822.SIZE: the whole message as stored, in bytes (parts are sized decoded)."""
     handled: bool = field(default=False, kw_only=True)
     """Marked Handled, as its account keeps it."""
+    message_id: str | None = field(default=None, kw_only=True)
+    """Its Message-ID as the server gives it (`<local@domain>`), None when it has none: what a
+    host matches its own records of the message by, across folders."""
 
     @property
     def message_ref(self) -> MessageRef:
@@ -378,6 +381,7 @@ def _summary(source: Source, candidate: _Candidate, preview: str | None) -> Mess
         preview=preview,
         size=size if isinstance(size, int) else 0,
         handled=candidate.handled,
+        message_id=text_value(getattr(envelope, "message_id", None)).strip() or None,
     )
 
 

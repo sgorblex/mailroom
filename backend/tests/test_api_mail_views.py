@@ -726,6 +726,7 @@ def test_folders_and_views_read_by_conversation(
             "listed_folders": {},
             # Ann wrote both.
             "latest_from_new_sender": False,
+            "scheduled": None,
         }
     ]
     params = {"folder": "INBOX", "group": "thread", "cursor": first["next_cursor"]}

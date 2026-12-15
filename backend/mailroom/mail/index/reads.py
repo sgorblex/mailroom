@@ -581,6 +581,7 @@ def _summary(source: IndexSource, row: MailIndexMessage) -> MessageSummary:
         size=row.size,
         listed_folder=_listed_folder(source, row),
         handled=core.holds_handled(source.handled, (*row.flags, *row.keywords), row.labels or ()),
+        message_id=row.message_id,
     )
 
 
@@ -611,6 +612,9 @@ class Conversation:
     refs: tuple[str, ...]
     listed_folders: Mapping[str, str] = field(default_factory=dict)
     latest_from_new_sender: bool = False
+    key: tuple[int, str] | None = None
+    """Its account and ``thread_key``, what a host matches its own records of the conversation
+    by; None for a message the index cannot group."""
 
     @classmethod
     def single(cls, summary: MessageSummary) -> Conversation:
@@ -744,6 +748,7 @@ def read_conversations(
             refs=tuple(_ref(by_folder[row.folder_id], row.uid) for row in acted),
             listed_folders=listed,
             latest_from_new_sender=_new_sender(own, held),
+            key=None if own.thread_key is None else (account, own.thread_key),
         )
         place = (own.received, own.folder_id, own.uid)
         out.append((_summary(by_folder[own.folder_id], own), place, found))
