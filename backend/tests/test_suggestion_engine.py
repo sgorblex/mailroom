@@ -264,6 +264,34 @@ def test_refresh_keeps_ids_and_drops_what_no_longer_qualifies(
     assert _kept(db_session, user) == []
 
 
+def test_a_sender_joining_a_merged_suggestion_keeps_its_id(db_session: Session, user: User) -> None:
+    for days in (1, 2, 3):
+        signal(db_session, user, days)
+    [first] = engine.refresh(db_session, user.id, NOW)
+
+    for days in (1.5, 2.5, 3.5):
+        signal(db_session, user, days, "deals@other.example")
+
+    assert engine.refresh(db_session, user.id, NOW) == []
+    [row] = _kept(db_session, user)
+    assert row.id == first
+    assert [key["value"] for key in row.keys] == ["deals@other.example", "news@shop.example"]
+
+
+def test_a_sender_leaving_a_merged_suggestion_keeps_its_id(db_session: Session, user: User) -> None:
+    for days in (1, 2, 3):
+        signal(db_session, user, days)
+    for days in (26, 27, 28):
+        signal(db_session, user, days, "deals@other.example")
+    [first] = engine.refresh(db_session, user.id, NOW)
+
+    # Five days on, the second sender's moves are past the 30 days.
+    assert engine.refresh(db_session, user.id, NOW + timedelta(days=5)) == []
+    [row] = _kept(db_session, user)
+    assert row.id == first
+    assert [key["value"] for key in row.keys] == ["news@shop.example"]
+
+
 def test_an_accepted_suggestion_stays(db_session: Session, user: User) -> None:
     for days in (1, 2, 3):
         signal(db_session, user, days)
