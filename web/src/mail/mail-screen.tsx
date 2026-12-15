@@ -67,6 +67,7 @@ import { RefreshButton } from './refresh-button.tsx'
 import { useRefresh } from './refresh-context.ts'
 import { RefreshProvider } from './refresh-provider.tsx'
 import { ACCOUNTS_KEY, messagesKey, quickViewsQuery, readListAhead, viewsQuery } from './queries.ts'
+import { SuggestionOffer } from './suggestion-offer.tsx'
 import { ToastHost } from './toast.tsx'
 import { SpamFilterOffer } from './spam-filter-offer.tsx'
 import { OutcomeAnnouncer, Toolbar } from './toolbar.tsx'
@@ -207,6 +208,7 @@ export function MailScreen(): ReactElement {
               <ComposeProvider accounts={accounts.data} accountId={accountId}>
                 <ListRefresh accountId={accountId} folder={folder} requested={requested}>
                   <HeldToasts />
+                  <SuggestionOffer />
                   <MailShortcuts accountId={accountId} onHelp={openSheet} />
                   <MailPanes
                     accounts={accounts.data}
@@ -859,7 +861,7 @@ const Listing = memo(function Listing({
   // A change to a folder the list reads reads its first page again; a search the index never
   // answers (a body's text) is not run again by itself.
   useLiveEvents((event) => {
-    if (event.type === 'sync') {
+    if (event.type === 'sync' || event.type === 'suggestion') {
       return
     }
     const allMail = roleFolder(loadedFolders(folders[event.account]), 'all')
@@ -939,7 +941,7 @@ const ViewListing = memo(function ViewListing({ accounts, view }: { accounts: Ac
   useLiveViewedFolders(useMemo(() => viewInterest(scopes, VIEWED_FOLDERS), [scopes]))
   const queryClient = useQueryClient()
   useLiveEvents((event) => {
-    if (event.type === 'sync' && event.state !== 'ready') {
+    if (event.type === 'suggestion' || (event.type === 'sync' && event.state !== 'ready')) {
       return
     }
     const listed = loadedFolders(folders[event.account])

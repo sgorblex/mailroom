@@ -1125,7 +1125,9 @@
       "manual": "manual run now"
     },
     "lookChoice": "{{choice}}: {{value}}",
-    "appearanceKeywords": "appearance look"
+    "appearanceKeywords": "appearance look",
+    "suggestions": "Review filter suggestions",
+    "suggestionsKeywords": "suggestions learned filters"
   },
   "settings": {
     "title": "Settings",
@@ -1263,6 +1265,10 @@
       "index-age": {
         "title": "Days of mail to index",
         "keywords": "index search how far back days age limit"
+      },
+      "suggestions": {
+        "title": "Filter suggestions",
+        "keywords": "learning learn triage suggestions filters agents forget"
       }
     },
     "default": "Default: {{value}}",
@@ -1286,5 +1292,23 @@
     "count_one": "{{count}} folder",
     "count_other": "{{count}} folders",
     "close": "Close"
+  },
+  "learning": {
+    "title": "Filter suggestions",
+    "intro": "Mailroom proposes filters from what you do with your mail: who you move, delete, star or mark Handled, and where. It notes only the sender, the list and what you did, never the subject or the text. A suggestion does nothing until you accept it.",
+    "defaults": "learn from my triage on, from agents off",
+    "triage": "Learn from my triage",
+    "agents": "Learn from agents' actions",
+    "save": "Save",
+    "saved": "Saved.",
+    "saveFailed": "Could not save this choice.",
+    "forgetTitle": "What was learned",
+    "forgetIntro": "Deletes what was noted of your triage and the open suggestions. Suggestions you dismissed stay dismissed.",
+    "forget": "Forget what was learned",
+    "forgetQuestion": "Forget everything learned from your triage?",
+    "forgetConfirm": "Forget",
+    "cancel": "Cancel",
+    "forgotten": "Forgotten.",
+    "forgetFailed": "Could not forget what was learned."
   }
 }

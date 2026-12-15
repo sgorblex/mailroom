@@ -1059,5 +1059,23 @@
         "has_attachment": "Without attachments"
       }
     }
+  },
+  "suggestionOffer": {
+    "who": {
+      "list": "the list {{value}}",
+      "domain": "anyone at {{value}}"
+    },
+    "ask": {
+      "move": "Always move mail from {{who}} to {{folder}}?",
+      "trash": "Always delete mail from {{who}}?",
+      "junk": "Always send mail from {{who}} to spam?",
+      "star": "Always star mail from {{who}}?",
+      "handled": "Always mark mail from {{who}} Handled?",
+      "extend": "Add {{who}} to the filter “{{filter}}”?",
+      "disable": "Turn off the filter “{{filter}}”?",
+      "review": "Review the filter “{{filter}}”?"
+    },
+    "create": "Create filter",
+    "review": "Review"
   }
 }

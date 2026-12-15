@@ -88,7 +88,10 @@ export function dismissSuggestion(id: number, everyAction = false): Promise<null
   return apiPostJson(`${one(id)}/dismiss`, { every_action: everyAction })
 }
 
-/** A toast offered it: not offered again. */
-export function offeredSuggestion(id: number): Promise<null> {
-  return apiPostJson(`${one(id)}/offered`)
+const offeredSchema = z.object({ claimed: z.boolean() })
+
+/** Claims a toast's offer of it, once: whether this browser is the one to offer it. */
+export async function offeredSuggestion(id: number): Promise<boolean> {
+  const { claimed } = await apiPostJson(`${one(id)}/offered`, undefined, { schema: offeredSchema })
+  return claimed
 }

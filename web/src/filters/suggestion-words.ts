@@ -2,13 +2,16 @@ import type { TFunction } from 'i18next'
 
 import type { Suggestion, SuggestionKey } from '@/api/suggestions.ts'
 
+/** Where the strings are: the Filters page's; the mail screen's offer has its own (`suggestionOffer`). */
+const FILTERS_WORDS = 'filters.suggestions'
+
 /** Who a suggestion's keys name, for people: a list, a sender, a domain, or several senders. */
-export function keysLabel(t: TFunction, language: string, keys: readonly SuggestionKey[]): string {
+export function keysLabel(t: TFunction, language: string, keys: readonly SuggestionKey[], words = FILTERS_WORDS): string {
   const named = keys.map((key) =>
     key.kind === 'list'
-      ? t('filters.suggestions.who.list', { value: key.value })
+      ? t(`${words}.who.list`, { value: key.value })
       : key.kind === 'domain'
-        ? t('filters.suggestions.who.domain', { value: key.value })
+        ? t(`${words}.who.domain`, { value: key.value })
         : key.value,
   )
   return new Intl.ListFormat(language, { type: 'conjunction' }).format(named)
@@ -20,18 +23,18 @@ export function folderName(folder: string | null): string {
 }
 
 /** What a suggestion asks, in words: "Always move mail from news@shop.example to Receipts?". */
-export function suggestionQuestion(t: TFunction, language: string, suggestion: Suggestion): string {
-  const who = keysLabel(t, language, suggestion.keys)
+export function suggestionQuestion(t: TFunction, language: string, suggestion: Suggestion, words = FILTERS_WORDS): string {
+  const who = keysLabel(t, language, suggestion.keys, words)
   const filter = suggestion.filter_name ?? ''
   switch (suggestion.kind) {
     case 'disable':
-      return t('filters.suggestions.ask.disable', { filter })
+      return t(`${words}.ask.disable`, { filter })
     case 'review':
-      return t('filters.suggestions.ask.review', { filter })
+      return t(`${words}.ask.review`, { filter })
     case 'extend':
-      return t('filters.suggestions.ask.extend', { who, filter })
+      return t(`${words}.ask.extend`, { who, filter })
     case 'new':
-      return t(`filters.suggestions.ask.${suggestion.action}`, {
+      return t(`${words}.ask.${suggestion.action}`, {
         who,
         folder: folderName(suggestion.destination),
         defaultValue: suggestion.name,

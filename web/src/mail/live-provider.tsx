@@ -10,6 +10,7 @@ import {
   type LiveEvent,
   type MailFolder,
 } from '@/api/mail.ts'
+import { suggestionsChangedIn } from '@/filters/queries.ts'
 import { setShownPlace } from '@/push/service-worker.ts'
 
 import { DesktopNotifications } from './desktop-notifications.tsx'
@@ -53,6 +54,9 @@ function applyEvent(queryClient: QueryClient, event: LiveEvent): void {
             ),
           },
     )
+  } else if (event.type === 'suggestion') {
+    // The navigation's count and the Filters page read them again.
+    suggestionsChangedIn(queryClient)
   }
 }
 

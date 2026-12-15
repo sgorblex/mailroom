@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { apiGetJson, apiPostJson, apiPutJson } from './http.ts'
+import { apiDelete, apiGetJson, apiPostJson, apiPutJson } from './http.ts'
 
 export const THEMES = ['system', 'light', 'dark'] as const
 export const ACCENTS = ['default', 'blue', 'violet', 'green', 'terracotta', 'rose'] as const
@@ -98,6 +98,10 @@ export const userSchema = z.object({
   notification_actions: z.array(z.string()).default(() => ['archive', 'read']),
   /** False for one who signed up through the identity provider, until an admin sets one. */
   has_password: z.boolean().default(true),
+  /** Whether the user's own triage is noted for filter suggestions; absent from an older API. */
+  learn_from_triage: z.boolean().default(true),
+  /** Whether their agents' actions are noted too. */
+  learn_from_agents: z.boolean().default(false),
   appearance: appearanceSchema.catch(() => ({ ...DEFAULT_APPEARANCE })).default(() => ({ ...DEFAULT_APPEARANCE })),
 })
 export type User = z.infer<typeof userSchema>
@@ -166,6 +170,21 @@ export function changeMarkReadSubfolders(subfolders: boolean): Promise<User> {
 /** How far back the mail index keeps the user's mail, in days; `null`: no limit of their own. */
 export function changeIndexMaxAge(days: number | null): Promise<User> {
   return apiPutJson('/api/v1/auth/me/index-max-age', { index_max_age_days: days }, { schema: userSchema })
+}
+
+/** What filter suggestions learn from: the user's own triage, their agents' actions. */
+export interface Learning {
+  learn_from_triage: boolean
+  learn_from_agents: boolean
+}
+
+export function changeLearning(learning: Learning): Promise<User> {
+  return apiPutJson('/api/v1/auth/me/learning', learning, { schema: userSchema })
+}
+
+/** Deletes what filter suggestions learned (and the open suggestions); dismissals stay. */
+export function forgetLearning(): Promise<null> {
+  return apiDelete('/api/v1/auth/me/learning')
 }
 
 /** Whether the message lists are grouped by conversation. */

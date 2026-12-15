@@ -64,7 +64,7 @@ export function ConversationView({
   const messages = thread.status === 'success' ? thread.data.messages.toReversed() : []
   // A change to one of its accounts' folders may have brought a reply, or moved a message.
   useLiveEvents((event) => {
-    if (event.type !== 'sync' && messages.some((message) => message.account_id === event.account)) {
+    if (event.type !== 'sync' && event.type !== 'suggestion' && messages.some((message) => message.account_id === event.account)) {
       refreshLive(queryClient, threadKey(threadRef))
     }
   })

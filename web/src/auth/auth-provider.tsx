@@ -4,6 +4,7 @@ import {
   changeAppearance as saveAppearance,
   changeConversations as saveConversations,
   changeInboxSubfolders as saveInboxSubfolders,
+  changeLearning as saveLearning,
   changeShownViews as saveShownViews,
   changeIndexMaxAge as saveIndexMaxAge,
   changeMarkReadSubfolders as saveMarkReadSubfolders,
@@ -15,6 +16,7 @@ import {
   logout,
   type Appearance,
   type Feature,
+  type Learning,
   type NotificationAction,
   type User,
 } from '@/api/auth.ts'
@@ -147,6 +149,13 @@ export function AuthProvider({ children }: { children: ReactNode }): ReactElemen
     [updateUser],
   )
 
+  const changeLearning = useCallback(
+    async (learning: Learning) => {
+      updateUser(await saveLearning(learning))
+    },
+    [updateUser],
+  )
+
   const changeAppearance = useCallback(
     async (change: Partial<Appearance>) => {
       updateUser(await saveAppearance(change))
@@ -172,8 +181,8 @@ export function AuthProvider({ children }: { children: ReactNode }): ReactElemen
   }, [])
 
   const value = useMemo<AuthContextValue>(
-    () => ({ ...state, features, signIn, signOut, changeTimeZone, changeMarkReadSubfolders, changeIndexMaxAge, changeConversations, changeInboxSubfolders, changeShownViews, changeUndoSend, changeNotificationActions, changeAppearance, recheck }),
-    [state, features, signIn, signOut, changeTimeZone, changeMarkReadSubfolders, changeIndexMaxAge, changeConversations, changeInboxSubfolders, changeShownViews, changeUndoSend, changeNotificationActions, changeAppearance, recheck],
+    () => ({ ...state, features, signIn, signOut, changeTimeZone, changeMarkReadSubfolders, changeIndexMaxAge, changeConversations, changeInboxSubfolders, changeShownViews, changeUndoSend, changeNotificationActions, changeLearning, changeAppearance, recheck }),
+    [state, features, signIn, signOut, changeTimeZone, changeMarkReadSubfolders, changeIndexMaxAge, changeConversations, changeInboxSubfolders, changeShownViews, changeUndoSend, changeNotificationActions, changeLearning, changeAppearance, recheck],
   )
   return <AuthContext value={value}>{children}</AuthContext>
 }

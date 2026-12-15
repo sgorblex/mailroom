@@ -1125,7 +1125,9 @@
       "manual": "manuale solo con esegui ora"
     },
     "lookChoice": "{{choice}}: {{value}}",
-    "appearanceKeywords": "aspetto"
+    "appearanceKeywords": "aspetto",
+    "suggestions": "Rivedi i suggerimenti di filtri",
+    "suggestionsKeywords": "suggerimenti filtri imparati"
   },
   "settings": {
     "title": "Impostazioni",
@@ -1263,6 +1265,10 @@
       "index-age": {
         "title": "Giorni di posta da indicizzare",
         "keywords": "indice ricerca quanto indietro giorni limite"
+      },
+      "suggestions": {
+        "title": "Suggerimenti di filtri",
+        "keywords": "imparare apprendimento smistamento suggerimenti filtri agenti dimentica"
       }
     },
     "default": "Predefinito: {{value}}",
@@ -1286,5 +1292,23 @@
     "count_one": "{{count}} cartella",
     "count_other": "{{count}} cartelle",
     "close": "Chiudi"
+  },
+  "learning": {
+    "title": "Suggerimenti di filtri",
+    "intro": "Mailroom propone filtri da quello che fai con la tua posta: chi sposti, elimini, aggiungi a Speciali o segni come Gestito, e dove. Annota solo il mittente, la lista e cosa hai fatto, mai l'oggetto o il testo. Un suggerimento non fa niente finché non lo accetti.",
+    "defaults": "impara dal mio smistamento sì, dagli agenti no",
+    "triage": "Impara dal mio smistamento",
+    "agents": "Impara dalle azioni degli agenti",
+    "save": "Salva",
+    "saved": "Salvato.",
+    "saveFailed": "Impossibile salvare questa scelta.",
+    "forgetTitle": "Quanto imparato",
+    "forgetIntro": "Elimina quanto annotato del tuo smistamento e i suggerimenti aperti. I suggerimenti che hai ignorato restano ignorati.",
+    "forget": "Dimentica quanto imparato",
+    "forgetQuestion": "Dimenticare tutto quanto imparato dal tuo smistamento?",
+    "forgetConfirm": "Dimentica",
+    "cancel": "Annulla",
+    "forgotten": "Dimenticato.",
+    "forgetFailed": "Impossibile dimenticare quanto imparato."
   }
 }

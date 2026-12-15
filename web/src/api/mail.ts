@@ -810,6 +810,8 @@ const liveEventSchemas = {
     count: z.number(),
     messages: z.array(z.object({ ref: z.string(), sender: z.string(), subject: z.string(), preview: z.string().default('') })),
   }),
+  /** A new filter suggestion of the user's (its id), for the mail screen to offer once. */
+  suggestion: z.object({ id: z.number() }),
 }
 export type LiveEventType = keyof typeof liveEventSchemas
 export const LIVE_EVENT_TYPES = Object.keys(liveEventSchemas) as LiveEventType[]

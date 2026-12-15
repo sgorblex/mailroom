@@ -17,6 +17,8 @@ export const SETTING_DEFAULTS: Readonly<{
   run_filters: boolean
   hide_content: boolean
   vacation_reply: boolean
+  learn_from_triage: boolean
+  learn_from_agents: boolean
 }> = {
   undo_send_seconds: 10,
   notification_actions: ['archive', 'read'],
@@ -25,4 +27,6 @@ export const SETTING_DEFAULTS: Readonly<{
   run_filters: false,
   hide_content: false,
   vacation_reply: false,
+  learn_from_triage: true,
+  learn_from_agents: false,
 }

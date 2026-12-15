@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query'
+import { useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
 
 import { listRuleSets, type RuleSetAccount, type RuleSetListed } from '@/api/filters.ts'
 import { listMutedThreads, type MutedThread } from '@/api/mail.ts'
@@ -64,10 +64,15 @@ export function useMutedChanged(): () => void {
   }, [queryClient])
 }
 
-/** Marks the cached suggestions stale: one was accepted, dismissed or made. */
+/** Marks the cached suggestions stale in `queryClient`: one was accepted, dismissed or made. */
+export function suggestionsChangedIn(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({ queryKey: SUGGESTIONS_KEY })
+}
+
+/** `suggestionsChangedIn` the app's cache. */
 export function useSuggestionsChanged(): () => void {
   const queryClient = useQueryClient()
   return useCallback(() => {
-    void queryClient.invalidateQueries({ queryKey: SUGGESTIONS_KEY })
+    suggestionsChangedIn(queryClient)
   }, [queryClient])
 }

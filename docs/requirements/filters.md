@@ -574,9 +574,10 @@ would: no rule set and no *Run filters* is turned on by it.
   Never the subject, the body or a display name. Only an action that went through (`ok`) is noted; never a filter's, never a move to
   another account, never a mark read (opening a message marks it read the same way), never a
   delete. An agent's action (MCP or an API token) is noted only with **Learn from agents' actions**
-  on (off by default). Turning learning off notes nothing from then on; **Forget what was
-  learned** deletes the user's signals and open suggestions (dismissals stay: they are the user's
-  word). Signals are kept for the instance's `audit_retention_days`.
+  on (off by default); both switches are in Settings, *General*, *Filter suggestions*. Turning
+  learning off notes nothing from then on; **Forget what was learned** deletes the user's signals
+  and open suggestions (dismissals stay: they are the user's word). Signals are kept for the
+  instance's `audit_retention_days`.
 - **Taken back.** A move of a message back to the folder a signal took it from, within a day, or
   an unstar or a Handled cleared, within 30 days, marks that signal **undone**: it counts against
   what it noted.
@@ -613,8 +614,9 @@ would: no rule set and no *Run filters* is turned on by it.
   *Filters* in the navigation, each suggestion said in plain words (*You moved 7 messages from
   news@shop.example to Receipts in 3 weeks; 1 stayed in the inbox*) with its rule, its evidence and
   the count it would match now. When the worker makes a new suggestion while the user has the mail
-  screen open, a toast offers it once (*Always move mail from news@shop.example to Receipts?*, with
-  *Create filter*); ignored, it stays on the Filters page. The command palette has *Review filter
+  screen open, a toast offers it once, in one of the user's tabs (*Always move mail from
+  news@shop.example to Receipts?*, with *Create filter*; one about a filter, with *Review*, which
+  opens the Filters page's *Suggestions*); ignored, it stays on the Filters page. The command palette has *Review filter
   suggestions*.
 - **Accepting.** A new filter opens the [filter editor](#filter-drafts) as a draft does, its action
   set, the rule set to pick (one on the folder, or a new *Automatic* one, disabled); adding it marks

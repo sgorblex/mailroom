@@ -52,7 +52,7 @@ describe('the settings registry', () => {
       gone: ['mark-read', 'conversations', 'remote-senders', 'text-senders', 'undo-send', 'notifications', 'index-age', 'index', 'vacation'],
     },
     { feature: 'mcp' as const, gone: ['connected-apps'] },
-    { feature: 'filters' as const, gone: ['account-run-filters'] },
+    { feature: 'filters' as const, gone: ['suggestions', 'account-run-filters'] },
   ])('hides the sections only $feature offers', ({ feature, gone }) => {
     const without = new Set([...ALL_FEATURES].filter((each) => each !== feature))
     const all = offeredSections(ALL_FEATURES).map((section) => section.id)

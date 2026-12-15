@@ -66,6 +66,10 @@ export interface FakeMailState {
   shortNewRefs?: boolean
   /** `"<account>/<folder path>"` → the code its group fails with after copying, the messages in both. */
   copiedNotRemoved?: Record<string, string>
+  /** The user's open filter suggestions, as `GET /suggestions` lists them; `POST …/offered` marks one. */
+  suggestions?: Record<string, unknown>[]
+  /** Another tab claims every offer first: `POST …/offered` answers it was not this one's. */
+  offeredElsewhere?: boolean
   /** Called with each request (`"POST /api/v1/mail/messages/flag"`, its body); the answer waits for the promise it returns. */
   hold?: (request: string, body: unknown) => Promise<void> | undefined
   /** What each account keeps Handled as; a keyword unless it says otherwise. */
@@ -1479,6 +1483,19 @@ export function stubMailApi(state: FakeMailState): Mock {
       return state.streamGone === true
         ? json(404, { detail: { code: 'stream_not_found', message: 'That live update stream is not open here.' } })
         : new Response(null, { status: 204 })
+    }
+    if (path === '/api/v1/suggestions') {
+      return json(200, state.suggestions ?? [])
+    }
+    const offered = /^\/api\/v1\/suggestions\/(\d+)\/offered$/.exec(path)
+    if (offered !== null && init?.method === 'POST') {
+      const found = state.suggestions?.find((each) => each['id'] === Number(offered[1]))
+      if (found === undefined) {
+        return notFound()
+      }
+      const claimed = found['offered'] !== true && state.offeredElsewhere !== true
+      found['offered'] = true
+      return json(200, { claimed })
     }
     if (path === '/api/v1/mail/refresh' && init?.method === 'POST') {
       return json(202, { refresh_id: state.refreshing === null ? null : REFRESH_ID })

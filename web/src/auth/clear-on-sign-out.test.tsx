@@ -29,6 +29,7 @@ function signedAs(state: AuthState): AuthContextValue {
     changeShownViews: reject,
     changeUndoSend: reject,
     changeNotificationActions: reject,
+    changeLearning: reject,
     changeAppearance: reject,
     recheck: vi.fn(),
   }
