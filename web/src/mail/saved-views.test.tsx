@@ -148,6 +148,46 @@ describe('the views in the sidebar', () => {
     })
   })
 
+  it.each([
+    ['All inboxes', 'all_inboxes'],
+    ['a saved view', '6'],
+  ])('keep a trashed Gmail row listed under Inbox hidden in %s', async (_, key) => {
+    const ALL_MAIL = '[Gmail]/All Mail'
+    const inbox: SavedView = { id: 6, name: 'Inbox', sources: [{ account_id: WORK, folder: 'INBOX' }], query: null, subfolders: false, position: 2 }
+    // The server acts on the message's copy in the folder the row was listed under, and answers
+    // for that folder, not All Mail; its index lists the message until it has caught up: here, always.
+    const answered = {
+      results: [{ account: WORK, folder: 'INBOX', ok: true, count: 1, new_refs: [], destination_account: null, junk: null, flags: [], error: null }],
+    }
+    stubMailApi(
+      state({
+        savedViews: [inbox],
+        viewPages: {
+          [key]: {
+            messages: [
+              messageItem(WORK, ALL_MAIL, 8, { subject: 'Kept', listed_folder: 'INBOX' }),
+              messageItem(WORK, ALL_MAIL, 7, { subject: 'Trashed', listed_folder: 'INBOX' }),
+            ],
+            next_cursor: null,
+            failures: [],
+            not_indexed: [],
+          },
+        },
+        refuse: { 'POST /api/v1/mail/messages/trash': { status: 200, body: answered } },
+      }),
+    )
+    renderMailApp(`/mail?view=${key}`)
+
+    const list = await screen.findByRole('list', { name: 'Messages' })
+    await userEvent.click(await within(list).findByRole('checkbox', { name: 'Select Trashed' }))
+    await userEvent.keyboard('#')
+    await waitFor(() => {
+      expect(document.getElementById('toast-status')).toHaveTextContent('Moved 1 message to Trash.')
+    })
+    expect(within(list).queryByRole('link', { name: /Trashed/ })).not.toBeInTheDocument()
+    expect(within(list).getByRole('link', { name: /Kept/ })).toBeInTheDocument()
+  })
+
   it('name the folders a view leaves out, not indexed yet', async () => {
     stubMailApi(
       state({
