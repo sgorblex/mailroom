@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowDown, ArrowUp } from 'lucide-react'
 
-import { ACCENTS, DEFAULT_APPEARANCE, DENSITIES, HOMES, MAX_ROW_ACTIONS, MAX_TOUCH_ROW_ACTIONS, READING_PANES, ROW_ACTIONS, SWIPE_ACTIONS, TEXT_SIZES, THEMES, withRowAction, type Appearance, type QuickAction, type RowAction } from '@/api/auth.ts'
+import { ACCENTS, DEFAULT_APPEARANCE, DENSITIES, HOMES, MAX_ROW_ACTIONS, MAX_TOUCH_ROW_ACTIONS, READING_PANES, ROW_ACTIONS, SWIPE_ACTIONS, TEXT_SIZES, THEMES, withRowAction, type Appearance, type RowAction } from '@/api/auth.ts'
 import { apiErrorMessage } from '@/api/http.ts'
-import { Button } from '@/components/ui/button.tsx'
+import { QuickActionList } from '@/components/quick-action-list.tsx'
 import { useAppearance, useAuth } from '@/auth/auth-context.ts'
 import { HOME_PAGES, navPages, offeredHome } from '@/auth/nav-pages.ts'
 import { DefaultHint } from '@/settings/setting-parts.tsx'
@@ -341,7 +340,14 @@ export function AppearanceSettings(): ReactElement {
               />
             </>
           }
-          control={<QuickActionOrder order={shown.quick_actions} onChange={(quick_actions) => void choose({ quick_actions })} />}
+          control={
+            <QuickActionList
+              order={shown.quick_actions}
+              onChange={(quick_actions) => void choose({ quick_actions })}
+              labelledBy="appearance-quick-actions-title"
+              describedBy="appearance-quick-actions-intro appearance-quick-actions-default"
+            />
+          }
         />
         <SettingRow
           level={4}
@@ -419,64 +425,6 @@ function RowActionBoxes({
         )
       })}
     </fieldset>
-  )
-}
-
-/** The quick actions in the user's order, each with a button to move it up and one down. */
-function QuickActionOrder({
-  order,
-  onChange,
-}: {
-  order: readonly QuickAction[]
-  onChange: (order: QuickAction[]) => void
-}): ReactElement {
-  const { t } = useTranslation()
-  function move(from: number, to: number): void {
-    const next = [...order]
-    const [moved] = next.splice(from, 1)
-    if (moved !== undefined && to >= 0 && to < order.length) {
-      next.splice(to, 0, moved)
-      onChange(next)
-    }
-  }
-  return (
-    <ol
-      className="flex w-full max-w-sm flex-col text-sm"
-      aria-labelledby="appearance-quick-actions-title"
-      aria-describedby="appearance-quick-actions-intro appearance-quick-actions-default"
-    >
-      {order.map((action, at) => {
-        const name = t(`appearance.quickActionNames.${action}`)
-        return (
-          <li key={action} className="flex items-center gap-1">
-            <span className="w-6 shrink-0 text-muted-foreground tabular-nums">{at + 1}.</span>
-            <span className="min-w-0 flex-1">{name}</span>
-            {(
-              [
-                ['moveUp', ArrowUp, at - 1, at === 0],
-                ['moveDown', ArrowDown, at + 1, at === order.length - 1],
-              ] as const
-            ).map(([label, Icon, to, atEnd]) => (
-              <Button
-                key={label}
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                className="pointer-coarse:size-11 aria-disabled:opacity-50"
-                aria-label={t(`appearance.${label}`, { action: name })}
-                // Not `disabled`, which would drop the focus of who just moved it to the end.
-                aria-disabled={atEnd}
-                onClick={() => {
-                  move(at, to)
-                }}
-              >
-                <Icon aria-hidden="true" />
-              </Button>
-            ))}
-          </li>
-        )
-      })}
-    </ol>
   )
 }
 

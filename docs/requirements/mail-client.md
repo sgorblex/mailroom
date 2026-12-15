@@ -643,7 +643,7 @@ MCP `message_read` still never set `\Seen`.
   Unmute conversation) as icon buttons in the user's order (*Quick actions*, below), whose name and
   tooltip say the action and, while nothing is selected (the keys then act on the open message),
   its key; and *More actions*, a menu of the rest (Print, Download
-  .eml, Filter messages like this). It keeps to one row: as
+  .eml, Filter messages like this) ending with *Edit actions…* (below). It keeps to one row: as
   the pane narrows, the buttons that do not fit move to the top of *More actions*, still naming
   their key: the quick actions after the first four, the last first, then Reply all and
   Forward; Reply and the first four stay, giving way (the last first) only on a bar too
@@ -666,8 +666,13 @@ MCP `message_read` still never set `\Seen`.
   every device): Archive, Trash, Star, Mark read or unread, Move to…, Move to another account…,
   Report spam, Handled, Snooze and Mute unless changed. On a phone, where an icon's name never
   shows, a labelled *More* button opens all of them by name, in that order, in the bottom-sheet
-  menu; of the icons, the last in the order give way where they do not all fit beside it. The
-  context menus keep their own order.
+  menu, then *Edit actions…*; of the icons, the last in the order give way where they do not all
+  fit beside it. The context menus keep their own order.
+- **Edit actions…**, the last item of the message's *More actions* and of the selection's *More*,
+  opens the order of the *Quick actions* where the actions are (a sheet on a phone, a dialog
+  elsewhere), the same list as in the *Settings*: each action dragged by its handle, or moved up or
+  down by its buttons (the keyboard's and screen readers' way; the handle is hidden from them).
+  Each move is saved at once and the bars follow it; one the server refuses is undone, saying so.
 - **A context menu on each row** (a right-click, or Shift+F10 or the context-menu key on it)
   offers the toolbar's actions, with Reply, Reply all, Forward, Print and Download .eml when it
   acts on one message,

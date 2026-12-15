@@ -19,6 +19,8 @@ import { AccountMovePicker, MoveForGoodDialog } from './account-move-picker.tsx'
 import { useOverflow } from './action-overflow.ts'
 import { listedActions, triageMenuItem, triageShortcut, unavailableReason, type ActionContext, type MailAction } from './action-registry.ts'
 import { useCompose } from './compose-context.ts'
+import { EditActions } from './edit-actions.tsx'
+import { editActionsItem } from './edit-actions-item.ts'
 import { folderOption } from './folder-options.ts'
 import { FolderSearch } from './folder-search.tsx'
 import { systemContainers } from './folder-tree.ts'
@@ -41,8 +43,9 @@ const ALERT_ID = 'triage-outcome-alert'
  * bar, `MessageActions`, follows too), with what the last action did when it did not
  * go through in full (shown here, announced by `OutcomeAnnouncer`; one that did is the toast's).
  * Each button names its keyboard shortcut. On a phone, where an icon says too little and a title
- * never shows, a labelled More button opens every action by name in the bottom-sheet menu, and the
- * icons that do not fit beside it are left out, the last of that order first.
+ * never shows, a labelled More button opens every action by name in the bottom-sheet menu, then
+ * Edit actions… (`EditActions`), and the icons that do not fit beside it are left out, the last of
+ * that order first.
  */
 export function Toolbar({ className }: { className?: string }): ReactElement | null {
   const { t } = useTranslation(MAIL_NS)
@@ -63,6 +66,7 @@ export function Toolbar({ className }: { className?: string }): ReactElement | n
   const [menu, setMenu] = useState<HTMLElement | null>(null)
   // Whether the open picker was chosen from the More menu, which then takes focus back.
   const [fromMenu, setFromMenu] = useState(false)
+  const [editing, setEditing] = useState(false)
   const count =
     actions.matching !== null ? t('matching.selected', { count: actions.matching }) : t('triage.selected', { count: triage.selection.size })
   const { quick_actions } = useAppearance().appearance
@@ -160,23 +164,35 @@ export function Toolbar({ className }: { className?: string }): ReactElement | n
           label={t('triage.moreLabel')}
           heading={count}
           anchor={menu}
-          items={listed.map((action) =>
-            triageMenuItem(
-              t,
-              action,
-              {
-                ...context,
-                openPicker: (kind) => {
-                  context.openPicker(kind)
-                  setFromMenu(true)
+          items={[
+            ...listed.map((action) =>
+              triageMenuItem(
+                t,
+                action,
+                {
+                  ...context,
+                  openPicker: (kind) => {
+                    context.openPicker(kind)
+                    setFromMenu(true)
+                  },
                 },
-              },
-              // A phone has no keys to name.
-              { busy: () => triage.busy, shortcuts: false, uGoesBack },
+                // A phone has no keys to name.
+                { busy: () => triage.busy, shortcuts: false, uGoesBack },
+              ),
             ),
-          )}
+            editActionsItem(t, () => {
+              setEditing(true)
+            }),
+          ]}
           onClose={() => {
             setMenu(null)
+          }}
+        />
+      )}
+      {editing && (
+        <EditActions
+          onClose={() => {
+            setEditing(false)
           }}
         />
       )}

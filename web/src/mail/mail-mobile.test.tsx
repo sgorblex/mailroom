@@ -358,10 +358,28 @@ describe('Mail on a phone', () => {
     for (const name of [/Move to Trash/, /Move to…/, /Mark Handled/, /Star/, /Mark as unread/]) {
       expect(within(menu).getByRole('menuitem', { name })).toBeInTheDocument()
     }
+    expect(within(menu).getAllByRole('menuitem').at(-1)).toHaveTextContent('Edit actions…')
     // A picker opens from it as from its icon.
     await userEvent.click(within(menu).getByRole('menuitem', { name: /Move to…/ }))
     expect(await screen.findByRole('dialog', { name: 'Move to' })).toBeInTheDocument()
     expect(screen.queryByRole('dialog', { name: 'Actions on the selected messages' })).not.toBeInTheDocument()
+  })
+
+  it("edits the quick actions' order in a sheet opened from the selection's More", async () => {
+    stubMailApi(state())
+    renderMailApp('/mail')
+    const list = await screen.findByRole('list', { name: 'Messages' })
+    await userEvent.click(within(list).getByRole('checkbox', { name: 'Select Message 9' }))
+    const bar = await screen.findByRole('group', { name: 'Selected messages' })
+    await userEvent.click(within(bar).getByRole('button', { name: 'More' }))
+    const menu = within(screen.getByRole('dialog', { name: 'Actions on the selected messages' })).getByRole('menu')
+    await userEvent.click(within(menu).getByRole('menuitem', { name: 'Edit actions…' }))
+
+    const sheet = await screen.findByRole('dialog', { name: 'Quick actions' })
+    expect(within(sheet).getByRole('list', { name: 'Quick actions' })).toBeInTheDocument()
+    expect(within(sheet).getByRole('button', { name: 'Move down: Archive' })).toBeInTheDocument()
+    // The selection stays as it was.
+    expect(within(bar).getByText('1 selected')).toBeInTheDocument()
   })
 
   it('leaves the docked action bar height free for the toasts', async () => {
