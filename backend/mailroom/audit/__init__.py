@@ -22,9 +22,10 @@ from sqlalchemy import delete, func, insert
 
 from mailroom.config.instance_settings import instance_settings
 from mailroom.models import AuditRecord
+from mailroom.suggestions import signals
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Mapping
+    from collections.abc import Callable, Iterable, Mapping, Sequence
 
     from sqlalchemy.orm import Session, sessionmaker
 
@@ -190,7 +191,8 @@ def _row(user_id: int, entry: Entry) -> dict[str, Any]:
 class AuditTrail:
     """The records of one write call: ``note`` is mailroom-core's callback, called from whichever
     thread does the work (the mail pool's, or a send's after the request ended), and writes at
-    once; ``notes`` writes a batch (``OrganizeResult.items``)."""
+    once; ``notes`` writes a batch (``OrganizeResult.items``). Each also notes the triage signals
+    of what it records (``mailroom.suggestions.signals``)."""
 
     sessions: sessionmaker[Session]
     user_id: int
@@ -201,10 +203,17 @@ class AuditTrail:
         """``item``'s record, with ``extra`` added to its detail: what the app did beside it (the
         rule sets a folder's rename changed)."""
         write_records(self.sessions, self.user_id, [self._entry(item, extra)])
+        self._learn([item])
 
     def notes(self, items: Iterable[AuditItem]) -> None:
-        entries = [self._entry(item) for item in items]
+        listed = list(items)
+        entries = [self._entry(item) for item in listed]
         write_records(self.sessions, self.user_id, entries)
+        self._learn(listed)
+
+    def _learn(self, items: Sequence[AuditItem]) -> None:
+        """The triage signals of ``items``, for filter suggestions."""
+        signals.note(self.sessions, self.user_id, self.origin.actor, self.action, items)
 
     def _entry(self, item: AuditItem, extra: Mapping[str, object] | None = None) -> Entry:
         detail = {

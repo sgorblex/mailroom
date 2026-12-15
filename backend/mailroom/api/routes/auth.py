@@ -32,6 +32,7 @@ from mailroom.auth.users import (
     set_conversations,
     set_inbox_subfolders,
     set_index_max_age,
+    set_learning,
     set_mark_read_subfolders,
     set_notification_actions,
     set_shown_views,
@@ -43,6 +44,7 @@ from mailroom.auth.users import (
 from mailroom.config.features import Feature, Features
 from mailroom.config.instance_settings import stored_settings
 from mailroom.models import User
+from mailroom.suggestions.signals import forget as forget_learned
 from mailroom_core.config import TimeZone
 
 logger = logging.getLogger(__name__)
@@ -78,6 +80,10 @@ class UserOut(BaseModel):
     ``star``, ``trash``)."""
     appearance: Appearance
     """How the web looks, on every device: every choice, a default where the user made none."""
+    learn_from_triage: bool
+    """Whether the user's own triage is noted for filter suggestions."""
+    learn_from_agents: bool
+    """Whether an agent's triage is too."""
     has_password: bool
     """False for one who signed up through the identity provider, until an admin sets one."""
 
@@ -95,6 +101,8 @@ class UserOut(BaseModel):
             undo_send_seconds=user.undo_send_seconds,
             notification_actions=list(user.notification_actions),
             appearance=appearance_of(user.appearance),
+            learn_from_triage=user.learn_from_triage,
+            learn_from_agents=user.learn_from_agents,
             has_password=user.password_hash is not None,
         )
 
@@ -119,6 +127,13 @@ class InboxSubfoldersChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     inbox_subfolders: StrictBool
+
+
+class LearningChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    learn_from_triage: StrictBool
+    learn_from_agents: StrictBool
 
 
 class ShownViewsChange(BaseModel):
@@ -232,6 +247,23 @@ def change_inbox_subfolders(
         "inbox_subfolders_changed", extra={"event": "inbox_subfolders_changed", "user_id": user.id}
     )
     return UserOut.of(user)
+
+
+@auth_router.put("/me/learning")
+def change_learning(body: LearningChange, db: DbSession, user: CurrentUser) -> UserOut:
+    """Whether the user's triage, and their agents', is noted for filter suggestions. The answer
+    is the user."""
+    set_learning(db, user, body.learn_from_triage, from_agents=body.learn_from_agents)
+    logger.info("learning_changed", extra={"event": "learning_changed", "user_id": user.id})
+    return UserOut.of(user)
+
+
+@auth_router.delete("/me/learning", status_code=204)
+def forget_learning(db: DbSession, user: CurrentUser) -> None:
+    """*Forget what was learned*: the user's triage signals and open suggestions go; their
+    dismissals stay."""
+    forget_learned(db, user.id)
+    logger.info("learning_forgotten", extra={"event": "learning_forgotten", "user_id": user.id})
 
 
 @auth_router.put("/me/shown-views")

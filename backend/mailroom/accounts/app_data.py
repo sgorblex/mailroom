@@ -37,6 +37,7 @@ from mailroom.models import (
     SavedView,
     SenderViewPreference,
     TransferLedger,
+    TriageSignal,
 )
 from mailroom.models.filters import NO_CHOSEN_FOLDERS, NO_CHOSEN_FOLDERS_TEXT
 from mailroom.oauth.models import OAuthGrant
@@ -108,7 +109,7 @@ def forget_account(store: AccountStore, db: Session, user_id: int, account_id: i
             MutedThread.user_id == user_id, MutedThread.account_id == account_id
         )
     )
-    for kept in (OwnChange, RuleFolderStatus, PushCandidate):
+    for kept in (OwnChange, RuleFolderStatus, PushCandidate, TriageSignal):
         db.execute(delete(kept).where(kept.user_id == user_id, kept.account_id == account_id))
     db.execute(
         delete(MailIndexFolder).where(
@@ -210,6 +211,7 @@ def forget_user_accounts(db: Session, user_id: int) -> None:
     db.execute(delete(MailIndexFolder).where(MailIndexFolder.user_id == user_id))
     db.execute(delete(MailNotificationFolders).where(MailNotificationFolders.user_id == user_id))
     db.execute(delete(PushCandidate).where(PushCandidate.user_id == user_id))
+    db.execute(delete(TriageSignal).where(TriageSignal.user_id == user_id))
     db.execute(delete(RemoteContentSender).where(RemoteContentSender.user_id == user_id))
     db.execute(delete(SenderViewPreference).where(SenderViewPreference.user_id == user_id))
     db.execute(delete(QuickView).where(QuickView.user_id == user_id))
