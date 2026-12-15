@@ -1023,6 +1023,23 @@ describe('rows', () => {
     expect(within(list).getByRole('link', { name: /Message 9/ })).toBeInTheDocument()
     expect(within(list).queryByText('Preview of 9')).not.toBeInTheDocument()
   })
+
+  it('puts a one-line row on one line where the list is wide enough, the opening after the subject', async () => {
+    stubMailApi(state())
+    renderMailApp('/mail', { user: { ...ALICE, appearance: { ...DEFAULT_APPEARANCE, density: 'one_line' } } })
+
+    const list = await messagesList()
+    expect(list).toHaveAttribute('data-density', 'one_line')
+    expect(list.parentElement).toHaveClass('@container')
+    const link = within(list).getByRole('link', { name: /Message 9/ })
+    expect(link).toHaveClass('@md:flex-row', 'px-3', 'py-1.5')
+    const { sender, subject } = parts(link)
+    expect(sender).toHaveClass('@md:-order-2', '@md:w-32')
+    expect(subject).toHaveClass('@md:-order-1', '@md:flex-1')
+    // The opening only on one line: a narrow list shows the row as compact, without it.
+    const opening = within(link).getByText('· Preview of 9')
+    expect(opening).toHaveClass('hidden', '@md:inline')
+  })
 })
 
 describe('marking read on open', () => {

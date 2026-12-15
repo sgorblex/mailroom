@@ -617,9 +617,11 @@ MCP `message_read` still never set `\Seen`.
   sender and subject bold and the date in the accent; a read row's text is dimmed. The marks stay
   on the open and hovered rows' highlight, in either density; a conversation is unread while one
   of its messages is.
-- **Density:** comfortable rows (a sender line, the subject and the message's opening), or
-  compact ones with less padding and no opening, as the user chose in the *Settings* (the same
-  on every device).
+- **Density:** comfortable rows (a sender line, the subject and the message's opening),
+  compact ones with less padding and no opening, or one-line ones (the sender, the subject and as
+  much of the opening as fits, then the marks and the date, all on one line where the list is at
+  least 28 rem wide, a container query; a narrower list shows them as compact), as the user chose
+  in the *Settings* (the same on every device).
 - **Select all matching:** once every loaded row is selected and the list or search has more, a
   line above the list says so and, from [`POST /messages/count`](#every-message-a-search-matches),
   offers to select all the messages it matches (a folder's list being a search with no criteria);

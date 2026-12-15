@@ -22,7 +22,7 @@ from pydantic import (
 
 Theme = Literal["system", "light", "dark"]
 Accent = Literal["default", "blue", "violet", "green", "terracotta", "rose"]
-Density = Literal["comfortable", "compact"]
+Density = Literal["comfortable", "compact", "one_line"]
 TextSize = Literal["small", "default", "large"]
 ReadingPane = Literal["right", "below", "off"]
 Home = Literal["all_inboxes", "mail", "filters", "accounts", "activity"]
