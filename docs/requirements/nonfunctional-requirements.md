@@ -1302,6 +1302,16 @@ What they do and the route list: [`filters.md`](filters.md). How:
   theirs, with their accounts. Each rule set keeps its newest 100 runs, and every run still queued
   or in progress, and its filters' match days of the last 30, pruned as runs are. A report is stored
   without NUL characters (`jsonb` refuses them; a header may decode to one).
+- **Suggestions** ([`filters.md`](filters.md#suggestions)): `triage_signal` rows are written
+  beside the audit records of the user's organize calls (`mailroom.audit.AuditTrail`), in a
+  transaction of their own whose failure is logged as `triage_signal_failed` (counts and the
+  error's type) and never changes the call's answer. The worker's `suggest_filters` job (a
+  queueing lock per user) computes a user's suggestions from them and the mail index with plain
+  SQL counts, no model; `dispatch_suggestions` queues it nightly for every user who learns, and
+  purges signals past `audit_retention_days`. A new suggestion is announced on the index's
+  notification channel, so the user's open streams get a `suggestion` event (its id only).
+  Removing an account removes its signals, suggestions and dismissals; removing a user, all of
+  theirs.
 - **The folder picker's** `GET /accounts/{id}/folders` lists through the mail service, as MCP's
   `folders_list` does: the selectable folders, each split on its own delimiter, without counts.
 - **Refusals** are 400 `{"detail": {"code", "message"}}`: `invalid_spec` (the filter engine's

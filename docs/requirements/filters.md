@@ -554,6 +554,75 @@ picks what it does.
   the addresses, each removable, more added from one box (several at once, none twice) and a long
   list searchable.
 
+### Suggestions
+
+Filters proposed from the user's own triage ([`REQUIREMENTS.md`](../REQUIREMENTS.md) — *Filter
+suggestions*). **Learning never acts**: a suggestion does nothing until the user accepts it, and
+accepting one adds a filter (or changes one) only as the filter editor or an agent's `filter_add`
+would: no rule set and no *Run filters* is turned on by it.
+
+- **Signals.** With the user's **Learn from my triage** on (the default), each message their own
+  triage acted on is noted as a **triage signal**: a move to a folder of the same account (the
+  toolbar's, a drag's, *Archive*'s, a bulk move's), a trash, a report of spam, and a flag change
+  setting the star or Handled. A signal keeps the account, the folder acted from, what was done
+  (`move` with the destination's path, `trash`, `junk`, `star`, `handled`), the sender's address
+  (lower case), its domain, the List-Id (read from the mail index by the message's `Message-ID`,
+  when it holds the message), the `Message-ID` and when. Never the subject, the body or a display
+  name. Only an action that went through (`ok`) is noted; never a filter's, never a move to
+  another account, never a mark read (opening a message marks it read the same way), never a
+  delete. An agent's action (MCP or an API token) is noted only with **Learn from agents' actions**
+  on (off by default). Turning learning off notes nothing from then on; **Forget what was
+  learned** deletes the user's signals and open suggestions (dismissals stay: they are the user's
+  word). Signals are kept for the instance's `audit_retention_days`.
+- **Taken back.** A move of a message back to the folder a signal took it from, within a day, or
+  an unstar or a Handled cleared, within 30 days, marks that signal **undone**: it counts against
+  what it noted.
+- **Keys.** A suggestion matches mail by its List-Id (`list_is`), else its sender (`from_is`, or
+  `from_is_any` for several), else its sender's domain (`from_domain`, offered only when two
+  senders or more of it were treated alike, and never a [public mail
+  provider's](#filter-drafts)). Never the subject or the body.
+- **When one is proposed.** Signals of the last 30 days are grouped by account, folder acted from,
+  key and action (with its destination). A group is proposed when it holds at least **3**
+  messages, on at least **2** different days (UTC), and its **consistency** is at least **80%**:
+  its messages over those plus the ones that disagree, which are its undone signals, the key's
+  messages in that folder treated otherwise, and, from the mail index, the key's messages that
+  arrived in the folder over those 30 days, more than a day ago, and are still there (for a move,
+  trash or junk) or still lack the mark (for the star or Handled). A group is left out when a
+  filter of a rule set on its folder (an account's own, or one for all accounts on INBOX), on or
+  off, already names its key (`list_is`, `from_is`, `from_is_any` or `from_domain`), and when the
+  user dismissed it. The narrowest key wins: a sender whose mail all came through one list is
+  proposed as the list.
+- **Merged.** Senders proposed for the same account, folder and action become one suggestion,
+  `from_is_any` of their addresses; and when a filter on that folder already does that action on a
+  `from_is_any` list, the suggestion is to **add them to that filter** instead.
+- **Filter health.** Suggestions about the filters themselves: **turn off** an enabled filter of
+  an enabled rule set that is 90 days old or more (since its last edit) and acted on nothing in
+  real runs over the last 90 days; and **review** a filter whose moves the user took back (moved
+  the message out of the filter's destination again, within 7 days) 3 times or more in 30 days.
+- **Kept.** The worker computes a user's suggestions again shortly after each new signal (one job
+  per user at a time) and every night; a suggestion keeps its id while it still qualifies, and one
+  that no longer does goes, unless it was accepted. At most 20 are open per user, the best
+  supported first. Each carries its plain-words parts (key, action, destination, counts, first and
+  last day), the messages it rests on (at most 20: when, sender, folder and, where the index still
+  holds the message, its ref), and how many messages of the folder it would match now, counted
+  on the mail index.
+- **Shown.** On the web, a *Suggestions* section at the top of the Filters page, its count beside
+  *Filters* in the navigation, each suggestion said in plain words (*You moved 7 messages from
+  news@shop.example to Receipts in 3 weeks; 1 stayed in the inbox*) with its rule, its evidence and
+  the count it would match now. When the worker makes a new suggestion while the user has the mail
+  screen open, a toast offers it once (*Always move mail from news@shop.example to Receipts?*, with
+  *Create filter*); ignored, it stays on the Filters page. The command palette has *Review filter
+  suggestions*.
+- **Accepting.** A new filter opens the [filter editor](#filter-drafts) as a draft does, its action
+  set, the rule set to pick (one on the folder, or a new *Automatic* one, disabled); adding it marks
+  the suggestion accepted with the filter's id. *Add to filter* adds the senders to that filter;
+  *Turn off filter* turns the filter off; a *review* suggestion opens the filter. Accepting never
+  turns a rule set or *Run filters* on. Over MCP the filter goes into a disabled rule set only (an
+  existing one, or a new disabled *Automatic* one on the folder), and *add to filter* and *turn
+  off* only on a disabled rule set (`rule_set_enabled`).
+- **Dismissing** remembers the suggestion's keys and action, so it is not proposed again;
+  **Never for this sender** remembers the key for every action.
+
 ### Export
 
 `GET /me/export/rule-sets` downloads every rule set the caller may list (a token's within its
@@ -637,6 +706,9 @@ Schema `app`; every row belongs to the user who owns the account.
 | `filter_run` | `id`, `rule_set_id`, `account_id` (the account it ran on), `folder` (the folder of a rule set on chosen folders it ran on, else null), `trigger`, `created_at`, `started_at` (null while queued), `finished_at`, `dry_run`, `result` (`jsonb`, the filter engine's run report), `error`, `cause` (`arrival` \| `mark` \| `rule_set` \| `schedule` \| `user` \| `agent`; null for an older run now or dry run), `woken_by` (the run whose actions woke it; null once that is gone), `depth`, `chain_stopped` |
 | `own_change` | `user_id`, `account_id`, `folder`, `run_id`, `rule_set_id`, `depth` (null but for a run's), `uid_validity`, `uids`, `message_ids` (SHA-256), `arrivals`, `marked`, `cleared`, `marked_uids` (null: every message), `left`, `created_at`, `expires_at`: a change of Mailroom's own, [kept 15 minutes](#automatic-rule-sets) |
 | `rule_folder_status` | `user_id`, `account_id`, `folder` (the key), `uid_validity`, `uid_next`, `highest_modseq`, `checked_at`: what the last [status check](#automatic-rule-sets) of a folder off the index read |
+| `triage_signal` | `id`, `user_id`, `account_id`, `at`, `folder` (acted from, as the server names it), `action` (`move` \| `trash` \| `junk` \| `star` \| `handled`), `destination` (a move's folder, else null), `sender`, `domain`, `list_id`, `message_id`, `actor` (`user` \| `agent`), `undone`: a [triage signal](#suggestions) |
+| `filter_suggestion` | `id`, `user_id`, `account_id` (null: for all accounts), `folder`, `kind` (`new` \| `extend` \| `disable` \| `review`), `filter_id` (the filter an `extend`, `disable` or `review` is about, or an accepted one's), `keys` (`jsonb`, `[{"kind", "value"}]`), `action`, `destination`, `spec` (`jsonb`), `fingerprint` (unique per user), `agree`, `disagree`, `evidence` (`jsonb`), `matching_now`, `first_at`, `last_at`, `status` (`open` \| `accepted`), `offered_at`, timestamps |
+| `suggestion_dismissal` | `user_id`, `account_id`, `folder`, `key_kind`, `key_value`, `action` (null: every action), `destination`, `created_at` |
 
 What an account keeps [Handled](#handled) as is `account_handled(user_id, account_id, mark,
 follows)`, `follows` when the user's list gave it; no row for the star chosen for the account. The
@@ -670,6 +742,14 @@ Under `/api/v1`, signed-in user's own data only (another user's id is a 404).
 | `POST /rule-sets/{id}/run` | Run now: enqueues a run, `202` with the queued run; for a rule set for all accounts, `202` with the list of runs queued (one per account without `?account_id=`); on chosen folders, one per folder named, every one by default |
 | `GET /me/export/rule-sets` | [Export](#export) |
 | `GET /rule-sets/{id}/runs` | Run history, newest first, each run with its `account_id`, `folder`, `cause`, `woken_by_rule_set`, `depth` and `chain_stopped` |
+| `GET /suggestions` | The user's open [suggestions](#suggestions), best supported first |
+| `GET /suggestions/{id}` | One suggestion |
+| `POST /suggestions/{id}/accept` | `{"rule_set_id"?}`: a `new` one's filter added to that rule set (a new disabled *Automatic* one on its folder without it), an `extend` one's senders added to its filter, a `disable` one's filter turned off; answers `{"rule_set_id", "filter_id"}`; `400` `not_acceptable` for a `review` |
+| `POST /suggestions/{id}/accepted` | `{"filter_id"}`: the web's editor added the filter itself; marks the suggestion accepted |
+| `POST /suggestions/{id}/dismiss` | `{"every_action"?}`: dismissed; with `every_action`, *Never for this sender* |
+| `POST /suggestions/{id}/offered` | The toast offered it: not offered again |
+| `PUT /auth/me/learning` | `{"learn_from_triage": bool, "learn_from_agents": bool}`, answering the user (`GET /auth/me` has both) |
+| `DELETE /auth/me/learning` | *Forget what was learned* |
 
 An unknown or foreign id is a `404` with a plain `detail` (`"No such rule set"`). Refusals answer
 `{"detail": {"code": …, "message": …}}`:

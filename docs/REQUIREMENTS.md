@@ -298,14 +298,20 @@ the index and live updates; tier 3 items arrive one at a time.
 
 ## Filter suggestions (learning)
 
-**Maturity: Planned**
+**Maturity: Planned** — milestone K ([`requirements/filters.md`](requirements/filters.md#suggestions)).
 
-- Observes each user's manual moves (and other triage) and proposes **filters** that would have done
-  the same: the rule, the evidence (the messages it is based on), and a dry-run preview.
+- Observes each user's own triage (moves, archive, trash, reports of spam, the star and Handled;
+  an agent's only when they allow it) and proposes **filters** that would have done the same: the
+  rule, the evidence (the messages it is based on, and those that disagree), and how many messages
+  it would match now. It also proposes turning off a filter unused for 90 days, and reviewing one
+  whose moves the user keeps taking back.
 - **Suggestions only, never acting.** A suggestion does nothing until its user accepts it, which
   creates an ordinary filter they can edit; dismissing one is remembered. Nothing learned ever
   moves, flags, deletes or sends mail, or enables a filter, by itself.
-- Learning runs locally; no mail leaves the host for it.
+- Shown at the top of the Filters page, offered once in a toast when one appears, and over MCP;
+  learning is on by default, with a switch and *Forget what was learned* in the settings.
+- Learning runs locally, from plain counts over the user's own signals and mail index; no mail
+  leaves the host for it, and no subject or body is kept for it.
 
 ## MCP server
 
