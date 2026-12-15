@@ -4,18 +4,20 @@ import { MoreHorizontal } from 'lucide-react'
 
 import { useAccountName } from '@/accounts/accounts-context.ts'
 import type { AccountId } from '@/api/accounts.ts'
+import { useAppearance } from '@/auth/auth-context.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Menu, type MenuItem } from '@/components/ui/menu.tsx'
 import { LG_QUERY, useMediaQuery } from '@/lib/media-query.ts'
 import { titleWithKey, useKeyName, useSingleKeys } from '@/lib/single-keys.ts'
 import { cn } from '@/lib/utils.ts'
 
-import { useOverflow } from './action-overflow.ts'
+import { messageOverflowOrder, useOverflow } from './action-overflow.ts'
 import { listedActions, triageMenuItem, unavailableReason, type ActionContext, type MailAction } from './action-registry.ts'
 import { useCompose } from './compose-context.ts'
 import { useDraftFilter } from './filter-draft.ts'
 import { MAIL_NS } from './i18n.ts'
 import { useMuting } from './mute-context.ts'
+import { inOrder, isQuickAction, quickActionIds } from './quick-action-order.ts'
 import { useUGoesBack } from './reading-pane.ts'
 import { overlayOpen } from './shortcuts.ts'
 import { useSnoozing } from './snooze-context.ts'
@@ -27,10 +29,11 @@ type Picker = 'move' | 'account'
 
 /**
  * The open message's action bar, all from the action registry: Reply, Reply all and Forward, which
- * open the composer; its triage actions as icon buttons (on the message, or the conversation it
- * stands for, whatever is selected in the list); the rest (print, download, a filter drafted from
- * it, mute, snooze) in a More menu. All on one row: the buttons that do not fit go to the top
- * of the More menu, in the order `OVERFLOW_ORDER` gives them up. Once muted, says
+ * open the composer; its quick actions as icon buttons, in the user's order (`appearance.quick_actions`,
+ * which the selection's bar follows too; on the message, or the conversation it stands for, whatever
+ * is selected in the list); the rest (print, download, a filter drafted from it) in a More menu. All
+ * on one row: the buttons that do not fit go to the top of the More menu, in the order
+ * `messageOverflowOrder` gives them up. Once muted, says
  * so, and when the account's Run filters is off, that muting has no effect until it is on.
  *
  * With nothing selected the screen's keys act on the open message too, so its pickers are the
@@ -119,17 +122,18 @@ export function MessageActions({ account, messageRef }: { account: AccountId; me
   const muted = muting?.mutedAs(messageRef)
   const singleKeys = useSingleKeys()
   const keyName = useKeyName()
+  const { quick_actions } = useAppearance().appearance
   const answers = listedActions('reply', context)
   const allowed = answers.every((action) => unavailableReason(action, context) === null)
-  const forms = listedActions('message', context)
-  const triageListed = listedActions('triage', context)
+  const messageForms = listedActions('message', context)
+  const forms = messageForms.filter((action) => !isQuickAction(action))
+  const quick = inOrder([...listedActions('triage', context), ...messageForms.filter(isQuickAction)], quickActionIds(quick_actions))
+  const quickIds = quick.map((action) => action.id).join(' ')
+  // The compiler keeps it the same array while `quickIds` is the same, as `useOverflow` needs.
+  const overflowOrder = messageOverflowOrder(quickIds.split(' '))
   // Labels in another language take another width.
-  const overflow = useOverflow(
-    row,
-    [...answers, ...triageListed].map((action) => action.id).join(' ') + ` ${i18n.language}`,
-    docked,
-  )
-  const overflowed = [...answers, ...triageListed].filter((action) => overflow.has(action.id))
+  const overflow = useOverflow(row, `${answers.map((action) => action.id).join(' ')} ${quickIds} ${i18n.language}`, docked, overflowOrder)
+  const overflowed = [...answers, ...quick].filter((action) => overflow.has(action.id))
   const answerItem = (action: MailAction): MenuItem => ({
     id: action.id,
     label: t(action.label(context)),
@@ -199,7 +203,7 @@ export function MessageActions({ account, messageRef }: { account: AccountId; me
         ))}
         <span aria-hidden="true" className="mx-1 h-5 w-px bg-border" />
         <TriageButtons
-          listed={triageListed}
+          listed={quick}
           context={context}
           busy={triage.busy}
           // With a selection the keys act on it, not on the open message these buttons act on.

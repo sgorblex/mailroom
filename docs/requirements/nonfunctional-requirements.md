@@ -619,12 +619,12 @@ bounded to one minor because the server relies on its handlers.
   `conversations_changed`.
 - **Own appearance** (`PUT /api/v1/auth/me/appearance`, some of `{"theme", "accent",
   "density", "text_size", "reading_pane", "home", "swipe_left", "swipe_right", "row_actions",
-  "touch_row_actions", "selection_actions", "single_key_shortcuts"}`, at least one;
+  "touch_row_actions", "quick_actions", "single_key_shortcuts"}`, at least one;
   null leaves one as it is): how the web looks, the same on every device
   (`mailroom.auth.appearance`); `home` is the page the app opening on `/` shows (`all_inboxes`, `mail`, `filters`,
   `accounts` or `activity`; another where the instance does not offer it); `row_actions` is a list of at most three distinct actions, empty for none, and
-  `touch_row_actions` one of at most two; `selection_actions` orders the actions on selected
-  messages, each once, those left out coming last; `single_key_shortcuts`, a JSON boolean, says
+  `touch_row_actions` one of at most two; `quick_actions` orders the actions on an open message,
+  on selected messages and on a row, each once, those left out coming last; `single_key_shortcuts`, a JSON boolean, says
   whether the web's shortcuts of one character alone work. `app.user.appearance` (JSONB) keeps only the choices the user
   made, merged over the earlier ones, so a later change of a default reaches whoever never chose;
   `auth/me`'s `user` carries every choice, a default where none was made or where a stored one is

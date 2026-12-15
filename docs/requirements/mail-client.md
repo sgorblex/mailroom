@@ -639,13 +639,14 @@ MCP `message_read` still never set `\Seen`.
   how many were left unchanged. At the end the list and the folders are read again and the
   selection cleared; done in full, the toast says so, without Undo.
 - **The message's action bar**, at the top of the open message (fixed at the foot on a phone): Reply, Reply all and Forward
-  as labelled buttons; its triage actions (the toolbar's, below) as icon buttons whose name and
+  as labelled buttons, first; then its quick actions (the toolbar's, below, with Snooze and Mute or
+  Unmute conversation) as icon buttons in the user's order (*Quick actions*, below), whose name and
   tooltip say the action and, while nothing is selected (the keys then act on the open message),
   its key; and *More actions*, a menu of the rest (Print, Download
-  .eml, Filter messages like this, Mute or Unmute conversation, Snooze). It keeps to one row: as
+  .eml, Filter messages like this). It keeps to one row: as
   the pane narrows, the buttons that do not fit move to the top of *More actions*, still naming
-  their key, Handled first, then Report spam, Move to…, Move to another account…, Reply all and
-  Forward; Reply, Archive, Trash, Star and Mark read or unread stay, giving way only on a bar too
+  their key: the quick actions after the first four, the last first, then Reply all and
+  Forward; Reply and the first four stay, giving way (the last first) only on a bar too
   narrow even for them (Reply never); on a phone, the same at the screen's width. It acts on the open
   message (or the conversation its row stands for) whatever is selected in the list; with a
   selection its move pickers are its own, Escape closing them without clearing the selection.
@@ -660,11 +661,12 @@ MCP `message_read` still never set `\Seen`.
   whether the originals go to Trash, the default, or are deleted for good, then the folder;
   deleting for good asks first, naming how many and from which account to which),
   Star/Unstar, Mark Handled/Clear Handled ([Handled](filters.md#handled)), Mark read/unread.
-  They come in the order the user chose in the *Settings* (`selection_actions`, the same on every
-  device): Archive, Trash, Star, Mark read or unread, Move to…, Move to another account…, Report
-  spam and Handled unless changed. On a phone, where an icon's name never shows, a labelled *More*
-  button opens all of them by name, in that order, in the bottom-sheet menu; of the icons, the last
-  in the order give way where they do not all fit beside it. The message's action bar and the
+  They come in the order of the *Quick actions*, which the message's action bar and the row
+  actions follow too: the order the user chose in the *Settings* (`quick_actions`, the same on
+  every device): Archive, Trash, Star, Mark read or unread, Move to…, Move to another account…,
+  Report spam, Handled, Snooze and Mute unless changed. On a phone, where an icon's name never
+  shows, a labelled *More* button opens all of them by name, in that order, in the bottom-sheet
+  menu; of the icons, the last in the order give way where they do not all fit beside it. The
   context menus keep their own order.
 - **A context menu on each row** (a right-click, or Shift+F10 or the context-menu key on it)
   offers the toolbar's actions, with Reply, Reply all, Forward, Print and Download .eml when it
@@ -685,9 +687,9 @@ MCP `message_read` still never set `\Seen`.
   accounts (from a search) takes no drop, as Move to… is not offered for it either. From the
   keyboard, `v` is the way.
 - **Row actions:** each row shows up to three buttons, as the user chose in the *Settings* or in the
-  command palette (`row_actions`, the same on every device), in this order: Star, Handled, Mark read
-  or unread, Reply, Forward, Archive, Report spam, Trash, Move to…, Snooze, Mute; Star and Handled
-  unless changed, none when all are unticked. They come from the one list of actions (the
+  command palette (`row_actions`, the same on every device), of Star, Handled, Mark read
+  or unread, Reply, Forward, Archive, Report spam, Trash, Move to…, Snooze, Mute; shown Reply and
+  Forward first, then in the order of the *Quick actions*; Star and Handled unless changed, none when all are unticked. They come from the one list of actions (the
   context menu always has them all) and act on that one message, or a conversation's row,
   whatever is open, without opening it; Move to… makes the row the selection while its picker is
   open. Not in select mode. One not available on the row (Archive without an archive folder) is left out; one that

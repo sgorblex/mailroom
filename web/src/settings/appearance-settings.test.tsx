@@ -216,19 +216,19 @@ describe('AppearanceSettings', () => {
     expect(fetchMock).toHaveBeenLastCalledWith(PATH, expect.objectContaining({ body: JSON.stringify({ single_key_shortcuts: false }) }))
   })
 
-  it("saves the order of the actions on selected messages, an action's button keeping the focus", async () => {
+  it("saves the order of the quick actions, an action's button keeping the focus", async () => {
     const fetchMock = stubApi(200)
     renderSignedIn(<AppearanceSettings />, ALICE)
-    const list = within(screen.getByRole('list', { name: 'Order of the actions on selected messages' }))
+    const list = within(screen.getByRole('list', { name: 'Quick actions' }))
     const names = (): (string | null)[] => list.getAllByRole('listitem').map((item) => item.textContent)
-    expect(names()[7]).toBe('8.Mark Handled or clear the mark')
+    expect(names().slice(7)).toEqual(['8.Mark Handled or clear the mark', '9.Snooze', '10.Mute or unmute the conversation'])
 
     const up = list.getByRole('button', { name: 'Move up: Move to Trash' })
     await userEvent.click(up)
-    const saved = ['trash', 'archive', 'star', 'read', 'move', 'move_to_account', 'report_spam', 'handled']
+    const saved = ['trash', 'archive', 'star', 'read', 'move', 'move_to_account', 'report_spam', 'handled', 'snooze', 'mute']
     expect(fetchMock).toHaveBeenLastCalledWith(
       PATH,
-      expect.objectContaining({ body: JSON.stringify({ selection_actions: saved }) }),
+      expect.objectContaining({ body: JSON.stringify({ quick_actions: saved }) }),
     )
     expect(names().slice(0, 2)).toEqual(['1.Move to Trash', '2.Archive'])
     // First now: it goes no further, and keeps the focus.

@@ -1016,3 +1016,48 @@ def test_a_signature_becomes_its_identitys_default_and_one_comes_back(
         command.downgrade(config, "202612082020")
         texts = "select address, text from app.identity_signature order by address"
         assert _rows(engine, texts) == [("a@x.org", "Second"), ("b@x.org", "x")]
+
+
+def test_the_selection_s_order_becomes_the_quick_actions_and_back(
+    throwaway_databases: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``202612150900``: ``selection_actions`` is renamed ``quick_actions``; the downgrade gives it
+    back without Snooze and Mute."""
+    from alembic import command
+    from alembic.config import Config
+
+    from mailroom.db_migrations import alembic_ini_path
+    from mailroom_core.store import upgrade
+
+    with throwaway_databases.migrated(lambda _: None) as engine:
+        monkeypatch.setenv("DATABASE_URL", engine.url.render_as_string(hide_password=False))
+        config = Config(str(alembic_ini_path()))
+        config.attributes["quiet"] = True
+        upgrade(engine, CORE_MIGRATIONS)
+        command.upgrade(config, "202612141100")
+        add = (
+            "insert into app.user (username, password_hash, appearance) "
+            "values (:n, 'x', cast(:a as jsonb)) returning id"
+        )
+        _insert(
+            engine, add, n="chose", a='{"theme": "dark", "selection_actions": ["trash", "star"]}'
+        )
+        _insert(engine, add, n="never", a='{"theme": "light"}')
+
+        command.upgrade(config, "202612150900")
+        looks = "select username, appearance from app.user order by username"
+        assert _rows(engine, looks) == [
+            ("chose", {"theme": "dark", "quick_actions": ["trash", "star"]}),
+            ("never", {"theme": "light"}),
+        ]
+        _insert(
+            engine,
+            "update app.user set appearance = jsonb_set(appearance, '{quick_actions}', "
+            """'["snooze", "trash", "mute", "star"]') where username = 'chose'""",
+        )
+
+        command.downgrade(config, "202612141100")
+        assert _rows(engine, looks) == [
+            ("chose", {"theme": "dark", "selection_actions": ["trash", "star"]}),
+            ("never", {"theme": "light"}),
+        ]

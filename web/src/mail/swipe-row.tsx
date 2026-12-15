@@ -125,7 +125,7 @@ export function SwipeRow({
   children: ReactNode
 }): ReactElement {
   const { t } = useTranslation(MAIL_NS)
-  const { swipe_left, swipe_right, row_actions, touch_row_actions } = useAppearance().appearance
+  const { swipe_left, swipe_right, row_actions, touch_row_actions, quick_actions } = useAppearance().appearance
   const triage = useTriage()
   const actions = useTriageActions([message])
   const touch = useMediaQuery(TOUCH_QUERY, false)
@@ -146,10 +146,10 @@ export function SwipeRow({
     muting,
     snoozing,
   }
-  const items = rowActions(row_actions, context)
+  const items = rowActions(row_actions, quick_actions, context)
   // No tooltip on a touch screen to say why one is greyed out: one that cannot run here is left out.
   const inReach = touch
-    ? rowActions(touch_row_actions, context).filter((action) => unavailableReason(action, context) === null)
+    ? rowActions(touch_row_actions, quick_actions, context).filter((action) => unavailableReason(action, context) === null)
     : []
   const [revealed, setRevealed] = useState(false)
   const closeActions = (): void => {

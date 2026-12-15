@@ -31,7 +31,7 @@ APPEARANCE = {
     "swipe_right": "archive",
     "row_actions": ["star", "handled"],
     "touch_row_actions": ["handled"],
-    "selection_actions": [
+    "quick_actions": [
         "archive",
         "trash",
         "star",
@@ -40,6 +40,8 @@ APPEARANCE = {
         "move_to_account",
         "report_spam",
         "handled",
+        "snooze",
+        "mute",
     ],
     "single_key_shortcuts": True,
 }
@@ -415,8 +417,9 @@ def test_the_user_picks_how_the_web_looks(
         {"row_actions": ["star", "handled", "read", "trash"]},
         {"touch_row_actions": ["star", "star"]},
         {"touch_row_actions": ["star", "handled", "read"]},
-        {"selection_actions": ["trash", "trash"]},
-        {"selection_actions": ["reply"]},
+        {"quick_actions": ["trash", "trash"]},
+        {"quick_actions": ["reply"]},
+        {"selection_actions": ["trash"]},
         {"single_key_shortcuts": "off"},
     ):
         assert user_client.put(route, json=body).status_code == 422, body

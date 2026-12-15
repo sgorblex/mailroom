@@ -1,4 +1,4 @@
-import type { RowAction } from '@/api/auth.ts'
+import { rowActionOrder, type QuickAction, type RowAction } from '@/api/auth.ts'
 
 import { mailAction, type ActionContext, type MailAction } from './action-registry.ts'
 
@@ -16,7 +16,7 @@ function actionId(kind: RowAction, { actions, message, muting }: ActionContext):
   }
 }
 
-/** The registry's actions a row shows of those the user `chose`: those available on it. */
-export function rowActions(chose: readonly RowAction[], context: ActionContext): MailAction[] {
-  return chose.map((kind) => mailAction(actionId(kind, context))).filter((action) => action.available(context))
+/** The registry's actions a row shows of those the user `chose`: those available on it, in the quick actions' `order` (`rowActionOrder`). */
+export function rowActions(chose: readonly RowAction[], order: readonly QuickAction[], context: ActionContext): MailAction[] {
+  return rowActionOrder(chose, order).map((kind) => mailAction(actionId(kind, context))).filter((action) => action.available(context))
 }

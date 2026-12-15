@@ -88,6 +88,12 @@ export async function openMessageMenu(): Promise<HTMLElement> {
   return screen.findByRole('menu', { name: 'More actions' })
 }
 
+/** The open message's action bar's button `name`, once there. */
+export async function messageAction(name: string): Promise<HTMLElement> {
+  const bar = await screen.findByRole('group', { name: 'Message actions' })
+  return within(bar).findByRole('button', { name })
+}
+
 /** The list's Select all, select mode started first from its Select button where it was not. */
 export async function selectAllBox(): Promise<HTMLElement> {
   const start = screen.queryByRole('button', { name: 'Select' })
