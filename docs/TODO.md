@@ -550,14 +550,14 @@ Agreed on 2026-12-14 ([`requirements/filters.md`](requirements/filters.md#sugges
 by default, agents' actions not learned unless the user allows it, a toast offer as well as the
 Filters page, 3 actions on 2 days at 80%, and filter health in.
 
-- [ ] **Triage signals** — the user's own moves, trash, spam reports, stars and Handled noted with
+- [x] **Triage signals** — the user's own moves, trash, spam reports, stars and Handled noted with
       sender, domain and List-Id; undone ones; the settings switches and *Forget*.
-- [ ] **Suggestion engine** — the worker's grouping, thresholds, disagreements from the index,
+- [x] **Suggestion engine** — the worker's grouping, thresholds, disagreements from the index,
       merging senders and adding to a filter; the API.
-- [ ] **Suggestions on the web** — the Filters page section, accepting through the filter editor,
+- [x] **Suggestions on the web** — the Filters page section, accepting through the filter editor,
       the toast offer and the palette entry.
-- [ ] **Suggestions over MCP** — `suggestions_list`, `suggestion_accept`, `suggestion_dismiss`.
-- [ ] **Filter health** — turn off unused filters, review ones whose moves are taken back.
+- [x] **Suggestions over MCP** — `suggestions_list`, `suggestion_accept`, `suggestion_dismiss`.
+- [x] **Filter health** — turn off unused filters, review ones whose moves are taken back.
 
 ### Milestone L: Mobile app
 
@@ -609,7 +609,7 @@ In this order, after *One IMAP stack* (*Family roadmap*): each builds on the one
         the choice, and a client sees and calls only those groups; a group served later waits
         for the user's approval under Connected apps, where an app's groups can be changed.
         Grants approved before count as approving the groups that were `stable`.
-- [ ] **Suggestions** — learn from the user's triage, propose filters with evidence (milestone K).
+- [x] **Suggestions** — learn from the user's triage, propose filters with evidence (milestone K).
 
 ## Engineering and operations
 

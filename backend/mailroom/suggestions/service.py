@@ -305,7 +305,7 @@ def accept(
     one's senders added to its filter; a ``disable`` one's filter turned off. With
     ``disabled_only`` (an agent), only on a disabled rule set."""
     row = _Taken.of(_owned(db, user_id, suggestion_id, ctx.reach.account_ids))
-    if row.kind == "review" or row.account_id is None:
+    if row.kind == "review":
         raise Refusal("invalid", "not_acceptable", "This suggestion is only to look at.")
     if row.kind in ("extend", "disable"):
         if row.filter_id is None:
