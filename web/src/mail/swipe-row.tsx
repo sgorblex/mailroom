@@ -108,7 +108,7 @@ function swipeOf(kind: Exclude<SwipeKind, 'menu'>, actions: TriageActions): { id
  * Short of that the row goes back. A row the action takes away slides off and closes up over that
  * colour before the action runs. A side whose action is none, or unavailable here, does not move.
  * Over the row's end come its `RowActions`, on hover or focus, and where a side's action is `menu`,
- * once swiped to it. On a touch screen, beside the row come its `TouchRowActions`. In select mode,
+ * once swiped to it. On a touch screen, at the row's end come its `TouchRowActions`. In select mode,
  * no swipe and no row actions.
  */
 export function SwipeRow({
@@ -372,7 +372,7 @@ export function SwipeRow({
         {/* Not in select mode: they would cover the row's tick, and act on this row alone. */}
         {!selecting && (
           <>
-            <TouchRowActions message={message} items={inReach} context={context} />
+            <TouchRowActions message={message} items={inReach} context={context} compact={compact} />
             <RowActions
               message={message}
               // Until a swipe shows them, they are there for screen readers: not twice.

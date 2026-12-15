@@ -755,7 +755,7 @@ function SelectAll({ messages }: { messages: Target[] }): ReactElement {
 /**
  * A message's row, or a conversation's: its first writers, how many messages it has, and its
  * latest message's subject, date and opening (not in a compact row). A star and a Handled mark
- * by the date say the row's flags, unless a button at its end on a touch screen shows the same. An
+ * by the date say the row's flags, unless a button under it on a touch screen shows the same. An
  * unread row has a dot before its subject, bold text and the date in the accent; a read row's text
  * is dimmed. What a quick view leaves out (`hidden`) is not there for screen readers either; without
  * the sender, the subject takes its line.
@@ -820,9 +820,22 @@ function MessageRow({
         // A row of its subject alone is still tall enough for a finger.
         'flex min-w-0 flex-1 flex-col justify-center gap-0.5 text-sm pointer-coarse:min-h-11',
         compact ? 'px-3 py-1.5' : 'p-3',
+        // The touch screen's buttons under the date (`TouchRowActions`), except in a compact row: the
+        // lines after the first stop short of them, and the row is tall enough for them under its
+        // first line.
+        !compact && [
+          'group-has-[[data-touch-row-actions]]/row:min-h-20 group-has-[[data-touch-row-actions]]/row:justify-start',
+          'group-has-[[data-touch-row-actions=one]]/row:pr-12 group-has-[[data-touch-row-actions=two]]/row:pr-23',
+        ],
       )}
     >
-      <span className="flex items-baseline gap-2">
+      <span
+        className={cn(
+          'flex items-baseline gap-2',
+          // The first line, the date's, goes on over them.
+          !compact && 'group-has-[[data-touch-row-actions=one]]/row:-mr-9 group-has-[[data-touch-row-actions=two]]/row:-mr-20',
+        )}
+      >
         <span className={cn('min-w-0 flex-1 truncate', unread ? 'font-bold' : 'text-muted-foreground')}>
           {shows('sender') ? (sender === '' ? t('message.noSender') : sender) : subjectText}
         </span>
