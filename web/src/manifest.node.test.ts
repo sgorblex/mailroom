@@ -45,9 +45,10 @@ function pngSize(file: string): string {
 }
 
 describe('the web app manifest', () => {
-  it('installs the app at its root, standalone, on the light background', () => {
+  it('installs the app at its root, standalone, its system bars dark and its splash light', () => {
     expect(manifest).toMatchObject({ start_url: '/', scope: '/', display: 'standalone' })
-    expect(manifest.theme_color).toBe(BACKGROUNDS.light)
+    // Android colours the installed app's navigation bar from the manifest alone, never the page.
+    expect(manifest.theme_color).toBe(BACKGROUNDS.dark)
     expect(manifest.background_color).toBe(BACKGROUNDS.light)
   })
 
