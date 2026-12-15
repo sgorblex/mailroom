@@ -620,6 +620,34 @@ describe('triage', () => {
     expect(await selection()).toHaveTextContent('1 selected')
   })
 
+  it("keeps a trashed Gmail row hidden though the server answers for the Inbox it was listed under, not All Mail", async () => {
+    const ALL_MAIL = '[Gmail]/All Mail'
+    // Gmail's Inbox lists All Mail's rows; the server acts on the Inbox copy and answers for INBOX,
+    // and its index lists the message until it has caught up: here, always.
+    const answered = {
+      results: [{ account: WORK, folder: 'INBOX', ok: true, count: 1, new_refs: [], destination_account: null, junk: null, flags: [], error: null }],
+    }
+    stubMailApi(
+      state({
+        messages: {
+          '1/INBOX': [
+            messageItem(WORK, ALL_MAIL, 8, { subject: 'Kept', listed_folder: 'INBOX' }),
+            messageItem(WORK, ALL_MAIL, 7, { subject: 'Trashed', listed_folder: 'INBOX' }),
+          ],
+        },
+        refuse: { 'POST /api/v1/mail/messages/trash': { status: 200, body: answered } },
+      }),
+    )
+    renderMailApp('/mail')
+
+    const list = await messagesList()
+    await userEvent.click(await within(list).findByRole('checkbox', { name: 'Select Trashed' }))
+    await userEvent.click(within(await selection()).getByRole('button', { name: 'Move to Trash' }))
+    await reported('polite', 'Moved 1 message to Trash.')
+    expect(within(list).queryByRole('link', { name: /TrashedPreview/ })).not.toBeInTheDocument()
+    expect(rowLink(list, 'Kept')).toBeInTheDocument()
+  })
+
   it('keeps a trashed row hidden when Mail is opened again while the server still lists it', async () => {
     // The server's lists (its index) can list a message for a while after it moved: here, always.
     const answered = {
