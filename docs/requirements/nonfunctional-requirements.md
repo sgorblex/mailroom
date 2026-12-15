@@ -154,8 +154,9 @@ and may try to run script, track the reader, phish, or — through the MCP — i
   (decided; revisit if that stops being needed). The production build fails on a chunk that
   evaluates strings (`eval`, `new Function`; `web/vite.config.ts`), which `script-src 'self'`
   would refuse at run time.
-- **Installable, not offline.** `web/public/manifest.webmanifest` (standalone, at `/`, the light
-  background as its colours) and its icons, drawn from the header's mark (an SVG, PNGs at 192 and
+- **Installable, not offline.** `web/public/manifest.webmanifest` (standalone, at `/`, the dark
+  background as `theme_color`, which Android takes for the installed app's navigation bar whatever
+  the theme, since the page cannot change it; the light one as `background_color`) and its icons, drawn from the header's mark (an SVG, PNGs at 192 and
   512, a maskable 512, and a 180 `apple-touch-icon`), let a phone or a desktop browser install the
   app. nginx serves the manifest as `application/manifest+json`, which its stock types lack;
   `default-src 'self'` covers loading it, so the CSP names no `manifest-src`. The service worker
