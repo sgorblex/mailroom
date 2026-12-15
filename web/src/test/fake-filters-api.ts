@@ -97,6 +97,11 @@ export interface FakeState {
   importDraft?: { filters: { name: string; enabled: boolean; spec: Body; left_out: string[]; missing_folders: string[][] }[]; skipped: Body[] }
   /** What `GET /mail/muted` lists, each as the API answers it. */
   muted?: Body[]
+  /**
+   * The open filter suggestions, each as the API answers it (`GET /suggestions/{id}` the same);
+   * accepted (`accept` or `accepted`) or dismissed, one leaves the list.
+   */
+  suggestions?: Body[]
   /** Requests (`"<METHOD> <path>"`) answered with this status and body instead. */
   refuse?: Record<string, { status: number; body: unknown }>
   /** Requests (`"<METHOD> <path>"`) answered only once this settles. */
@@ -178,6 +183,30 @@ export function stubFiltersApi(state: FakeState): Mock {
     }
     if (path === '/api/v1/mail/muted' && method === 'GET') {
       return Promise.resolve(json(200, { threads: state.muted ?? [] }))
+    }
+    if (path === '/api/v1/suggestions' && method === 'GET') {
+      return Promise.resolve(json(200, state.suggestions ?? []))
+    }
+    const suggestion = /^\/api\/v1\/suggestions\/(\d+)(?:\/(accept|accepted|dismiss|offered))?$/.exec(path)
+    if (suggestion !== null) {
+      const id = Number(suggestion[1])
+      const found = state.suggestions?.find((item) => item['id'] === id)
+      if (found === undefined) {
+        return Promise.resolve(json(404, { detail: { code: 'suggestion_not_found', message: 'No such suggestion' } }))
+      }
+      const step = suggestion[2]
+      if (step === undefined && method === 'GET') {
+        return Promise.resolve(json(200, found))
+      }
+      if (step === 'offered') {
+        found['offered'] = true
+        return Promise.resolve(new Response(null, { status: 204 }))
+      }
+      state.suggestions = state.suggestions?.filter((item) => item !== found)
+      if (step === 'accept') {
+        return Promise.resolve(json(200, { rule_set_id: found['rule_set_id'] ?? 0, filter_id: found['filter_id'] ?? 0 }))
+      }
+      return Promise.resolve(new Response(null, { status: 204 }))
     }
     let match = /^\/api\/v1\/mail\/muted\/(\d+)$/.exec(path)
     if (match !== null && method === 'DELETE') {

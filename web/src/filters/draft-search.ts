@@ -1,16 +1,17 @@
 import type { AccountId } from '@/api/accounts.ts'
 import type { SearchQuery } from '@/api/mail.ts'
-import { accountId, searchQuery, text } from '@/mail/route-search.ts'
+import { accountId, positiveId, searchQuery, text } from '@/mail/route-search.ts'
 
 /**
  * What `/filters/new` drafts a filter from, kept in the URL as the mail screen keeps its own: a
- * message (its ref and account) or a search. Kept out of the screen's chunk: the router validates
+ * message (its ref and account), a search, or a filter suggestion (its id). Kept out of the screen's chunk: the router validates
  * it before the screen loads.
  */
 export interface FilterDraftSearch {
   account?: AccountId
   message?: string
   q?: SearchQuery
+  suggestion?: number
 }
 
 export function validateFilterDraftSearch(raw: Record<string, unknown>): FilterDraftSearch {
@@ -18,6 +19,7 @@ export function validateFilterDraftSearch(raw: Record<string, unknown>): FilterD
   const account = accountId(raw['account'])
   const message = text(raw['message'])
   const q = searchQuery(raw['q'])
+  const suggestion = positiveId(raw['suggestion'])
   if (account !== undefined) {
     search.account = account
   }
@@ -26,6 +28,9 @@ export function validateFilterDraftSearch(raw: Record<string, unknown>): FilterD
   }
   if (q !== undefined) {
     search.q = q
+  }
+  if (suggestion !== undefined) {
+    search.suggestion = suggestion
   }
   return search
 }

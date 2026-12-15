@@ -12,6 +12,7 @@ import { Menu, type MenuItem } from '@/components/ui/menu.tsx'
 import { heightVariable } from '@/lib/height-variable.ts'
 import { useKeptFocus } from '@/lib/keep-focus.ts'
 import { cn } from '@/lib/utils.ts'
+import { useSuggestionCount } from '@/filters/queries.ts'
 import { LiveUpdatesProvider } from '@/mail/live-provider.tsx'
 import { PaletteButton, PaletteHost } from '@/palette/palette-host.tsx'
 
@@ -47,6 +48,7 @@ export function AppShell({
   const [signingOut, setSigningOut] = useState(false)
   const [paletteFailure, setPaletteFailure] = useState<string | null>(null)
   const pages = navPages(features, isAdmin)
+  const suggestions = useSuggestionCount(features.has('filters'))
   // The screens not opened yet, fetched while the app is idle.
   usePreloadScreens(features, isAdmin, username)
   useKeptFocus()
@@ -97,7 +99,7 @@ export function AppShell({
                 .filter((page) => page.place !== 'user')
                 .map((page) => (
                   <li key={page.to}>
-                    <HeaderLink page={page} />
+                    <HeaderLink page={page} count={page.to === '/filters' ? suggestions : 0} />
                   </li>
                 ))}
             </ul>
@@ -136,7 +138,7 @@ export function AppShell({
         ) : (
           <Outlet />
         )}
-        <TabBar pages={pages} signOut={signOutItem} />
+        <TabBar pages={pages} signOut={signOutItem} suggestions={suggestions} />
       </div>
     </PaletteHost>
   )
@@ -171,7 +173,21 @@ function SkipButton(): ReactElement {
   )
 }
 
-function HeaderLink({ page }: { page: NavPage }): ReactElement {
+/** Beside Filters: how many filter suggestions are open, said in full to a screen reader. */
+function SuggestionBadge({ count, className }: { count: number; className?: string }): ReactElement | null {
+  const { t } = useTranslation()
+  if (count === 0) {
+    return null
+  }
+  return (
+    <span className={cn('rounded-full bg-primary px-1.5 text-xs leading-5 font-medium text-primary-foreground tabular-nums', className)}>
+      <span aria-hidden="true">{count}</span>
+      <span className="sr-only">{t('nav.suggestions', { count })}</span>
+    </span>
+  )
+}
+
+function HeaderLink({ page, count }: { page: NavPage; count: number }): ReactElement {
   const { t } = useTranslation()
   const Icon = page.icon
   return (
@@ -183,6 +199,7 @@ function HeaderLink({ page }: { page: NavPage }): ReactElement {
     >
       <Icon aria-hidden="true" className="size-4" />
       {t(page.label)}
+      <SuggestionBadge count={count} />
     </Link>
   )
 }
@@ -281,7 +298,7 @@ function TabIcon({ icon: Icon, active }: { icon: NavPage['icon']; active: boolea
  * Phones only (below `md`): Mail and Filters as the instance has them, then More with the
  * other pages, Profile and Sign out. Over the home indicator's and the side safe areas.
  */
-function TabBar({ pages, signOut }: { pages: NavPage[]; signOut: MenuItem }): ReactElement {
+function TabBar({ pages, signOut, suggestions }: { pages: NavPage[]; signOut: MenuItem; suggestions: number }): ReactElement {
   const { t } = useTranslation()
   const matchRoute = useMatchRoute()
   const { anchor, close, buttonProps } = useMenuButton()
@@ -306,7 +323,10 @@ function TabBar({ pages, signOut }: { pages: NavPage[]; signOut: MenuItem }): Re
             >
               {({ isActive }) => (
                 <>
-                  <TabIcon icon={page.icon} active={isActive} />
+                  <span className="relative">
+                    <TabIcon icon={page.icon} active={isActive} />
+                    {page.to === '/filters' && <SuggestionBadge count={suggestions} className="absolute -top-1 right-1" />}
+                  </span>
                   {t(page.label)}
                 </>
               )}

@@ -1,12 +1,14 @@
 import { useCallback } from 'react'
-import { useQueryClient, type QueryKey } from '@tanstack/react-query'
+import { useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query'
 
 import { listRuleSets, type RuleSetAccount, type RuleSetListed } from '@/api/filters.ts'
 import { listMutedThreads, type MutedThread } from '@/api/mail.ts'
+import { listSuggestions, type Suggestion } from '@/api/suggestions.ts'
 
 /** The keys the Filters screen's lists are cached under, shared with the palette and the preload. */
 const RULE_SETS_KEY = ['ruleSets'] as const
 const MUTED_KEY = ['mutedThreads'] as const
+const SUGGESTIONS_KEY = ['filterSuggestions'] as const
 
 /**
  * Kept for the page's life rather than dropped five minutes after their screen goes, so that what
@@ -34,6 +36,18 @@ export const mutedQuery = {
   ...KEPT,
 }
 
+/** The user's open filter suggestions: the Filters page's and the navigation's count. */
+export const suggestionsQuery = {
+  queryKey: SUGGESTIONS_KEY,
+  queryFn: ({ signal }: { signal: AbortSignal }): Promise<Suggestion[]> => listSuggestions(signal),
+  ...KEPT,
+}
+
+/** How many suggestions are open, for the navigation: 0 while not known or where `enabled` is not. */
+export function useSuggestionCount(enabled: boolean): number {
+  return useQuery({ ...suggestionsQuery, enabled }).data?.length ?? 0
+}
+
 /** Marks every cached list of rule sets stale, read again where shown: one changed elsewhere. */
 export function useRuleSetsChanged(): () => void {
   const queryClient = useQueryClient()
@@ -47,5 +61,13 @@ export function useMutedChanged(): () => void {
   const queryClient = useQueryClient()
   return useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: MUTED_KEY })
+  }, [queryClient])
+}
+
+/** Marks the cached suggestions stale: one was accepted, dismissed or made. */
+export function useSuggestionsChanged(): () => void {
+  const queryClient = useQueryClient()
+  return useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: SUGGESTIONS_KEY })
   }, [queryClient])
 }

@@ -38,6 +38,7 @@ import { MutedThreads } from './muted-threads.tsx'
 import { mutedQuery, ruleSetsKey, ruleSetsQuery } from './queries.ts'
 import { ImportFiltersDialog } from './import-filters.tsx'
 import { RuleSetForm } from './rule-set-form.tsx'
+import { Suggestions } from './suggestions.tsx'
 import { FILTERS_NS } from './i18n.ts'
 
 const NOTHING_MUTED: MutedThread[] = []
@@ -114,6 +115,8 @@ export function FiltersScreen(): ReactElement {
           </Button>
         </div>
       )}
+      {/* Above the rule sets, while nothing is searched: what the user's triage proposes. */}
+      {accountList.length > 0 && found === null && <Suggestions accounts={accountList} />}
       {owners.length > 0 && (
         <FindRuleSets query={query} found={found} onChange={setQuery} />
       )}

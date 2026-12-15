@@ -187,7 +187,9 @@
     "filters": "Filters",
     "activity": "Activity",
     "admin": "Admin",
-    "settings": "Settings"
+    "settings": "Settings",
+    "suggestions_one": "{{count}} filter suggestion",
+    "suggestions_other": "{{count}} filter suggestions"
   },
   "users": {
     "title": "Users",
