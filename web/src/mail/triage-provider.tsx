@@ -175,6 +175,19 @@ function request(
   })
 }
 
+/**
+ * Whether `group` answers for the single message `row`: in its own folder, or in the one it was
+ * acted on from (its `listed_folder`, else `sourceFolder`), where the server acts on a Gmail All
+ * Mail row of a label's list (INBOX's too, in a view of several folders) and answers for that folder.
+ */
+function answersFor(group: OrganizeGroup, row: Target, sourceFolder: string | undefined): boolean {
+  if (isConversation(row) || row.account_id !== group.account) {
+    return false
+  }
+  const actedFrom = listedFolderOf(row, row.ref) ?? sourceFolder
+  return row.folder === group.folder || (actedFrom !== undefined && isSameFolder(actedFrom, group.folder))
+}
+
 /** The one sender of messages all of one account, to offer a filter on; `null` when they have several or none known. */
 function oneSender(targets: Target[]): SpamOffer | null {
   const [first] = targets
@@ -713,7 +726,7 @@ export function TriageProvider({
               }
               restore([
                 ...conversations,
-                ...rows.filter((row) => !isConversation(row) && row.account_id === group.account && row.folder === group.folder),
+                ...rows.filter((row) => answersFor(group, row, sourceFolder)),
               ])
               const inBoth = action.kind === 'moveToAccount' ? (group.new_refs?.length ?? 0) - group.count : 0
               failures.push({
@@ -728,9 +741,7 @@ export function TriageProvider({
               continue
             }
             count += group.count
-            const members = rows.filter(
-              (target) => !isConversation(target) && target.account_id === group.account && target.folder === group.folder,
-            )
+            const members = rows.filter((target) => answersFor(group, target, sourceFolder))
             for (const member of members) {
               answered.add(member)
             }
