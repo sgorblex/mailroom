@@ -32,6 +32,7 @@ from mailroom_core.mail import DISPLAYED_IMAGES
 
 if TYPE_CHECKING:
     from mailroom.net.safe_fetch import FetchProblem
+    from mailroom_core.render import RemoteImage
 
 PROXY_PATH: Final = "/api/v1/mail/images/"
 """Where a token is served, on the instance's own origin."""
@@ -117,6 +118,18 @@ def image_token(key: ImageKey, user_id: int, url: str, now: float) -> str | None
     nonce = nonce[:_NONCE_BYTES]
     sealed = AESGCM(key.seal).encrypt(nonce, sealed_text, associated)
     return f"{user_id}.{base64.urlsafe_b64encode(nonce + sealed).rstrip(b'=').decode('ascii')}"
+
+
+def proxied_images(key: ImageKey | None, user_id: int, now: float) -> RemoteImage:
+    """What the HTML view serves for each remote image source the user shows: its proxy URL, a
+    path on the instance's origin, or None (removed) for a URL over ``MAX_URL_BYTES`` or without
+    a key."""
+
+    def proxied(url: str) -> str | None:
+        token = None if key is None else image_token(key, user_id, url, now)
+        return None if token is None else f"{PROXY_PATH}{token}"
+
+    return proxied
 
 
 def opened_token(key: ImageKey, token: str, now: float) -> tuple[int, str] | None:

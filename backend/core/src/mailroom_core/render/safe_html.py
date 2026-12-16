@@ -7,7 +7,8 @@ another page, or load anything except:
 
 - the message's own raster images (`cid:` parts), inlined as `data:` URIs up to a byte budget;
 - with `remote`, `http(s)` images, which load from their servers (and tell them the mail was
-  opened). Without it they are removed. `remote_images` counts every remote image the markup
+  opened), or from what the host's `remote_image` makes of each source (the app's image proxy).
+  Without it they are removed. `remote_images` counts every remote image the markup
   asks for, `srcset` candidates, `background` attributes and CSS `url()`s included (those are
   removed either way), so the reader sees how many there were; `loadable_remote_images` counts
   the `<img>` sources alone, the ones `remote` shows.
@@ -56,7 +57,11 @@ from mailroom_core.render.hosts import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
+
+type RemoteImage = Callable[[str], str | None]
+"""What a host serves in place of a remote image source (`http(s)`, as a browser reads it):
+another URL, or None to remove it."""
 
 _DATA_IMAGE: Final = re.compile(r"data:image/(?:gif|jpeg|png|webp)[;,]", re.IGNORECASE)
 _REMOTE: Final = re.compile(r"https?://", re.IGNORECASE)
@@ -113,10 +118,15 @@ class _Filter:
     """nh3's `attribute_filter`: rewrites or drops one attribute value."""
 
     def __init__(
-        self, inline_images: Mapping[str, tuple[str, bytes]], remote: bool, max_inline_bytes: int
+        self,
+        inline_images: Mapping[str, tuple[str, bytes]],
+        remote: bool,
+        max_inline_bytes: int,
+        remote_image: RemoteImage | None = None,
     ) -> None:
         self.images = {content_id(cid): part for cid, part in inline_images.items()}
         self.remote = remote
+        self.remote_image = remote_image
         self.budget = max_inline_bytes
         self.inlined: dict[str, str] = {}
         self.sets_colours = False
@@ -151,7 +161,9 @@ class _Filter:
         if _DATA_IMAGE.match(src):
             return src
         if _REMOTE.match(src):
-            return src if self.remote else None
+            if not self.remote:
+                return None
+            return src if self.remote_image is None else self.remote_image(src)
         return None
 
     def _inline(self, cid: str) -> str | None:
@@ -258,14 +270,16 @@ def safe_html(
     inline_images: Mapping[str, tuple[str, bytes]],
     remote: bool,
     max_inline_bytes: int,
+    remote_image: RemoteImage | None = None,
 ) -> SafeHtml:
     """`html` sanitised for display. `inline_images` maps a Content-ID (angle brackets optional)
     to the part's content type and bytes; images past `max_inline_bytes` in total, or not raster,
-    are dropped. With `remote`, `http(s)` images stay. The module docstring has the rules.
+    are dropped. With `remote`, `http(s)` images stay, each source as `remote_image` makes it
+    when given. The module docstring has the rules.
 
     There is no cap on the size of `html`: the caller bounds it, and calls this from a worker
     thread, since a large body takes a while to parse and clean."""
-    attribute_filter = _Filter(inline_images, remote, max_inline_bytes)
+    attribute_filter = _Filter(inline_images, remote, max_inline_bytes, remote_image)
     normalised = _normalised(html, attribute_filter.title_prefix)
     cleaned = nh3.clean(
         normalised.html,

@@ -48,6 +48,7 @@ if TYPE_CHECKING:
     from mailroom_core.config import AccountConfig
     from mailroom_core.mail.imap import MailboxContext, MailConnections
     from mailroom_core.mail.recipients import Mailbox
+    from mailroom_core.render import RemoteImage
 
 MAX_BODY_BYTES: Final = 5 * 1024 * 1024
 """A body part bigger than this is cut before rendering; no reader would get past it."""
@@ -433,10 +434,12 @@ def html_view(
     *,
     remote: bool,
     max_inline_bytes: int,
+    remote_image: RemoteImage | None = None,
 ) -> SafeHtml:
     """The message's HTML body sanitised for display (`render.safe_html`), its `cid:` images
-    inlined up to `max_inline_bytes` in total; `not_found` when it has no HTML body. Only raster
-    parts the HTML refers to are downloaded."""
+    inlined up to `max_inline_bytes` in total, its remote ones, with `remote`, as `remote_image`
+    makes them; `not_found` when it has no HTML body. Only raster parts the HTML refers to are
+    downloaded."""
     message = _message(ref)
 
     def run(context: MailboxContext) -> SafeHtml:
@@ -447,14 +450,27 @@ def html_view(
         if html is None:
             raise MailError("not_found", "This message has no HTML body.")
         return _safe_view(
-            client, message.uid, structure, html, remote=remote, budget=max_inline_bytes
+            client,
+            message.uid,
+            structure,
+            html,
+            remote=remote,
+            budget=max_inline_bytes,
+            remote_image=remote_image,
         )
 
     return connections.with_mailbox(message.account, message.folder, True, run)
 
 
 def _safe_view(
-    client: IMAPClient, uid: int, structure: Structure, html: str, *, remote: bool, budget: int
+    client: IMAPClient,
+    uid: int,
+    structure: Structure,
+    html: str,
+    *,
+    remote: bool,
+    budget: int,
+    remote_image: RemoteImage | None = None,
 ) -> SafeHtml:
     """`html` sanitised with the raster parts it refers to by `cid:` inlined, up to `budget`
     bytes in total."""
@@ -478,4 +494,10 @@ def _safe_view(
         if len(data) <= left and kind in RASTER_TYPES:
             images[leaf.content_id] = (kind, data)
             left -= len(data)
-    return safe_html(html, inline_images=images, remote=remote, max_inline_bytes=budget)
+    return safe_html(
+        html,
+        inline_images=images,
+        remote=remote,
+        max_inline_bytes=budget,
+        remote_image=remote_image,
+    )

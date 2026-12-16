@@ -3,9 +3,9 @@ subkey, the TLS context the users' mailboxes are reached with, their mail connec
 instance's features.
 
 ``mailroom.api.main``'s lifespan builds them once and keeps them on ``app.state``
-(``database_engine``, ``session_maker``, ``secrets_subkey``, ``push_subkey``, ``mail_ssl_context``,
-``mail_pool``, ``send_runner``; ``features``, ``keyword_failures`` and ``html_views`` are
-``create_application``'s); ``app_context`` reads them back as one ``AppContext``.
+(``database_engine``, ``session_maker``, ``secrets_subkey``, ``push_subkey``, ``image_key``,
+``mail_ssl_context``, ``mail_pool``, ``send_runner``; ``features``, ``keyword_failures`` and
+``html_views`` are ``create_application``'s); ``app_context`` reads them back as one ``AppContext``.
 """
 
 from __future__ import annotations
@@ -29,6 +29,7 @@ if TYPE_CHECKING:
 
     from mailroom.accounts.store import UserAccounts
     from mailroom.config.features import Features
+    from mailroom.mail.image_proxy import ImageKey
     from mailroom.mail.pool import MailPool
     from mailroom.mail.sends import SendRunner
     from mailroom_core.config import TimeZoneName
@@ -59,6 +60,8 @@ class AppContext:
     """How far the caller reaches: less than the whole for a connected app with limits."""
     origin: Origin = WEB
     """Who calls: the user on the web, or an agent, whose sends the gate takes as an agent's."""
+    image_key: ImageKey | None = None
+    """What the image proxy's tokens are sealed under; None without ``MAILROOM_SECRETS_KEY``."""
 
     def within(self, reach: Reach, origin: Origin | None = None) -> AppContext:
         """This context for a caller that reaches only so far, coming from ``origin`` (None: the
@@ -100,4 +103,5 @@ def app_context(state: State) -> AppContext | None:
         features=state.features,
         keyword_failures=state.keyword_failures,
         html_views=state.html_views,
+        image_key=state.image_key,
     )
