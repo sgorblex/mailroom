@@ -147,6 +147,8 @@
     "handled": "Gestito",
     "answered": "Risposto",
     "forwarded": "Inoltrato",
+    "scheduled": "Invio {{when}}",
+    "scheduledFailed": "Non inviato",
     "hasAttachments": "Con allegati",
     "menu": "Azioni per {{subject}}",
     "rowActions": "Azioni della riga",

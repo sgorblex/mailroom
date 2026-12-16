@@ -147,6 +147,8 @@
     "handled": "Handled",
     "answered": "Answered",
     "forwarded": "Forwarded",
+    "scheduled": "Sends {{when}}",
+    "scheduledFailed": "Not sent",
     "hasAttachments": "Has attachments",
     "menu": "Actions for {{subject}}",
     "rowActions": "Row actions",

@@ -726,3 +726,30 @@ def test_with_no_undo_delay_an_undoable_send_goes_at_once(
 
     assert result["state"] == "sent"
     assert len(smtp_server.delivered_to(to)) == 1
+
+
+def test_a_held_draft_is_marked_in_the_message_list_until_it_is_cancelled(
+    composer: Composer,
+) -> None:
+    ref = draft_to(composer, stranger())
+    other = draft_to(composer, stranger())
+    send_at = (datetime.now(UTC) + timedelta(days=1)).replace(microsecond=0)
+    held = composer.client.post(
+        f"{MAIL}/drafts/{ref}/schedule", json={"send_at": send_at.isoformat()}
+    ).json()
+
+    def marks() -> dict[str, Any]:
+        page = composer.client.get(f"{MAIL}/accounts/1/messages", params={"folder": "Drafts"})
+        assert page.status_code == 200, page.text
+        return {item["ref"]: item["scheduled"] for item in page.json()["messages"]}
+
+    listed = marks()
+    assert listed[other] is None
+    assert listed[ref] is not None
+    assert (datetime.fromisoformat(listed[ref]["send_at"]), listed[ref]["failed"]) == (
+        send_at,
+        False,
+    )
+
+    assert composer.client.delete(f"{MAIL}/scheduled/{held['scheduled_id']}").status_code == 200
+    assert marks()[ref] is None

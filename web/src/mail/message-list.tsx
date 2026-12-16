@@ -3,15 +3,16 @@ import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useSearch } from '@tanstack/react-router'
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual'
-import { Bookmark, Check, Forward, ListChecks, Paperclip, Reply, Star } from 'lucide-react'
+import { Bookmark, Check, CircleAlert, Clock, Forward, ListChecks, Paperclip, Reply, Star } from 'lucide-react'
 
 import { AccountName } from '@/accounts/account-name.tsx'
 import { useAccountHandled, useAccountLabel, useAccountName } from '@/accounts/accounts-context.ts'
-import type { MatchScope, MessageItem, MessagePage, SourceFailure } from '@/api/mail.ts'
+import type { MatchScope, MessageItem, MessagePage, ScheduledMark, SourceFailure } from '@/api/mail.ts'
 import type { RowPart } from '@/api/quick-views.ts'
 import { useAppearance, useTimeZone } from '@/auth/auth-context.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Menu, type MenuItem, type MenuPoint } from '@/components/ui/menu.tsx'
+import { formatDateTime } from '@/lib/format.ts'
 import { titleWithKey, useKeyName } from '@/lib/single-keys.ts'
 import { useUnmountSignal } from '@/lib/use-unmount-signal.ts'
 import { cn } from '@/lib/utils.ts'
@@ -24,7 +25,7 @@ import { isConversation, listRow, opened } from './conversations.ts'
 import { useDraftFilter } from './filter-draft.ts'
 import { useMuting } from './mute-context.ts'
 import { useSnoozing } from './snooze-context.ts'
-import { addressLabel, formatListDate } from './format.ts'
+import { addressLabel, formatListDate, formatSendTime } from './format.ts'
 import { MAIL_NS } from './i18n.ts'
 import { noteQuickViewError } from './quick-views.ts'
 import { endMessageDrag, startMessageDrag } from './message-drag.ts'
@@ -752,6 +753,35 @@ function SelectAll({ messages }: { messages: Target[] }): ReactElement {
   )
 }
 
+/** A held send's mark on its row: a clock and when it goes, or that it failed. */
+function ScheduledMarkLabel({
+  mark,
+  timeZone,
+  today,
+}: {
+  mark: ScheduledMark
+  timeZone: string | undefined
+  today: string
+}): ReactElement {
+  const { t, i18n } = useTranslation(MAIL_NS)
+  if (mark.failed) {
+    return (
+      <span data-scheduled-mark className="flex shrink-0 items-center gap-0.5 self-center text-xs text-destructive">
+        <CircleAlert aria-hidden="true" className="size-3.5" />
+        {t('list.scheduledFailed')}
+      </span>
+    )
+  }
+  const when = t('list.scheduled', { when: formatDateTime(i18n.language, mark.send_at, timeZone) })
+  return (
+    <span data-scheduled-mark title={when} className="flex shrink-0 items-center gap-0.5 self-center text-xs text-primary tabular-nums">
+      <Clock aria-hidden="true" className="size-3.5" />
+      <span aria-hidden="true">{formatSendTime(i18n.language, mark.send_at, timeZone, today)}</span>
+      <span className="sr-only">{when}</span>
+    </span>
+  )
+}
+
 /**
  * A message's row, or a conversation's: its first writers, how many messages it has, and its
  * latest message's subject, date and opening (not in a compact row). A star and a Handled mark
@@ -794,6 +824,8 @@ function MessageRow({
   const conversation = isConversation(message) ? message.conversation : undefined
   const sender = conversation === undefined ? addressLabel(message.from) : conversation.participants.join(', ')
   const shows = (part: RowPart): boolean => !hidden.includes(part)
+  // A held draft's own row, or the conversation a held reply answers.
+  const scheduled = conversation?.scheduled ?? message.scheduled ?? null
   const subjectText = (
     <>
       {/* Unread: a dot inline at the start of the subject, which a screen reader reads as a word. */}
@@ -845,6 +877,7 @@ function MessageRow({
             <span className="sr-only">{t('list.conversation', { count: conversation.count })}</span>
           </span>
         )}
+        {scheduled !== null && <ScheduledMarkLabel mark={scheduled} timeZone={timeZone} today={today} />}
         {shows('answered') && message.flags.answered && (
           <Reply role="img" aria-label={t('list.answered')} className="size-3.5 shrink-0 self-center text-muted-foreground" />
         )}

@@ -197,6 +197,17 @@ class Flags(BaseModel):
         )
 
 
+class ScheduledMarkOut(BaseModel):
+    """A held send as a list row shows it: when it goes, or ``failed`` when it will not."""
+
+    send_at: datetime
+    failed: bool
+
+    @classmethod
+    def of(cls, mark: service.ScheduledMark | None) -> ScheduledMarkOut | None:
+        return None if mark is None else cls(send_at=mark.send_at, failed=mark.failed)
+
+
 class MessageItem(BaseModel):
     ref: str
     account_id: int
@@ -212,9 +223,13 @@ class MessageItem(BaseModel):
     """The folder the row was listed under when not its own: on Gmail, a row read from the index
     names All Mail, listed under INBOX or a label's folder. Sent back as the ref's
     ``source_folders`` entry, an action acts there."""
+    scheduled: ScheduledMarkOut | None = None
+    """The message is a draft held to send later (or one whose held send failed)."""
 
     @classmethod
-    def of(cls, summary: MessageSummary) -> MessageItem:
+    def of(
+        cls, summary: MessageSummary, marks: service.ScheduledMarks = service.NO_MARKS
+    ) -> MessageItem:
         sender = summary.sender[0] if summary.sender else None
         return cls(
             ref=summary.ref,
@@ -230,6 +245,7 @@ class MessageItem(BaseModel):
             listed_folder=summary.listed_folder
             if isinstance(summary, service.ListedSummary)
             else None,
+            scheduled=ScheduledMarkOut.of(marks.of_message(summary.message_id)),
         )
 
 
@@ -263,6 +279,8 @@ class ConversationItem(BaseModel):
     latest_from_new_sender: bool
     """Its latest message's sender neither wrote nor was written to in any other of its
     messages; false for a conversation of one."""
+    scheduled: ScheduledMarkOut | None = None
+    """A reply to it is held to send later (or its held send failed)."""
 
 
 class MessagePage(BaseModel):
@@ -277,15 +295,22 @@ class MessagePage(BaseModel):
     of them are read live."""
 
     @classmethod
-    def of(cls, page: Page) -> MessagePage:
+    def of(cls, page: Page, marks: service.ScheduledMarks = service.NO_MARKS) -> MessagePage:
+        """``page``, each held draft and each conversation a held draft answers marked as
+        ``marks`` has them."""
         grouped = page.conversations if isinstance(page, service.ConversationPage) else None
         return cls(
-            messages=[MessageItem.of(summary) for summary in page.messages],
+            messages=[MessageItem.of(summary, marks) for summary in page.messages],
             next_cursor=page.next_cursor,
             failures=[SourceFailure.of(failure) for failure in page.failures],
             conversations=None
             if grouped is None
-            else [ConversationItem.model_validate(c) for c in grouped],
+            else [
+                ConversationItem.model_validate(c).model_copy(
+                    update={"scheduled": ScheduledMarkOut.of(marks.of_thread(c.key))}
+                )
+                for c in grouped
+            ],
             order="oldest"
             if isinstance(page, service.IndexPage) and page.oldest_first
             else "newest",
@@ -498,7 +523,7 @@ def messages(
             oldest=oldest,
             via=ctx.origin.via,
         )
-        return MessagePage.of(filtered)
+        return MessagePage.of(filtered, service.scheduled_marks(ctx, user.id))
     page = service.list_messages(
         ctx,
         user.id,
@@ -511,7 +536,7 @@ def messages(
         oldest=oldest,
         via=ctx.origin.via,
     )
-    return MessagePage.of(page)
+    return MessagePage.of(page, service.scheduled_marks(ctx, user.id))
 
 
 class SearchRequest(MatchRequest):
@@ -559,7 +584,7 @@ def search(request: SearchRequest, ctx: Context, db: DbSession, user: CurrentUse
             bound=True,
             via=ctx.origin.via,
         )
-        return MessagePage.of(page)
+        return MessagePage.of(page, service.scheduled_marks(ctx, user.id))
     if request.view is not None:
         searched = saved_views.searched_folders(
             ctx, db, user.id, request.view, subfolders=request.subfolders, via=ctx.origin.via
@@ -579,7 +604,7 @@ def search(request: SearchRequest, ctx: Context, db: DbSession, user: CurrentUse
             oldest=oldest,
             via=ctx.origin.via,
         )
-        return MessagePage.of(page)
+        return MessagePage.of(page, service.scheduled_marks(ctx, user.id))
     query = request.filtered_query(db, user.id)
     release_connection(db)
     page = service.search(
@@ -595,7 +620,7 @@ def search(request: SearchRequest, ctx: Context, db: DbSession, user: CurrentUse
         oldest=oldest,
         via=ctx.origin.via,
     )
-    return MessagePage.of(page)
+    return MessagePage.of(page, service.scheduled_marks(ctx, user.id))
 
 
 @mail_router.get("/messages/{ref}/thread")
@@ -608,7 +633,8 @@ def thread(
 ) -> MessagePage:
     """The conversation of the message ``ref`` names, newest first, read live: its folder and
     Sent (on Gmail, its thread in All Mail)."""
-    return MessagePage.of(service.thread(ctx, user.id, ref, limit=limit, via=ctx.origin.via))
+    page = service.thread(ctx, user.id, ref, limit=limit, via=ctx.origin.via)
+    return MessagePage.of(page, service.scheduled_marks(ctx, user.id))
 
 
 @mail_router.get("/messages/{ref}")
