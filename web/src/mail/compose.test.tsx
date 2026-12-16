@@ -459,6 +459,39 @@ describe('replying and forwarding', () => {
     expect(savesOf(fetchMock)).toHaveLength(0)
   })
 
+  it('folds From, To and Subject of a reply into one line, which opens them', async () => {
+    const user = userEvent.setup()
+    stubMailApi(state())
+    renderMailApp(`/mail?message=${firstRef}`)
+    await user.click(await screen.findByRole('button', { name: 'Reply' }))
+
+    const form = await composer('Reply')
+    // Only a phone hides the fields (CSS): the line says who it goes to and about what.
+    const unfold = within(form).getByRole('button', { name: /Show From, To and Subject/ })
+    expect(unfold).toHaveAttribute('aria-expanded', 'false')
+    expect(unfold).toHaveTextContent(/^To \S/)
+    expect(unfold).toHaveTextContent('Re: Message 2')
+    await user.click(unfold)
+    const fold = within(form).getByRole('button', { name: 'Hide From, To and Subject' })
+    expect(fold).toHaveAttribute('aria-expanded', 'true')
+    expect(fold).toHaveFocus()
+    await user.click(fold)
+    expect(within(form).getByRole('button', { name: /Show From, To and Subject/ })).toHaveFocus()
+  })
+
+  it('opens the fields of a message with no one to write to yet, and of a send that names no one', async () => {
+    const user = userEvent.setup()
+    stubMailApi(state())
+    renderMailApp(`/mail?message=${firstRef}`)
+    await user.click(await screen.findByRole('button', { name: 'Forward' }))
+    const forward = await composer('Forward')
+    expect(within(forward).getByRole('button', { name: 'Hide From, To and Subject' })).toHaveAttribute('aria-expanded', 'true')
+    await user.click(within(forward).getByRole('button', { name: 'Hide From, To and Subject' }))
+    await user.click(within(forward).getByRole('button', { name: 'Send' }))
+    expect(await within(forward).findByText('Name at least one recipient.')).toBeInTheDocument()
+    expect(within(forward).getByRole('button', { name: 'Hide From, To and Subject' })).toBeInTheDocument()
+  })
+
   it('reply all opens Cc, and a save carries what it answers', async () => {
     const user = userEvent.setup()
     const fetchMock = stubMailApi(state())
@@ -466,6 +499,8 @@ describe('replying and forwarding', () => {
     await user.click(await screen.findByRole('button', { name: 'Reply all' }))
     const form = await composer('Reply all')
     expect(within(form).getByRole('list', { name: 'Cc recipients' })).toHaveTextContent('me@example.org')
+    // Folded, its line counts the copies apart from To.
+    expect(within(form).getByRole('button', { name: /Show From, To and Subject/ })).toHaveTextContent(/and 1 in Cc or Bcc/)
     await user.click(within(form).getByRole('button', { name: 'Send' }))
     await sentNotice()
     expect(savesOf(fetchMock)[0]?.fields.answers).toBe(firstRef)

@@ -200,7 +200,10 @@ message takes the screen with Back (an arrow beside its subject), its HTML the s
 width, and scrolls with the page as one, the HTML frame as tall as its document; its action bar fixed at the foot of the screen, above the
 tab bar and the home indicator, with Reply, Reply all and Forward as icons (their names kept
 for screen readers) and what does not fit in *More actions*, as on desktop, the toasts showing above it; *Back to draft* and the
-sent or scheduled notice stay above the message. The composer takes the screen likewise. The phone has no
+sent or scheduled notice stay above the message. The composer takes the screen likewise, its body
+the height the rest leaves; below `md` its From, To and Subject fold into one line (to whom, the
+subject) once there is someone to write to and a subject, as in a reply, the body taking the focus;
+a tap opens them, as does a send they stop. The phone has no
 rail and no shortcut button; the desktop layout is unchanged.
 
 Below `md` (768 px, where the tab bar shows) **every menu is a sheet** at the foot of the screen,

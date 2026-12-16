@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -153,8 +153,13 @@ describe('the Unsubscribe quick action', () => {
     await userEvent.click(within(await openUnsubscribe()).getByRole('button', { name: 'Unsubscribe by mail' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     const form = await screen.findByRole('form', { name: 'Unsubscribe' })
-    expect(within(form).getByText('leave@news.example')).toBeInTheDocument()
+    expect(within(form).getByRole('list', { name: 'To recipients' })).toHaveTextContent('leave@news.example')
     expect(within(form).getByRole('textbox', { name: 'Subject' })).toHaveValue('stop')
+    // Its fields fold on a phone: the body takes the focus, not To.
+    expect(within(form).getByRole('button', { name: /Show From, To and Subject/ })).toBeInTheDocument()
+    await waitFor(() => {
+      expect(within(form).getByRole('textbox', { name: 'Message' })).toHaveFocus()
+    })
     expect(bodiesTo(fetchMock, '/api/v1/mail/drafts/prefill')).toEqual([{ ref: item.ref, mode: 'unsubscribe' }])
     expect(fetchMock.mock.calls.filter(([path]) => String(path).includes('/send'))).toEqual([])
   })
