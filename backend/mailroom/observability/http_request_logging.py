@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
+from mailroom.mail.image_proxy import PROXY_PATH
 from mailroom.observability.request_context import get_or_create_request_id, request_id_ctx
 
 if TYPE_CHECKING:
@@ -16,6 +17,12 @@ if TYPE_CHECKING:
 REQUEST_ID_HEADER = "X-Request-ID"
 
 logger = logging.getLogger("mailroom.http")
+
+
+def logged_path(path: str) -> str:
+    """``path`` as the request line logs it: an image proxy token (a sealed URL, up to a few KiB)
+    stands as ``…``, so that a newsletter's images make short lines."""
+    return f"{PROXY_PATH}…" if path.startswith(PROXY_PATH) else path
 
 
 class CorrelationLoggingMiddleware(BaseHTTPMiddleware):
@@ -40,7 +47,7 @@ class CorrelationLoggingMiddleware(BaseHTTPMiddleware):
                 extra={
                     "event": "http_request",
                     "http_method": request.method,
-                    "http_path": request.url.path,
+                    "http_path": logged_path(request.url.path),
                     "http_status_code": response.status_code,
                     "duration_ms": duration_ms,
                 },
@@ -53,7 +60,7 @@ class CorrelationLoggingMiddleware(BaseHTTPMiddleware):
                 extra={
                     "event": "http_request",
                     "http_method": request.method,
-                    "http_path": request.url.path,
+                    "http_path": logged_path(request.url.path),
                     "http_status_code": 500,
                     "duration_ms": duration_ms,
                 },

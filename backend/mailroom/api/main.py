@@ -35,6 +35,7 @@ from mailroom.api.routes.instance_health import instance_health_router
 from mailroom.api.routes.instance_settings import instance_settings_router
 from mailroom.api.routes.limits import limits_router
 from mailroom.api.routes.mail import NotStored, mail_router
+from mailroom.api.routes.mail.images import image_router
 from mailroom.api.routes.oauth_consent import consent_router, grants_router
 from mailroom.api.routes.push import push_router, push_test_limit
 from mailroom.api.routes.sessions import sessions_router
@@ -53,6 +54,7 @@ from mailroom.database_connectivity import CONNECTIVITY_ERRORS
 from mailroom.errors import Refusal
 from mailroom.mail.connections import mail_ssl_context
 from mailroom.mail.events import EventHub, listen_connection
+from mailroom.mail.image_proxy import PROXY_PATH, image_key_from_env
 from mailroom.mail.pool import MailPool
 from mailroom.mail.sends import SendRunner
 from mailroom.mail.service import HtmlViews, KeywordFailures, Quotas, refresh_limit
@@ -206,6 +208,7 @@ async def _lifespan(application: FastAPI) -> AsyncIterator[None]:
     _warn_if_nobody_can_sign_in(application)
     application.state.secrets_subkey = secrets_subkey_from_env()
     application.state.push_subkey = push_subkey_from_env()
+    application.state.image_key = image_key_from_env()
     application.state.mail_ssl_context = mail_ssl_context()
     # Test login is the base's and the folder picker the filters': the pool is always there.
     application.state.mail_pool = MailPool()
@@ -322,9 +325,12 @@ def create_application(
     application.state.quotas = Quotas()
     application.state.keyword_failures = KeywordFailures()
     application.state.html_views = HtmlViews()
+    application.state.image_key = None  # the lifespan's, from MAILROOM_SECRETS_KEY
     application.add_middleware(CrossSiteRequestMiddleware)
     if features.mail:
-        application.add_middleware(NotStored, prefix=f"/api/v1{mail_router.prefix}/")
+        application.add_middleware(
+            NotStored, prefix=f"/api/v1{mail_router.prefix}/", cached=PROXY_PATH
+        )
     application.add_middleware(CorrelationLoggingMiddleware)
 
     @application.get("/healthz", include_in_schema=False)
@@ -367,6 +373,9 @@ def create_application(
     public_v1.include_router(auth_router)
     public_v1.include_router(sso_router)
     public_v1.include_router(sign_in_callback_router)
+    if features.mail:
+        # The token is the image's authorisation: no session reaches it (images.py).
+        public_v1.include_router(image_router)
     application.include_router(public_v1)
 
     # Every other route goes here.

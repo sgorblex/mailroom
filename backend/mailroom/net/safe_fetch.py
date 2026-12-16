@@ -1,7 +1,8 @@
 """An HTTPS GET, or a POST of a small form or a small body, that cannot be turned against the
 machine or its network (SSRF).
 
-Only ``https://`` on the default port, without credentials. The host is resolved first and every
+Only ``https://`` on the default port, without credentials (with ``allow_http``, for remote
+images alone, ``http://`` on port 80 too). The host is resolved first and every
 address it resolves to must be public: a private, loopback, link-local, multicast, reserved or
 unspecified address, IPv4 or IPv6 (an IPv4 one mapped into IPv6 included), refuses the fetch. The
 request then goes to the vetted address, the hostname kept for TLS (SNI and the certificate check)
@@ -17,7 +18,7 @@ from __future__ import annotations
 import ipaddress
 import socket
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Final, Literal
 
 import anyio
 import httpx
@@ -98,13 +99,15 @@ async def safe_fetch(
     connect_timeout: float = 5.0,
     read_timeout: float = 10.0,
     deadline: float = 20.0,
+    allow_http: bool = False,
     resolver: Resolver = resolve,
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> Fetched:
     """GET ``url`` within these limits, or POST ``form`` to it urlencoded (at most
     ``MAX_FORM_BYTES``), or ``content`` as it is with ``content_type`` (at most
-    ``MAX_CONTENT_BYTES``), never following a redirect. Raises ``FetchError``; ``ValueError`` for
-    a POST with redirects, of both a form and content, or over its size."""
+    ``MAX_CONTENT_BYTES``), never following a redirect. ``allow_http`` also takes ``http://`` on
+    port 80, for the image proxy's GET alone. Raises ``FetchError``; ``ValueError`` for a POST
+    with redirects or ``allow_http``, of both a form and content, or over its size."""
     if form is not None and content is not None:
         msg = "a POST sends a form or content, not both"
         raise ValueError(msg)
@@ -114,6 +117,9 @@ async def safe_fetch(
         raise ValueError(msg)
     if content is not None and (max_redirects or len(content) > MAX_CONTENT_BYTES):
         msg = f"a POST follows no redirect and sends at most {MAX_CONTENT_BYTES} bytes"
+        raise ValueError(msg)
+    if allow_http and (form is not None or content is not None):
+        msg = "only a GET may allow http"
         raise ValueError(msg)
     posted = None
     if body is not None:
@@ -131,7 +137,7 @@ async def safe_fetch(
         with anyio.fail_after(deadline):
             for _ in range(max_redirects + 1):
                 reply = await _fetch_once(
-                    target, max_bytes, headers, posted, timeout, resolver, transport
+                    target, max_bytes, headers, posted, timeout, resolver, transport, allow_http
                 )
                 if isinstance(reply, Fetched):
                     return reply
@@ -165,9 +171,10 @@ async def _fetch_once(
     timeout: httpx.Timeout,
     resolver: Resolver,
     transport: httpx.AsyncBaseTransport | None,
+    allow_http: bool,
 ) -> Fetched | _Redirect:
     """The answer at ``url`` (a POST when there is one), or where it redirects to."""
-    host = _checked_host(url)
+    host = _checked_host(url, allow_http=allow_http)
     address = await _vetted_address(host, resolver)
     async with httpx.AsyncClient(
         transport=transport, follow_redirects=False, trust_env=False, timeout=timeout
@@ -221,12 +228,15 @@ def _redirect_target(url: httpx.URL, reply: httpx.Response) -> httpx.URL:
         raise FetchError("redirect", msg, reply.status_code) from exc
 
 
-def _checked_host(url: httpx.URL) -> str:
+_PORTS: Final = {"https": 443, "http": 80}
+
+
+def _checked_host(url: httpx.URL, *, allow_http: bool = False) -> str:
     """``url``'s host (ASCII, IDNA-encoded), or why it may not be fetched."""
-    if url.scheme != "https":
+    if url.scheme != "https" and not (allow_http and url.scheme == "http"):
         msg = f"not https: {url.scheme or 'no scheme'}"
         raise FetchError("url", msg)
-    if url.port not in {None, 443}:
+    if url.port not in {None, _PORTS[url.scheme]}:
         msg = f"port {url.port} is not the default"
         raise FetchError("url", msg)
     if url.userinfo:
