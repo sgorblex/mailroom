@@ -32,10 +32,7 @@ const SWIPE_CLICK_MS = 500
 /** How long a row that leaves takes to slide off its side, then to close up over its action's colour. */
 const SLIDE_MS = 200
 const CLOSE_MS = 200
-/**
- * Rows swiped away whose action has not finished: no other swipe starts meanwhile, as none does
- * while an action runs (`triage.busy`), which would turn it away unsaid once its row had gone.
- */
+/** Rows sliding away, their action not yet given: no other swipe starts meanwhile. */
 let leavingRows = 0
 
 function countLeaving(by: 1 | -1): void {
@@ -207,7 +204,7 @@ export function SwipeRow({
 
   function onPointerDown(event: PointerEvent<HTMLDivElement>): void {
     swipedAt.current = null
-    if (event.pointerType !== 'touch' || gesture.current !== null || triage.busy || leavingRows > 0 || (left === null && right === null)) {
+    if (event.pointerType !== 'touch' || gesture.current !== null || leavingRows > 0 || (left === null && right === null)) {
       return
     }
     gesture.current = {
@@ -320,6 +317,7 @@ export function SwipeRow({
   async function leave(action: Action): Promise<void> {
     const box = outer.current
     const moving = !matchesMedia(REDUCED_MOTION_QUERY, false)
+    let ran: Promise<void>
     countLeaving(1)
     try {
       if (moving && box !== null) {
@@ -331,9 +329,14 @@ export function SwipeRow({
         box.style.height = '0px'
         await wait(CLOSE_MS)
       }
-      await triage.run(action, [message])
+      // Given, the action takes the row off the list at once: the next swipe need not wait for the server.
+      ran = triage.run(action, [message])
     } finally {
       countLeaving(-1)
+    }
+    try {
+      await ran
+    } finally {
       if (box !== null) {
         box.style.height = ''
         box.style.transition = ''

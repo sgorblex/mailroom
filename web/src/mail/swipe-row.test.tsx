@@ -171,6 +171,42 @@ describe('swiping a row', () => {
     })
   })
 
+  it('swipes the next row away while the server has yet to answer for the last, sending them in turn', async () => {
+    let release = (): void => undefined
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let first = true
+    const fetchMock = stubMailApi(
+      state({
+        hold: (request) => {
+          if (request !== `POST ${ARCHIVE}` || !first) {
+            return undefined
+          }
+          first = false
+          return held
+        },
+      }),
+    )
+    renderMailApp('/mail', { user: alice() })
+
+    swipe(await surface('Message 9'), [20, 80, 160])
+    await waitFor(() => {
+      expect(screen.queryByRole('link', { name: /Message 9Preview/ })).not.toBeInTheDocument()
+    })
+    swipe(await surface('Message 8'), [20, 80, 160])
+    await waitFor(() => {
+      expect(screen.queryByRole('link', { name: /Message 8Preview/ })).not.toBeInTheDocument()
+    })
+    expect(calls(fetchMock, ARCHIVE)).toHaveLength(1)
+
+    release()
+    await waitFor(() => {
+      expect(calls(fetchMock, ARCHIVE)).toHaveLength(2)
+    })
+    expect(await screen.findByRole('button', { name: 'Undo' })).toBeInTheDocument()
+  })
+
   it('moves a row swiped left to Trash', async () => {
     const fetchMock = stubMailApi(state())
     renderMailApp('/mail', { user: alice() })

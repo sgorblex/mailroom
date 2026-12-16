@@ -148,7 +148,7 @@ export function MessageActions({ account, messageRef }: { account: AccountId; me
     },
   })
   const triageItem = (action: MailAction): MenuItem =>
-    triageMenuItem(t, action, context, { busy: () => triage.busy, shortcuts: shared && singleKeys, uGoesBack })
+    triageMenuItem(t, action, context, { shortcuts: shared && singleKeys, uGoesBack })
   const formItem = (action: MailAction): MenuItem => {
     const reason = unavailableReason(action, context)
     return {
@@ -175,7 +175,6 @@ export function MessageActions({ account, messageRef }: { account: AccountId; me
         ref={row}
         role="group"
         aria-label={t('triage.label')}
-        aria-busy={triage.busy}
         className="flex items-center gap-1"
       >
         {answers.map((action) => (
@@ -208,7 +207,6 @@ export function MessageActions({ account, messageRef }: { account: AccountId; me
         <TriageButtons
           listed={quick}
           context={context}
-          busy={triage.busy}
           // With a selection the keys act on it, not on the open message these buttons act on.
           shortcuts={shared && singleKeys}
           picker={picker}

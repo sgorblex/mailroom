@@ -53,9 +53,9 @@ describe('the action registry', () => {
       .filter((action) => unavailableReason(action, matching) !== null)
       .map((action) => action.id)
     expect(greyed).toEqual(['archive', 'reportSpam', 'moveToAccount'])
-    expect(shortcutAction('e', matching, { busy: false, composing: false })).toBeUndefined()
-    expect(shortcutAction('!', matching, { busy: false, composing: false })).toBeUndefined()
-    expect(shortcutAction('#', matching, { busy: false, composing: false })?.id).toBe('trash')
+    expect(shortcutAction('e', matching, { composing: false })).toBeUndefined()
+    expect(shortcutAction('!', matching, { composing: false })).toBeUndefined()
+    expect(shortcutAction('#', matching, { composing: false })?.id).toBe('trash')
   })
 
   it('lists both ways of each flag change when every matching message is selected', () => {
@@ -124,7 +124,7 @@ describe('the action registry', () => {
     const open = context({}, { message: target })
     expect(ids('message', open)).toEqual(['print', 'downloadSource'])
     for (const action of listedActions('message', open)) {
-      expect(runnable(action, open, { busy: true, composing: true })).toBe(true)
+      expect(runnable(action, open, { composing: true })).toBe(true)
     }
   })
 
@@ -173,11 +173,12 @@ describe('the action registry', () => {
   })
 
   it('runs a key only when its action can run now', () => {
-    const idle = { busy: false, composing: false }
+    const idle = { composing: false }
     expect(shortcutAction('e', context(offered), idle)?.id).toBe('archive')
     expect(shortcutAction('!', context(offered), idle)?.id).toBe('reportSpam')
     expect(shortcutAction('e', context(), idle)).toBeUndefined()
-    expect(shortcutAction('e', context(offered), { busy: true, composing: false })).toBeUndefined()
+    // Another action still running is no reason to wait: the next goes after it.
+    expect(shortcutAction('e', context(offered), { composing: true })?.id).toBe('archive')
     // `u` marks unread even where the toolbar offers Mark as read.
     expect(shortcutAction('u', context({ ...offered, read: { seen: true, run: vi.fn() } }), idle)?.id).toBe('markUnread')
     expect(shortcutAction('t', context({ ...offered, handled: { handled: true, unsupported: true, run: vi.fn() } }), idle)).toBeUndefined()
@@ -185,8 +186,7 @@ describe('the action registry', () => {
     const replying = context({}, { message: target, account: 1 })
     expect(shortcutAction('r', replying, idle)?.id).toBe('reply')
     expect(shortcutAction('c', replying, idle)?.id).toBe('compose')
-    expect(shortcutAction('r', replying, { busy: true, composing: false })?.id).toBe('reply')
-    expect(shortcutAction('r', replying, { busy: false, composing: true })).toBeUndefined()
+    expect(shortcutAction('r', replying, { composing: true })).toBeUndefined()
     const off = context({}, { message: target, account: 1, compose: { start: vi.fn(), canCompose: () => false } })
     expect(shortcutAction('r', off, idle)).toBeUndefined()
     expect(shortcutAction('c', off, idle)).toBeUndefined()
@@ -194,11 +194,11 @@ describe('the action registry', () => {
 
   it('runs through the context: a picker opens, a reply starts on the message', () => {
     const each = context(offered, { message: target })
-    shortcutAction('v', each, { busy: false, composing: false })?.run(each)
+    shortcutAction('v', each, { composing: false })?.run(each)
     expect(each.openPicker).toHaveBeenCalledWith('move')
     vi.stubGlobal('document', { getSelection: () => null })
     try {
-      shortcutAction('a', each, { busy: false, composing: false })?.run(each)
+      shortcutAction('a', each, { composing: false })?.run(each)
     } finally {
       vi.unstubAllGlobals()
     }
