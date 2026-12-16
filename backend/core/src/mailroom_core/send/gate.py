@@ -282,7 +282,7 @@ def admit(
     except MailError as error:
         raise refuse(error) from None
     if composed is None:
-        return _draft(deps, account, checked, item, note)
+        return _draft(deps.connections, account, checked, item, note)
     envelope = Envelope(message.sender.address, tuple(m.address for m in recipients))
     composed = replace(composed, envelope=envelope)
     item = replace(item, message_id=composed.message_id)
@@ -303,16 +303,46 @@ def admit(
     return Earlier(claim.send)
 
 
+def keep_draft(
+    connections: MailConnections,
+    account: AccountConfig,
+    message: MessageInput,
+    note: Note,
+    limits: Limits,
+    *,
+    by: Authoriser,
+) -> Drafted:
+    """`message` saved in Drafts whatever the send mode would let go now, audited as `admit`
+    audits a drafted one: an agent's send held for later, which the gate checks again, as any
+    draft's, when it goes. Raises a `MailError`: `send_disabled` on an `off` account,
+    `invalid_argument` past the recipient cap, or the server's."""
+    item = replace(outgoing_item(account.id, message, "ok"), mode=account.send_mode, by=by)
+    try:
+        check_sendable(account)
+        checked = replace(
+            message, to=_checked(message.to), cc=_checked(message.cc), bcc=_checked(message.bcc)
+        )
+        check_recipient_count(_recipients_of(checked), limits.max_recipients)
+    except MailError as error:
+        note(replace(item, delivery="refused", result=error.code))
+        raise
+    return _draft(connections, account, checked, item, note)
+
+
 def _draft(
-    deps: GateDeps, account: AccountConfig, message: MessageInput, item: AuditItem, note: Note
+    connections: MailConnections,
+    account: AccountConfig,
+    message: MessageInput,
+    item: AuditItem,
+    note: Note,
 ) -> Drafted:
     item = replace(item, delivery="drafted")
     try:
         composed = compose(replace(message, draft=True))
         item = replace(item, message_id=composed.message_id)
-        folder = deps.connections.special_folder(account.id, "drafts").path
+        folder = connections.special_folder(account.id, "drafts").path
         ref = append_message(
-            deps.connections, account.id, folder, composed.stored, DRAFT_FLAGS, composed.message_id
+            connections, account.id, folder, composed.stored, DRAFT_FLAGS, composed.message_id
         )
     except MailError as error:
         note(replace(item, result=error.code))

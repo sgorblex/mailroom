@@ -867,6 +867,19 @@ function scheduledAnswer(state: FakeMailState, id: string, method: string): Resp
   return notFound()
 }
 
+/** A held send moved to another time; a failed or started one is refused, as the API refuses it. */
+function rescheduledAnswer(state: FakeMailState, id: string, body: { send_at: string }): Response {
+  const held = state.scheduled?.[id]
+  if (held === undefined) {
+    return notFound()
+  }
+  if (held.state !== 'held') {
+    return refuse(409, held.state === 'failed' ? 'send_failed' : 'send_started')
+  }
+  held.send_at = new Date(body.send_at).toISOString()
+  return json(200, scheduledOf(held))
+}
+
 /** A retry for a draft that is gone reaches only a send keyed by its ref: one written elsewhere. */
 function goneSendAnswer(state: FakeMailState, ref: string, confirmResend: boolean): Response {
   const existing = state.sends?.[ref]
@@ -941,6 +954,9 @@ function composeRoutes(state: FakeMailState, url: URL, init?: RequestInit): Resp
     return json(200, { scheduled: listed.map(scheduledOf) })
   }
   match = /^\/api\/v1\/mail\/scheduled\/([^/]+)$/.exec(path)
+  if (match !== null && method === 'PATCH') {
+    return rescheduledAnswer(state, decodeURIComponent(match[1] ?? ''), JSON.parse(text) as { send_at: string })
+  }
   if (match !== null) {
     return scheduledAnswer(state, decodeURIComponent(match[1] ?? ''), method)
   }

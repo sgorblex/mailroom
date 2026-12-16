@@ -1400,3 +1400,8 @@ export function readScheduled(scheduledId: string, signal?: AbortSignal): Promis
 export function cancelScheduled(scheduledId: string): Promise<ScheduledSend> {
   return apiDeleteJson(`${base}/scheduled/${encodeURIComponent(scheduledId)}`, { schema: scheduledSchema })
 }
+
+/** Moves a held send to `sendAt`, still to come; `send_started` once the worker took it, `send_failed` for a failed one. */
+export function rescheduleScheduled(scheduledId: string, sendAt: Date): Promise<ScheduledSend> {
+  return apiPatchJson(`${base}/scheduled/${encodeURIComponent(scheduledId)}`, { send_at: sendAt.toISOString() }, { schema: scheduledSchema })
+}

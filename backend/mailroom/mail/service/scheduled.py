@@ -3,8 +3,9 @@ undo send and send later. ``schedule_send`` checks a draft as Send would and hol
 ``held`` row of ``app.scheduled_send`` and the worker's job ``send_draft`` from ``send_at``,
 written in one transaction (``mailroom.worker.sends`` sends it, through ``send_held``);
 ``hold_send`` holds the user's Send for an Undo. ``cancel_scheduled`` deletes both while the job
-has not taken the row, leaving the draft in Drafts; ``read_scheduled`` and ``list_scheduled`` read
-them. ``schedule_later`` is send later's: ``schedule_send`` at a time still to come."""
+has not taken the row, leaving the draft in Drafts, and ``reschedule`` defers the job again;
+``read_scheduled`` and ``list_scheduled`` read them. ``schedule_later`` is send later's:
+``schedule_send`` at a time still to come."""
 
 from __future__ import annotations
 
@@ -20,7 +21,7 @@ from sqlalchemy.exc import IntegrityError
 from mailroom.accounts.store import load_accounts
 from mailroom.audit import WEB, AuditTrail, Origin
 from mailroom.errors import Refusal
-from mailroom.mail.index.threads import answered_thread_key
+from mailroom.mail.index.threads import answered_thread_key, message_thread_keys
 from mailroom.mail.service._shared import (
     _Accounts,
     _accounts,
@@ -77,6 +78,8 @@ MAX_AHEAD: Final = timedelta(days=366)
 SEND_STARTED: Final = "This draft is being sent, or was sent already."
 ALREADY_SCHEDULED: Final = "This draft is scheduled already: cancel that first."
 NOT_AHEAD: Final = "A send time must be in the future."
+TOO_FAR: Final = "A send can be held for a year at most."
+SEND_FAILED: Final = "This scheduled send failed: schedule its draft again, or cancel it."
 _NO_SUCH: Final = "No such scheduled send."
 _ID: Final = re.compile(r"[0-9]{1,18}")
 
@@ -156,6 +159,50 @@ def scheduled_marks(ctx: AppContext, user_id: int) -> ScheduledMarks:
         if thread_key is not None:
             by_thread[(account_id, thread_key)] = mark
     return ScheduledMarks(by_message_id=by_message_id, by_thread=by_thread)
+
+
+@dataclass(frozen=True, slots=True)
+class ScheduledNote:
+    """A held send a message of a list or a read has: its own, as the draft held (``own``), or
+    a reply held in its conversation."""
+
+    ref: str
+    mark: ScheduledMark
+    own: bool
+
+
+def scheduled_notes(
+    ctx: AppContext, user_id: int, messages: Sequence[tuple[str, int, str | None]]
+) -> list[ScheduledNote]:
+    """The held sends of ``messages`` (ref, account, Message-ID), in their order: a draft's own
+    first, else one answering its conversation (``scheduled_marks``). Only notes, as the marks
+    are: when they cannot be read, none, logged."""
+    marks = scheduled_marks(ctx, user_id)
+    if not marks.by_message_id and not marks.by_thread:
+        return []
+    known = [(account, message_id) for _, account, message_id in messages if message_id]
+    keys: dict[tuple[int, str], str] = {}
+    if marks.by_thread and known:
+        try:
+            with ctx.session_maker() as db:
+                keys = message_thread_keys(db, user_id, known)
+        except Exception:
+            logger.warning(
+                "scheduled_marks_failed",
+                exc_info=True,
+                extra={"event": "scheduled_marks_failed", "user_id": user_id},
+            )
+    notes = []
+    for ref, account, message_id in messages:
+        own = marks.of_message(message_id)
+        if own is not None:
+            notes.append(ScheduledNote(ref=ref, mark=own, own=True))
+            continue
+        key = None if message_id is None else keys.get((account, message_id))
+        reply = marks.of_thread(None if key is None else (account, key))
+        if reply is not None:
+            notes.append(ScheduledNote(ref=ref, mark=reply, own=False))
+    return notes
 
 
 def _mark_rows(
@@ -240,7 +287,7 @@ def schedule_send(
         if send_at.tzinfo is None:
             raise Refusal("invalid", "invalid_argument", "A send time needs its offset.")
         if send_at > datetime.now(UTC) + MAX_AHEAD:
-            raise Refusal("invalid", "invalid_argument", "A send can be held for a year at most.")
+            raise Refusal("invalid", "invalid_argument", TOO_FAR)
     accounts = _accounts(ctx, user_id)
     message = _message_ref(ctx, user_id, accounts, ref)
     account = accounts.config(message.account)
@@ -320,12 +367,23 @@ def schedule_send(
         return _view(db, row)
 
 
+def check_send_at(send_at: datetime) -> None:
+    """``invalid_argument`` unless ``send_at`` has its offset, is still to come and within
+    ``MAX_AHEAD``: a time send later takes."""
+    if send_at.tzinfo is None:
+        raise Refusal("invalid", "invalid_argument", "A send time needs its offset.")
+    now = datetime.now(UTC)
+    if send_at <= now:
+        raise Refusal("invalid", "invalid_argument", NOT_AHEAD)
+    if send_at > now + MAX_AHEAD:
+        raise Refusal("invalid", "invalid_argument", TOO_FAR)
+
+
 def schedule_later(
     ctx: AppContext, user_id: int, ref: str, send_at: datetime, *, origin: Origin = WEB
 ) -> ScheduledView:
     """Send later: ``schedule_send`` at ``send_at``, which must still be to come."""
-    if send_at.tzinfo is not None and send_at <= datetime.now(UTC):
-        raise Refusal("invalid", "invalid_argument", NOT_AHEAD)
+    check_send_at(send_at)
     return schedule_send(ctx, user_id, ref, send_at, origin=origin)
 
 
@@ -374,14 +432,11 @@ def cancel_scheduled(
 ) -> ScheduledView:
     """Delete the user's held send ``scheduled_id`` and its job, the draft left in Drafts; what
     it was. ``send_started`` once the worker has taken it; another user's is ``not_found``. An
-    agent cancels only what its API token scheduled, every other being ``not_found`` to it, and
-    leaves an audit record."""
+    agent cancels any of the user's within its reach, and leaves an audit record."""
     from mailroom.worker.tasks import cancel_job
 
     with ctx.session_maker() as db:
         row = _own(ctx, db, user_id, scheduled_id)
-        if origin.agent and (origin.token_id is None or row.token_id != origin.token_id):
-            raise _no_such()
         account_id, ref = row.account_id, row.ref
         view = None if row.state == "sending" else _view(db, row)
         if view is not None:
@@ -392,17 +447,57 @@ def cancel_scheduled(
             _log("mail_send_unscheduled", user_id, origin, row)
     if origin.agent:
         result = "ok" if view is not None else "send_started"
-        _audit_cancel(ctx, user_id, origin, account_id, ref, cast("AuditResult", result))
+        _audit(ctx, user_id, origin, "send_cancel", account_id, ref, cast("AuditResult", result))
     if view is None:
         raise Refusal("conflict", "send_started", SEND_STARTED)
     return view
 
 
-def _audit_cancel(
-    ctx: AppContext, user_id: int, origin: Origin, account_id: int, ref: str, result: AuditResult
+def reschedule(
+    ctx: AppContext, user_id: int, scheduled_id: str, send_at: datetime, *, origin: Origin = WEB
+) -> ScheduledView:
+    """Move the user's held send ``scheduled_id`` to ``send_at``, still to come: its job deferred
+    again from then, nothing else of it changed (the gate checks it when it goes, as it would
+    have). ``send_started`` once the worker has taken it, ``send_failed`` for a failed one (its
+    draft is scheduled again instead); another user's is ``not_found``. An agent moves any of the
+    user's within its reach, and leaves an audit record."""
+    from mailroom.worker.tasks import cancel_job, defer_scheduled_send
+
+    check_send_at(send_at)
+    with ctx.session_maker() as db:
+        row = _own(ctx, db, user_id, scheduled_id)
+        account_id, ref, state = row.account_id, row.ref, row.state
+        view = None
+        if state == "held" and (row.job_id is None or cancel_job(db, row.job_id)):
+            row.send_at = send_at
+            row.job_id = defer_scheduled_send(db, scheduled_id=row.id, send_at=send_at)
+            db.commit()
+            _log("mail_send_rescheduled", user_id, origin, row)
+            view = _view(db, row)
+        else:
+            db.rollback()
+    if origin.agent:
+        result = "send_failed" if state == "failed" else "send_started"
+        outcome = cast("AuditResult", "ok" if view is not None else result)
+        _audit(ctx, user_id, origin, "send_reschedule", account_id, ref, outcome)
+    if view is not None:
+        return view
+    if state == "failed":
+        raise Refusal("conflict", "send_failed", SEND_FAILED)
+    raise Refusal("conflict", "send_started", SEND_STARTED)
+
+
+def _audit(
+    ctx: AppContext,
+    user_id: int,
+    origin: Origin,
+    action: str,
+    account_id: int,
+    ref: str,
+    result: AuditResult,
 ) -> None:
     draft = core.parse_ref(ref)
-    AuditTrail(ctx.session_maker, user_id, origin, "send_cancel").note(
+    AuditTrail(ctx.session_maker, user_id, origin, action).note(
         core.AuditItem(account=account_id, folder=draft.folder, uid=draft.uid, result=result)
     )
 

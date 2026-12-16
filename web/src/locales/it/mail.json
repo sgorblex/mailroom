@@ -884,6 +884,11 @@
     "cancel": "Annulla invio",
     "cancelLabel": "Annulla l'invio di «{{subject}}»",
     "cancelled": "Annullato. Il messaggio è rimasto nelle Bozze.",
+    "move": "Cambia orario",
+    "moveLabel": "Cambia quando inviare «{{subject}}»",
+    "moveTitle": "Invia in un altro momento",
+    "movePick": "Invia allora",
+    "moved": "Ora l'invio è previsto per {{when}}.",
     "close": "Chiudi"
   },
   "snooze": {

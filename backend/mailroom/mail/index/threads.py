@@ -184,3 +184,36 @@ def answered_thread_key(
         if normalized_subject(theirs) == own and key is not None
     }
     return next((keys[parent] for parent in wanted if parent in keys), None)
+
+
+def message_thread_keys(
+    db: Session, user_id: int, messages: Sequence[tuple[int, str]]
+) -> dict[tuple[int, str], str]:
+    """The conversation key of each of ``messages`` (account, Message-ID) the user's index
+    holds; one it does not is left out."""
+    accounts = {account for account, _ in messages}
+    message_ids = sorted({message_id for _, message_id in messages})
+    if not message_ids:
+        return {}
+    rows = db.execute(
+        select(MailIndexFolder.account_id, MailIndexMessage.message_id, MailIndexMessage.thread_key)
+        .join(
+            MailIndexFolder,
+            and_(
+                MailIndexFolder.id == MailIndexMessage.folder_id,
+                MailIndexFolder.user_id == MailIndexMessage.user_id,
+            ),
+        )
+        .where(
+            MailIndexMessage.user_id == user_id,
+            MailIndexFolder.account_id.in_(sorted(accounts)),
+            MailIndexMessage.message_id.in_(message_ids),
+            MailIndexMessage.thread_key.is_not(None),
+        )
+    ).all()
+    wanted = set(messages)
+    return {
+        (account, message_id): key
+        for account, message_id, key in rows
+        if key is not None and message_id is not None and (account, message_id) in wanted
+    }
