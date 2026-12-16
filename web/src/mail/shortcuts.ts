@@ -215,7 +215,7 @@ export function useMailShortcuts(accountId: AccountId, onHelp: () => void, onRef
           return false
       }
       const context = screenContext(state, state.openMessage(), offered, writer, current.accountId)
-      const action = shortcutAction(key, context, { busy: state.busy, composing: writer.session !== null })
+      const action = shortcutAction(key, context, { composing: writer.session !== null })
       if (action === undefined) {
         return false
       }

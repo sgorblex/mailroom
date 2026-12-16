@@ -657,7 +657,7 @@ function MessageMenu({
     ...listedActions('message', context),
     ...listedActions('triage', context),
   ].map((action) => {
-    const reason = action.group === 'triage' && triage.busy ? 'triage.busy' : unavailableReason(action, context)
+    const reason = unavailableReason(action, context)
     return {
       label: t(action.label(context)),
       icon: createElement(action.icon(context), { 'aria-hidden': true }),

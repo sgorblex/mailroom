@@ -561,7 +561,7 @@ describe('triage', () => {
     ])
   })
 
-  it("leaves a row's star alone while another action runs", async () => {
+  it('stars a row at once while another action runs, and sends the star once that one has answered', async () => {
     const archive = deferred()
     const fetchMock = stubMailApi(
       state({
@@ -573,18 +573,17 @@ describe('triage', () => {
     const list = await messagesList()
     await userEvent.click(within(await actions()).getByRole('button', { name: 'Archive' }))
     const star = starToggle(list, 'Message 9')
-    await waitFor(() => {
-      expect(star).toHaveAttribute('aria-disabled', 'true')
-    })
+    expect(star).toHaveAttribute('aria-disabled', 'false')
     await userEvent.click(star)
-    expect(starToggle(list, 'Message 9')).toHaveAttribute('aria-pressed', 'false')
+    expect(starToggle(list, 'Message 9')).toHaveAttribute('aria-pressed', 'true')
+    // In the order given: the star waits for the archive's answer.
     expect(bodiesTo(fetchMock, FLAG)).toEqual([])
 
     archive.resolve()
-    await reported('polite', 'Archived 1 message.')
-    expect(starToggle(list, 'Message 9')).toHaveAttribute('aria-disabled', 'false')
-    expect(starToggle(list, 'Message 9')).toHaveAttribute('aria-pressed', 'false')
-    expect(bodiesTo(fetchMock, FLAG)).toEqual([])
+    // The toast is the last action's.
+    await reported('polite', 'Starred 1 message.')
+    expect(bodiesTo(fetchMock, FLAG)).toEqual([{ refs: [second?.ref], flagged: true }])
+    expect(starToggle(list, 'Message 9')).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('takes the rows off the list at once, before the server answers', async () => {

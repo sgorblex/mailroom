@@ -713,9 +713,8 @@ MCP `message_read` still never set `\Seen`.
   date do not show on a row whose button there says the same (where the account keeps Handled as the
   star, either button does).
 - **The star** among them is a toggle button named *Star* whose pressed
-  state says whether the message is starred (its tooltip says *Star* or *Unstar*). While another
-  action runs it is disabled and looks it, and a click sends nothing. Its result shows as any
-  action's (below).
+  state says whether the message is starred (its tooltip says *Star* or *Unstar*). Its result
+  shows as any action's (below).
 - **Handled** among them marks that one message Handled or clears the
   mark the same way: a toggle named *Handled*, filled when marked (its tooltip says *Mark Handled*
   or *Clear Handled*). Where the account keeps Handled as the star, each keeps its own button, icon
@@ -729,7 +728,10 @@ MCP `message_read` still never set `\Seen`.
   asked apart from the accounts: until it comes, that is not known.
 - Results update the list in place, at once, before the server answers: moved or trashed rows
   disappear (and the reader showing one closes), flags change on the row (a conversation's row once
-  its messages are done; a row still being marked read once that has answered). What the server
+  its messages are done; a row still being marked read, or acted on, once that has answered). So
+  the next action never waits for the last one's answer: the user's actions (an Undo's too) go to
+  the server one after another, in the order given, while a list read again leaves the rows they
+  have yet to answer for as they show. What the server
   then refuses, or does not answer for, comes back on the list as it was, its rows selected again
   (the reader stays closed), and failed groups are shown
   with the mail error wording; a group of a move to another account
@@ -737,7 +739,8 @@ MCP `message_read` still never set `\Seen`.
 - **Undo:** an action that went through in full says so in a toast at the foot of the screen,
   which stays across a change of folder or search and closes after 8 s, the clock paused while
   the pointer is on it or focus is in it; a live region announces it. An action's failure stays a
-  notice under the toolbar, without Undo, and a new action closes the toast. For a move, archive,
+  notice under the toolbar, without Undo, and a new action closes the toast (an earlier one answering
+  after it opens none). For a move, archive,
   report of spam or trash the toast offers **Undo**, which moves each source folder's messages
   back from the `new_refs` the action answered (50 refs a request) and reads the list again (a row
   the list still holds from before the move shows again at once); when a group

@@ -159,7 +159,6 @@ export interface Triage {
   visibleRows: () => Target[]
   /** Calls `listener` with the rows each time the list tells them; answers the unsubscribe. */
   subscribeVisible: (listener: (rows: Target[]) => void) => () => void
-  busy: boolean
   outcome: Outcome | null
   dismissOutcome: () => void
   /**

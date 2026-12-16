@@ -303,11 +303,20 @@ export function TriageProvider({
   })
   const [open, openRef, setOpenState] = useMirrored<Target | null>(null)
   const [scoped, scopedRef, setScoped] = useMirrored<Scope>(freshScope(sourceKey))
-  const [busy, setBusy] = useState(false)
-  const busyRef = useRef(false)
-  const setBusyState = useCallback((value: boolean) => {
-    busyRef.current = value
-    setBusy(value)
+  // The user's actions' requests, one after another in the order given, as the account takes few
+  // at once: each action shows done on the screen at once, so the next need not wait for its answer.
+  const queue = useRef<Promise<void>>(Promise.resolve())
+  // How many actions the user has given: one done after a later was given leaves the toast to that one.
+  const given = useRef(0)
+  /** A place at the end of the queue: `ready` once every request before it has answered; `done` frees it. */
+  const takeTurn = useCallback((): { ready: Promise<void>; done: () => void } => {
+    let done = (): void => undefined
+    const finished = new Promise<void>((resolve) => {
+      done = resolve
+    })
+    const ready = queue.current
+    queue.current = ready.then(() => finished)
+    return { ready, done }
   }, [])
   // What the lists show was changed behind the screen's back: each reads itself again.
   const reloadLists = useCallback(() => {
@@ -317,9 +326,9 @@ export function TriageProvider({
   const dismissSpamOffer = useCallback(() => {
     setSpamOffer(null)
   }, [])
-  // The silent mark-read of each ref still in flight: the user's own action on that ref waits for
-  // it, so the server sees (and the screen applies) the two in that order.
-  const pendingSilent = useRef(new Map<string, Promise<void>>())
+  // The actions on each ref still in flight, a silent mark-read's too: the user's next action on that
+  // ref waits for them, so the server sees (and the screen applies) them in that order.
+  const pendingRefs = useRef(new Map<string, Promise<void>>())
   // The source shown: a scope of another one is stale, and coming back to a source starts it anew.
   const currentKey = useRef(sourceKey)
   useLayoutEffect(() => {
@@ -429,21 +438,19 @@ export function TriageProvider({
    */
   const undoAction = useCallback(
     async (plan: Undo) => {
-      if (busyRef.current) {
-        return
-      }
-      setBusyState(true)
       setSpamOffer(null)
       if (plan.kind === 'move') {
         // The rows come back at once, read again from the server once the messages are back.
         const left = new Set(plan.left)
         setRemoved((value) => new Set([...value].filter((ref) => !left.has(ref))))
       }
+      const turn = takeTurn()
       const signal = unmountSignal()
       let failed = false
       // The flags set back, per ref.
       const restored = new Map<string, FlagChange>()
       try {
+        await turn.ready
         const requests =
           plan.kind === 'move'
             ? plan.groups.flatMap((group) =>
@@ -474,7 +481,7 @@ export function TriageProvider({
           }
         }
       } finally {
-        setBusyState(false)
+        turn.done()
       }
       const accounts = plan.kind === 'move' ? plan.groups.map((group) => group.account) : plan.accounts
       for (const account of new Set(accounts)) {
@@ -498,7 +505,7 @@ export function TriageProvider({
       }
       toast.show(failed ? { message: t('undo.failed'), tone: 'error' } : { message: t('undo.done') })
     },
-    [setBusyState, setRemoved, unmountSignal, loadFolders, reloadLists, updateScope, handledOf, toast, t, queryClient],
+    [takeTurn, setRemoved, unmountSignal, loadFolders, reloadLists, updateScope, handledOf, toast, t, queryClient],
   )
 
   const folderMarkedRead = useCallback(
@@ -522,15 +529,17 @@ export function TriageProvider({
   const refreshed = useCallback(
     (key: string, rows: readonly Target[]) => {
       // The flags as the server read them now: a message opened again shows them. A conversation's
-      // row says its messages' together, not its latest's.
-      const read = new Map(rows.filter((row) => !isConversation(row)).map((row) => [row.ref, row.flags]))
+      // row says its messages' together, not its latest's. A row an action has yet to answer for
+      // keeps what the screen shows: that answer sets it.
+      const settled = rows.filter((row) => !pendingRefs.current.has(row.ref))
+      const read = new Map(settled.filter((row) => !isConversation(row)).map((row) => [row.ref, row.flags]))
       setCachedReadFlags(queryClient, (view) => {
         const flags = read.get(view.ref)
         return flags === undefined ? undefined : { seen: flags.seen, flagged: flags.flagged, handled: flags.handled }
       })
       const current = scopedRef.current
       const shown = openRef.current?.ref
-      const fresh = rows.filter((row) => row.ref === shown || (current.key === key && current.overrides.has(row.ref)))
+      const fresh = settled.filter((row) => row.ref === shown || (current.key === key && current.overrides.has(row.ref)))
       if (fresh.length === 0) {
         return
       }
@@ -548,9 +557,6 @@ export function TriageProvider({
   const act = useCallback(
     async (action: Action, targets: Target[], options: { silent?: boolean } = {}) => {
       const silent = options.silent === true
-      if (!silent && busyRef.current) {
-        return
-      }
       const key = sourceKey
       // Another report of spam takes the last one's offer away, whatever comes of it.
       if (action.kind === 'junk' && !silent) {
@@ -568,18 +574,24 @@ export function TriageProvider({
       const settled = new Promise<void>((resolve) => {
         settle = resolve
       })
-      // What this run stored per ref: a second mark-read of a ref still marking waits behind the
-      // first instead of replacing it, so the reader's next action waits for both.
+      // What this run stored per ref: it waits behind the actions still in flight on the ref instead
+      // of replacing them, so the next action on it waits for them all.
       const stored = new Map<string, Promise<void>>()
-      if (silent) {
-        for (const target of pending) {
-          const previous = pendingSilent.current.get(target.ref)
-          const entry = previous === undefined ? settled : Promise.all([previous, settled]).then(() => undefined)
-          pendingSilent.current.set(target.ref, entry)
-          stored.set(target.ref, entry)
+      // Those actions: the user's own action waits for their answers before it applies its flags.
+      const earlier: Promise<void>[] = []
+      for (const target of pending) {
+        const previous = pendingRefs.current.get(target.ref)
+        if (previous !== undefined) {
+          earlier.push(previous)
         }
-      } else {
-        setBusyState(true)
+        const entry = previous === undefined ? settled : Promise.all([previous, settled]).then(() => undefined)
+        pendingRefs.current.set(target.ref, entry)
+        stored.set(target.ref, entry)
+      }
+      // A mark-read is not queued: it goes as the message opens, whatever the user's actions wait for.
+      const turn = silent ? null : takeTurn()
+      const order = silent ? 0 : ++given.current
+      if (!silent) {
         // The last outcome goes, so the live region empties and an identical one is read out again;
         // an action on rows ends a selection of every matching message.
         updateScope(key, () => ({ picker: false, accountPicker: false, outcome: null, matching: null, beforePicker: null }))
@@ -659,12 +671,11 @@ export function TriageProvider({
           : { kind: 'move', groups: [], left: [...leaving] }
       try {
         if (!silent) {
-          const marking = pending.flatMap((target) => pendingSilent.current.get(target.ref) ?? [])
-          await Promise.all(marking)
+          await Promise.all(earlier)
           if (signal.aborted) {
             return
           }
-          // Once a mark-read of theirs has answered, so that what the flags were includes it.
+          // Once the actions before on their rows have answered, so that what the flags were includes them.
           if (action.kind === 'flag') {
             const changed = overridesOf(key)
             const next = new Map(changed)
@@ -687,6 +698,12 @@ export function TriageProvider({
             if (flaggedBefore.size > 0) {
               updateScope(key, () => ({ overrides: next }))
             }
+          }
+        }
+        if (turn !== null) {
+          await turn.ready
+          if (signal.aborted) {
+            return
           }
         }
         for (const batch of batches(items)) {
@@ -765,16 +782,13 @@ export function TriageProvider({
           void queryClient.invalidateQueries({ queryKey: ALL_THREADS_KEY })
         }
       } finally {
-        if (silent) {
-          for (const target of pending) {
-            if (pendingSilent.current.get(target.ref) === stored.get(target.ref)) {
-              pendingSilent.current.delete(target.ref)
-            }
+        for (const target of pending) {
+          if (pendingRefs.current.get(target.ref) === stored.get(target.ref)) {
+            pendingRefs.current.delete(target.ref)
           }
-          settle()
-        } else {
-          setBusyState(false)
         }
+        settle()
+        turn?.done()
       }
       if (silent) {
         return
@@ -789,6 +803,9 @@ export function TriageProvider({
       }
       if (action.kind === 'junk') {
         setSpamOffer(oneSender(pending))
+      }
+      if (order !== given.current) {
+        return
       }
       // Done in full: the toast says so, with Undo where it can be taken back.
       const plan = undo
@@ -962,7 +979,7 @@ export function TriageProvider({
       sourceKey,
       handledOf,
       sourceFolder,
-      setBusyState,
+      takeTurn,
       undoAction,
       toast,
       t,
@@ -1078,7 +1095,7 @@ export function TriageProvider({
   // A conversation of several whose newest sender is new to it is not moved whole unasked.
   const run = useCallback(
     async (action: Action, targets: Target[], options: { silent?: boolean } = {}) => {
-      if (options.silent !== true && !busyRef.current && asksFirst(action, targets)) {
+      if (options.silent !== true && asksFirst(action, targets)) {
         updateScope(sourceKey, () => ({ newSender: { action, targets } }))
         return
       }
@@ -1125,7 +1142,6 @@ export function TriageProvider({
       setVisible,
       visibleRows,
       subscribeVisible,
-      busy,
       outcome: scope.outcome,
       dismissOutcome,
       folderMarkedRead,
@@ -1164,7 +1180,6 @@ export function TriageProvider({
       setVisible,
       visibleRows,
       subscribeVisible,
-      busy,
       scope.outcome,
       dismissOutcome,
       folderMarkedRead,

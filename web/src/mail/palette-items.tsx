@@ -177,7 +177,7 @@ function MailPaletteItems({
   const selecting = triage.selection.size > 0 || triage.matching !== null
   const actionItems = MAIL_ACTIONS.filter(
     (action) =>
-      !waiting(action, { busy: triage.busy, composing }) && action.available(context) && (action.listed?.(context) ?? true),
+      !waiting(action, { composing }) && action.available(context) && (action.listed?.(context) ?? true),
   ).map((action): PaletteItem => {
     const reason = unavailableReason(action, context)
     return {
