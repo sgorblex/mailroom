@@ -622,7 +622,7 @@
     "rowActions": "Azioni della riga con il mouse",
     "rowActionsIntro": "Le azioni che la riga di un messaggio mostra alla sua estremità quando ci passi sopra o la raggiungi da tastiera, al massimo {{max}}. Su uno schermo touch compaiono dove uno scorrimento è impostato su “Mostra le azioni della riga”. Il menu contestuale della riga le ha sempre tutte. Dove un account tiene Gestito come stella, Speciali e Gestito si attivano e disattivano insieme.",
     "quickActions": "Azioni rapide",
-    "quickActionsIntro": "Le azioni su un messaggio aperto, sui messaggi selezionati e sulla riga di un messaggio, in quest’ordine. Un messaggio aperto ha prima Rispondi, Rispondi a tutti e Inoltra; dove non ci stanno tutte, restano come icone quelle che ci stanno, a partire dalla prima, e le altre sono in Altro. Una riga mostra solo le azioni scelte qui sotto, prima Rispondi e Inoltra.",
+    "quickActionsIntro": "Le azioni su un messaggio aperto, sui messaggi selezionati e sulla riga di un messaggio, in quest’ordine. Un messaggio aperto ha prima Rispondi, Rispondi a tutti e Inoltra; dove non ci stanno tutte, restano come icone quelle che ci stanno, a partire dalla prima, e le altre sono in Altro, dove Modifica azioni… cambia anche quest’ordine. Una riga mostra solo le azioni scelte qui sotto, prima Rispondi e Inoltra.",
     "quickActionNames": {
       "archive": "Archivia",
       "trash": "Sposta nel Cestino",
@@ -635,6 +635,7 @@
       "snooze": "Posticipa",
       "mute": "Silenzia la conversazione o riattivala"
     },
+    "dragToMove": "Trascina per spostare",
     "moveUp": "Sposta su: {{action}}",
     "moveDown": "Sposta giù: {{action}}",
     "singleKeys": "Scorciatoie a tasto singolo",

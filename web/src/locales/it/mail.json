@@ -1,4 +1,10 @@
 {
+  "quickActions": {
+    "edit": "Modifica azioni…",
+    "title": "Azioni rapide",
+    "intro": "L’ordine delle azioni su un messaggio aperto, sui messaggi selezionati e sulla riga di un messaggio. Quelle che non ci stanno vanno in Altro, a partire dall’ultima. Anche le Impostazioni hanno quest’ordine.",
+    "done": "Fatto"
+  },
   "mail": {
     "title": "Posta",
     "noAccounts": "Aggiungi prima un account di posta.",

@@ -14,6 +14,8 @@ import { cn } from '@/lib/utils.ts'
 import { messageOverflowOrder, useOverflow } from './action-overflow.ts'
 import { listedActions, triageMenuItem, unavailableReason, type ActionContext, type MailAction } from './action-registry.ts'
 import { useCompose } from './compose-context.ts'
+import { EditActions } from './edit-actions.tsx'
+import { editActionsItem } from './edit-actions-item.ts'
 import { useDraftFilter } from './filter-draft.ts'
 import { MAIL_NS } from './i18n.ts'
 import { useMuting } from './mute-context.ts'
@@ -31,10 +33,10 @@ type Picker = 'move' | 'account'
  * The open message's action bar, all from the action registry: Reply, Reply all and Forward, which
  * open the composer; its quick actions as icon buttons, in the user's order (`appearance.quick_actions`,
  * which the selection's bar follows too; on the message, or the conversation it stands for, whatever
- * is selected in the list); the rest (print, download, a filter drafted from it) in a More menu. All
- * on one row: the buttons that do not fit go to the top of the More menu, in the order
- * `messageOverflowOrder` gives them up. Once muted, says
- * so, and when the account's Run filters is off, that muting has no effect until it is on.
+ * is selected in the list); the rest (print, download, a filter drafted from it) in a More menu,
+ * which ends with Edit actions… (`EditActions`). All on one row: the buttons that do not fit go to
+ * the top of the More menu, in the order `messageOverflowOrder` gives them up. Once muted, says so,
+ * and when the account's Run filters is off, that muting has no effect until it is on.
  *
  * With nothing selected the screen's keys act on the open message too, so its pickers are the
  * screen's (`v` opens the move picker here); with a selection those are the list toolbar's, and
@@ -71,6 +73,7 @@ export function MessageActions({ account, messageRef }: { account: AccountId; me
   const moreButton = useRef<HTMLButtonElement>(null)
   // The More button the menu is open under.
   const [menu, setMenu] = useState<HTMLElement | null>(null)
+  const [editing, setEditing] = useState(false)
   if (shared && own !== null) {
     setOwn(null)
   }
@@ -214,27 +217,25 @@ export function MessageActions({ account, messageRef }: { account: AccountId; me
           accountTrigger={accountTrigger}
           overflow={overflow}
         />
-        {(forms.length > 0 || overflowed.length > 0) && (
-          <Button
-            ref={moreButton}
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t('message.more')}
-            title={t('message.more')}
-            aria-haspopup="menu"
-            aria-expanded={menu !== null}
-            // The menu's click-outside does not see this press: a second click closes the menu.
-            onPointerDown={(event) => {
-              event.stopPropagation()
-            }}
-            onClick={(event) => {
-              setMenu(menu === null ? event.currentTarget : null)
-            }}
-          >
-            <MoreHorizontal aria-hidden="true" />
-          </Button>
-        )}
+        <Button
+          ref={moreButton}
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t('message.more')}
+          title={t('message.more')}
+          aria-haspopup="menu"
+          aria-expanded={menu !== null}
+          // The menu's click-outside does not see this press: a second click closes the menu.
+          onPointerDown={(event) => {
+            event.stopPropagation()
+          }}
+          onClick={(event) => {
+            setMenu(menu === null ? event.currentTarget : null)
+          }}
+        >
+          <MoreHorizontal aria-hidden="true" />
+        </Button>
       </div>
       {menu !== null && (
         <Menu
@@ -243,9 +244,19 @@ export function MessageActions({ account, messageRef }: { account: AccountId; me
           items={[
             ...overflowed.map((action) => (action.group === 'reply' ? answerItem(action) : triageItem(action))),
             ...forms.map(formItem),
+            editActionsItem(t, () => {
+              setEditing(true)
+            }),
           ]}
           onClose={() => {
             setMenu(null)
+          }}
+        />
+      )}
+      {editing && (
+        <EditActions
+          onClose={() => {
+            setEditing(false)
           }}
         />
       )}

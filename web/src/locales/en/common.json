@@ -622,7 +622,7 @@
     "rowActions": "Row actions with a mouse",
     "rowActionsIntro": "The actions a message row shows over its end when you hover or focus it, up to {{max}}. On a touch screen they show where a swipe is set to “Show the row actions”. The row’s context menu always has every action. Where an account keeps Handled as the star, Star and Handled go on and off together.",
     "quickActions": "Quick actions",
-    "quickActionsIntro": "The actions on an open message, on selected messages and on a message row, in this order. An open message has Reply, Reply all and Forward first; where they do not all fit, those that fit stay as icons, from the first, and the others are under More. A row shows only the actions chosen below, Reply and Forward first.",
+    "quickActionsIntro": "The actions on an open message, on selected messages and on a message row, in this order. An open message has Reply, Reply all and Forward first; where they do not all fit, those that fit stay as icons, from the first, and the others are under More, where Edit actions… changes this order too. A row shows only the actions chosen below, Reply and Forward first.",
     "quickActionNames": {
       "archive": "Archive",
       "trash": "Move to Trash",
@@ -635,6 +635,7 @@
       "snooze": "Snooze",
       "mute": "Mute or unmute the conversation"
     },
+    "dragToMove": "Drag to move",
     "moveUp": "Move up: {{action}}",
     "moveDown": "Move down: {{action}}",
     "singleKeys": "Single-key shortcuts",

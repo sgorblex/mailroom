@@ -1,5 +1,6 @@
 import { vi, type Mock } from 'vitest'
 
+import { DEFAULT_APPEARANCE } from '@/api/auth.ts'
 import type { AccountId, AccountColour, Identity, Signature, SignatureChange, VacationChange, VacationReply } from '@/api/accounts.ts'
 import type { Filter, RuleSet } from '@/api/filters.ts'
 import type {
@@ -1478,6 +1479,13 @@ export function stubMailApi(state: FakeMailState): Mock {
       }
       const { shown_views } = JSON.parse(init?.body as string) as { shown_views: string[] }
       return json(200, { username: 'alice', is_admin: false, time_zone: null, mark_read_subfolders: true, index_max_age_days: null, conversations: false, shown_views, undo_send_seconds: 10 })
+    }
+    if (path === '/api/v1/auth/me/appearance' && init?.method === 'PUT') {
+      if (state.failSave === true) {
+        return json(500, { detail: 'Server error' })
+      }
+      const change = JSON.parse(init.body as string) as object
+      return json(200, { username: 'alice', is_admin: false, time_zone: null, mark_read_subfolders: true, index_max_age_days: null, conversations: false, undo_send_seconds: 10, appearance: { ...DEFAULT_APPEARANCE, ...change } })
     }
     if (path === '/api/v1/mail/events/interest' && init?.method === 'POST') {
       return state.streamGone === true

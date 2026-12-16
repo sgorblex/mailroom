@@ -1,4 +1,10 @@
 {
+  "quickActions": {
+    "edit": "Edit actions…",
+    "title": "Quick actions",
+    "intro": "The order of the actions on an open message, on selected messages and on a message row. Those that do not fit go under More, the last first. The Settings have this order too.",
+    "done": "Done"
+  },
   "mail": {
     "title": "Mail",
     "noAccounts": "Add a mail account first.",
