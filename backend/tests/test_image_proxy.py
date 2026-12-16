@@ -24,6 +24,7 @@ from mailroom.mail.image_proxy import (
     image_key,
     image_token,
     opened_token,
+    proxied_images,
     raster_type,
 )
 from mailroom.net.safe_fetch import IpAddress, safe_fetch
@@ -154,6 +155,15 @@ def test_a_url_over_the_cap_makes_no_token_and_the_longest_fits_the_route() -> N
     assert token is not None
     assert len(token) <= MAX_TOKEN_CHARS
     assert opened_token(KEY, token, NOW) == (2**53, longest)
+
+
+def test_the_html_view_serves_each_image_from_the_proxy_or_not_at_all() -> None:
+    proxied = proxied_images(KEY, 42, NOW)(URL)
+    assert proxied is not None
+    assert proxied.startswith(PROXY_PATH)
+    assert opened_token(KEY, proxied.removeprefix(PROXY_PATH), NOW) == (42, URL)
+    assert proxied_images(KEY, 42, NOW)("https://e.org/" + "a" * MAX_URL_BYTES) is None
+    assert proxied_images(None, 42, NOW)(URL) is None
 
 
 # The raster check

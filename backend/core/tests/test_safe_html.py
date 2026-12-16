@@ -132,6 +132,31 @@ def test_removes_remote_images_unless_asked_and_says_there_were_some():
     assert clean("<p>plain</p>").remote_images == 0
 
 
+def test_a_host_serves_each_remote_image_its_own_way():
+    seen: list[str] = []
+
+    def proxied(url: str) -> str | None:
+        seen.append(url)
+        return None if "drop" in url else f"/proxy/{len(seen)}"
+
+    html = (
+        '<img src=" HTTPS://t.example/a.gif" alt="a"><img src="http://t.example/drop.gif" alt="b">'
+        '<img src="cid:x"><img src="/local.gif">'
+    )
+    shown = safe_html(html, inline_images={}, remote=True, max_inline_bytes=0, remote_image=proxied)
+    # As a browser reads it, the space dropped.
+    assert seen == ["HTTPS://t.example/a.gif", "http://t.example/drop.gif"]
+    assert '<img src="/proxy/1" alt="a">' in shown.html
+    assert '<img alt="b">' in shown.html
+    assert "t.example" not in shown.html
+    assert (shown.remote_images, shown.loadable_remote_images) == (2, 2)
+    blocked = safe_html(
+        html, inline_images={}, remote=False, max_inline_bytes=0, remote_image=proxied
+    )
+    assert len(seen) == 2
+    assert "src=" not in blocked.html
+
+
 def test_counts_every_remote_image_it_blocks():
     out = clean(
         '<img src=" https://t.example/a.gif" srcset="https://t.example/1x.gif 1x,'

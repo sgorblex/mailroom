@@ -24,6 +24,7 @@ from mailroom.auth.users import time_zone_of
 from mailroom.errors import Refusal, mail_refusal
 from mailroom.mail import remote_senders
 from mailroom.mail.connections import PASSWORD_MISSING, PASSWORD_MISSING_TEXT, PasswordMissing
+from mailroom.mail.image_proxy import proxied_images
 from mailroom.mail.index import reads as index_reads
 from mailroom.mail.index.reads import Conversation
 from mailroom.mail.search_syntax import EVERY, condition_json, named_accounts
@@ -1820,7 +1821,8 @@ def message_html(
     ctx: AppContext, user_id: int, ref: str, *, remote: bool = False, via: Via = "web"
 ) -> SafeHtml:
     """The message's HTML body sanitised (mailroom-core's ``safe_html``), its ``cid:`` images
-    inlined up to ``INLINE_IMAGE_BYTES``, remote images kept only with ``remote``;
+    inlined up to ``INLINE_IMAGE_BYTES``, remote images kept only with ``remote``, each then
+    through the image proxy (``image_proxy.proxied_images``), never from its own server;
     ``not_found`` without an HTML body. From ``ctx.html_views`` while it is fresh there, else
     read and kept there."""
     accounts = _accounts(ctx, user_id)
@@ -1837,7 +1839,11 @@ def message_html(
         via,
         message.account,
         lambda connections: core.html_view(
-            connections, message, remote=remote, max_inline_bytes=INLINE_IMAGE_BYTES
+            connections,
+            message,
+            remote=remote,
+            max_inline_bytes=INLINE_IMAGE_BYTES,
+            remote_image=proxied_images(ctx.image_key, user_id, time.time()),
         ),
     )
     ctx.html_views.put(key, found)

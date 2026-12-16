@@ -43,7 +43,7 @@ from mailroom_core.render.quotes import (
     collapse_quotes,
     default_marker,
 )
-from mailroom_core.render.safe_html import SafeHtml, safe_html
+from mailroom_core.render.safe_html import RemoteImage, SafeHtml, safe_html
 from mailroom_core.render.sanitize import CleanText, clean_header, clean_text, safe_cut
 from mailroom_core.render.sender import sender_mismatch
 
@@ -68,6 +68,7 @@ __all__ = [
     "Omitted",
     "OutgoingHtml",
     "PartInfo",
+    "RemoteImage",
     "RenderedBody",
     "SafeHtml",
     "ascii_host",

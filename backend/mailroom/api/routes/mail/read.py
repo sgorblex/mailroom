@@ -71,9 +71,9 @@ HTML_CSP: Final = (
     "style-src 'unsafe-inline'; img-src {images}; frame-ancestors 'self'; base-uri 'none'"
 )
 """The HTML view's policy: the document is framed by the SPA only, in an opaque origin, runs
-only ``HEIGHT_SCRIPT``, and loads only inlined images (``data:``), plus remote images
-(``http:`` and ``https:``, the ones mailroom-core keeps) once the reader reveals remote
-content; never remote CSS or fonts."""
+only ``HEIGHT_SCRIPT``, and loads only inlined images (``data:``), plus the image proxy's
+(``'self'``, the origin of the document's URL, sandboxed or not) once the reader reveals remote
+content; never anything from another host, nor CSS or fonts."""
 PART_CSP: Final = "default-src 'none'; sandbox"
 PRINT_CSP: Final = (
     "sandbox allow-popups allow-popups-to-escape-sandbox; default-src 'none'; "
@@ -670,7 +670,7 @@ def message(
 
 def html_headers(*, remote: bool) -> dict[str, str]:
     """The HTML view's own headers; the nginx ``/api/`` location adds no CSP of its own."""
-    images = "data: http: https:" if remote else "data:"
+    images = "data: 'self'" if remote else "data:"
     return {
         "Content-Security-Policy": HTML_CSP.format(images=images),
         "Referrer-Policy": "no-referrer",

@@ -36,6 +36,7 @@ from mailroom.api.routes.mail.read import (
 )
 from mailroom.auth.sessions import SESSION_COOKIE_NAME, create_session
 from mailroom.auth.users import create_user
+from mailroom.mail.image_proxy import PROXY_PATH, image_key_from_env, opened_token
 from mailroom.mail.pool import DeadlineExceeded, MailPool
 from mailroom.mail.service import read as read_service
 from mailroom.mail.service.read import (
@@ -112,6 +113,17 @@ END = f"<script>{HEIGHT_SCRIPT}</script></body></html>\n"
 """How the document ends: the height script, the one script it runs."""
 
 pytestmark = pytest.mark.usefixtures("numbered_accounts")
+
+REMOTE_CSP = NO_REMOTE_CSP.replace("img-src data:;", "img-src data: 'self';")
+
+
+def proxied(page: str) -> list[str]:
+    """The remote image URLs the document's proxy sources name, in order."""
+    key = image_key_from_env()
+    assert key is not None
+    tokens = re.findall(rf'src="{PROXY_PATH}([^"]+)"', page)
+    opened = [opened_token(key, token, time.time()) for token in tokens]
+    return [url for _user, url in filter(None, opened)]
 
 
 class Mailbox:
@@ -1004,10 +1016,9 @@ def test_the_html_view_is_a_sanitised_standalone_document(mailbox: Mailbox) -> N
     assert 'href="https://example.org/"' in body
 
     shown = mailbox.client.get(f"{MAIL}/messages/{ref}/html", params={"remote": "1"})
-    assert shown.headers["content-security-policy"] == NO_REMOTE_CSP.replace(
-        "img-src data:;", "img-src data: http: https:;"
-    )
-    assert "https://t.example/pixel.gif" in shown.text
+    assert shown.headers["content-security-policy"] == REMOTE_CSP
+    assert proxied(shown.text) == ["https://t.example/pixel.gif"]
+    assert "t.example" not in shown.text
     assert "bg.png" not in shown.text
 
     assert ":root{color-scheme:light}" in page
@@ -1166,7 +1177,7 @@ def test_the_html_view_of_a_message_just_read_is_not_read_again(
     # Remote images shown are another view, read once.
     for _ in range(2):
         shown = client.get(f"{MAIL}/messages/{ref}/html", params={"remote": "1"})
-        assert "https://t.example/p.gif" in shown.text
+        assert proxied(shown.text) == ["https://t.example/p.gif"]
     assert made == [True]
 
     clock.now = HTML_VIEW_SECONDS
@@ -1239,14 +1250,14 @@ def test_remote_content_by_sender_trust_follows_the_trust_as_the_document_is_ask
 
     monkeypatch.setattr(mail_core, "read_message", counted)
     client = mailbox.client
-    remote_csp = NO_REMOTE_CSP.replace("img-src data:;", "img-src data: http: https:;")
+    remote_csp = REMOTE_CSP
 
     def document(ref: str, remote: str) -> tuple[bool, str]:
         check = client.get(f"{MAIL}/messages/{ref}/html/check", params={"remote": remote})
         assert check.status_code == 204, check.text
         page = client.get(f"{MAIL}/messages/{ref}/html", params={"remote": remote})
         assert page.status_code == 200, page.text
-        shown = "https://t.example/p.gif" in page.text
+        shown = proxied(page.text) == ["https://t.example/p.gif"]
         assert page.headers["content-security-policy"] == (remote_csp if shown else NO_REMOTE_CSP)
         return shown, page.headers["content-security-policy"]
 
