@@ -401,3 +401,35 @@ def test_a_body_follows_the_same_rules_and_limits() -> None:
         fetch(unreachable, "https://example.org/", content=bytes(8193))
     with pytest.raises(ValueError, match="not both"):
         fetch(unreachable, "https://example.org/", content=b"x", form={"a": "b"})
+
+
+def test_http_is_taken_on_port_80_only_when_allowed() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return ok(request)
+
+    assert refused(unreachable, "http://example.org/").problem == "url"
+    assert fetch(handler, "http://example.org/a", allow_http=True).status_code == 200
+    assert str(seen[0].url) == f"http://{PUBLIC_V4}/a"
+    assert seen[0].headers["Host"] == "example.org"
+    for url in ("http://example.org:443/", "http://example.org:8080/", "https://example.org:80/"):
+        assert refused(unreachable, url, allow_http=True).problem == "url"
+    assert refused(unreachable, "http://inside.example.org/", allow_http=True).problem == "address"
+
+
+def test_a_redirect_from_https_to_http_is_followed_only_when_allowed() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.scheme == "https":
+            return httpx.Response(302, headers={"Location": "http://example.org/plain"})
+        return ok(request)
+
+    assert refused(handler, "https://example.org/", max_redirects=1).problem == "url"
+    fetched = fetch(handler, "https://example.org/", max_redirects=1, allow_http=True)
+    assert fetched.url == "http://example.org/plain"
+
+
+def test_a_post_never_allows_http() -> None:
+    with pytest.raises(ValueError, match="GET"):
+        fetch(unreachable, "http://example.org/", form={"a": "b"}, allow_http=True)

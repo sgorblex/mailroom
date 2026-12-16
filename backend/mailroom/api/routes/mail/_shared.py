@@ -32,19 +32,25 @@ _PART: Final = r"^\d+(\.\d+)*$"
 class NotStored:
     """What answers under ``prefix`` is the user's mail: no cache keeps it, whatever the status. As
     middleware outside the cross-site check, so that a refusal, the 401 of a missing session, a
-    422 and that check's 403 carry ``Cache-Control: private, no-store`` too."""
+    422 and that check's 403 carry ``Cache-Control: private, no-store`` too. A 200 under
+    ``cached`` (the image proxy's) keeps the ``Cache-Control`` its route set."""
 
-    def __init__(self, app: ASGIApp, prefix: str) -> None:
+    def __init__(self, app: ASGIApp, prefix: str, cached: str | None = None) -> None:
         self.app = app
         self.prefix = prefix
+        self.cached = cached
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http" or not scope["path"].startswith(self.prefix):
             await self.app(scope, receive, send)
             return
 
+        cached = self.cached is not None and scope["path"].startswith(self.cached)
+
         async def not_stored(message: Message) -> None:
-            if message["type"] == "http.response.start":
+            if message["type"] == "http.response.start" and not (
+                cached and message["status"] == 200
+            ):
                 MutableHeaders(scope=message)["Cache-Control"] = _NO_STORE
             await send(message)
 
