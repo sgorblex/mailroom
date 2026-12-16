@@ -201,7 +201,10 @@ width, and scrolls with the page as one, the HTML frame as tall as its document;
 tab bar and the home indicator, with Reply, Reply all and Forward as icons (their names kept
 for screen readers) and what does not fit in *More actions*, as on desktop, the toasts showing above it; *Back to draft* and the
 sent or scheduled notice stay above the message. The composer takes the screen likewise, its body
-the height the rest leaves; below `md` its From, To and Subject fold into one line (to whom, the
+the height the rest leaves. On every screen its actions are one row at its top, beside its title,
+whatever the body's length: Attach files and Delete draft as icons, Send with an arrow whose menu
+holds *Send later…*, and Close; whether it is saved shows under the title, and what stops a send
+under the row; below `md` its From, To and Subject fold into one line (to whom, the
 subject) once there is someone to write to and a subject, as in a reply, the body taking the focus;
 a tap opens them, as does a send they stop. The phone has no
 rail and no shortcut button; the desktop layout is unchanged.
@@ -1551,7 +1554,7 @@ user next sends, so a direct send's `GET /sends/{id}` is `not_found` after a day
   row gone with no send was cancelled elsewhere. A draft written elsewhere and sent as it is has no
   `compose_id` to follow it by, so it goes at once. The hold lives on the server: a closed tab or a
   restart does not stop it.
-- **Send later:** <a id="send-later"></a>the composer's **Send later** saves the draft, checks it
+- **Send later:** <a id="send-later"></a>the composer's **Send later…** (in the menu of Send's arrow) saves the draft, checks it
   as Send does, and offers *Later today* (18:00, until 17:00), *Tomorrow morning* and *Monday
   morning* (08:00; Monday unless tomorrow is Monday) and a date and time of the user's own, all in
   the user's time zone (the browser's while they have none), still to come and a year ahead at
