@@ -13,6 +13,7 @@ import {
 
 import type { Account } from '@/api/accounts.ts'
 import type { Feature } from '@/api/auth.ts'
+import { canHandleMailLinks } from '@/lib/mail-links.ts'
 
 /** The settings' categories, in menu order; each is also its page's path (`/settings/<id>`). */
 export const SETTINGS_CATEGORIES = [
@@ -144,6 +145,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   { id: 'remote-senders', category: 'reading', scope: 'user', feature: MAIL, keywords: keywords('remote-senders'), node: from(reading, 'RemoteImages') },
   { id: 'text-senders', category: 'reading', scope: 'user', feature: MAIL, keywords: keywords('text-senders'), node: from(reading, 'ReadAsText') },
   { id: 'undo-send', category: 'writing', scope: 'user', feature: MAIL, keywords: keywords('undo-send'), node: from(writing, 'UndoSend') },
+  { id: 'mail-links', category: 'writing', scope: 'user', feature: MAIL, keywords: keywords('mail-links'), available: canHandleMailLinks, node: from(writing, 'MailLinks') },
   { id: 'limits', category: 'writing', scope: 'user', feature: SENDS, keywords: keywords('limits'), node: from(writing, 'Limits') },
   { id: 'notifications', category: 'notifications', scope: 'user', feature: MAIL, keywords: keywords('notifications'), node: from(notifications, 'Notifications') },
   { id: 'accounts', category: 'accounts', scope: 'user', keywords: keywords('accounts'), node: from(accounts, 'AccountsList') },

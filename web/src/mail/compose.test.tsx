@@ -390,6 +390,26 @@ describe('composing', () => {
     })
   })
 
+  it('opens a new message filled as the mailto link the browser hands over asks', async () => {
+    stubMailApi(state())
+    const link = 'mailto:ada@example.org?cc=bob@example.org&subject=Tickets%20for%20Friday&body=Two%2C%20please'
+    renderMailApp(`/mail?compose=${encodeURIComponent(link)}`)
+    const form = await composer()
+    expect(field(form, 'Subject')).toHaveValue('Tickets for Friday')
+    expect(within(form).getByText('ada@example.org')).toBeInTheDocument()
+    expect(within(form).getByText('bob@example.org')).toBeInTheDocument()
+    expect(await body(form)).toHaveTextContent('Two, please')
+  })
+
+  it('starts a mailto link from an account that can send when the one shown cannot', async () => {
+    stubMailApi(state({ sendModes: { [WORK]: 'off' } }))
+    const history = renderMailApp(`/mail?compose=${encodeURIComponent('mailto:ada@example.org')}`)
+    await composer()
+    await waitFor(() => {
+      expect(history.location.search).toMatch(new RegExp(`compose=[0-9a-f-]{36}\\.${String(HOME)}`))
+    })
+  })
+
   it('opens nothing for a composer that was never saved', async () => {
     stubMailApi(state())
     const history = renderMailApp('/mail?compose=00000000-0000-4000-8000-000000000001.1')

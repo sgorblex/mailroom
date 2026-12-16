@@ -24,6 +24,7 @@ import {
   isBlank,
   isFile,
   isPart,
+  plainToHtml,
   reconcileInline,
   reconcileTray,
   shownImages,
@@ -108,9 +109,12 @@ export async function loadStart(
       return []
     })
   switch (source.kind) {
-    case 'new': {
+    case 'new':
+    case 'mailto': {
       const signatures = await readSignatures(source.account)
       const signature = defaultSignature(signaturesOf(signatures, fromAddress(accountOf(source.account), null)))
+      const asked = source.kind === 'mailto' ? source.fields : null
+      const body = asked?.body ?? ''
       return {
         account: source.account,
         composeId,
@@ -118,7 +122,16 @@ export async function loadStart(
         answers: null,
         forwards: null,
         elsewhere: false,
-        form: { ...BLANK_FORM, account: source.account, html: newMessageHtml(signature) },
+        form: {
+          ...BLANK_FORM,
+          account: source.account,
+          to: asked?.to ?? [],
+          cc: asked?.cc ?? [],
+          bcc: asked?.bcc ?? [],
+          subject: asked?.subject ?? '',
+          text: body,
+          html: newMessageHtml(signature, body === '' ? '' : plainToHtml(body)),
+        },
         lossy: false,
         designed: false,
         send: null,

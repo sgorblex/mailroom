@@ -947,6 +947,13 @@
     "onUntil": "On until {{day}}",
     "onBetween": "On from {{from}} to {{to}}"
   },
+  "mailLinks": {
+    "title": "Email links",
+    "intro": "Open the email links of other sites and apps (mailto:) in a new message here. Your browser asks you to confirm; an installed Mailroom app can be picked as the system's email app instead.",
+    "use": "Use Mailroom for email links",
+    "asked": "Asked your browser: confirm in its prompt, in the address bar.",
+    "failed": "Your browser refused to open email links here."
+  },
   "limits": {
     "title": "Mail limits",
     "intro": "They hold for your mail here and through connected apps, across all your accounts. Only you change them, here: a connected app cannot.",
@@ -1203,6 +1210,10 @@
       "vacation": {
         "title": "Vacation reply",
         "keywords": "vacation out of office automatic reply away auto-reply autoresponder holiday"
+      },
+      "mail-links": {
+        "title": "Email links",
+        "keywords": "mailto default email app handler links"
       },
       "limits": {
         "title": "Mail limits",

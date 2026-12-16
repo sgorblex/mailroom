@@ -1169,6 +1169,19 @@ images, and the web composer writes either ([Web editor](#web-editor)).
   address is not [deliverable](#compose), is 400 `no_unsubscribe_address`. It is sent like any
   draft, by the user, through the send gate. The one-click kind is
   [its own route](#one-click-unsubscribe).
+- **Email links:** <a id="email-links"></a>Mailroom can be the browser's or the system's app for
+  `mailto:` links: the web app manifest claims them (`protocol_handlers`, honoured by Chromium-based
+  desktop browsers once the app is installed, after the browser asks), and Settings → Writing offers
+  *Use Mailroom for email links*, which asks the browser through `registerProtocolHandler` (shown
+  only where the browser has it: desktop browsers and Firefox on Android, not Chrome nor Safari on
+  a phone). Both open `/mail?compose=<link>`: a new message from the account shown (else the first
+  that can send), its To (the addresses before `?` and any `to`), Cc, Bcc, subject (on one line)
+  and plain-text body read from the link in the web client, each address once and within the
+  field's limit. Every other field (`in-reply-to`, `from`, an attachment) is ignored, as RFC 6068
+  has a client do with headers it does not trust, and so is what is not a
+  [deliverable](#compose) address: the link only fills a message the user reads and sends. The
+  installed app on Android or an iPhone cannot take these links: an Android wrapper is planned with
+  the offline mobile app.
 - **Identity:** the composer's `From` is a choice among the [identities](../GLOSSARY.md) of every
   account that can send (send mode not `off`), under their account's name; an address is one
   account's only. A reply, reply all, forward or unsubscribe by mail preselects
