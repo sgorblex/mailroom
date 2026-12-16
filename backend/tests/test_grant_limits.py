@@ -263,6 +263,9 @@ def test_every_tool_naming_an_account_or_a_message_is_tried_above() -> None:
         "audit_list",
         "muted_threads_list",
         "thread_unmute",
+        "tags_list",
+        # tests/test_mcp_tags.py, with a token narrowed to one account.
+        "messages_tag",
         "filter_schema",
         *BY_RULE_SET,
         "filters_reorder",

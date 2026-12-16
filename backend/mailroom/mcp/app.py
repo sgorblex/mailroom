@@ -138,7 +138,9 @@ def instructions(groups: Sequence[ToolGroup]) -> str:
             "cursor the answer gives. Reading never marks mail as read. Dates are in the user's "
             "time zone, which each answer states. views_list gives the user's views, which read "
             "several accounts at once (all_inboxes: INBOX of every account); view_messages lists "
-            "or searches one, answering as messages_list does."
+            "or searches one, answering as messages_list does. tags_list gives the user's "
+            "tags: a line names those a message holds (tags: …), and tag:<name> in a search "
+            "finds them."
         )
     if organizes:
         source = "from messages_list, messages_search or thread_read" if reads else "of messages"
@@ -148,7 +150,8 @@ def instructions(groups: Sequence[ToolGroup]) -> str:
             "conversation: new messages of it arrive marked read, while the account's Run "
             "filters is on; muted_threads_list and thread_unmute list and undo mutes. "
             "messages_snooze takes one such ref and a time: the message waits in the account's "
-            "Snoozed folder and comes back unread then."
+            "Snoozed folder and comes back unread then. messages_tag puts the user's tags on "
+            "messages and takes them off, by the names the user gave them."
         )
     if transfers:
         source = "from messages_list, messages_search or thread_read" if reads else "of messages"

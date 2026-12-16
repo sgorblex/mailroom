@@ -261,11 +261,13 @@ service sees only what is in it:
 | `filters_run` (stable, on) | `dry_run` (`account_id` for a rule set for all accounts; `account_id` and `folder` for one on chosen folders with several) | readOnly, openWorld |
 | | `rule_set_enable`, `run_now` (answers the queued run; for a rule set for all accounts, an optional `account_id`, and `{"runs": [...]}`, a run per account without one; on chosen folders, an optional `account_id` and `folder`, a run per folder named), `account_run_filters(account_id, on)` | destructive |
 | `mail_read` (stable, on) | `messages_list`, `messages_search`, `message_read`, `thread_read`, `attachment_read`, `views_list`, `view_messages` | readOnly, idempotent, openWorld |
+| | `tags_list`: the user's [tags](tags.md#mcp) | readOnly, idempotent |
 | `mail_organize` (stable, on) | `messages_move(refs, folder, source_folder?)`, `messages_flag(refs, seen?, flagged?, handled?)` | openWorld (flag also idempotent) |
 | | `messages_trash(refs, source_folder?)` | destructive, openWorld |
 | | `thread_mute(ref)`, muting the message's conversation ([`filters.md`](filters.md#muted-threads)); the answer is the muted thread, with `run_filters` | idempotent, openWorld |
 | | `muted_threads_list(account_id?)` | readOnly, idempotent |
 | | `thread_unmute(id)` | none |
+| | `messages_tag(refs, add?, remove?)`: the user's [tags](tags.md#mcp), by name, 10 at most together; the answer names each message's tags | idempotent, openWorld |
 | | `messages_snooze(ref, until, source_folder?)`: the message waits in its account's Snoozed folder until `until` (ISO 8601 with its offset, to come, a year ahead at most), when the worker brings it back unread ([snooze](mail-client.md#snooze)); the answer says until when, in the user's zone, and where it comes back | openWorld |
 | `mail_transfer` (preview, off) | `messages_move_to_account(refs, account_id, folder)`, `messages_move_to_account_for_good(refs, account_id, folder)` | destructive, openWorld |
 | `mail_draft` (stable, on) | `draft_create`, `draft_import` | openWorld |

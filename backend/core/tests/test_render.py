@@ -320,6 +320,32 @@ class TestMessageFormatting:
             "REF · 2026-10-03 12:12 · maria@example.org · Passed on · answered,forwarded"
         )
 
+    def test_names_the_tags_after_the_flags(self):
+        item = ListItem(
+            ref="REF",
+            date=datetime(2026, 10, 3, 12, 12, tzinfo=UTC),
+            sender=[Address(address="maria@example.org")],
+            subject="Trip",
+            flags={"\\Seen"},
+            has_attachments=False,
+            preview="Tickets",
+            tags=("Work", "Next\r\ntrip"),
+        )
+        assert list_line(item, "UTC") == (
+            "REF · 2026-10-03 12:12 · maria@example.org · Trip · tags: Work, Next trip · Tickets"
+        )
+        view = HeaderView(
+            sender=[Address(address="a@x.org")],
+            to=[],
+            cc=[],
+            date="2026-10-03T12:12:00Z",
+            subject="Trip",
+            tags=("Work",),
+        )
+        assert header_block(view, "UTC") == (
+            "From: a@x.org\nTo: (none)\nDate: 2026-10-03 12:12\nSubject: Trip\nTags: Work"
+        )
+
     def test_renders_the_header_block_with_attachments_and_an_invite_note(self):
         view = HeaderView(
             sender=[Address(address="a@x.org")],

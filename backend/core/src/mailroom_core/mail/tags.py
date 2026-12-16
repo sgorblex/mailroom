@@ -220,3 +220,11 @@ def _create_label(client: IMAPClient, label: str) -> None:
     except imaplib.IMAP4.error as error:
         if "[ALREADYEXISTS]" not in str(error):
             raise
+
+
+def named_tags(keywords: Sequence[str], tag_names: Mapping[str, str] | None) -> tuple[str, ...]:
+    """The names `tag_names` (keyword in lower case → name) gives `keywords`, in their order; a
+    keyword it does not name is left out."""
+    if not tag_names:
+        return ()
+    return tuple(name for keyword in keywords if (name := tag_names.get(keyword.lower())))

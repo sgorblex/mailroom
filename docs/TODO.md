@@ -566,7 +566,7 @@ Filters page, 3 actions on 2 days at 80%, and filter health in.
 
 Agreed on 2026-12-16, built before milestone L.
 
-- [ ] **Tags** — coloured labels across folders and accounts, kept as IMAP keywords or Gmail
+- [x] **Tags** — coloured labels across folders and accounts, kept as IMAP keywords or Gmail
       labels ([`requirements/tags.md`](requirements/tags.md)).
 
 ### Milestone L: Mobile app
