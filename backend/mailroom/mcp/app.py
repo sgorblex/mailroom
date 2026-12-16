@@ -178,7 +178,9 @@ def instructions(groups: Sequence[ToolGroup]) -> str:
             "as far as the account's send mode lets an agent (accounts_list gives it, and the "
             "identities to send as): the answer says whether the message was sent or only saved as "
             "a draft, and to whom. Never send the same message twice: an answer that says it is "
-            "not confirmed means it may have been delivered."
+            "not confirmed means it may have been delivered. With send_at they send later "
+            "instead: scheduled_list lists what is scheduled, by the user or an agent, and "
+            "scheduled_reschedule and scheduled_cancel change it, only when the user asks."
         )
     if (drafts or sends) and reads:
         parts.append(

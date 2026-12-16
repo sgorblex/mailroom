@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Clock } from 'lucide-react'
 
 import { useAccountName } from '@/accounts/accounts-context.ts'
-import { cancelScheduled, listScheduled, type ScheduledSend } from '@/api/mail.ts'
+import { cancelScheduled, listScheduled, rescheduleScheduled, type ScheduledSend } from '@/api/mail.ts'
 import { useTimeZone } from '@/auth/auth-context.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Dialog } from '@/components/ui/dialog.tsx'
@@ -14,11 +14,12 @@ import { useCompose } from './compose-context.ts'
 import { MAIL_NS } from './i18n.ts'
 import { mailCodeMessage, scheduleErrorMessage } from './messages.ts'
 import { SCHEDULED_KEY } from './queries.ts'
+import { LaterDialog } from './send-later-dialog.tsx'
 
 /** How often the Scheduled count is read again, as the worker sends what it holds. */
 const REFRESH_MS = 60_000
 
-/** The sidebar's Scheduled entry: how many sends are held, and the list of them, to cancel or edit. */
+/** The sidebar's Scheduled entry: how many sends are held, and the list of them, to cancel, move or edit. */
 export function ScheduledEntry(): ReactElement {
   const { t } = useTranslation(MAIL_NS)
   const queryClient = useQueryClient()
@@ -82,11 +83,28 @@ export function ScheduledList({ onClose }: { onClose: () => void }): ReactElemen
 }
 
 function ScheduledDialog({ sends, failed, onClose }: { sends: ScheduledSend[] | null; failed: boolean; onClose: () => void }): ReactElement {
-  const { t } = useTranslation(MAIL_NS)
+  const { t, i18n } = useTranslation(MAIL_NS)
+  const timeZone = useTimeZone()
   const queryClient = useQueryClient()
   const { start, canCompose } = useCompose()
   const [working, setWorking] = useState<string | null>(null)
+  const [moving, setMoving] = useState<ScheduledSend | null>(null)
   const [notice, setNotice] = useState<{ text: string; alert: boolean } | null>(null)
+
+  /** Moves the held send to `at`. */
+  async function move(send: ScheduledSend, at: Date): Promise<void> {
+    setWorking(send.scheduled_id)
+    setNotice(null)
+    try {
+      const moved = await rescheduleScheduled(send.scheduled_id, at)
+      setNotice({ text: t('scheduled.moved', { when: formatDateTime(i18n.language, moved.send_at, timeZone) }), alert: false })
+    } catch (error) {
+      setNotice({ text: scheduleErrorMessage(t, error), alert: true })
+    } finally {
+      setWorking(null)
+      void queryClient.invalidateQueries({ queryKey: SCHEDULED_KEY })
+    }
+  }
 
   /** Cancels the held send; `edit` then opens its draft, which stays in Drafts either way. */
   async function cancel(send: ScheduledSend, edit: boolean): Promise<void> {
@@ -132,6 +150,9 @@ function ScheduledDialog({ sends, failed, onClose }: { sends: ScheduledSend[] | 
             editable={canCompose(send.account)}
             onCancel={() => void cancel(send, false)}
             onEdit={() => void cancel(send, true)}
+            onMove={() => {
+              setMoving(send)
+            }}
           />
         ))}
       </ul>
@@ -155,6 +176,21 @@ function ScheduledDialog({ sends, failed, onClose }: { sends: ScheduledSend[] | 
           {t('scheduled.close')}
         </Button>
       </div>
+      {moving !== null && (
+        <LaterDialog
+          title={t('scheduled.moveTitle')}
+          presetLabel={(kind) => t(`compose.later.${kind}`)}
+          pickLabel={t('scheduled.movePick')}
+          tooFar={t('compose.laterTooFar')}
+          onPick={(at) => {
+            setMoving(null)
+            void move(moving, at)
+          }}
+          onCancel={() => {
+            setMoving(null)
+          }}
+        />
+      )}
     </Dialog>
   )
 }
@@ -165,12 +201,14 @@ function ScheduledRow({
   editable,
   onCancel,
   onEdit,
+  onMove,
 }: {
   send: ScheduledSend
   busy: boolean
   editable: boolean
   onCancel: () => void
   onEdit: () => void
+  onMove: () => void
 }): ReactElement {
   const { t, i18n } = useTranslation(MAIL_NS)
   const timeZone = useTimeZone()
@@ -212,6 +250,18 @@ function ScheduledRow({
               onClick={busy ? undefined : onEdit}
             >
               {t('scheduled.edit')}
+            </Button>
+          )}
+          {send.state === 'held' && (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              aria-label={t('scheduled.moveLabel', { subject })}
+              aria-disabled={busy}
+              onClick={busy ? undefined : onMove}
+            >
+              {t('scheduled.move')}
             </Button>
           )}
           <Button

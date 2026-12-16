@@ -356,6 +356,55 @@ def test_cancel_deletes_the_job_and_leaves_the_draft(
     assert gone.value.code == "not_found"
 
 
+def test_reschedule_defers_the_job_again_and_refuses_a_failed_or_started_send(
+    composer: Composer,
+    user: User,
+    admin: User,
+    db_session: Session,
+    sessions: sessionmaker[Session],
+    mailboxes: Mailboxes,
+) -> None:
+    ref = draft_to(composer, stranger())
+    ctx = context(composer)
+    held = service.schedule_send(ctx, user.id, ref, datetime.now(UTC) + timedelta(hours=1))
+    stored = row(db_session, held.scheduled_id)
+    assert stored is not None
+    first_job = stored.job_id
+    later = datetime.now(UTC) + timedelta(hours=5)
+
+    moved = service.reschedule(ctx, user.id, held.scheduled_id, later)
+
+    assert moved.send_at == later
+    assert moved.scheduled_id == held.scheduled_id
+    assert job(db_session, first_job) is None
+    stored = row(db_session, held.scheduled_id)
+    assert stored is not None
+    assert stored.job_id != first_job
+    assert job(db_session, stored.job_id).scheduled_at == later
+
+    for when in (datetime.now(UTC) - timedelta(minutes=1), datetime.now(UTC) + timedelta(days=400)):
+        with pytest.raises(Refusal) as wrong:
+            service.reschedule(ctx, user.id, held.scheduled_id, when)
+        assert wrong.value.code == "invalid_argument"
+    with pytest.raises(Refusal) as other:
+        service.reschedule(ctx, admin.id, held.scheduled_id, later)
+    assert other.value.code == "not_found"
+
+    stored.state = "sending"
+    db_session.flush()
+    with pytest.raises(Refusal) as started:
+        service.reschedule(ctx, user.id, held.scheduled_id, later)
+    assert started.value.code == "send_started"
+
+    gone = draft_to(composer, stranger())
+    failing = service.schedule_send(ctx, user.id, gone, datetime.now(UTC))
+    composer.client.delete(f"/api/v1/mail/drafts/{gone}")
+    assert send_scheduled(sessions, mailboxes, int(failing.scheduled_id)) == "not_found"
+    with pytest.raises(Refusal) as failed:
+        service.reschedule(ctx, user.id, failing.scheduled_id, later)
+    assert failed.value.code == "send_failed"
+
+
 def test_a_send_whose_draft_is_gone_fails_and_stays_listed(
     composer: Composer,
     user: User,

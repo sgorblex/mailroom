@@ -25,6 +25,7 @@ from mailroom.mcp.tool import (
     text_result,
 )
 from mailroom.mcp.tools.mail_read import TOOL_NAMES, Limit, Line, SearchCursor
+from mailroom.mcp.tools.scheduled import page_notes
 from mailroom.models import SavedView
 from mailroom_core.config import MAX_SAFE_INTEGER
 from mailroom_core.mail import page_text
@@ -185,7 +186,9 @@ async def _view_messages(args: ViewMessagesArguments, call: ToolCall) -> types.C
     page, zone = await call.db(work)
     empty = "No messages in this view." if query is None else "No matching messages."
     text = page_text(page, empty, zone, tools=TOOL_NAMES, folders=True)
-    return text_result(f"{text}\nDates are in {zone}.")
+    notes = await page_notes(call, page.messages, zone)
+    noted = f"\n{notes}" if notes else ""
+    return text_result(f"{text}{noted}\nDates are in {zone}.")
 
 
 MAIL_VIEWS_TOOLS: Final[tuple[Tool[Any], ...]] = (

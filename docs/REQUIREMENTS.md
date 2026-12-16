@@ -121,8 +121,9 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
   ([`requirements/mail-client.md`](requirements/mail-client.md#undo-send)).
 - **Send later.** The composer schedules a message for a time in the user's time zone, and the
   mail screen's *Scheduled* list cancels or edits what is scheduled, and the message list marks
-  the draft and the conversation it answers with when it goes; an agent schedules with
-  `draft_send`'s `send_at` ([`requirements/mail-client.md`](requirements/mail-client.md#send-later)).
+  the draft and the conversation it answers with when it goes; the list also moves one to another
+  time. An agent schedules with `send_at` on `draft_send` and the send tools, and lists, moves and
+  cancels any held send ([`requirements/mail-client.md`](requirements/mail-client.md#send-later)).
 - **Snooze.** A message's *Snooze* moves it to the account's Snoozed folder until a time in the
   user's time zone, when the worker brings it back unread; the mail screen's *Snoozed* list
   brings one back sooner, and an agent snoozes with `messages_snooze`

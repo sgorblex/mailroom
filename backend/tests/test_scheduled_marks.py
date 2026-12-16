@@ -3,11 +3,20 @@ draft's own row by its Message-ID, the conversation it answers by that conversat
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
 
 from mailroom.api.routes.mail.read import MessagePage
 from mailroom.mail import service
+from mailroom.mail.service import scheduled
+from mailroom.mcp.tools.scheduled import notes_text
 from mailroom_core.mail import MessageRef, MessageSummary, format_ref
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+    import pytest
 
 SOON = datetime(2026, 12, 16, 9, 0, tzinfo=UTC)
 
@@ -107,3 +116,43 @@ def test_marks_that_cannot_be_read_leave_the_list_unmarked() -> None:
             raise RuntimeError("database down")
 
     assert service.scheduled_marks(Unreachable(), 1) is service.NO_MARKS  # type: ignore[arg-type]
+
+
+def test_notes_name_a_held_draft_and_a_reply_held_in_a_conversation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(scheduled, "scheduled_marks", lambda _ctx, _user_id: MARKS)
+    monkeypatch.setattr(
+        scheduled,
+        "message_thread_keys",
+        lambda _db, _user_id, wanted: {
+            pair: "<plan@example.org>" for pair in wanted if pair[1] == "<reply@example.org>"
+        },
+    )
+
+    class Sessions:
+        reach = None
+
+        @contextmanager
+        def session_maker(self) -> Iterator[None]:
+            yield None
+
+    notes = service.scheduled_notes(
+        Sessions(),  # type: ignore[arg-type]
+        1,
+        [
+            ("r1", 1, "<draft@example.org>"),
+            ("r2", 1, "<lunch@example.org>"),
+            ("r3", 1, "<reply@example.org>"),
+            ("r4", 2, None),
+        ],
+    )
+
+    assert [(note.ref, note.own, note.mark.failed) for note in notes] == [
+        ("r1", True, False),
+        ("r3", False, True),
+    ]
+    text = notes_text(notes, "Europe/Rome")
+    assert text.startswith("Scheduled sends: r1: this draft is scheduled to be sent at ")
+    assert "r3: A reply scheduled in its conversation failed; scheduled_list says why." in text
+    assert notes_text([], "UTC") == ""

@@ -884,6 +884,11 @@
     "cancel": "Cancel send",
     "cancelLabel": "Cancel sending “{{subject}}”",
     "cancelled": "Cancelled. The message stayed in Drafts.",
+    "move": "Change time",
+    "moveLabel": "Change when “{{subject}}” is sent",
+    "moveTitle": "Send at another time",
+    "movePick": "Send then",
+    "moved": "It now sends {{when}}.",
     "close": "Close"
   },
   "snooze": {

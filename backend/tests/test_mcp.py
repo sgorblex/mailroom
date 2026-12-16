@@ -343,6 +343,9 @@ ANNOTATIONS = {
     "message_forward": (False, True, False, True),
     "invite_answer": (False, True, False, True),
     "draft_send": (False, True, False, True),
+    "scheduled_list": (True, False, True, True),
+    "scheduled_cancel": (False, False, True, False),
+    "scheduled_reschedule": (False, False, True, True),
     "audit_list": (True, False, True, False),
 }
 
@@ -2823,6 +2826,71 @@ def test_draft_send_with_send_at_schedules_it_as_the_agent_and_sends_nothing_now
         token, "draft_send", ref=ref, send_at=send_at.isoformat()
     )
     assert mail_service.list_scheduled(ctx, user.id) == []
+
+
+def test_an_agent_sends_later_sees_its_scheduled_send_and_moves_or_cancels_it(
+    mcp: Mcp, token: str, writer: Writer, smtp_server: Any, ctx: AppContext, user: User
+) -> None:
+    out = stranger()
+    send_at = datetime.now(UTC) + timedelta(hours=2)
+
+    answer = mcp.text(
+        token, "message_send", to=[out], subject="Later", text="x", send_at=send_at.isoformat()
+    )
+
+    assert answer.startswith("Scheduled, NOT sent yet: ")
+    assert smtp_server.delivered_to(out) == []
+    [held] = mail_service.list_scheduled(ctx, user.id)
+    assert (held.send_at, held.subject, held.recipients, held.by) == (
+        send_at,
+        "Later",
+        (out,),
+        "agent",
+    )
+    assert f"Scheduled send {held.scheduled_id}; the draft is {held.ref}." in answer
+    assert len(writer.contents("Drafts")) == 1
+
+    # The draft says so in a list and in a read, and scheduled_list lists it.
+    noted = f"{held.ref}: this draft is scheduled to be sent at "
+    assert noted in mcp.text(token, "messages_list", folder="Drafts")
+    assert noted in mcp.text(token, "message_read", ref=held.ref)
+    listed = mcp.text(token, "scheduled_list")
+    assert ENVELOPE.search(listed)
+    assert f"{held.scheduled_id} · held · " in listed
+    assert "1 scheduled send(s)" in listed
+
+    later = send_at + timedelta(hours=1)
+    moved = mcp.text(
+        token, "scheduled_reschedule", scheduled_id=held.scheduled_id, send_at=later.isoformat()
+    )
+    assert moved.startswith("Moved, NOT sent yet:")
+    [again] = mail_service.list_scheduled(ctx, user.id)
+    assert again.send_at == later
+    cancelled = mcp.text(token, "scheduled_cancel", scheduled_id=held.scheduled_id)
+    assert cancelled.startswith("Cancelled, nothing sent:")
+    assert mail_service.list_scheduled(ctx, user.id) == []
+    assert len(writer.contents("Drafts")) == 1
+    assert mcp.text(token, "scheduled_list") == "No scheduled sends."
+    assert smtp_server.delivered_to(out) == []
+
+
+def test_a_send_later_the_send_mode_would_only_draft_is_drafted_and_not_scheduled(
+    mcp: Mcp, token: str, writer: Writer, smtp_server: Any, ctx: AppContext, user: User
+) -> None:
+    set_mode(ctx, user, "drafts")
+    out = stranger()
+    send_at = (datetime.now(UTC) + timedelta(hours=2)).isoformat()
+
+    answer = mcp.text(token, "message_send", to=[out], subject="s", text="t", send_at=send_at)
+
+    assert answer.startswith("Saved as a draft, NOT sent (account 1's send mode is drafts)")
+    assert mail_service.list_scheduled(ctx, user.id) == []
+    assert len(writer.contents("Drafts")) == 1
+    past = (datetime.now(UTC) - timedelta(minutes=1)).isoformat()
+    assert "in the future" in mcp.error(
+        token, "message_send", to=[out], subject="s", text="t", send_at=past
+    )
+    assert len(writer.contents("Drafts")) == 1
 
 
 def test_approval_sends_only_to_auto_approved_recipients(

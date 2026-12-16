@@ -694,6 +694,9 @@ left: `admit` (`Admitted`, or `Drafted`, or `Earlier` for a retry), `deliver` an
 `admit` makes an `Admitted`, and each is good for one delivery. `prepare_draft` reads a draft for
 sending, dated when it goes out (`compose.dated`), not when it was saved, so a held send scheduled
 for tomorrow is not dated today; and `settle_draft` and `mark_original` do what follows a sent draft or reply.
+`keep_draft` saves a message in Drafts whatever the send mode would let go now (not on `off`, and
+within the recipient cap), audited as a drafted one: an agent's send held for later, which `admit`
+checks again, as any draft's, when it goes.
 
 - **`send_mode` limits agents.** `admit` takes `by`, `user` or `agent`: `off` refuses both, and
   `drafts` and `approval` apply to agents only, so a click in the app sends. The hourly limit and

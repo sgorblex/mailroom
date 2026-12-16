@@ -2537,5 +2537,33 @@ describe('sending', () => {
       expect(fake.drafts).toHaveLength(1)
       expect(fake.delivered).toBeUndefined()
     })
+
+    it('moves a held send to another time from the list', async () => {
+      const user = userEvent.setup()
+      const fake = state()
+      stubMailApi(fake)
+      renderMailApp('/mail')
+      const form = await ready(user)
+      await user.click(within(form).getByRole('button', { name: 'Send later' }))
+      const later = await screen.findByRole('dialog', { name: 'Send later' })
+      await user.click(within(later).getAllByRole('button', { name: /^Monday morning|^Tomorrow morning/ })[0] ?? document.body)
+      await screen.findByText(/^Scheduled for /, { selector: 'p' })
+      const [held] = Object.values(fake.scheduled ?? {})
+      const before = held?.send_at
+
+      await user.click(await screen.findByRole('button', { name: /Scheduled.*1 scheduled/ }))
+      const list = await screen.findByRole('dialog', { name: 'Scheduled' })
+      await user.click(within(list).getByRole('button', { name: 'Change when “(no subject)” is sent' }))
+      const picker = await screen.findByRole('dialog', { name: 'Send at another time' })
+      const day = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10)
+      fireEvent.change(within(picker).getByLabelText('Date'), { target: { value: day } })
+      await user.click(within(picker).getByRole('button', { name: 'Send then' }))
+
+      expect(await within(list).findByText(/^It now sends /)).toBeInTheDocument()
+      const [moved] = Object.values(fake.scheduled ?? {})
+      expect(moved?.send_at).not.toBe(before)
+      expect(moved?.send_at.slice(0, 10)).toBe(day)
+      expect(fake.delivered).toBeUndefined()
+    })
   })
 })
