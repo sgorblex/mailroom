@@ -195,6 +195,19 @@ scheduled, not sent, to whom and when in the user's time zone, and that the user
 It goes as the app that scheduled it, and only while the user's grant to that app still approves
 `mail_send` and the account: revoked or narrowed, the held send fails (`grant_revoked`,
 `not_approved`), and the grant's send ceiling is the one it has then.
+`message_send`, `message_reply` and `message_forward` take `send_at` too: the message is saved in
+Drafts as the send mode's draft would be (what it answers or forwards kept, marked when it goes),
+then held as `draft_send` holds it when the send mode would let it go now; otherwise the answer is
+the send mode's "saved as a draft", and a draft that could not be held says why, with its ref, so
+that it is scheduled with `draft_send` rather than written again.
+`scheduled_list` lists the user's held sends of the accounts the app reaches, whoever scheduled
+them (id, state and why one failed, time, account, the draft's ref, who scheduled it, and the
+addresses and subject inside the envelope). `scheduled_reschedule` moves one to another time still
+to come (`send_started` once it is going, `send_failed` for a failed one) and `scheduled_cancel`
+cancels one, the draft left in Drafts: the user's own included, each audited (`send_reschedule`,
+`send_cancel`). A list, search, view, thread or read whose messages have a held send ends with a
+line naming each (the held draft, with when it goes, or a reply held in its conversation), outside
+the envelope.
 `draft_send` of a draft already sent says so and sends nothing, and of one whose delivery is unknown
 is refused as `delivery_unknown`: only the user can confirm a resend. A draft written elsewhere is
 keyed by its ref, so both tools answer this way once it is gone too, which is how a delivered one

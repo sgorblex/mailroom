@@ -17,6 +17,7 @@ export const MAIL_ACTIONS = [
   'draft_remove',
   'send',
   'send_cancel',
+  'send_reschedule',
   'folder_create',
   'folder_rename',
   'folder_delete',

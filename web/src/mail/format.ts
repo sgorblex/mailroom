@@ -61,3 +61,20 @@ export function formatListDate(
     dayIn(date, timeZone) === today ? { timeStyle: 'short', timeZone } : { dateStyle: 'medium', timeZone },
   ).format(date)
 }
+
+/**
+ * When a held send goes, short enough for a list row: its time today, else its day and time
+ * (`16 Dec, 09:00`).
+ */
+export function formatSendTime(language: string, iso: string, timeZone: string | undefined, today: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) {
+    return iso
+  }
+  return new Intl.DateTimeFormat(
+    language,
+    dayIn(date, timeZone) === today
+      ? { timeStyle: 'short', timeZone }
+      : { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone },
+  ).format(date)
+}

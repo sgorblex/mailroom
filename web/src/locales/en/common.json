@@ -595,7 +595,8 @@
     "density": "Density",
     "densities": {
       "comfortable": "Comfortable",
-      "compact": "Compact, without the opening of each message"
+      "compact": "Compact, without the opening of each message",
+      "one_line": "One line, where the list is wide enough"
     },
     "readingPane": "Reading pane",
     "readingPanes": {

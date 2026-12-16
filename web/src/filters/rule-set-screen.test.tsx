@@ -94,6 +94,22 @@ describe('RuleSetScreen', () => {
     ])
   })
 
+  it('says why the app turned the rule set off, beside its summary', async () => {
+    const base = state()
+    stubFiltersApi({
+      ...base,
+      ruleSets: base.ruleSets.map((item) => ({
+        ...item,
+        enabled: false,
+        disabled_reason: 'copied_not_removed: Some messages were copied to the destination.',
+      })),
+    })
+    renderFiltersApp('/filters/1')
+
+    expect(await screen.findByText('work · INBOX · automatic · disabled')).toBeInTheDocument()
+    expect(screen.getByText(/^Mailroom turned it off\. Some messages were copied but may not have been removed/)).toBeInTheDocument()
+  })
+
   it('shows each filter’s matches over 30 days beside the date of its last edit, kept by an edit', async () => {
     const filters = state().filters.map((filter) => (filter.id === 11 ? { ...filter, matches_30d: 12 } : filter))
     stubFiltersApi(state({ filters, editedAt: '2026-11-18T12:00:00Z' }))

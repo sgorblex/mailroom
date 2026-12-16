@@ -262,7 +262,7 @@ def view_messages(
         subfolders=isinstance(view, SavedView) and view.subfolders,
         via=ctx.origin.via,
     )
-    page = MessagePage.of(read.page)
+    page = MessagePage.of(read.page, service.scheduled_marks(ctx, user.id))
     return ViewPage(
         messages=page.messages,
         next_cursor=page.next_cursor,

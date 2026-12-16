@@ -69,6 +69,26 @@ describe('conversations in the list', () => {
     expect(queriesTo(fetchMock, '/api/v1/mail/accounts/1/messages').map((query) => query.get('group'))).toEqual(['thread'])
   })
 
+  it('mark a conversation a reply to is held to send later, and a held draft, or that it failed', async () => {
+    const held = messageItem(WORK, 'INBOX', 5, { subject: 'Notes', scheduled: { send_at: '2026-12-16T09:00:00+00:00', failed: false } })
+    const failed = messageItem(WORK, 'INBOX', 6, { subject: 'Agenda', scheduled: { send_at: '2026-12-16T10:00:00+00:00', failed: true } })
+    stubMailApi(
+      state({
+        messages: { '1/INBOX': [failed, held, latest, lunch, middle, first] },
+        scheduledThreads: { plan: { send_at: '2026-12-17T08:30:00+00:00', failed: false } },
+      }),
+    )
+    renderMailApp('/mail', { user: ALICE })
+
+    expect(within(await planRow()).getByRole('link')).toHaveTextContent(/Sends .*17.*2026/)
+    const list = await messagesList()
+    expect(within(list).getByRole('link', { name: /Notes/ })).toHaveTextContent(/Sends .*16.*2026/)
+    const agenda = within(list).getByRole('link', { name: /Agenda/ })
+    expect(agenda).toHaveTextContent('Not sent')
+    expect(agenda).not.toHaveTextContent('Sends')
+    expect(within(list).getByRole('link', { name: /lunch/ })).not.toHaveTextContent(/Sends|Not sent/)
+  })
+
   it('mark a conversation unread when any of it is, not only its latest message', async () => {
     const read = { ...UNREAD, seen: true }
     const unreadMiddle = { ...middle, flags: UNREAD }

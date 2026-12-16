@@ -177,7 +177,8 @@ describe('a suggested filter', () => {
     expect(within(form).getByLabelText('Name')).toHaveValue('Mail from news@shop.example')
     const ruleSets = await within(form).findByRole('group', { name: 'Add it to a rule set of the inbox' })
     // The rule set of Shops is not offered.
-    expect(within(ruleSets).getAllByRole('radio')).toHaveLength(2)
+    // The rule sets load after the group shows.
+    expect(await within(ruleSets).findAllByRole('radio')).toHaveLength(2)
     await userEvent.click(within(form).getByRole('button', { name: 'Add filter' }))
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Inbox rules' })).toBeInTheDocument()
@@ -193,7 +194,8 @@ describe('a suggested filter', () => {
 
     const form = await screen.findByRole('form', { name: 'Add a filter' })
     const ruleSets = await within(form).findByRole('group', { name: 'Add it to a rule set of Shops' })
-    expect(within(ruleSets).getByLabelText('Name of the new rule set')).toHaveValue('Shops')
+    // The rule sets load after the group shows.
+    expect(await within(ruleSets).findByLabelText('Name of the new rule set')).toHaveValue('Shops')
     await userEvent.click(within(form).getByRole('button', { name: 'Add filter' }))
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Shops' })).toBeInTheDocument()

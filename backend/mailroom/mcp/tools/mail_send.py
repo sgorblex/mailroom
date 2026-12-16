@@ -81,6 +81,17 @@ UNCONFIRMED: Final = (
 )
 
 
+SEND_AT: Final = Field(
+    default=None,
+    strict=False,  # JSON carries it as text
+    description=(
+        "Send later instead of now: an ISO 8601 time with its UTC offset, in the future and at "
+        "most a year ahead. It is saved in Drafts and sent then; scheduled_list, "
+        "scheduled_reschedule and scheduled_cancel see and change it."
+    ),
+)
+
+
 class MessageSendArguments(Arguments):
     account_id: AccountId | None = None
     subject: Subject
@@ -93,6 +104,7 @@ class MessageSendArguments(Arguments):
     attachments: Attachments | None = None
     files: Files | None = None
     include_signature: StrictBool = INCLUDE_SIGNATURE
+    send_at: AwareDatetime | None = SEND_AT
 
 
 class MessageReplyArguments(Arguments):
@@ -109,6 +121,7 @@ class MessageReplyArguments(Arguments):
     files: Files | None = None
     quote: StrictBool = Field(default=True, description="Quote the original under the text.")
     include_signature: StrictBool = INCLUDE_SIGNATURE
+    send_at: AwareDatetime | None = SEND_AT
 
 
 class MessageForwardArguments(Arguments):
@@ -131,6 +144,7 @@ class MessageForwardArguments(Arguments):
     attachments: Attachments | None = None
     files: Files | None = None
     include_signature: StrictBool = INCLUDE_SIGNATURE
+    send_at: AwareDatetime | None = SEND_AT
 
 
 class InviteAnswerArguments(Arguments):
@@ -148,7 +162,8 @@ class DraftSendArguments(Arguments):
         strict=False,  # JSON carries it as text
         description=(
             "Send later instead of now: an ISO 8601 time with its UTC offset, in the future and "
-            "at most a year ahead. The draft stays in Drafts until then; the user can cancel it."
+            "at most a year ahead. The draft stays in Drafts until then; scheduled_list, "
+            "scheduled_reschedule and scheduled_cancel see and change it."
         ),
     )
 
@@ -197,6 +212,20 @@ def _outcome(view: SendView, sent: str) -> types.CallToolResult:
 async def _answer(call: ToolCall, dispatched: Dispatched) -> types.CallToolResult:
     message = dispatched.message
     who_text = who([message.sender], message.to, message.cc, message.bcc)
+    if dispatched.held is not None:
+        held = dispatched.held
+        zone = await call.thread(lambda: call.ctx.time_zone(call.user_id))
+        return text_result(
+            f"{_scheduled_text(who_text, held.send_at, zone)} Scheduled send "
+            f"{held.scheduled_id}; the draft is {held.ref}."
+        )
+    if dispatched.not_held is not None:
+        where = "in Drafts" if dispatched.draft is None else format_ref(dispatched.draft)
+        return text_result(
+            f"Saved as a draft, NOT sent and NOT scheduled: {who_text}. Draft: {where}. It could "
+            f"not be scheduled: {dispatched.not_held} Schedule the draft with draft_send once "
+            "that is solved; do not send this message again."
+        )
     if dispatched.send is None:
         approval = dispatched.send_mode == "approval"
         why = " and not every recipient is auto-approved" if approval else ""
@@ -252,6 +281,7 @@ async def _message_send(args: MessageSendArguments, call: ToolCall) -> types.Cal
             uploads=uploads,
             signature=args.include_signature,
             origin=call.origin,
+            send_at=args.send_at,
         ),
     )
 
@@ -278,6 +308,7 @@ async def _message_reply(args: MessageReplyArguments, call: ToolCall) -> types.C
             quote=args.quote,
             signature=args.include_signature,
             origin=call.origin,
+            send_at=args.send_at,
         ),
     )
 
@@ -304,6 +335,7 @@ async def _message_forward(args: MessageForwardArguments, call: ToolCall) -> typ
             uploads=uploads,
             signature=args.include_signature,
             origin=call.origin,
+            send_at=args.send_at,
         ),
     )
 
@@ -335,12 +367,20 @@ async def _draft_schedule(
         )
     )
     draft = stored.draft
+    who_text = who(draft.sender, draft.to, draft.cc, draft.bcc)
     return text_result(
-        f"Scheduled, NOT sent yet: {who(draft.sender, draft.to, draft.cc, draft.bcc)}, to be sent "
-        f"at {format_date(held.send_at, zone)} ({zone}) if the account's send mode then lets "
-        "it and this app is still approved to send. It stays in Drafts until then, and the "
-        "user can cancel it in Mailroom's Scheduled list. Do not schedule or send it again; "
-        "editing the draft before then makes the scheduled send fail."
+        f"{_scheduled_text(who_text, held.send_at, zone)} Scheduled send {held.scheduled_id}."
+    )
+
+
+def _scheduled_text(who_text: str, send_at: datetime, zone: str) -> str:
+    """What a send held for later says: when it goes, and on what terms."""
+    return (
+        f"Scheduled, NOT sent yet: {who_text}, to be sent at {format_date(send_at, zone)} "
+        f"({zone}) if the account's send mode then lets it and this app is still approved to "
+        "send. It stays in Drafts until then: scheduled_reschedule moves it, scheduled_cancel "
+        "stops it, and so can the user in Mailroom's Scheduled list. Do not schedule or send it "
+        "again; editing the draft before then makes the scheduled send fail."
     )
 
 

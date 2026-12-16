@@ -27,6 +27,7 @@ from mailroom.mcp.tool import (
     content_result,
     text_result,
 )
+from mailroom.mcp.tools.scheduled import notes_text, page_notes
 from mailroom_core.mail import (
     ATTACHMENT_FILE_NOTE,
     DISPLAYED_IMAGES,
@@ -202,9 +203,11 @@ class AttachmentReadArguments(Arguments):
     )
 
 
-def _dated(text: str, zone: str) -> types.CallToolResult:
-    """``text`` with the line that says which zone its dates are in."""
-    return text_result(f"{text}\nDates are in {zone}.")
+def _dated(text: str, zone: str, notes: str = "") -> types.CallToolResult:
+    """``text`` with ``notes`` (``scheduled.notes_text``) and the line that says which zone its
+    dates are in."""
+    noted = f"\n{notes}" if notes else ""
+    return text_result(f"{text}{noted}\nDates are in {zone}.")
 
 
 async def named_account(account_id: int | None, call: ToolCall) -> int:
@@ -243,7 +246,8 @@ async def _messages_list(args: MessagesListArguments, call: ToolCall) -> types.C
         )
     )
     empty = empty_folder_text(args.folder, subfolders=args.subfolders)
-    return _dated(page_text(page, empty, zone, tools=TOOL_NAMES, folders=args.subfolders), zone)
+    text = page_text(page, empty, zone, tools=TOOL_NAMES, folders=args.subfolders)
+    return _dated(text, zone, await page_notes(call, page.messages, zone))
 
 
 _DISAGREE: Final = "The query and the other arguments give one criterion different values."
@@ -308,10 +312,8 @@ async def _messages_search(args: MessagesSearchArguments, call: ToolCall) -> typ
             call.ctx.time_zone(call.user_id),
         )
     )
-    return _dated(
-        page_text(page, "No matching messages.", zone, tools=TOOL_NAMES, folders=args.subfolders),
-        zone,
-    )
+    text = page_text(page, "No matching messages.", zone, tools=TOOL_NAMES, folders=args.subfolders)
+    return _dated(text, zone, await page_notes(call, page.messages, zone))
 
 
 async def _message_read(args: MessageReadArguments, call: ToolCall) -> types.CallToolResult:
@@ -330,7 +332,13 @@ async def _message_read(args: MessageReadArguments, call: ToolCall) -> types.Cal
             call.ctx.time_zone(call.user_id),
         )
     )
-    return _dated(read_text(view, offset=args.offset, time_zone=zone, tools=TOOL_NAMES), zone)
+    notes = await call.thread(
+        lambda: service.scheduled_notes(
+            call.ctx, call.user_id, [(view.ref, view.account, view.message_id)]
+        )
+    )
+    text = read_text(view, offset=args.offset, time_zone=zone, tools=TOOL_NAMES)
+    return _dated(text, zone, notes_text(notes, zone))
 
 
 async def _thread_read(args: ThreadReadArguments, call: ToolCall) -> types.CallToolResult:
@@ -340,7 +348,7 @@ async def _thread_read(args: ThreadReadArguments, call: ToolCall) -> types.CallT
             call.ctx.time_zone(call.user_id),
         )
     )
-    return _dated(thread_text(page, zone), zone)
+    return _dated(thread_text(page, zone), zone, await page_notes(call, page.messages, zone))
 
 
 async def _attachment_read(args: AttachmentReadArguments, call: ToolCall) -> types.CallToolResult:

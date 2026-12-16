@@ -54,6 +54,12 @@ class ScheduledSend(Base):
     recipients: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default="{}")
     """The draft's subject and addresses (To, Cc, Bcc) when it was scheduled, for the Scheduled
     list."""
+    message_id: Mapped[str | None] = mapped_column(Text)
+    """The draft's Message-ID: the message list marks its row by it, in Drafts or, on Gmail, All
+    Mail."""
+    thread_key: Mapped[str | None] = mapped_column(Text)
+    """The index's key of the conversation the draft answers (``index.threads``), when the index
+    holds the message it answers: the message list marks that conversation's row."""
     send_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     state: Mapped[str] = mapped_column(Text, default="held")
     """``held`` until its job starts, ``sending`` from then, ``failed`` when it ended with

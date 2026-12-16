@@ -3,15 +3,16 @@ import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useSearch } from '@tanstack/react-router'
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual'
-import { Bookmark, Check, Forward, ListChecks, Paperclip, Reply, Star } from 'lucide-react'
+import { Bookmark, Check, CircleAlert, Clock, Forward, ListChecks, Paperclip, Reply, Star } from 'lucide-react'
 
 import { AccountName } from '@/accounts/account-name.tsx'
 import { useAccountHandled, useAccountLabel, useAccountName } from '@/accounts/accounts-context.ts'
-import type { MatchScope, MessageItem, MessagePage, SourceFailure } from '@/api/mail.ts'
+import type { MatchScope, MessageItem, MessagePage, ScheduledMark, SourceFailure } from '@/api/mail.ts'
 import type { RowPart } from '@/api/quick-views.ts'
 import { useAppearance, useTimeZone } from '@/auth/auth-context.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Menu, type MenuItem, type MenuPoint } from '@/components/ui/menu.tsx'
+import { formatDateTime } from '@/lib/format.ts'
 import { titleWithKey, useKeyName } from '@/lib/single-keys.ts'
 import { useUnmountSignal } from '@/lib/use-unmount-signal.ts'
 import { cn } from '@/lib/utils.ts'
@@ -24,7 +25,7 @@ import { isConversation, listRow, opened } from './conversations.ts'
 import { useDraftFilter } from './filter-draft.ts'
 import { useMuting } from './mute-context.ts'
 import { useSnoozing } from './snooze-context.ts'
-import { addressLabel, formatListDate } from './format.ts'
+import { addressLabel, formatListDate, formatSendTime } from './format.ts'
 import { MAIL_NS } from './i18n.ts'
 import { noteQuickViewError } from './quick-views.ts'
 import { endMessageDrag, startMessageDrag } from './message-drag.ts'
@@ -396,7 +397,7 @@ export const MessageList = memo(function MessageList({
               screen the rows take the whole width. */}
           <div
             ref={scroller}
-            className="min-h-0 flex-1 overflow-y-auto rounded-lg border max-lg:-mx-3 max-lg:rounded-none max-lg:border-x-0 max-lg:border-b-0"
+            className="@container min-h-0 flex-1 overflow-y-auto rounded-lg border max-lg:-mx-3 max-lg:rounded-none max-lg:border-x-0 max-lg:border-b-0"
           >
             <ul
               id={TOAST_RETURN_ID}
@@ -521,7 +522,7 @@ export const MessageList = memo(function MessageList({
                       }
                     }}
                   >
-                    <SwipeRow message={message} compact={density === 'compact'} selecting={selectMode}>
+                    <SwipeRow message={message} compact={density !== 'comfortable'} selecting={selectMode}>
                       {/* Drawn as the row's tint, bar and tick, not as a box: hidden, kept for the keyboard and screen readers. */}
                       <input
                         type="checkbox"
@@ -537,7 +538,8 @@ export const MessageList = memo(function MessageList({
                       <MessageRow
                         message={message}
                         source={searching || view ? 'account' : subfolders ? 'folder' : null}
-                        compact={density === 'compact'}
+                        compact={density !== 'comfortable'}
+                        oneLine={density === 'one_line'}
                         hidden={hidden}
                         describedBy={selectMode ? `${stateId}-${checked ? 'on' : 'off'}` : undefined}
                       />
@@ -752,6 +754,35 @@ function SelectAll({ messages }: { messages: Target[] }): ReactElement {
   )
 }
 
+/** A held send's mark on its row: a clock and when it goes, or that it failed. */
+function ScheduledMarkLabel({
+  mark,
+  timeZone,
+  today,
+}: {
+  mark: ScheduledMark
+  timeZone: string | undefined
+  today: string
+}): ReactElement {
+  const { t, i18n } = useTranslation(MAIL_NS)
+  if (mark.failed) {
+    return (
+      <span data-scheduled-mark className="flex shrink-0 items-center gap-0.5 self-center text-xs text-destructive">
+        <CircleAlert aria-hidden="true" className="size-3.5" />
+        {t('list.scheduledFailed')}
+      </span>
+    )
+  }
+  const when = t('list.scheduled', { when: formatDateTime(i18n.language, mark.send_at, timeZone) })
+  return (
+    <span data-scheduled-mark title={when} className="flex shrink-0 items-center gap-0.5 self-center text-xs text-primary tabular-nums">
+      <Clock aria-hidden="true" className="size-3.5" />
+      <span aria-hidden="true">{formatSendTime(i18n.language, mark.send_at, timeZone, today)}</span>
+      <span className="sr-only">{when}</span>
+    </span>
+  )
+}
+
 /**
  * A message's row, or a conversation's: its first writers, how many messages it has, and its
  * latest message's subject, date and opening (not in a compact row). A star and a Handled mark
@@ -764,12 +795,15 @@ function MessageRow({
   message,
   source,
   compact,
+  oneLine = false,
   hidden,
   describedBy,
 }: {
   message: MessageItem
   source: 'account' | 'folder' | null
   compact: boolean
+  /** Sender, subject (and as much of the opening as fits) and date on one line, where the list is wide enough. */
+  oneLine?: boolean
   hidden: readonly RowPart[]
   /** In select mode, the text saying whether the row is selected. */
   describedBy?: string
@@ -794,6 +828,8 @@ function MessageRow({
   const conversation = isConversation(message) ? message.conversation : undefined
   const sender = conversation === undefined ? addressLabel(message.from) : conversation.participants.join(', ')
   const shows = (part: RowPart): boolean => !hidden.includes(part)
+  // A held draft's own row, or the conversation a held reply answers.
+  const scheduled = conversation?.scheduled ?? message.scheduled ?? null
   const subjectText = (
     <>
       {/* Unread: a dot inline at the start of the subject, which a screen reader reads as a word. */}
@@ -820,6 +856,9 @@ function MessageRow({
         // A row of its subject alone is still tall enough for a finger.
         'flex min-w-0 flex-1 flex-col justify-center gap-0.5 text-sm pointer-coarse:min-h-11',
         compact ? 'px-3 py-1.5' : 'p-3',
+        // One line, where the list is wide enough (else as compact): the first line's parts join the
+        // row (`contents`), ordered sender and count, subject and folder, then the marks and date.
+        oneLine && '@md:flex-row @md:items-center @md:justify-start @md:gap-2',
         // The touch screen's buttons under the date (`TouchRowActions`), except in a compact row: the
         // lines after the first stop short of them, and the row is tall enough for them under its
         // first line.
@@ -832,19 +871,28 @@ function MessageRow({
       <span
         className={cn(
           'flex items-baseline gap-2',
+          oneLine && '@md:contents',
           // The first line, the date's, goes on over them.
           !compact && 'group-has-[[data-touch-row-actions=one]]/row:-mr-9 group-has-[[data-touch-row-actions=two]]/row:-mr-20',
         )}
       >
-        <span className={cn('min-w-0 flex-1 truncate', unread ? 'font-bold' : 'text-muted-foreground')}>
+        <span
+          className={cn(
+            'min-w-0 flex-1 truncate',
+            unread ? 'font-bold' : 'text-muted-foreground',
+            oneLine && '@md:-order-2',
+            oneLine && shows('sender') && '@md:w-32 @md:flex-none @2xl:w-44',
+          )}
+        >
           {shows('sender') ? (sender === '' ? t('message.noSender') : sender) : subjectText}
         </span>
         {conversation !== undefined && (
-          <span className="shrink-0 rounded-full bg-muted px-1.5 text-xs text-muted-foreground tabular-nums">
+          <span className={cn('shrink-0 rounded-full bg-muted px-1.5 text-xs text-muted-foreground tabular-nums', oneLine && '@md:-order-2')}>
             <span aria-hidden="true">{conversation.count}</span>
             <span className="sr-only">{t('list.conversation', { count: conversation.count })}</span>
           </span>
         )}
+        {scheduled !== null && <ScheduledMarkLabel mark={scheduled} timeZone={timeZone} today={today} />}
         {shows('answered') && message.flags.answered && (
           <Reply role="img" aria-label={t('list.answered')} className="size-3.5 shrink-0 self-center text-muted-foreground" />
         )}
@@ -884,12 +932,19 @@ function MessageRow({
           </span>
         )}
       </span>
-      {shows('sender') && <span className={cn('truncate', unread ? 'font-bold' : 'text-muted-foreground')}>{subjectText}</span>}
+      {shows('sender') && (
+        <span className={cn('truncate', unread ? 'font-bold' : 'text-muted-foreground', oneLine && '@md:-order-1 @md:min-w-0 @md:flex-1')}>
+          {subjectText}
+          {oneLine && shows('preview') && message.preview !== '' && (
+            <span className="hidden font-normal text-muted-foreground @md:inline">{` · ${message.preview}`}</span>
+          )}
+        </span>
+      )}
       {!compact && shows('preview') && message.preview !== '' && (
         <span className="line-clamp-1 text-muted-foreground">{message.preview}</span>
       )}
       {source !== null && shows('folder') && (
-        <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+        <span className={cn('flex min-w-0 items-center gap-1 text-xs text-muted-foreground', oneLine && '@md:-order-1 @md:max-w-40 @md:shrink-0')}>
           {source === 'account' && (
             <>
               <AccountName account={accountLabel(message.account_id)} className="max-w-1/2" />

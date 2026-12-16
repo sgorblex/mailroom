@@ -63,8 +63,8 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
 - **Appearance.** Each user picks in their *Settings* the web's theme (light, dark, or as the
   device), its accent colour (teal by default, blue, violet, green, terracotta or rose), its text
   size (small, default, large), the page the web opens on (All inboxes, or Mail on the account last shown, Filters,
-  Accounts or Activity), the density of the message lists (comfortable, or compact rows
-  without each message's opening) and where an open message shows on a wide screen (right of the
+  Accounts or Activity), the density of the message lists (comfortable, compact rows
+  without each message's opening, or one line each where the list is wide enough) and where an open message shows on a wide screen (right of the
   list, below it, or off: in the list's place), and what swiping a message row left or right does on
   a touch screen (trash and archive by default; mark read, star, Handled, the row's actions or nothing) and which
   actions, up to three, a row shows on hover (star and Handled by default) —
@@ -120,8 +120,10 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
   message for an Undo, 0 (off) to 30 seconds, 10 by default
   ([`requirements/mail-client.md`](requirements/mail-client.md#undo-send)).
 - **Send later.** The composer schedules a message for a time in the user's time zone, and the
-  mail screen's *Scheduled* list cancels or edits what is scheduled; an agent schedules with
-  `draft_send`'s `send_at` ([`requirements/mail-client.md`](requirements/mail-client.md#send-later)).
+  mail screen's *Scheduled* list cancels or edits what is scheduled, and the message list marks
+  the draft and the conversation it answers with when it goes; the list also moves one to another
+  time. An agent schedules with `send_at` on `draft_send` and the send tools, and lists, moves and
+  cancels any held send ([`requirements/mail-client.md`](requirements/mail-client.md#send-later)).
 - **Snooze.** A message's *Snooze* moves it to the account's Snoozed folder until a time in the
   user's time zone, when the worker brings it back unread; the mail screen's *Snoozed* list
   brings one back sooner, and an agent snoozes with `messages_snooze`

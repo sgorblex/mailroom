@@ -3,7 +3,7 @@ import { apiDelete, apiGetJson, apiPostJson, apiPutJson } from './http.ts'
 
 export const THEMES = ['system', 'light', 'dark'] as const
 export const ACCENTS = ['default', 'blue', 'violet', 'green', 'terracotta', 'rose'] as const
-export const DENSITIES = ['comfortable', 'compact'] as const
+export const DENSITIES = ['comfortable', 'compact', 'one_line'] as const
 export const TEXT_SIZES = ['small', 'default', 'large'] as const
 export const READING_PANES = ['right', 'below', 'off'] as const
 export const HOMES = ['all_inboxes', 'mail', 'filters', 'accounts', 'activity'] as const

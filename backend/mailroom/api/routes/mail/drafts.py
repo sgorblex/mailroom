@@ -775,7 +775,22 @@ def cancel_scheduled(
     scheduled_id: Annotated[str, Path(max_length=64)], ctx: Context, user: CurrentUser
 ) -> ScheduledAnswer:
     """Cancel a held send, the draft left in Drafts; ``send_started`` once the worker took it.
-    A token cancels only what it scheduled itself, ``not_found`` otherwise."""
+    A token's cancel is audited."""
     return ScheduledAnswer.of(
         service.cancel_scheduled(ctx, user.id, scheduled_id, origin=ctx.origin)
+    )
+
+
+@mail_router.patch("/scheduled/{scheduled_id}")
+@open_to_tokens("mail_send")
+def reschedule(
+    scheduled_id: Annotated[str, Path(max_length=64)],
+    request: ScheduleRequest,
+    ctx: Context,
+    user: CurrentUser,
+) -> ScheduledAnswer:
+    """Move a held send to ``send_at``, still to come; ``send_started`` once the worker took it,
+    ``send_failed`` for a failed one. A token's move is audited."""
+    return ScheduledAnswer.of(
+        service.reschedule(ctx, user.id, scheduled_id, request.send_at, origin=ctx.origin)
     )

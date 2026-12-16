@@ -237,7 +237,9 @@ BY_REF: list[tuple[str, dict[str, Any]]] = [
         },
     ),
     ("message_reply", {"ref": HOME, "text": "t"}),
+    ("message_reply", {"ref": HOME, "text": "t", "send_at": SOON}),
     ("message_forward", {"ref": HOME, "to": ["a@example.org"]}),
+    ("message_forward", {"ref": HOME, "to": ["a@example.org"], "send_at": SOON}),
     ("invite_answer", {"ref": HOME, "answer": "accepted"}),
 ]
 
@@ -274,6 +276,10 @@ def test_every_tool_naming_an_account_or_a_message_is_tried_above() -> None:
         "suggestions_list",
         "suggestion_accept",
         "suggestion_dismiss",
+        # test_held_sends_and_snoozes_beyond_are_not_found.
+        "scheduled_list",
+        "scheduled_cancel",
+        "scheduled_reschedule",
     }
     assert {tool.name for tool in TOOLS} == tried | elsewhere
 
@@ -468,7 +474,7 @@ def test_the_audit_trail_leaves_out_what_is_beyond(
 
 @pytest.mark.usefixtures("two_accounts")
 def test_held_sends_and_snoozes_beyond_are_not_found(
-    ctx: AppContext, db_session: Session, user: User
+    ctx: AppContext, db_session: Session, user: User, mcp: Mcp, work_only: str
 ) -> None:
     later = datetime.now(UTC) + timedelta(hours=1)
     held = ScheduledSend(
@@ -506,11 +512,21 @@ def test_held_sends_and_snoozes_beyond_are_not_found(
     for call in (
         lambda: mail_service.read_scheduled(narrow, user.id, str(held.id)),
         lambda: mail_service.cancel_scheduled(narrow, user.id, str(held.id)),
+        lambda: mail_service.reschedule(narrow, user.id, str(held.id), later),
         lambda: mail_service.wake_now(narrow, user.id, str(snoozed.id)),
     ):
         with pytest.raises(Refusal) as caught:
             call()
         assert caught.value.code == "not_found"
+
+    db_session.commit()  # for the MCP server's own sessions
+    assert mcp.text(work_only, "scheduled_list") == "No scheduled sends."
+    beyond = str(held.id)
+    for tool, arguments in (
+        ("scheduled_cancel", {"scheduled_id": beyond}),
+        ("scheduled_reschedule", {"scheduled_id": beyond, "send_at": later.isoformat()}),
+    ):
+        assert mcp.error(work_only, tool, **arguments) == "No such scheduled send."
 
 
 @pytest.mark.usefixtures("two_accounts")

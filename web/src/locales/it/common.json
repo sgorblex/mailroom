@@ -595,7 +595,8 @@
     "density": "Densità",
     "densities": {
       "comfortable": "Comoda",
-      "compact": "Compatta, senza l'inizio di ogni messaggio"
+      "compact": "Compatta, senza l'inizio di ogni messaggio",
+      "one_line": "Una riga, dove l'elenco è abbastanza largo"
     },
     "readingPane": "Riquadro di lettura",
     "readingPanes": {
