@@ -63,8 +63,8 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
 - **Appearance.** Each user picks in their *Settings* the web's theme (light, dark, or as the
   device), its accent colour (teal by default, blue, violet, green, terracotta or rose), its text
   size (small, default, large), the page the web opens on (All inboxes, or Mail on the account last shown, Filters,
-  Accounts or Activity), the density of the message lists (comfortable, or compact rows
-  without each message's opening) and where an open message shows on a wide screen (right of the
+  Accounts or Activity), the density of the message lists (comfortable, compact rows
+  without each message's opening, or one line each where the list is wide enough) and where an open message shows on a wide screen (right of the
   list, below it, or off: in the list's place), and what swiping a message row left or right does on
   a touch screen (trash and archive by default; mark read, star, Handled, the row's actions or nothing) and which
   actions, up to three, a row shows on hover (star and Handled by default) —

@@ -397,7 +397,7 @@ export const MessageList = memo(function MessageList({
               screen the rows take the whole width. */}
           <div
             ref={scroller}
-            className="min-h-0 flex-1 overflow-y-auto rounded-lg border max-lg:-mx-3 max-lg:rounded-none max-lg:border-x-0 max-lg:border-b-0"
+            className="@container min-h-0 flex-1 overflow-y-auto rounded-lg border max-lg:-mx-3 max-lg:rounded-none max-lg:border-x-0 max-lg:border-b-0"
           >
             <ul
               id={TOAST_RETURN_ID}
@@ -522,7 +522,7 @@ export const MessageList = memo(function MessageList({
                       }
                     }}
                   >
-                    <SwipeRow message={message} compact={density === 'compact'} selecting={selectMode}>
+                    <SwipeRow message={message} compact={density !== 'comfortable'} selecting={selectMode}>
                       {/* Drawn as the row's tint, bar and tick, not as a box: hidden, kept for the keyboard and screen readers. */}
                       <input
                         type="checkbox"
@@ -538,7 +538,8 @@ export const MessageList = memo(function MessageList({
                       <MessageRow
                         message={message}
                         source={searching || view ? 'account' : subfolders ? 'folder' : null}
-                        compact={density === 'compact'}
+                        compact={density !== 'comfortable'}
+                        oneLine={density === 'one_line'}
                         hidden={hidden}
                         describedBy={selectMode ? `${stateId}-${checked ? 'on' : 'off'}` : undefined}
                       />
@@ -794,12 +795,15 @@ function MessageRow({
   message,
   source,
   compact,
+  oneLine = false,
   hidden,
   describedBy,
 }: {
   message: MessageItem
   source: 'account' | 'folder' | null
   compact: boolean
+  /** Sender, subject (and as much of the opening as fits) and date on one line, where the list is wide enough. */
+  oneLine?: boolean
   hidden: readonly RowPart[]
   /** In select mode, the text saying whether the row is selected. */
   describedBy?: string
@@ -852,6 +856,9 @@ function MessageRow({
         // A row of its subject alone is still tall enough for a finger.
         'flex min-w-0 flex-1 flex-col justify-center gap-0.5 text-sm pointer-coarse:min-h-11',
         compact ? 'px-3 py-1.5' : 'p-3',
+        // One line, where the list is wide enough (else as compact): the first line's parts join the
+        // row (`contents`), ordered sender and count, subject and folder, then the marks and date.
+        oneLine && '@md:flex-row @md:items-center @md:justify-start @md:gap-2',
         // The touch screen's buttons under the date (`TouchRowActions`), except in a compact row: the
         // lines after the first stop short of them, and the row is tall enough for them under its
         // first line.
@@ -864,15 +871,23 @@ function MessageRow({
       <span
         className={cn(
           'flex items-baseline gap-2',
+          oneLine && '@md:contents',
           // The first line, the date's, goes on over them.
           !compact && 'group-has-[[data-touch-row-actions=one]]/row:-mr-9 group-has-[[data-touch-row-actions=two]]/row:-mr-20',
         )}
       >
-        <span className={cn('min-w-0 flex-1 truncate', unread ? 'font-bold' : 'text-muted-foreground')}>
+        <span
+          className={cn(
+            'min-w-0 flex-1 truncate',
+            unread ? 'font-bold' : 'text-muted-foreground',
+            oneLine && '@md:-order-2',
+            oneLine && shows('sender') && '@md:w-32 @md:flex-none @2xl:w-44',
+          )}
+        >
           {shows('sender') ? (sender === '' ? t('message.noSender') : sender) : subjectText}
         </span>
         {conversation !== undefined && (
-          <span className="shrink-0 rounded-full bg-muted px-1.5 text-xs text-muted-foreground tabular-nums">
+          <span className={cn('shrink-0 rounded-full bg-muted px-1.5 text-xs text-muted-foreground tabular-nums', oneLine && '@md:-order-2')}>
             <span aria-hidden="true">{conversation.count}</span>
             <span className="sr-only">{t('list.conversation', { count: conversation.count })}</span>
           </span>
@@ -917,12 +932,19 @@ function MessageRow({
           </span>
         )}
       </span>
-      {shows('sender') && <span className={cn('truncate', unread ? 'font-bold' : 'text-muted-foreground')}>{subjectText}</span>}
+      {shows('sender') && (
+        <span className={cn('truncate', unread ? 'font-bold' : 'text-muted-foreground', oneLine && '@md:-order-1 @md:min-w-0 @md:flex-1')}>
+          {subjectText}
+          {oneLine && shows('preview') && message.preview !== '' && (
+            <span className="hidden font-normal text-muted-foreground @md:inline">{` · ${message.preview}`}</span>
+          )}
+        </span>
+      )}
       {!compact && shows('preview') && message.preview !== '' && (
         <span className="line-clamp-1 text-muted-foreground">{message.preview}</span>
       )}
       {source !== null && shows('folder') && (
-        <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+        <span className={cn('flex min-w-0 items-center gap-1 text-xs text-muted-foreground', oneLine && '@md:-order-1 @md:max-w-40 @md:shrink-0')}>
           {source === 'account' && (
             <>
               <AccountName account={accountLabel(message.account_id)} className="max-w-1/2" />
