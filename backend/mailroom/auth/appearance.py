@@ -27,8 +27,11 @@ TextSize = Literal["small", "default", "large"]
 ReadingPane = Literal["right", "below", "off"]
 Home = Literal["all_inboxes", "mail", "filters", "accounts", "activity"]
 """``mail``: the account last shown on the device."""
-SwipeAction = Literal["none", "archive", "trash", "read", "star", "handled", "menu"]
-"""``menu``: shows the row's actions (``RowActions``)."""
+SwipeAction = Literal[
+    "none", "archive", "trash", "read", "star", "handled", "move", "snooze", "menu"
+]
+"""``move`` and ``snooze`` open their picker for the row; ``menu`` shows the row's actions
+(``RowActions``)."""
 RowAction = Literal[
     "star",
     "handled",

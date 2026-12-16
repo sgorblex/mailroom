@@ -199,6 +199,30 @@ describe('swiping a row', () => {
     expect(screen.getByRole('link', { name: /Message 9Preview/ })).toBeInTheDocument()
   })
 
+  it('opens the picker of Move to… or Snooze for the row, which stays', async () => {
+    const fetchMock = stubMailApi(state())
+    renderMailApp('/mail', { user: alice({ swipe_left: 'move', swipe_right: 'snooze' }) })
+    const row = await surface('Message 9')
+
+    swipe(row, [-20, -80, -160], { lift: false })
+    expect(layer(row, 'Move to…')).toHaveClass('bg-primary')
+    fireEvent.pointerUp(row, { pointerId: 1, pointerType: 'touch', clientX: 40, clientY: 20 })
+    expect(await screen.findByRole('dialog', { name: 'Move to' })).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Select Message 9' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Select Message 8' })).not.toBeChecked()
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Move to' })).not.toBeInTheDocument()
+    })
+
+    swipe(row, [20, 80, 160])
+    expect(await screen.findByRole('dialog', { name: /Snooze/ })).toBeInTheDocument()
+    expect(row.style.transform).toBe('')
+    for (const path of [ARCHIVE, TRASH, FLAG]) {
+      expect(calls(fetchMock, path)).toHaveLength(0)
+    }
+  })
+
   it('acts on a fast fling shorter than the threshold', async () => {
     const fetchMock = stubMailApi(state())
     renderMailApp('/mail', { user: alice() })

@@ -58,8 +58,8 @@ interface Swipe {
   label: string
   icon: LucideIcon
   destructive: boolean
-  /** The triage action it runs, or `menu`: it shows the row's actions. */
-  action: Action | 'menu'
+  /** The triage action it runs; `menu`: it shows the row's actions; a function opens a picker for the row. */
+  action: Action | 'menu' | (() => void)
   /** The row leaves the list (a move): it stays swiped away until the action ends. */
   leaves: boolean
 }
@@ -79,7 +79,7 @@ interface Gesture {
 }
 
 /** The registry's action a swipe of `kind` runs on the row, and the triage action that is; `null` when it cannot be run on it. */
-function swipeOf(kind: Exclude<SwipeKind, 'menu'>, actions: TriageActions): { id: string; action: Action } | null {
+function swipeOf(kind: Exclude<SwipeKind, 'menu' | 'move' | 'snooze'>, actions: TriageActions): { id: string; action: Action } | null {
   switch (kind) {
     case 'none':
       return null
@@ -106,7 +106,8 @@ function swipeOf(kind: Exclude<SwipeKind, 'menu'>, actions: TriageActions): { id
  * finger has gone further sideways than up or down. While it moves, the action shows behind the
  * row, in its colour once letting go would run it: past `SWIPE_SHARE` of the width, or flung.
  * Short of that the row goes back. A row the action takes away slides off and closes up over that
- * colour before the action runs. A side whose action is none, or unavailable here, does not move.
+ * colour before the action runs. A side set to move or snooze opens that picker for the row, as
+ * its button does. A side whose action is none, or unavailable here, does not move.
  * Over the row's end come its `RowActions`, on hover or focus, and where a side's action is `menu`,
  * once swiped to it. On a touch screen, at the row's end come its `TouchRowActions`. In select mode,
  * no swipe and no row actions.
@@ -159,6 +160,21 @@ export function SwipeRow({
       return items.length === 0
         ? null
         : { label: t('list.rowActions'), icon: Ellipsis, destructive: false, action: 'menu', leaves: false }
+    }
+    if (kind === 'move' || kind === 'snooze') {
+      const entry = MAIL_ACTIONS.find((each) => each.id === kind)
+      if (entry === undefined || !entry.available(context) || unavailableReason(entry, context) !== null) {
+        return null
+      }
+      return {
+        label: t(entry.label(context)),
+        icon: entry.icon(context),
+        destructive: false,
+        action: () => {
+          entry.run(context)
+        },
+        leaves: false,
+      }
     }
     const swipe = swipeOf(kind, actions)
     const entry = swipe === null ? undefined : MAIL_ACTIONS.find((each) => each.id === swipe.id)
@@ -264,6 +280,11 @@ export function SwipeRow({
     if (swipe.action === 'menu') {
       goBack()
       setRevealed(true)
+      return
+    }
+    if (typeof swipe.action === 'function') {
+      goBack()
+      swipe.action()
       return
     }
     if (!swipe.leaves) {

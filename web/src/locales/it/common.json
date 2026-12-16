@@ -614,7 +614,9 @@
       "read": "Segna come letto o non letto",
       "star": "Aggiungi a Speciali o rimuovi",
       "handled": "Segna come gestito o togli il segno",
-      "menu": "Mostra le azioni della riga"
+      "menu": "Mostra le azioni della riga",
+      "move": "Sposta in una cartella",
+      "snooze": "Posticipa"
     },
     "swipeTouch": "Cosa fa scorrere di lato la riga di un messaggio, su uno schermo touch. Con il mouse la riga si trascina invece su una cartella.",
     "rowActions": "Azioni della riga con il mouse",
