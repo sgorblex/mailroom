@@ -55,6 +55,8 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
 - **Remote images.** Each user lists in their *Settings* the senders whose remote images
   they always show, and removes them there; a sender is added only from a message whose DMARC
   passed ([`requirements/mail-client.md`](requirements/mail-client.md) — *Remote content*).
+  Shown remote images load through the server's image proxy, so the sender's servers never see
+  the reader's address.
 - **Read as text.** A message with HTML opens in it; choosing Text switches that message alone
   and offers to remember its sender (not on the user's own mail), whose mail then opens as text;
   choosing HTML there offers to forget it. Each user lists those senders in their *Settings*

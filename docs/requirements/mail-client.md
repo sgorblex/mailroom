@@ -128,7 +128,8 @@ notifications](#desktop-notifications).
   remembered senders, each removable, in the *Settings*. Beside the gate, a line says how many
   remote images are blocked (`remote_images`) or shown (`loadable_remote_images`, and whether for
   the message or its sender), and the gate offers to show them only when some can be. What is
-  removed either way is in the HTML route below.
+  removed either way is in the HTML route below. Shown remote images load through the server's
+  [image proxy](#get-imagestoken), never from the sender's servers directly.
 - **Mailing list** row in the message view's headers, from `headers.mailing_list`: the list's name
   (else its id) as plain text, its archive as a link only when `https:` (new tab, `noopener
   noreferrer`), and an Unsubscribe button that acts only when the reader asks. It takes the first
@@ -2272,7 +2273,10 @@ designed mail both use it. The sanitised HTML body
 (mailroom-core's `safe_html`: allowlisted tags, attributes and CSS properties; no script, forms,
 frames, `base`, event handlers). `cid:` images are inlined as `data:` up to a total budget; past
 it an image loses its `src` and keeps its alt text, with no placeholder. Remote (`http(s)`) image
-sources are removed unless `remote=1`. Whatever `remote` says, nothing else remote is kept: every
+sources are removed unless `remote=1`; then each one goes through the
+[image proxy](#get-imagestoken): its `src` becomes `/api/v1/mail/images/{token}` on Mailroom's own
+origin, so the image's server never sees the reader, and a source longer than 2048 bytes is
+removed. Whatever `remote` says, nothing else remote is kept: every
 `<style>` element is dropped with its content (remote stylesheets and fonts with it), only
 allowlisted properties of inline `style` attributes survive, and `url()` and `srcset` are
 removed. Each link's `title` is the host it goes to, in IDNA form, and a link whose text names
@@ -2287,8 +2291,9 @@ Referrer-Policy: no-referrer
 Cache-Control: private, no-store
 ```
 
-With `remote=1` the CSP's `img-src` is `data: http: https:` instead (an `http:` image on an
-`https` page is the browser's mixed content: it upgrades or blocks it). The SPA may frame the
+With `remote=1` the CSP's `img-src` is `data: 'self'` instead: the proxy's images, nothing
+remote (`'self'` is the origin of the document's URL, Mailroom's, sandboxed or not). The SPA may
+frame the
 document and nothing else may; the nginx `/api/` location adds no CSP of its own. Errors are the
 usual JSON bodies with their statuses. The client asks [`…/html/check`](#get-messagesrefhtmlcheck)
 first and frames the document only once that answered, so a failure shows as the client's own
@@ -2302,6 +2307,67 @@ the document and a switch to `dark` that follow it are not read from the server 
 `remote=0|1|sender` as for `…/html`: 204 with no body when that document would be served, else its
 refusal (the same JSON body and status). The client asks it before it frames the document, the
 message view and the preview of designed mail alike; it never fetches the document itself.
+
+### `GET /images/{token}`
+
+The **image proxy**: one remote image of a message whose remote content is shown, fetched by the
+server, so that the image's server sees Mailroom's address, never the reader's, and the image
+comes from Mailroom's own origin, where the browser's cache keeps it and an `http:` image is no
+mixed content. The remote-content gate is unchanged: only the HTML view with remote content
+shown makes tokens, and the proxy is always on, for every user, with no switch. It is never an
+open proxy:
+
+- **Only URLs from the user's own mail.** A token is made by the
+  [HTML view](#get-messagesrefhtmlremote0) alone, one per image: the user's id in clear, a dot,
+  then the image's URL and an expiry sealed with AES-256-GCM (base64url) under a key of its own,
+  derived from `MAILROOM_SECRETS_KEY` by HKDF, the user's id bound in as associated data. No
+  token can be made or changed without that key, each names one URL for one user, and the URL is
+  in no path a log keeps. The nonce is derived from what is sealed (an HMAC under a second
+  derived key), and the expiry is the end of the hour 24 hours on, so the same image keeps the
+  same URL for an hour (the browser's cache answers it) and every token lasts 24 to 25 hours.
+  Without `MAILROOM_SECRETS_KEY` no mail can be read, so no token is made. A token is a bearer
+  capability for that one image: whoever holds the URL can have it fetched until it expires,
+  after a sign-out, a sender forgotten or the message deleted too. It fetches nothing the user's
+  mail did not name, and shows nothing of the user.
+- **No session.** The frame's document has an opaque origin, so the browser sends the
+  `SameSite=Strict` session cookie with none of its requests: the route checks the token, then
+  that its user still exists. API tokens are not checked: the URLs an HTML view read with one
+  carries need no credential.
+- **The fetch** goes through `safe_fetch`
+  ([`nonfunctional-requirements.md`](nonfunctional-requirements.md), *Outbound HTTP to a host
+  from input*): `https://` on port 443, or, for images only, `http://` on port 80; no credentials
+  in the URL, public addresses only, up to 3 redirects, each vetted again (`https` to `http`
+  allowed, as for the first); no cookies, no
+  `Referer`, an `Accept` of the raster types and a fixed user agent (`Mozilla/5.0 (compatible;
+  Mailroom image proxy)`); 5 seconds to connect, 10 for the whole fetch, 5 MiB.
+- **Raster images only:** PNG, JPEG, GIF, WebP or AVIF, the type read from the bytes, the declared
+  one ignored; anything else, SVG and HTML above all, is refused. Nothing of the remote answer
+  but its bytes and that type is passed on.
+
+200 with the image:
+
+```
+Content-Type: image/png   (the type its bytes show)
+Content-Security-Policy: default-src 'none'; sandbox
+X-Content-Type-Options: nosniff
+Referrer-Policy: no-referrer
+Cache-Control: private, max-age=86400
+```
+
+A refusal is the usual JSON body, with `Cache-Control: private, no-store` (the frame shows the
+image's alt text in its place): 404 `not_found` for a token that is malformed, not this
+instance's, expired or whose user is gone; 502 with `image_refused` (`safe_fetch` would not fetch
+it: a non-public address, a scheme or port not allowed, credentials in the URL, too many
+redirects), `image_unavailable` (no answer in time, a host that does not resolve, a broken
+connection, or a status other than 200), `image_too_large` (over 5 MiB) or `image_not_raster`.
+The app's nginx limits the requests here per user and client address (the id before the dot
+and the address together, so that a token forged with someone's id spends only its sender's
+share): 20 a second with bursts of 200; past that, 429. Nothing is stored on the server and nothing is
+audited (it writes and sends nothing); a failure logs `mail_image_failed` with `user_id` and the
+code, never the URL or its host.
+
+The sender still learns that the message was opened, and when: fetching the images when the mail
+arrives would hide that too ([`../IDEAS.md`](../IDEAS.md)).
 
 ### `GET /messages/{ref}/parts/{part}`
 

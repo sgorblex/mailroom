@@ -9,6 +9,8 @@ Exploratory, not scoped, not scheduled, no maturity. Promote to [`TODO.md`](TODO
 - **Tags** — coloured labels across folders and accounts, kept as IMAP keywords so other
   clients see them.
 - **Read receipts** — asked before sending one, never automatic.
+- **Remote images fetched on arrival** — through the image proxy as mail comes in, so the sender
+  no longer learns when, or whether, a message was opened (the proxy alone hides only who).
 - **Body search on the device** — an optional per-device cache of recent mail with its bodies, and
   a search over it, perhaps built with *Offline reading*. Decided on 2026-11-24: the server never
   indexes message bodies.

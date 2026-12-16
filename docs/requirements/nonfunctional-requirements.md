@@ -41,7 +41,8 @@ and may try to run script, track the reader, phish, or — through the MCP — i
   takes a height only from that frame's window, and only a number. Never
   `dangerouslySetInnerHTML` mail content into the app's own document.
 - The iframe document carries its **own strict CSP** (`default-src 'none'`; images only from
-  `data:` (the inlined `cid:` parts), unless the user reveals remote content; no script but the
+  `data:` (the inlined `cid:` parts), and once the user reveals remote content from `'self'`
+  (Mailroom's origin, where the image proxy serves), never a remote host; no script but the
   height script's hash (no inline handler or `javascript:` URL runs either), no forms, no
   frames, `base-uri 'none'`), in addition to server-side sanitisation of the HTML.
 - **Dark mode is CSS in that document.** `?dark=1` changes only the served document's own
@@ -117,8 +118,8 @@ and may try to run script, track the reader, phish, or — through the MCP — i
   changes the document's CSS, its CSP and the frame's sandbox the same), and sent only through
   the send gate, a test to the user's own address included.
 - Plain-text rendering is the fallback and the default for the index.
-- **No request on mail's behalf, but one.** Nothing a message names is fetched, with one
-  exception: a **one-click unsubscribe** (RFC 8058) the user asks for on one message (`POST
+- **No request on mail's behalf, but two.** Nothing a message names is fetched, with two
+  exceptions. The first is a **one-click unsubscribe** (RFC 8058) the user asks for on one message (`POST
   /mail/messages/{ref}/unsubscribe`; never automatic, no MCP tool). The server reads the message
   itself and posts only when it has exactly one List-Unsubscribe, with an `https:` link, and one
   List-Unsubscribe-Post of `List-Unsubscribe=One-Click`, and a DKIM signature that signs both is
@@ -130,6 +131,13 @@ and may try to run script, track the reader, phish, or — through the MCP — i
   `account_id` and the outcome, never the URL or the list (the message's read before it logs as
   `mail_unsubscribe_checked`). A `mailto:` unsubscribe is only a draft
   ([`mail-client.md`](mail-client.md), *Compose*) the user sends through the send gate.
+- The second is the **image proxy** (`GET /mail/images/{token}`,
+  [`mail-client.md`](mail-client.md)): a remote image of a message whose remote content the user
+  shows, fetched by the app, never mailroom-core, through `safe_fetch` (`http://` on port 80
+  allowed for it alone), so the image's server sees the instance, never the reader. Never an open
+  proxy: it fetches only a URL sealed in a token the HTML view made for that user, serves only
+  raster images, keeps nothing, and logs no URL; the limits and the token are in
+  [`mail-client.md`](mail-client.md).
 
 ### The app
 
@@ -289,10 +297,12 @@ and may try to run script, track the reader, phish, or — through the MCP — i
   input or mail have CR and LF stripped, and Bcc never goes in a transmitted header.
 - **Learning never acts** ([`../REQUIREMENTS.md`](../REQUIREMENTS.md) — *Filter suggestions*).
 - **Outbound HTTP to a host from input** (an email address's domain, a URL a document names, a
-  client ID metadata document's URL, a one-click unsubscribe URL, a push endpoint) goes through
+  client ID metadata document's URL, a one-click unsubscribe URL, a push endpoint, a remote image
+  the image proxy fetches) goes through
   `mailroom.net.safe_fetch`, against SSRF: a GET, or a POST of a urlencoded form of at most 1 KiB
   or of a body as it is (with its content type and headers) of at most 8 KiB,
-  to `https://` on the default port with no credentials in the URL; every address the host resolves
+  to `https://` on the default port (or, for the image proxy alone, `http://` on port 80) with no
+  credentials in the URL; every address the host resolves
   to must be public (a private, loopback, link-local, multicast, reserved or unspecified IPv4 or
   IPv6 address, an IPv4 one mapped or 6to4-embedded in IPv6 included, refuses the fetch), and the
   connection goes to that vetted address with the hostname kept for SNI, the certificate check and

@@ -524,10 +524,10 @@ Sign-in through the provider instead of an app password
 - [x] **Calendar invites** — an `.ics` invite shown as a card, with Accept, Tentative and Decline.
 - [x] **Filter import** — Sieve scripts and Thunderbird filters turned into rule sets.
 - [ ] **Contacts over CardDAV** (later) — the user's address book for autocomplete and sender names.
-- [ ] **Remote image proxy** (maybe) — allowed remote images fetched through the server, so the
-      sender never sees the user's address or when they read. Its security comes first: no
-      request to private or loopback addresses (SSRF), images only, size and time limits, never
-      an open proxy.
+- [ ] **Remote image proxy** — shown remote images fetched through the server, so the sender
+      never sees the user's address. Its security comes first: no request to private or loopback
+      addresses (SSRF), images only, size and time limits, never an open proxy
+      ([`requirements/mail-client.md`](requirements/mail-client.md) — *`GET /images/{token}`*).
 
 ### Milestone J: Operations
 
