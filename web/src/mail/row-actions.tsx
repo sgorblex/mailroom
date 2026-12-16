@@ -89,23 +89,30 @@ export function RowActions({
 
 /**
  * On a touch screen, the actions the user chose to keep in reach at a message row's end
- * (`appearance.touch_row_actions`), a finger's size each, beside the row's link rather than over
- * it. A tap acts on this message alone and opens nothing.
+ * (`appearance.touch_row_actions`), a finger's size each, side by side under the row's date: the
+ * row's link leaves them room there (`MessageRow`), so they sit over none of its text. A compact
+ * row, of two short lines, keeps them beside its text instead, rather than grow to fit them under
+ * the date. A tap acts on this message alone and opens nothing.
  */
 export function TouchRowActions({
   message,
   items,
   context,
+  compact,
 }: {
   message: MessageItem
   items: readonly MailAction[]
   context: ActionContext
+  compact: boolean
 }): ReactElement | null {
   if (items.length === 0) {
     return null
   }
   return (
-    <span data-touch-row-actions className="flex shrink-0 items-center self-center pr-1">
+    <span
+      data-touch-row-actions={items.length === 1 ? 'one' : 'two'}
+      className={cn('flex items-center', compact ? 'shrink-0 self-center pr-1' : 'absolute right-0 bottom-1')}
+    >
       {items.map((action) => (
         <RowActionButton key={action.id} action={action} message={message} context={context} className="size-11" iconClassName="size-4.5" />
       ))}

@@ -695,8 +695,10 @@ MCP `message_read` still never set `\Seen`.
   touch screen only once a swipe set to show them does. They are always there for screen readers.
 - **Row actions on a touch screen:** on a touch screen, whatever its width, each row also keeps up to two
   of those actions always on show at its end (`touch_row_actions`, chosen in the *Settings*; Handled
-  alone unless changed, none when all are unticked), 44 px each, beside the row's text rather than
-  over it. They act as the row actions do, and are not there in select mode. One that cannot run on
+  alone unless changed, none when all are unticked), 44 px each, side by side under the date: the
+  lines after the row's first stop short of them, while the first, the date's, runs on over them,
+  and the row is tall enough for them under that line; a compact row keeps them beside its text,
+  rather than grow. They act as the row actions do, and are not there in select mode. One that cannot run on
   the row is left out, as no tooltip could say why. The star's and Handled's small marks by the
   date do not show on a row whose button there says the same (where the account keeps Handled as the
   star, either button does).
