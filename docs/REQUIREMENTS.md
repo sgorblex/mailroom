@@ -268,6 +268,17 @@ the index and live updates; tier 3 items arrive one at a time.
 | **2+ — Index and live updates** | A **local index** of every account and folder (metadata plus rendered text) for fast cross-account search and lists; kept fresh by the worker over **IMAP IDLE** (and periodic resync), pushed to the browser (SSE or WebSocket). |
 | **3 — Later** | Contacts, offline reading, PGP/S/MIME; unified inbox views and saved searches ([views](requirements/mail-client.md#views)), [send later](requirements/mail-client.md#send-later), [snooze](requirements/mail-client.md#snooze), the [vacation reply](requirements/mail-client.md#vacation-reply) and [calendar invitations](requirements/mail-client.md#calendar-invitations) are in. |
 
+## Tags
+
+**Maturity: Current** — as specified in [`requirements/tags.md`](requirements/tags.md).
+
+- Coloured labels the user makes in *Settings › Tags* and puts on messages, the same tag across
+  folders and accounts: kept as an IMAP keyword (as Thunderbird names its own) or, on Gmail, a
+  label, which leaves Mailroom's folder list.
+- Chips on rows and in the message view; tagged from the bars, a row's menu, the palette and `l`.
+- `tag:` in search and views, filter criteria and actions, and the MCP tools `tags_list` and
+  `messages_tag`.
+
 ## Filters UI
 
 **Maturity: Done** — as specified in [`requirements/filters.md`](requirements/filters.md).

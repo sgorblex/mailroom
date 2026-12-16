@@ -562,6 +562,13 @@ Filters page, 3 actions on 2 days at 80%, and filter health in.
 - [x] **Suggestions over MCP** — `suggestions_list`, `suggestion_accept`, `suggestion_dismiss`.
 - [x] **Filter health** — turn off unused filters, review ones whose moves are taken back.
 
+### Before the offline app
+
+Agreed on 2026-12-16, built before milestone L.
+
+- [ ] **Tags** — coloured labels across folders and accounts, kept as IMAP keywords or Gmail
+      labels ([`requirements/tags.md`](requirements/tags.md)).
+
 ### Milestone L: Mobile app
 
 Agreed on 2026-11-25: a PWA first, a native shell only if it falls short. Push came in G.
