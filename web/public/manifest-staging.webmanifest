@@ -4,6 +4,7 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
+  "protocol_handlers": [{ "protocol": "mailto", "url": "/mail?compose=%s" }],
   "theme_color": "#0f1a18",
   "background_color": "#f1f6f5",
   "icons": [

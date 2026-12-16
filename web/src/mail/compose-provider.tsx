@@ -290,15 +290,20 @@ export function ComposeProvider({
     setScheduled(null)
   }, [])
 
-  // A param opens a composer: a draft from the list, or the one open before a reload.
+  // A new message from the URL (a mailto link the browser hands over) goes from the account shown,
+  // or else from the first that can send.
+  const sending = (id: AccountId): boolean => accounts.some((each) => each.id === id && each.send_mode !== 'off')
+  const newFrom = sending(accountId) ? accountId : (accounts.find((each) => each.send_mode !== 'off')?.id ?? accountId)
+
+  // A param opens a composer: a draft from the list, the one open before a reload, or a new message.
   const param = search.compose
   useEffect(() => {
     if (param === undefined) {
       closed.current = null
     } else if (param !== key && param !== session?.param && param !== closed.current) {
-      void open(sourceFromParam(param, accountId), param)
+      void open(sourceFromParam(param, newFrom), param)
     }
-  }, [param, key, session?.param, accountId, open])
+  }, [param, key, session?.param, newFrom, open])
 
   // An open composer stays in the URL, whatever a link left out: a reload brings it back.
   useEffect(() => {

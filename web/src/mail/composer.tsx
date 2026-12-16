@@ -72,6 +72,7 @@ const NOTHING_TYPED: Record<RecipientField, Typed> = {
 
 const TITLES: Record<ComposeSource['kind'], string> = {
   new: 'compose.newMessage',
+  mailto: 'compose.newMessage',
   reply: 'compose.reply',
   reply_all: 'compose.replyAll',
   forward: 'compose.forward',

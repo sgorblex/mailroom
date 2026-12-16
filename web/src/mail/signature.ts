@@ -58,9 +58,12 @@ function signatureBlock(html: string): string {
   return `<div ${SIGNATURE_MARK}="">${html}</div>`
 }
 
-/** A new message's HTML: room to write, then the signature, if there is one. */
-export function newMessageHtml(signature: Signature | null): string {
-  return signature === null ? '' : `<p></p>${signatureBlock(signature.html)}`
+/** A new message's HTML: room to write, or `body` as a link asked, then the signature, if there is one. */
+export function newMessageHtml(signature: Signature | null, body = ''): string {
+  if (signature === null) {
+    return body
+  }
+  return `${body === '' ? '<p></p>' : body}${signatureBlock(signature.html)}`
 }
 
 /** Where `block` stands whole in `text`, from a line's start to the end or a blank line; -1 if nowhere. */

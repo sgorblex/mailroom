@@ -1,9 +1,13 @@
 import type { AccountId } from '@/api/accounts.ts'
 import type { PrefillMode } from '@/api/mail.ts'
 
+import { readMailto, type MailtoFields } from './mailto.ts'
+
 /** What a composer starts from. */
 export type ComposeSource =
   | { kind: 'new'; account: AccountId }
+  /** A new message as a `mailto:` link asks, Mailroom being the browser's or the system's mail app. */
+  | { kind: 'mailto'; account: AccountId; fields: MailtoFields }
   /** `quote`: the text selected in the message, which a reply quotes instead of all of it. */
   | { kind: PrefillMode; account: AccountId; ref: string; quote?: string }
   | { kind: 'draft'; ref: string }
@@ -30,10 +34,14 @@ export function composeKey(composeId: string, account: AccountId): string {
   return `${composeId}.${String(account)}`
 }
 
-/** The `compose` search param: `new`, a `composeKey`, or the ref of a draft to open. */
+/** The `compose` search param: `new`, a `mailto:` link, a `composeKey`, or the ref of a draft to open. */
 export function sourceFromParam(value: string, account: AccountId): ComposeSource {
   if (value === 'new') {
     return { kind: 'new', account }
+  }
+  const fields = readMailto(value)
+  if (fields !== null) {
+    return { kind: 'mailto', account, fields }
   }
   const key = KEY.exec(value)
   if (key !== null) {

@@ -4,6 +4,7 @@ import path from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
+import { MAILTO_HANDLER } from '@/lib/mail-links.ts'
 import { BADGE } from '@/sw/notifications.ts'
 import { BACKGROUNDS } from '@/theme/look.ts'
 
@@ -25,6 +26,7 @@ interface Manifest {
   display: string
   theme_color: string
   background_color: string
+  protocol_handlers: { protocol: string; url: string }[]
   icons: Icon[]
 }
 
@@ -50,6 +52,14 @@ describe('the web app manifest', () => {
     // Android colours the installed app's navigation bar from the manifest alone, never the page.
     expect(manifest.theme_color).toBe(BACKGROUNDS.dark)
     expect(manifest.background_color).toBe(BACKGROUNDS.light)
+  })
+
+  it.each([
+    ['production', manifest],
+    ['staging', staging],
+  ])('offers, for %s, to open mailto links in a new message', (_, { protocol_handlers }) => {
+    // `%s` is the whole link, escaped: the Settings button asks the browser for the same.
+    expect(protocol_handlers).toEqual([{ protocol: 'mailto', url: MAILTO_HANDLER }])
   })
 
   it.each([

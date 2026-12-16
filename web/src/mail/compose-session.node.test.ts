@@ -24,4 +24,12 @@ describe('the compose param', () => {
   it('starts a new message', () => {
     expect(sourceFromParam('new', 1)).toEqual({ kind: 'new', account: 1 })
   })
+
+  it('starts a new message as a mailto link asks, whatever case its scheme is in', () => {
+    expect(sourceFromParam('MAILTO:ada@x.org?subject=Hi', 3)).toEqual({
+      kind: 'mailto',
+      account: 3,
+      fields: { to: [{ name: '', address: 'ada@x.org' }], cc: [], bcc: [], subject: 'Hi', body: '' },
+    })
+  })
 })

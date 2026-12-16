@@ -946,6 +946,13 @@
     "onUntil": "Attiva fino al {{day}}",
     "onBetween": "Attiva dal {{from}} al {{to}}"
   },
+  "mailLinks": {
+    "title": "Link email",
+    "intro": "Apri qui, in un nuovo messaggio, i link email (mailto:) di altri siti e app. Il browser ti chiede di confermare; in alternativa, l'app Mailroom installata si può scegliere come app email del sistema.",
+    "use": "Usa Mailroom per i link email",
+    "asked": "Richiesta inviata al browser: conferma nel suo avviso, nella barra degli indirizzi.",
+    "failed": "Il browser non ha permesso di aprire qui i link email."
+  },
   "limits": {
     "title": "Limiti della posta",
     "intro": "Valgono per la tua posta qui e dalle app collegate, su tutti i tuoi account. Solo tu li cambi, qui: un'app collegata non può.",
@@ -1202,6 +1209,10 @@
       "vacation": {
         "title": "Risposta automatica",
         "keywords": "vacanza fuori ufficio risposta automatica assente ferie risponditore"
+      },
+      "mail-links": {
+        "title": "Link email",
+        "keywords": "mailto app email predefinita gestore link"
       },
       "limits": {
         "title": "Limiti della posta",

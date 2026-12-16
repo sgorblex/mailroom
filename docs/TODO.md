@@ -301,6 +301,9 @@ First, fixes carried over from 0.14.0 testing:
   - [x] **Installable** — a web app manifest and icons; no offline (the service worker shows pushes only).
   - [x] **Phone layout** — a Mail header (☰ folders drawer, search, compose), the list full
         width, a message in full view with its action bar at the foot.
+  - [x] **Default email app on desktop** — `mailto:` links open a new message: the manifest's
+        `protocol_handlers` and a Settings button (*Email links* in
+        [`mail-client.md`](requirements/mail-client.md#email-links)).
 - [x] **Swipe actions** — on phones, archive and trash by swiping, the actions configurable.
 - [x] **Accessibility pass** — screen readers, keyboard focus and contrast across the app, with
       automated checks in CI: axe on every main screen in `test-web`, a focus ring on everything
@@ -572,6 +575,9 @@ Agreed on 2026-11-25: a PWA first, a native shell only if it falls short. Push c
 - [ ] **Search on the device** — over the offline mail (*Body search on the device* in
       [`IDEAS.md`](IDEAS.md)).
 - [ ] **App feel** — to list after a first look on the owner's phones.
+- [ ] **Default email app on Android** — a Trusted Web Activity wrapper with a `mailto:` intent
+      filter, as no Android browser lets a web app take those links; last, and only if wanted.
+      iPhone cannot: only a native App Store app may be the default mail app.
 
 ## Folders and moves across accounts
 
