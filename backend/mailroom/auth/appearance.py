@@ -47,6 +47,7 @@ RowAction = Literal[
 ]
 
 QuickAction = Literal[
+    "unsubscribe",
     "archive",
     "trash",
     "star",
@@ -95,7 +96,7 @@ class Appearance(BaseModel):
     touch_row_actions: TouchRowActions = ["handled"]
     """The actions always on show at a message list row's end on a touch screen; none when empty."""
     quick_actions: QuickActions = list(get_args(QuickAction))
-    """The order of the quick actions; one left out comes after those named."""
+    """The order of the quick actions; the web puts one left out where the default has it."""
     single_key_shortcuts: StrictBool = True
     """Whether the web's shortcuts of one character alone work (WCAG 2.1.4)."""
 

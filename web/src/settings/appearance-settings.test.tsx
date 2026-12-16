@@ -221,16 +221,16 @@ describe('AppearanceSettings', () => {
     renderSignedIn(<AppearanceSettings />, ALICE)
     const list = within(screen.getByRole('list', { name: 'Quick actions' }))
     const names = (): (string | null)[] => list.getAllByRole('listitem').map((item) => item.textContent)
-    expect(names().slice(7)).toEqual(['8.Mark Handled or clear the mark', '9.Snooze', '10.Mute or unmute the conversation', '11.Tag…'])
+    expect(names().slice(8)).toEqual(['9.Mark Handled or clear the mark', '10.Snooze', '11.Mute or unmute the conversation', '12.Tag…'])
 
-    const up = list.getByRole('button', { name: 'Move up: Move to Trash' })
+    const up = list.getByRole('button', { name: 'Move up: Archive' })
     await userEvent.click(up)
-    const saved = ['trash', 'archive', 'star', 'read', 'move', 'move_to_account', 'report_spam', 'handled', 'snooze', 'mute', 'tag']
+    const saved = ['archive', 'unsubscribe', 'trash', 'star', 'read', 'move', 'move_to_account', 'report_spam', 'handled', 'snooze', 'mute', 'tag']
     expect(fetchMock).toHaveBeenLastCalledWith(
       PATH,
       expect.objectContaining({ body: JSON.stringify({ quick_actions: saved }) }),
     )
-    expect(names().slice(0, 2)).toEqual(['1.Move to Trash', '2.Archive'])
+    expect(names().slice(0, 2)).toEqual(['1.Archive', '2.Unsubscribe from a mailing list'])
     // First now: it goes no further, and keeps the focus.
     expect(up).toHaveFocus()
     expect(up).toHaveAttribute('aria-disabled', 'true')

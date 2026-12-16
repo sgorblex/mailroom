@@ -31,6 +31,7 @@ export const MAX_TOUCH_ROW_ACTIONS = 2
  * the selection's bar and a row's buttons show them in that order, each those it can do.
  */
 export const QUICK_ACTIONS = [
+  'unsubscribe',
   'archive',
   'trash',
   'star',
@@ -45,6 +46,19 @@ export const QUICK_ACTIONS = [
 ] as const
 export type QuickAction = (typeof QUICK_ACTIONS)[number]
 
+/** `order` with each quick action it lacks (one newer than it) where `QUICK_ACTIONS` has it: after the one before it there. */
+export function withEveryQuickAction(order: readonly QuickAction[]): QuickAction[] {
+  const full = [...new Set(order)]
+  let previous: QuickAction | null = null
+  for (const action of QUICK_ACTIONS) {
+    if (!full.includes(action)) {
+      full.splice(previous === null ? 0 : full.indexOf(previous) + 1, 0, action)
+    }
+    previous = action
+  }
+  return full
+}
+
 /**
  * How the app looks to the user, kept on the server so every device shows the same; choices of one
  * device alone (pane widths) stay in its browser (`lib/device-prefs.ts`). An option this app does
@@ -52,7 +66,7 @@ export type QuickAction = (typeof QUICK_ACTIONS)[number]
  * `home`: the page the app opens on; `swipe_left`, `swipe_right`: what swiping a message row does;
  * `row_actions`: the actions a message row shows, at most `MAX_ROW_ACTIONS` (shown in `rowActionOrder`);
  * `touch_row_actions`: those always on show at its end on a touch screen, at most `MAX_TOUCH_ROW_ACTIONS`;
- * `quick_actions`: the order of the quick actions, every one of them (those the server leaves out last).
+ * `quick_actions`: the order of the quick actions, every one of them (one the server leaves out where `withEveryQuickAction` puts it).
  * `single_key_shortcuts`: whether the shortcuts of one character alone work.
  */
 export const appearanceSchema = z.object({
@@ -77,7 +91,7 @@ export const appearanceSchema = z.object({
   quick_actions: z
     .array(z.enum(QUICK_ACTIONS))
     .catch([...QUICK_ACTIONS])
-    .transform((order) => [...new Set([...order, ...QUICK_ACTIONS])]),
+    .transform(withEveryQuickAction),
   single_key_shortcuts: z.boolean().catch(true),
 })
 export type Appearance = z.infer<typeof appearanceSchema>

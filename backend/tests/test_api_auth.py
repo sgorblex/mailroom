@@ -32,6 +32,7 @@ APPEARANCE = {
     "row_actions": ["star", "handled"],
     "touch_row_actions": ["handled"],
     "quick_actions": [
+        "unsubscribe",
         "archive",
         "trash",
         "star",

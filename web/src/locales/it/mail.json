@@ -482,6 +482,8 @@
     "filterInstead": "Filtra invece",
     "confirmTitle": "Annullare l'iscrizione a {{name}}?",
     "confirmQuestion": "Mailroom chiederà a {{host}} di annullare la tua iscrizione a questa lista. Non invia nient'altro.",
+    "mailQuestion": "Questa lista annulla l'iscrizione via email: Mailroom apre il messaggio da inviare.",
+    "linkQuestion": "Questa lista annulla l'iscrizione sul proprio sito, {{host}}, che si apre in una nuova scheda.",
     "sending": "Annullamento dell'iscrizione…",
     "cancel": "Annulla",
     "close": "Chiudi",

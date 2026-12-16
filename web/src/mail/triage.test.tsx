@@ -278,7 +278,8 @@ describe('triage', () => {
 
     const list = await messagesList()
     await userEvent.click(within(list).getByRole('checkbox', { name: 'Select Message 8' }))
-    const order = ['Mark Handled', 'Move to…', 'Archive', 'Move to Trash', 'Star', 'Mark as unread', 'Move to another account…', 'Tag…']
+    // Those the saved order lacks come where the default order has them, after the one before them there.
+    const order = ['Mark Handled', 'Tag…', 'Move to…', 'Move to another account…', 'Archive', 'Move to Trash', 'Star', 'Mark as unread']
     const bar = await selection()
     expect(within(bar).getAllByRole('button').map((button) => button.getAttribute('aria-label') ?? button.textContent)).toEqual([
       'Stop selecting',
@@ -1514,7 +1515,7 @@ describe("the open message's action bar", () => {
     await userEvent.click(list.getByRole('button', { name: 'Move up: Move to Trash' }))
     await waitFor(() => {
       expect(bodiesTo(fetchMock, '/api/v1/auth/me/appearance').at(-1)).toEqual({
-        quick_actions: ['trash', 'archive', 'star', 'read', 'move', 'move_to_account', 'report_spam', 'handled', 'snooze', 'mute', 'tag'],
+        quick_actions: ['unsubscribe', 'trash', 'archive', 'star', 'read', 'move', 'move_to_account', 'report_spam', 'handled', 'snooze', 'mute', 'tag'],
       })
     })
     // The bar behind follows at once.
@@ -1525,7 +1526,7 @@ describe("the open message's action bar", () => {
     fake.failSave = true
     await userEvent.click(list.getByRole('button', { name: 'Move down: Move to Trash' }))
     expect(await within(dialog).findByRole('alert')).toBeInTheDocument()
-    expect(list.getAllByRole('listitem')[0]).toHaveTextContent('Move to Trash')
+    expect(list.getAllByRole('listitem')[1]).toHaveTextContent('Move to Trash')
     expect(icons()).toEqual(['Move to Trash', 'Archive'])
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Done' }))

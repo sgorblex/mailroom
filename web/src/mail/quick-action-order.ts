@@ -4,6 +4,7 @@ import type { MailAction } from './action-registry.ts'
 
 /** The registry's actions each choice stands for: both of a pair, of which one or the other (or, on every matching message, both) is listed. */
 const IDS: Record<QuickAction, readonly string[]> = {
+  unsubscribe: ['unsubscribe'],
   archive: ['archive'],
   trash: ['trash'],
   star: ['star', 'unstar'],
