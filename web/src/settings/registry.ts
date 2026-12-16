@@ -142,6 +142,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   { id: 'appearance', category: 'appearance', scope: 'user', keywords: keywords('appearance'), node: from(appearance, 'Appearance') },
   { id: 'mark-read', category: 'reading', scope: 'user', feature: MAIL, keywords: keywords('mark-read'), node: from(reading, 'MarkRead') },
   { id: 'conversations', category: 'reading', scope: 'user', feature: MAIL, keywords: keywords('conversations'), node: from(reading, 'Conversations') },
+  { id: 'tags', category: 'reading', scope: 'user', feature: MAIL, keywords: keywords('tags'), node: from(reading, 'Tags') },
   { id: 'remote-senders', category: 'reading', scope: 'user', feature: MAIL, keywords: keywords('remote-senders'), node: from(reading, 'RemoteImages') },
   { id: 'text-senders', category: 'reading', scope: 'user', feature: MAIL, keywords: keywords('text-senders'), node: from(reading, 'ReadAsText') },
   { id: 'undo-send', category: 'writing', scope: 'user', feature: MAIL, keywords: keywords('undo-send'), node: from(writing, 'UndoSend') },

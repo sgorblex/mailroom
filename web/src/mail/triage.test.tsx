@@ -278,7 +278,7 @@ describe('triage', () => {
 
     const list = await messagesList()
     await userEvent.click(within(list).getByRole('checkbox', { name: 'Select Message 8' }))
-    const order = ['Mark Handled', 'Move to…', 'Archive', 'Move to Trash', 'Star', 'Mark as unread', 'Move to another account…']
+    const order = ['Mark Handled', 'Move to…', 'Archive', 'Move to Trash', 'Star', 'Mark as unread', 'Move to another account…', 'Tag…']
     const bar = await selection()
     expect(within(bar).getAllByRole('button').map((button) => button.getAttribute('aria-label') ?? button.textContent)).toEqual([
       'Stop selecting',
@@ -1514,7 +1514,7 @@ describe("the open message's action bar", () => {
     await userEvent.click(list.getByRole('button', { name: 'Move up: Move to Trash' }))
     await waitFor(() => {
       expect(bodiesTo(fetchMock, '/api/v1/auth/me/appearance').at(-1)).toEqual({
-        quick_actions: ['trash', 'archive', 'star', 'read', 'move', 'move_to_account', 'report_spam', 'handled', 'snooze', 'mute'],
+        quick_actions: ['trash', 'archive', 'star', 'read', 'move', 'move_to_account', 'report_spam', 'handled', 'snooze', 'mute', 'tag'],
       })
     })
     // The bar behind follows at once.
@@ -1549,6 +1549,7 @@ describe("the open message's action bar", () => {
       'Move to another account…',
       'Mark Handled',
       'Snooze',
+      'Tag…',
       'More actions',
     ])
     expect(within(bar).getByRole('button', { name: 'Archive' })).toHaveAttribute('title', 'Archive (e)')
@@ -1633,7 +1634,7 @@ describe("the open message's action bar", () => {
       renderMailApp(`/mail?message=${String(second?.ref)}`)
 
       const bar = await actions()
-      // Thirteen buttons, the separator counted as one, are 520 px: the quick actions after the
+      // Fourteen buttons, the separator counted as one, are 560 px: the quick actions after the
       // first four go first, last first.
       await waitFor(() => {
         expect(within(bar).getAllByRole('button').map((button) => button.getAttribute('aria-label') ?? button.textContent)).toEqual([
@@ -1656,12 +1657,13 @@ describe("the open message's action bar", () => {
         'Move to another account…',
         'Mark Handledt',
         'Snooze',
+        'Tag…l',
         'Print',
         'Download .eml',
         'Edit actions…',
       ])
       // Nothing is selected: the keys act on the open message, and the moved items name theirs.
-      expect(items.map((item) => item.getAttribute('aria-keyshortcuts'))).toEqual(['v', null, 't', null, null, null, null])
+      expect(items.map((item) => item.getAttribute('aria-keyshortcuts'))).toEqual(['v', null, 't', null, 'l', null, null, null])
       // Chosen there, the move picker opens on the open message, and gives focus back to More.
       await userEvent.click(within(menu).getByRole('menuitem', { name: /Move to…/ }))
       const picker = await screen.findByRole('dialog', { name: 'Move to' })

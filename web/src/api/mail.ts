@@ -74,6 +74,8 @@ const messageItemSchema = z.object({
   listed_folder: z.string().nullable().optional(),
   /** A draft held to send later: when it goes, or `failed` when its held send will not. */
   scheduled: scheduledMarkSchema.nullable().optional(),
+  /** The ids of the user's tags it holds, in their order; absent from an older API. */
+  tags: z.array(z.number()).default([]),
 })
 /** A listed message; in a page grouped by conversation, `conversation` is the one it stands for. */
 export type MessageItem = z.infer<typeof messageItemSchema> & { conversation?: Conversation }
@@ -210,6 +212,8 @@ const messageViewSchema = z.object({
   subject: z.string(),
   message_id: z.string().nullable(),
   flags: flagsSchema,
+  /** The ids of the user's tags it holds, in their order. */
+  tags: z.array(z.number()).default([]),
   text: z.object({
     content: z.string(),
     removed_chars: z.number(),
@@ -956,6 +960,8 @@ const organizeGroupSchema = z.object({
       seen: z.boolean().nullable(),
       flagged: z.boolean().nullable(),
       handled: z.boolean().nullable(),
+      /** The ids of the user's tags it holds, read back; `null` where not read. */
+      tags: z.array(z.number()).nullable().optional(),
     }),
   ),
   error: z.object({ code: z.string(), message: z.string() }).nullable(),
@@ -963,7 +969,7 @@ const organizeGroupSchema = z.object({
 /** One account and folder of a batch: groups succeed or fail on their own. */
 export type OrganizeGroup = z.infer<typeof organizeGroupSchema>
 
-const organizeAnswerSchema = z.object({ results: z.array(organizeGroupSchema) })
+export const organizeAnswerSchema = z.object({ results: z.array(organizeGroupSchema) })
 
 /** The flags a batch sets; at least one. */
 export interface FlagChange {

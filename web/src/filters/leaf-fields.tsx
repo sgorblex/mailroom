@@ -12,6 +12,7 @@ import { todayIso, type Args } from './spec.ts'
 import { TargetAccountsContext } from './targets.ts'
 import { initialArg, takesAccount, type ArgDef, type LeafDef } from './vocabulary.ts'
 import { FILTERS_NS } from './i18n.ts'
+import { tagOfKeyword, useTags } from './tag-names.ts'
 
 /** The argument fields of one leaf, as its definition in the schema lists them. */
 export function LeafFields({
@@ -174,6 +175,9 @@ function ArgField({
       break
     case 'account':
       input = <AccountSelect id={id} value={value} onChange={onChange} />
+      break
+    case 'tag':
+      input = <TagSelect id={id} value={value} onChange={onChange} />
       break
     case 'choice':
       input = (
@@ -381,6 +385,44 @@ function AccountSelect({
       {targets.map((account) => (
         <option key={account.id} value={String(account.id)}>
           {account.display_name}
+        </option>
+      ))}
+    </select>
+  )
+}
+
+/**
+ * Picks one of the user's tags, kept by its keyword; a keyword none of them has (a tag made in
+ * another app, or the tags not read) still shows, as it is.
+ */
+function TagSelect({
+  id,
+  value,
+  onChange,
+}: {
+  id: string
+  value: unknown
+  onChange: (value: unknown) => void
+}): ReactElement {
+  const { t } = useTranslation(FILTERS_NS)
+  const tags = useTags()
+  const chosen = typeof value === 'string' && value !== '' ? value : null
+  const held = chosen === null ? undefined : tagOfKeyword(tags, chosen)
+  return (
+    <select
+      id={id}
+      required
+      className={selectClass}
+      value={held?.keyword ?? chosen ?? ''}
+      onChange={(event) => {
+        onChange(event.target.value === '' ? undefined : event.target.value)
+      }}
+    >
+      <option value="">{t('filters.chooseTag')}</option>
+      {chosen !== null && held === undefined && <option value={chosen}>{chosen}</option>}
+      {tags.map((tag) => (
+        <option key={tag.id} value={tag.keyword}>
+          {tag.name}
         </option>
       ))}
     </select>

@@ -49,7 +49,7 @@ describe('the settings registry', () => {
   it.each([
     {
       feature: 'mail' as const,
-      gone: ['mark-read', 'conversations', 'remote-senders', 'text-senders', 'undo-send', 'mail-links', 'notifications', 'index-age', 'index', 'vacation'],
+      gone: ['mark-read', 'conversations', 'tags', 'remote-senders', 'text-senders', 'undo-send', 'mail-links', 'notifications', 'index-age', 'index', 'vacation'],
     },
     { feature: 'mcp' as const, gone: ['connected-apps'] },
     { feature: 'filters' as const, gone: ['suggestions', 'account-run-filters'] },

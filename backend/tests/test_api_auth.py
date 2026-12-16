@@ -42,6 +42,7 @@ APPEARANCE = {
         "handled",
         "snooze",
         "mute",
+        "tag",
     ],
     "single_key_shortcuts": True,
 }

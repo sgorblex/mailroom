@@ -12,6 +12,8 @@ export interface Wording {
   language: string
   vocabulary: Vocabulary
   accountName?: (id: number) => string
+  /** A tag's name by its keyword (else the keyword shows). */
+  tagName?: (keyword: string) => string | undefined
 }
 
 /** A leaf type's name for people; a type the locale does not know shows as it is. */
@@ -65,13 +67,16 @@ function formatDate(language: string, value: string): string {
 
 /**
  * One argument's value for a phrase: a choice by its name, a folder by its path, a date formatted,
- * an account by its name.
+ * an account or a tag by its name.
  */
 function argValue(wording: Wording, field: ArgField | undefined, value: unknown): string | undefined {
   const { t, language } = wording
   if (typeof value === 'string') {
     if (field?.kind === 'choice') {
       return t(`filterPhraseChoices.${value}`, { defaultValue: choiceLabel(t, value) })
+    }
+    if (field?.kind === 'tag') {
+      return wording.tagName?.(value) ?? value
     }
     return field?.kind === 'date' ? formatDate(language, value) : value
   }

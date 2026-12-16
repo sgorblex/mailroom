@@ -39,6 +39,8 @@ export function linkedChange(change: FlagChange, mark: HandledMark): FlagChange 
 export type Target = Pick<MessageItem, 'ref' | 'account_id' | 'folder' | 'listed_folder' | 'conversation'> & {
   flags: Flags
   from?: MailAddress | null
+  /** The ids of the user's tags it holds, as read; a conversation's row, its latest message's. */
+  tags?: readonly number[]
 }
 
 export type Action =

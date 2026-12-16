@@ -845,7 +845,8 @@
     "palette": "Open the command palette",
     "paletteKey": "Ctrl/⌘ K",
     "close": "Close",
-    "markUnread": "Mark as unread; back to the list from a message open in its place"
+    "markUnread": "Mark as unread; back to the list from a message open in its place",
+    "tag": "Tag or untag"
   },
   "palette": {
     "showRowAction": "Show on message rows: {{action}}",
@@ -889,6 +890,22 @@
     "movePick": "Send then",
     "moved": "It now sends {{when}}.",
     "close": "Close"
+  },
+  "tags": {
+    "tag": "Tag…",
+    "chips": "Tags",
+    "untagOne": "Remove the tag {{name}}",
+    "pickTitle": "Tags",
+    "none": "You have no tags yet: make them in Settings, Reading.",
+    "manage": "Manage tags",
+    "cancel": "Cancel",
+    "apply": "Apply",
+    "failed": "Could not change the tags.",
+    "tagged": "Tagged {{name}}.",
+    "untagged": "Removed the tag {{name}}.",
+    "changed": "Tags changed.",
+    "tooMany_one": "Change at most {{count}} tag at once.",
+    "tooMany_other": "Change at most {{count}} tags at once."
   },
   "snooze": {
     "snooze": "Snooze",

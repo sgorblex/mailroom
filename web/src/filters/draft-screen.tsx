@@ -36,6 +36,7 @@ import { readSpec } from './spec.ts'
 import { readVocabulary, VocabularyError, type Vocabulary } from './vocabulary.ts'
 import { useRuleSetsChanged, useSuggestionsChanged } from './queries.ts'
 import { FILTERS_NS } from './i18n.ts'
+import { useTagName } from './tag-names.ts'
 
 const DRAFT_ACTION = { type: 'no_op' }
 const backClass = 'inline-flex items-center gap-1 self-start text-sm text-muted-foreground hover:text-foreground'
@@ -208,6 +209,7 @@ export function FilterDraftScreen({ source }: { source: Source | null }): ReactE
 function DraftEditor({ draft, accounts, vocabulary, source }: Loaded & { source: Source }): ReactElement {
   const { t, i18n } = useTranslation(FILTERS_NS)
   const prefix = useId()
+  const tagName = useTagName()
   const fixed = draft.account
   const [accountId, setAccountId] = useState<AccountId | null>(fixed ?? accounts[0]?.id ?? null)
   const [criterionIndex, setCriterionIndex] = useState(0)
@@ -215,7 +217,7 @@ function DraftEditor({ draft, accounts, vocabulary, source }: Loaded & { source:
   if (account === undefined) {
     return <p role="alert">{t('filters.draft.noAccount')}</p>
   }
-  const wording: Wording = { t, language: i18n.language, vocabulary }
+  const wording: Wording = { t, language: i18n.language, vocabulary, tagName }
   const describe = (criterion: Record<string, unknown>): string => {
     try {
       return describeCriterion(wording, readSpec({ criterion, action: DRAFT_ACTION }).criterion)

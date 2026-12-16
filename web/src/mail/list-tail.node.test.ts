@@ -15,6 +15,7 @@ const row = (uid: number): MessageItem => ({
   has_attachments: false,
   preview: '',
   size: 0,
+  tags: [],
 })
 
 const page = (uids: number[], cursor: string | null = null): MessagePage => ({

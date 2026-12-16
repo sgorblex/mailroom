@@ -21,6 +21,7 @@ import { FILTERS_NS } from './i18n.ts'
 import { filterErrorMessage, skippedReason } from './messages.ts'
 import { readSpec } from './spec.ts'
 import { readVocabulary, type Vocabulary } from './vocabulary.ts'
+import { useTagName } from './tag-names.ts'
 
 const FORMATS: readonly ImportFormat[] = ['sieve', 'thunderbird']
 
@@ -264,7 +265,8 @@ export function ImportFiltersDialog({
 function PreviewList({ preview, headingId }: { preview: Preview; headingId: string }): ReactElement {
   const { t, i18n } = useTranslation(FILTERS_NS)
   const { draft, vocabulary } = preview
-  const wording: Wording | null = vocabulary === null ? null : { t, language: i18n.language, vocabulary }
+  const tagName = useTagName()
+  const wording: Wording | null = vocabulary === null ? null : { t, language: i18n.language, vocabulary, tagName }
   const summary = (spec: Record<string, unknown>): string | null => {
     if (wording === null) {
       return null

@@ -664,11 +664,12 @@ MCP `message_read` still never set `\Seen`.
   likewise), Move to another account… (when the user has an account none of them is in: the account, then
   whether the originals go to Trash, the default, or are deleted for good, then the folder;
   deleting for good asks first, naming how many and from which account to which),
-  Star/Unstar, Mark Handled/Clear Handled ([Handled](filters.md#handled)), Mark read/unread.
+  Star/Unstar, Mark Handled/Clear Handled ([Handled](filters.md#handled)), Mark read/unread,
+  Tag… ([Tags](tags.md#tagging), not on every matching message).
   They come in the order of the *Quick actions*, which the message's action bar and the row
   actions follow too: the order the user chose in the *Settings* (`quick_actions`, the same on
   every device): Archive, Trash, Star, Mark read or unread, Move to…, Move to another account…,
-  Report spam, Handled, Snooze and Mute unless changed. On a phone, where an icon's name never
+  Report spam, Handled, Snooze, Mute and Tag unless changed. On a phone, where an icon's name never
   shows, a labelled *More* button opens all of them by name, in that order, in the bottom-sheet
   menu, then *Edit actions…*; of the icons, the last in the order give way where they do not all
   fit beside it. The context menus keep their own order.
@@ -789,6 +790,7 @@ MCP `message_read` still never set `\Seen`.
 | `v` | Open the move picker |
 | `s` | Star or unstar |
 | `t` | Mark Handled or clear the mark |
+| `l` | Open the picker of [tags](tags.md#tagging) |
 | `u` | Mark unread; with nothing selected and a message open in place of the list, go back to the list |
 
   Shortcuts are ignored while focus is in a text field (an input that takes text, a textarea, a

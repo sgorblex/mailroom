@@ -41,6 +41,7 @@ export const QUICK_ACTIONS = [
   'handled',
   'snooze',
   'mute',
+  'tag',
 ] as const
 export type QuickAction = (typeof QUICK_ACTIONS)[number]
 

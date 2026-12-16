@@ -203,6 +203,93 @@
   --ring: #fb7185;
 }
 
+/* A tag's chip (`docs/requirements/tags.md`): its colour as a soft background with text that
+   reads on it at 4.5:1, in light and dark; the accents' soft pairs where a tag shares their hue. */
+[data-tag-colour] {
+  background-color: var(--tag);
+  color: var(--tag-foreground);
+}
+
+[data-tag-colour='gray'] {
+  --tag: #e7e9ec;
+  --tag-foreground: #3b4048;
+}
+
+[data-tag-colour='blue'] {
+  --tag: #dbe7fd;
+  --tag-foreground: #1d4fc0;
+}
+
+[data-tag-colour='violet'] {
+  --tag: #e9e1fa;
+  --tag-foreground: #5733a8;
+}
+
+[data-tag-colour='green'] {
+  --tag: #e1edd9;
+  --tag-foreground: #335724;
+}
+
+[data-tag-colour='terracotta'] {
+  --tag: #f8e3d8;
+  --tag-foreground: #8f3f1d;
+}
+
+[data-tag-colour='rose'] {
+  --tag: #fbe0e6;
+  --tag-foreground: #9a0f31;
+}
+
+[data-tag-colour='amber'] {
+  --tag: #faebc8;
+  --tag-foreground: #6e4500;
+}
+
+[data-tag-colour='teal'] {
+  --tag: #d5efea;
+  --tag-foreground: #0b5e57;
+}
+
+.dark [data-tag-colour='gray'] {
+  --tag: #2c3036;
+  --tag-foreground: #cdd2d8;
+}
+
+.dark [data-tag-colour='blue'] {
+  --tag: #1b2c4d;
+  --tag-foreground: #9dc0ff;
+}
+
+.dark [data-tag-colour='violet'] {
+  --tag: #2e2650;
+  --tag-foreground: #cdbbff;
+}
+
+.dark [data-tag-colour='green'] {
+  --tag: #22351c;
+  --tag-foreground: #b6dd9e;
+}
+
+.dark [data-tag-colour='terracotta'] {
+  --tag: #3d2419;
+  --tag-foreground: #f6ac8a;
+}
+
+.dark [data-tag-colour='rose'] {
+  --tag: #3f1e26;
+  --tag-foreground: #fda0ae;
+}
+
+.dark [data-tag-colour='amber'] {
+  --tag: #3a2d12;
+  --tag-foreground: #f3c66b;
+}
+
+.dark [data-tag-colour='teal'] {
+  --tag: #173a35;
+  --tag-foreground: #7fe3d6;
+}
+
 /* Text size: everything is sized in rem, so the root's size scales the whole app. */
 :root[data-text-size='small'] {
   font-size: 87.5%;

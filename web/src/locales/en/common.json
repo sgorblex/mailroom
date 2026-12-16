@@ -634,7 +634,8 @@
       "report_spam": "Report spam",
       "handled": "Mark Handled or clear the mark",
       "snooze": "Snooze",
-      "mute": "Mute or unmute the conversation"
+      "mute": "Mute or unmute the conversation",
+      "tag": "Tag…"
     },
     "dragToMove": "Drag to move",
     "moveUp": "Move up: {{action}}",
@@ -680,6 +681,42 @@
     "save": "Save",
     "saved": "Saved.",
     "saveFailed": "Could not save this choice."
+  },
+  "tagSettings": {
+    "intro": "Coloured tags to put on messages, the same across folders and accounts. They are kept on the mail server (a keyword, or a label on Gmail), so other mail apps see them; renaming one changes only its name here.",
+    "new": "New tag",
+    "none": "You have no tags yet.",
+    "loadFailed": "Could not load your tags.",
+    "name": "Name",
+    "colour": "Colour",
+    "save": "Save",
+    "cancel": "Cancel",
+    "edit": "Edit",
+    "editOne": "Edit the tag {{name}}",
+    "delete": "Delete",
+    "deleteOne": "Delete the tag {{name}}",
+    "deleteQuestion": "Delete the tag {{name}}? Its mail keeps the keyword or label.",
+    "up": "Move up: {{name}}",
+    "down": "Move down: {{name}}",
+    "deleteNote": "Deleting a tag takes it off this list only: the mail keeps its keyword or label.",
+    "colours": {
+      "gray": "Grey",
+      "blue": "Blue",
+      "violet": "Violet",
+      "green": "Green",
+      "terracotta": "Terracotta",
+      "rose": "Rose",
+      "amber": "Amber",
+      "teal": "Teal"
+    },
+    "errors": {
+      "exists": "You have a tag of that name already.",
+      "tooMany_one": "You have {{count}} tag, as many as one can have.",
+      "tooMany_other": "You have {{count}} tags, as many as one can have.",
+      "invalidName": "A tag's name is 1 to {{max}} characters, without / * % \" or \\, and not one of Gmail's own labels (INBOX, Sent, Starred, Important…).",
+      "inUse": "Filters use this tag: {{names}}. Change them first.",
+      "failed": "Could not change your tags."
+    }
   },
   "remoteSenders": {
     "title": "Remote images",
@@ -1043,7 +1080,8 @@
     "folderChanged": "The folder changed since its messages were counted. Nothing was deleted.",
     "folderInUse": "Rule sets use this folder. Nothing was deleted.",
     "folderIsHandled": "This account keeps Handled as this label, or one under it, and no longer could. Nothing was changed: first choose on the Accounts page what it keeps Handled as.",
-    "notAsBuilt": "This draft is not as it was imported, so it can't be saved as built. Replace imports its message again."
+    "notAsBuilt": "This draft is not as it was imported, so it can't be saved as built. Replace imports its message again.",
+    "unknownTag": "None of your tags has that name: search tag: with one of them."
   },
   "toolGroups": {
     "legend": "Tools it may use",
@@ -1190,6 +1228,10 @@
       "conversations": {
         "title": "Conversations",
         "keywords": "threads group"
+      },
+      "tags": {
+        "title": "Tags",
+        "keywords": "tags labels colours keywords mark categories"
       },
       "remote-senders": {
         "title": "Remote images",

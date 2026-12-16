@@ -38,6 +38,9 @@ import type { MailSearch } from './route-search.ts'
 import { SelectMatching } from './select-matching.tsx'
 import { SELECT_MODE_KEY } from './shortcuts.ts'
 import { SwipeRow } from './swipe-row.tsx'
+import { RowTags } from './tag-chips.tsx'
+import { tagsNamed } from './tags.ts'
+import { useTagging } from './tag-context.ts'
 import { TOAST_RETURN_ID } from './toast.tsx'
 import { useTriageActions } from './triage-actions.ts'
 import { useToday } from './today.ts'
@@ -830,6 +833,8 @@ function MessageRow({
   const shows = (part: RowPart): boolean => !hidden.includes(part)
   // A held draft's own row, or the conversation a held reply answers.
   const scheduled = conversation?.scheduled ?? message.scheduled ?? null
+  const tagging = useTagging()
+  const shownTags = tagging === undefined ? [] : tagsNamed(tagging.tags, tagging.tagsOf(message))
   const subjectText = (
     <>
       {/* Unread: a dot inline at the start of the subject, which a screen reader reads as a word. */}
@@ -840,6 +845,10 @@ function MessageRow({
       )}
       {subject}
     </>
+  )
+  // One line on a wide list: the preview after the subject.
+  const oneLinePreview = oneLine && shows('preview') && message.preview !== '' && (
+    <span className="hidden font-normal text-muted-foreground @md:inline">{` · ${message.preview}`}</span>
   )
   return (
     <Link
@@ -886,6 +895,7 @@ function MessageRow({
         >
           {shows('sender') ? (sender === '' ? t('message.noSender') : sender) : subjectText}
         </span>
+        {!shows('sender') && <RowTags tags={shownTags} className={cn(oneLine && '@md:-order-2')} />}
         {conversation !== undefined && (
           <span className={cn('shrink-0 rounded-full bg-muted px-1.5 text-xs text-muted-foreground tabular-nums', oneLine && '@md:-order-2')}>
             <span aria-hidden="true">{conversation.count}</span>
@@ -932,14 +942,22 @@ function MessageRow({
           </span>
         )}
       </span>
-      {shows('sender') && (
-        <span className={cn('truncate', unread ? 'font-bold' : 'text-muted-foreground', oneLine && '@md:-order-1 @md:min-w-0 @md:flex-1')}>
-          {subjectText}
-          {oneLine && shows('preview') && message.preview !== '' && (
-            <span className="hidden font-normal text-muted-foreground @md:inline">{` · ${message.preview}`}</span>
-          )}
-        </span>
-      )}
+      {shows('sender') &&
+        (shownTags.length === 0 ? (
+          <span className={cn('truncate', unread ? 'font-bold' : 'text-muted-foreground', oneLine && '@md:-order-1 @md:min-w-0 @md:flex-1')}>
+            {subjectText}
+            {oneLinePreview}
+          </span>
+        ) : (
+          // The tags after the subject, which gives way to them.
+          <span className={cn('flex min-w-0 items-center gap-2', oneLine && '@md:-order-1 @md:flex-1')}>
+            <span className={cn('min-w-0 truncate', unread ? 'font-bold' : 'text-muted-foreground')}>
+              {subjectText}
+              {oneLinePreview}
+            </span>
+            <RowTags tags={shownTags} />
+          </span>
+        ))}
       {!compact && shows('preview') && message.preview !== '' && (
         <span className="line-clamp-1 text-muted-foreground">{message.preview}</span>
       )}

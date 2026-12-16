@@ -57,6 +57,7 @@ QuickAction = Literal[
     "handled",
     "snooze",
     "mute",
+    "tag",
 ]
 """The actions on messages the open message's bar, the selection's bar and a row's buttons show,
 in one order; each shows those it can do."""

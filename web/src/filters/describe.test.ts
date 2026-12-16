@@ -102,6 +102,15 @@ describe('describeSpec', () => {
     )
   })
 
+  it('names a tag by its name, by its keyword where the user has none kept so', () => {
+    const spec = readSpec({
+      criterion: { type: 'has_tag', args: { tag: 'work' } },
+      action: { type: 'add_tag', args: { tag: '$MailroomTag-a1b2c3d4' } },
+    })
+    const names = (keyword: string): string | undefined => (keyword === 'work' ? 'Work' : undefined)
+    expect(describeSpec({ ...wording('en'), tagName: names }, spec)).toBe('If tagged Work, tag $MailroomTag-a1b2c3d4')
+  })
+
   it('falls back to the type and its values for a type it has no phrase for', () => {
     expect(summary({ criterion: { type: 'smells_like', args: { what: 'spam' } }, action: { type: 'star' } })).toBe(
       'If smells_like: “spam”, star',

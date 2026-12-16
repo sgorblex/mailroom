@@ -57,6 +57,7 @@
     "foldersUnavailable": "Impossibile elencare le cartelle ({{message}}). Scrivi il percorso, con le parti separate da /.",
     "chooseFolder": "Scegli una cartella",
     "chooseAccount": "Scegli un account",
+    "chooseTag": "Scegli un'etichetta",
     "chooseAccountFirst": "Scegli prima l'account",
     "folderTyped": "es. Archivio/2026",
     "folderDefault": "Quella predefinita dell'account",

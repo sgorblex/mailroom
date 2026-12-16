@@ -14,6 +14,7 @@ const IDS: Record<QuickAction, readonly string[]> = {
   handled: ['handled', 'unmarkHandled'],
   snooze: ['snooze'],
   mute: ['mute', 'unmute'],
+  tag: ['tag'],
 }
 
 /** The registry's ids of the quick actions, in the user's `order`. */

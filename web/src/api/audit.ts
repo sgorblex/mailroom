@@ -25,6 +25,8 @@ export const MAIL_ACTIONS = [
   'bulk_flag',
   'bulk_move',
   'bulk_trash',
+  'tag',
+  'bulk_tag',
   'mute',
   'unmute',
   'snooze',
