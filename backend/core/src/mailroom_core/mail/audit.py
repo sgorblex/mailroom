@@ -106,6 +106,10 @@ class AuditItem:
     """The flag change asked for, on a flag write."""
     flagged: bool | None = None
     handled: bool | None = None
+    tags_added: tuple[str, ...] | None = None
+    """The keywords of the tags a tag change put on it."""
+    tags_removed: tuple[str, ...] | None = None
+    """The keywords of the tags a tag change took off it."""
     flag: str | None = None
     """A flag set on its own, as `\\Answered` after a reply."""
     removed: Removal | None = None
@@ -160,6 +164,8 @@ def message_item(
     seen: bool | None = None,
     flagged: bool | None = None,
     handled: bool | None = None,
+    tags_added: tuple[str, ...] | None = None,
+    tags_removed: tuple[str, ...] | None = None,
     removed: Removal | None = None,
 ) -> AuditItem:
     """The record of one message whose ENVELOPE (imapclient's) was fetched: enough to find it
@@ -187,6 +193,8 @@ def message_item(
         seen=seen,
         flagged=flagged,
         handled=handled,
+        tags_added=tags_added,
+        tags_removed=tags_removed,
         removed=removed,
         result=result,
     )

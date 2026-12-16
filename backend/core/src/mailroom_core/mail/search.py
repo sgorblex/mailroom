@@ -14,6 +14,7 @@ from mailroom_core.mail.pages import Page, PageFailure, Source, failed_accounts,
 from mailroom_core.mail.parsed import MAX_HEADER_BYTES, parsed_message
 from mailroom_core.mail.ref import MessageRef, check_fresh, parse_ref
 from mailroom_core.mail.selected import search_uids
+from mailroom_core.mail.tags import TagKey
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
@@ -63,6 +64,7 @@ type TermField = Literal[
     "unread",
     "flagged",
     "handled",
+    "tag",
     "has_attachment",
 ]
 
@@ -70,7 +72,8 @@ type TermField = Literal[
 @dataclass(frozen=True, slots=True)
 class SearchTerm:
     """One criterion of a `SearchCondition`, as `SearchQuery`'s field `field` holds it: a text
-    (contains), a day, or a boolean (`has_attachment` true only)."""
+    (contains), a day, or a boolean (`has_attachment` true only); `tag` holds the name of a tag
+    the message holds (`TagKey.by_name`)."""
 
     field: TermField
     value: str | date | bool
@@ -137,6 +140,8 @@ def _term_keys(term: SearchTerm, *, gmail: bool, negated: bool) -> list[object]:
         return ["FLAGGED" if value else "UNFLAGGED"]
     if field == "handled":
         return [HandledKey(bool(value))]
+    if field == "tag":
+        return [TagKey(str(value), by_name=True)]
     key = {"sender": "FROM", "to": "TO", "subject": "SUBJECT", "text": "TEXT"}.get(field)
     return [key or ("SINCE" if field == "since" else "BEFORE"), value]
 
@@ -179,6 +184,8 @@ class SearchQuery:
     flagged: bool | None = None
     handled: bool | None = None
     """Marked Handled, as each account keeps it, or not."""
+    tags: tuple[TagKey, ...] = ()
+    """Holding each of these tags (`held`) or not, as each account keeps them."""
     has_attachment: bool | None = None
     """True matches messages with an attachment: Gmail's own `has:attachment`, elsewhere an
     approximation (sent as multipart/mixed). False is ignored."""
@@ -224,6 +231,7 @@ class SearchQuery:
             out.append("FLAGGED" if self.flagged else "UNFLAGGED")
         if self.handled is not None:
             out.append(HandledKey(self.handled))
+        out.extend(self.tags)
         raw = self.gmail_query
         if self.has_attachment is True:
             if gmail:

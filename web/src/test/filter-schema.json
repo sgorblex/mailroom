@@ -502,6 +502,34 @@
             "args"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "enum": [
+                "has_tag",
+                "lacks_tag"
+              ]
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "tag": {
+                  "$ref": "#/$defs/tag_keyword"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "tag"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "args"
+          ],
+          "additionalProperties": false
         }
       ]
     },
@@ -649,6 +677,34 @@
             "args"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "enum": [
+                "add_tag",
+                "remove_tag"
+              ]
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "tag": {
+                  "$ref": "#/$defs/tag_keyword"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "tag"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "args"
+          ],
+          "additionalProperties": false
         }
       ]
     },
@@ -666,6 +722,11 @@
         "ANSWERED",
         "TO_SORT"
       ]
+    },
+    "tag_keyword": {
+      "description": "The keyword a tag of the user's is kept as (an IMAP atom); its name is the host's.",
+      "type": "string",
+      "pattern": "^[!#$&'+,\\-./0-9:;<=>?@A-Z\\[^_`a-z|}~]{1,64}$"
     }
   }
 }

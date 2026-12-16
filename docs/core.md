@@ -380,6 +380,22 @@ and clears it, creating a label not there yet; `unsupported`, before anything is
 keyword in a folder that keeps none or a label off Gmail. Where it is the star, `set_flags`
 refuses (`invalid_argument`) to set one and clear the other.
 
+**Tags** ([`requirements/tags.md`](requirements/tags.md)) are the host's list
+(`MailConnections(tags=…)`, none without it), each a `Tag`: the keyword it is kept as off Gmail
+and the label on Gmail, neither changing once made (`tag_keyword` makes the keyword from a name,
+`check_tag_name` checks one). A session asks once (`MailboxContext.tags`, by keyword in lower
+case), and a tag is named by its keyword throughout. Criteria hold one as a `TagKey`, written when
+sent as `KEYWORD`, `X-GM-LABELS` or their negation (a keyword that is none of the user's tags
+matches nothing on Gmail), or by the host's `name` for a search's `tag` term (`by_name`; a
+name that is none of them matches nothing); `SearchQuery.tags` and a `tag` term search them. Summaries, reads and
+fetched sources carry `tags`, the keywords held (Gmail's labels are fetched whenever the user has
+a tag). `set_tags` puts on and takes off 1 to `MAX_TAGS` tags (`store_tags`, creating a label not
+there yet, or taking over one Gmail has in another case), `unsupported` where a folder keeps no
+keywords off Gmail; a keyword that is none of the user's tags (`resolve_tag`) is set only off
+Gmail and when it is an atom that means nothing else, else `invalid_argument`. It notes `tags_added` /
+`tags_removed`, and reads each message's tags back with its flags; `BulkTag` does it for every
+message a search matches.
+
 `mark_folder_read` takes a folder with the UIDVALIDITY and UIDNEXT its listing gave (`Folder`),
 and in one read-write session refuses with `stale_reference` when the UIDVALIDITY changed, then
 sets `\Seen` (`store_flags`, 1,000 UIDs a STORE) on what `UID SEARCH UNSEEN UID 1:<uidnext-1>`
@@ -801,7 +817,10 @@ or loaded from their data form. Its tests are in `tests/filters`.
   Trash (`unsupported` without one), and `junk` the folder with the Junk role (likewise). Flag actions are `store_flags`: `star`, `mark_as_read` and
   the like, and `mark_handled` / `unmark_handled` for the Handled mark as the account keeps it when the filter
   runs (criteria `is_handled` / `is_not_handled`; clearing it is refused in its own label's
-  folder, which the messages would leave before the next action). What Handled replaced keeps its
+  folder, which the messages would leave before the next action). `add_tag` / `remove_tag` put on
+  and take off a tag by its keyword (`invalid_argument` on Gmail for one that is none of the
+  user's tags; removing it is refused in its own label's folder), and `has_tag` / `lacks_tag`
+  match one. What Handled replaced keeps its
   meaning: `mark_to_sort` / `unmark_to_sort` for the To sort keyword, `unsupported` where the
   folder keeps no keywords; the criteria `is_to_sort` / `is_not_to_sort` (and `has_flag` with
   `TO_SORT`) search `KEYWORD` / `UNKEYWORD $MailroomSort`, and every flag predicate ignores case.

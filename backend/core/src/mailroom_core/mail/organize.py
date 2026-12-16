@@ -30,6 +30,7 @@ from mailroom_core.mail.selected import (
     copy_uids,
     fetch_envelopes,
     fetched_handled,
+    fetched_tags,
     label_items,
     move_target,
     move_uids,
@@ -37,6 +38,7 @@ from mailroom_core.mail.selected import (
     special_folder_in,
     store_flags,
 )
+from mailroom_core.mail.tags import check_tags, resolve_tag, store_tags
 from mailroom_core.render import clean_header
 
 if TYPE_CHECKING:
@@ -47,6 +49,8 @@ if TYPE_CHECKING:
     from mailroom_core.mail.selected import Moved
 
 MAX_REFS: Final = 50
+MAX_TAGS: Final = 10
+"""Tags one change puts on or takes off at most."""
 _STORE_CHUNK: Final = 1000
 _SEEN: Final = "\\Seen"
 _FLAGGED: Final = "\\Flagged"
@@ -61,6 +65,8 @@ class FlagState:
     seen: bool | None
     flagged: bool | None
     handled: bool | None
+    tags: tuple[str, ...] | None = ()
+    """The keywords of the user's tags it holds; None when that read failed."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -257,7 +263,6 @@ def _flag_group(
     def run(context: MailboxContext) -> GroupResult:
         for ref in group.refs:
             check_fresh(ref, context.uid_validity)
-        client = context.client
         envelopes = _envelopes(context, group)
         uids = sorted(envelopes)
 
@@ -293,31 +298,129 @@ def _flag_group(
             raise mapped from None
         note_all("ok")
 
-        def ref_of(uid: int) -> str:
-            return format_ref(MessageRef(group.account, group.folder, context.uid_validity, uid))
+        return GroupResult(
+            group.account,
+            group.folder,
+            count=len(uids),
+            new_refs=(),
+            flags=_read_back(context, group, uids),
+        )
+
+    return connections.with_mailbox(group.account, group.folder, False, run)
+
+
+def set_tags(
+    connections: MailConnections,
+    refs: Sequence[str],
+    *,
+    add: Sequence[str] = (),
+    remove: Sequence[str] = (),
+) -> OrganizeResult:
+    """Puts the user's tags kept as the keywords of `add` on the messages and takes those of
+    `remove` off, as each account keeps them (`store_tags`); `unsupported` where the server
+    cannot keep tags. At least one and at most `MAX_TAGS` keywords, none in both
+    (`invalid_argument`); on Gmail one that is none of the user's tags is refused too. Refs stay
+    valid; each message's tags are read back."""
+    check_tag_change(add, remove)
+    groups = _groups(connections, refs)
+
+    def act(group: _Group, note: Note) -> GroupResult:
+        return _tag_group(connections, group, note, add=add, remove=remove)
+
+    return _each_group(groups, act)
+
+
+def check_tag_change(add: Sequence[str], remove: Sequence[str]) -> None:
+    """`invalid_argument` unless `add` and `remove` name 1 to `MAX_TAGS` keywords, none twice
+    nor in both (any case)."""
+    lowered = [keyword.lower() for keyword in (*add, *remove)]
+    if not 1 <= len(lowered) <= MAX_TAGS:
+        raise MailError("invalid_argument", f"Give between 1 and {MAX_TAGS} tags.")
+    if len(set(lowered)) < len(lowered):
+        raise MailError("invalid_argument", "Each tag is added or removed once.")
+
+
+def _tag_group(
+    connections: MailConnections,
+    group: _Group,
+    note: Note,
+    *,
+    add: Sequence[str],
+    remove: Sequence[str],
+) -> GroupResult:
+    """Puts and takes off the tags asked for on the group's messages in one session, notes each
+    one, and reads their flags and tags back."""
+
+    def run(context: MailboxContext) -> GroupResult:
+        for ref in group.refs:
+            check_fresh(ref, context.uid_validity)
+        envelopes = _envelopes(context, group)
+        uids = sorted(envelopes)
+
+        def note_all(result: AuditResult) -> None:
+            for uid in uids:
+                note(
+                    message_item(
+                        group.account,
+                        group.folder,
+                        uid,
+                        envelopes[uid],
+                        result,
+                        tags_added=tuple(add) or None,
+                        tags_removed=tuple(remove) or None,
+                    )
+                )
 
         try:
-            after = client.fetch(uids, ["FLAGS", *label_items(context)])
-            read_back = {
-                uid: {bytes(flag).lower() for flag in after[uid].get(b"FLAGS", ())}
-                for uid in uids
-                if uid in after
-            }
-            states = tuple(
+            check_tags(context)
+            adding = [resolve_tag(context, keyword) for keyword in add]
+            removing = [resolve_tag(context, keyword) for keyword in remove]
+            store_tags(context, uids, add=adding, remove=removing)
+        except Exception as error:
+            mapped = mail_error(error, group.account)
+            note_all(mapped.code)
+            raise mapped from None
+        note_all("ok")
+        return GroupResult(
+            group.account,
+            group.folder,
+            count=len(uids),
+            new_refs=(),
+            flags=_read_back(context, group, uids),
+        )
+
+    return connections.with_mailbox(group.account, group.folder, False, run)
+
+
+def _read_back(
+    context: MailboxContext, group: _Group, uids: Sequence[int]
+) -> tuple[FlagState, ...]:
+    """The flags, Handled and tags of `uids` after a change; each None when that read failed
+    (the change stands)."""
+
+    def ref_of(uid: int) -> str:
+        return format_ref(MessageRef(group.account, group.folder, context.uid_validity, uid))
+
+    try:
+        after = context.client.fetch(list(uids), ["FLAGS", *label_items(context)])
+        states = []
+        for uid in uids:
+            if uid not in after:
+                continue
+            flags = {bytes(flag).lower() for flag in after[uid].get(b"FLAGS", ())}
+            states.append(
                 FlagState(
                     ref_of(uid),
                     _SEEN.lower().encode() in flags,
                     _FLAGGED.lower().encode() in flags,
                     fetched_handled(context, after[uid]),
+                    fetched_tags(context, after[uid]),
                 )
-                for uid, flags in read_back.items()
             )
-        except Exception as error:
-            abandon_read_back(context, error)  # logged; the change stands
-            states = tuple(FlagState(ref_of(uid), None, None, None) for uid in uids)
-        return GroupResult(group.account, group.folder, count=len(uids), new_refs=(), flags=states)
-
-    return connections.with_mailbox(group.account, group.folder, False, run)
+        return tuple(states)
+    except Exception as error:
+        abandon_read_back(context, error)  # logged; the change stands
+        return tuple(FlagState(ref_of(uid), None, None, None, None) for uid in uids)
 
 
 def mark_folder_read(
