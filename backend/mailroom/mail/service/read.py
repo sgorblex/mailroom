@@ -23,6 +23,7 @@ from mailroom.accounts.service import require_subkey
 from mailroom.auth.users import time_zone_of
 from mailroom.errors import Refusal, mail_refusal
 from mailroom.mail import remote_senders
+from mailroom.mail import tags as user_tags
 from mailroom.mail.connections import PASSWORD_MISSING, PASSWORD_MISSING_TEXT, PasswordMissing
 from mailroom.mail.image_proxy import proxied_images
 from mailroom.mail.index import reads as index_reads
@@ -101,6 +102,7 @@ def folders(
     *,
     counts: bool = True,
     every: bool = False,
+    tags: bool = False,
     via: Via = "web",
 ) -> list[Folder]:
     """The account's selectable folders in mailroom-core's order (special-use first, then the rest
@@ -110,12 +112,19 @@ def folders(
     the counts of All Mail's rows carrying its label (``label_counts``), without UIDVALIDITY or
     UIDNEXT (a mark read reads them then), or STATUS's when those cannot be read; each other one
     STATUS's (one command per folder). ``every``: the ``\\Noselect`` ones too (a tree's parents,
-    without counts)."""
+    without counts). On Gmail the folders of the labels the user's tags are kept as are left out,
+    unless ``tags``."""
     accounts = _accounts(ctx, user_id)
     _usable(ctx, user_id, accounts, account_id)
     held = _index_counts(ctx, user_id, account_id) if counts else {}
 
     def read(connections: MailConnections) -> list[Folder]:
+        if not tags and connections.capabilities(account_id).gmail:
+            hidden = _tag_labels(ctx, user_id)
+            return [f for f in listed_counted(connections) if f.path.casefold() not in hidden]
+        return listed_counted(connections)
+
+    def listed_counted(connections: MailConnections) -> list[Folder]:
         if not held:
             return connections.folders(account_id, with_status=counts)
         gmail = connections.capabilities(account_id).gmail
@@ -133,6 +142,11 @@ def folders(
 
     listed = _call(ctx, user_id, accounts, "mail_folders", via, account_id, read)
     return listed if every else [folder for folder in listed if folder.selectable]
+
+
+def _tag_labels(ctx: AppContext, user_id: int) -> set[str]:
+    """The labels the user's tags are kept as on Gmail, folded; none when they cannot be read."""
+    return user_tags.gmail_labels(user_tags.read_tags(ctx, user_id) or ())
 
 
 def _counted(

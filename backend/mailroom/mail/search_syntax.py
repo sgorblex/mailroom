@@ -4,7 +4,8 @@ syntax*), with Gmail's operators: terms side by side all match, ``OR`` between t
 ``-`` before a term or a group negates it, parentheses group; as in Gmail, ``-`` binds tightest,
 then ``OR``, then terms side by side (``a b OR c`` is ``a`` and ``b OR c``). The terms ANDed at
 the top are a ``ParsedSearch``'s fields, as before the operators; its groups are
-``where``, mailroom-core's tree of criteria. Pure: it names an account as written (an id, ``*``
+``where``, mailroom-core's tree of criteria, and so are ``tag:`` terms, which a line may give
+several of. Pure: it names an account as written (an id, ``*``
 or a name), and ``named_accounts`` resolves that among the accounts the caller gives. The web
 client parses the same grammar in TypeScript; both are held to
 ``web/src/test/search-syntax-vectors.json``."""
@@ -69,7 +70,10 @@ _FIELD: Final = {
     "subject": "subject",
     "in": "folder",
     "account": "account",
+    "tag": "tag",
 }
+_GROUPED: Final = frozenset({"tag"})
+"""Fields a line may give more than once: their terms ANDed at the top go to ``where``."""
 _SCOPE: Final = frozenset({"folder", "account"})
 _DATES: Final = {"after": "since", "before": "before"}
 _IS: Final = {
@@ -453,7 +457,9 @@ def parse_search(query: str) -> ParsedSearch:
             groups.append(item)
             continue
         field, value = meanings[id(item)]
-        if field == "text":
+        if field in _GROUPED:
+            groups.append(item)
+        elif field == "text":
             if value:
                 text.append(str(value))
         else:

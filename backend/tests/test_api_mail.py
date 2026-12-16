@@ -2530,18 +2530,24 @@ def test_flags_change_read_back_and_repeat(mailbox: Mailbox) -> None:
             "new_refs": [],
             "destination_account": None,
             "junk": None,
-            "flags": [{"ref": ref, "seen": True, "flagged": False, "handled": False}],
+            "flags": [{"ref": ref, "seen": True, "flagged": False, "handled": False, "tags": []}],
             "error": None,
         }
         assert flags() == {"\\Seen"}
     [starred] = mailbox.organize("flag", refs=[ref], seen=False, flagged=True)
-    assert starred["flags"] == [{"ref": ref, "seen": False, "flagged": True, "handled": True}]
+    assert starred["flags"] == [
+        {"ref": ref, "seen": False, "flagged": True, "handled": True, "tags": []}
+    ]
     assert flags() == {"\\Flagged"}
     [unstarred] = mailbox.organize("flag", refs=[ref], flagged=False, seen=None)
-    assert unstarred["flags"] == [{"ref": ref, "seen": False, "flagged": False, "handled": False}]
+    assert unstarred["flags"] == [
+        {"ref": ref, "seen": False, "flagged": False, "handled": False, "tags": []}
+    ]
     assert mailbox.get(f"/messages/{ref}")["flags"]["flagged"] is False
     [marked] = mailbox.organize("flag", refs=[ref], handled=True)
-    assert marked["flags"] == [{"ref": ref, "seen": False, "flagged": True, "handled": True}]
+    assert marked["flags"] == [
+        {"ref": ref, "seen": False, "flagged": True, "handled": True, "tags": []}
+    ]
     assert flags() == {"\\Flagged"}
     assert mailbox.get(f"/messages/{ref}")["flags"]["handled"] is True
     [cleared] = mailbox.organize("flag", refs=[ref], handled=False)

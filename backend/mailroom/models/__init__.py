@@ -30,6 +30,7 @@ from mailroom.models.signatures import IdentitySignature
 from mailroom.models.snoozes import Snooze
 from mailroom.models.sso import BlockedSignIn, ExternalIdentity, Intent, SsoLoginState
 from mailroom.models.suggestions import FilterSuggestion, SuggestionDismissal, TriageSignal
+from mailroom.models.tags import Tag
 from mailroom.models.user import User, UserSession
 from mailroom.models.vacation import Vacation, VacationReplied
 from mailroom.models.views import SavedView
@@ -71,6 +72,7 @@ __all__ = [
     "Snooze",
     "SsoLoginState",
     "SuggestionDismissal",
+    "Tag",
     "TransferLedger",
     "TriageSignal",
     "User",

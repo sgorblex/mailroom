@@ -25,6 +25,7 @@ from mailroom.api.routes.mail.read import (
 from mailroom.auth.users import BuiltInView
 from mailroom.database import release_connection
 from mailroom.mail import filter_lines, quick_views, saved_views, service
+from mailroom.mail.tags import tags_of
 from mailroom.models import SavedView
 from mailroom_core.config import MAX_SAFE_INTEGER
 from mailroom_core.mail import SearchQuery
@@ -247,6 +248,7 @@ def view_messages(
             order="oldest" if oldest else "newest",
             not_indexed=[],
         )
+    tags = tags_of(db, user.id)
     release_connection(db)
     read = service.view_messages(
         ctx,
@@ -262,7 +264,7 @@ def view_messages(
         subfolders=isinstance(view, SavedView) and view.subfolders,
         via=ctx.origin.via,
     )
-    page = MessagePage.of(read.page, service.scheduled_marks(ctx, user.id))
+    page = MessagePage.of(read.page, service.scheduled_marks(ctx, user.id), tags)
     return ViewPage(
         messages=page.messages,
         next_cursor=page.next_cursor,

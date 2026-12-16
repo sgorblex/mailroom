@@ -81,6 +81,7 @@ from mailroom.mail.service.organize import (
     junk,
     move,
     move_to_account,
+    tag,
     trash,
 )
 from mailroom.mail.service.read import (
@@ -286,6 +287,7 @@ __all__ = [
     "send_test",
     "snooze",
     "suggest_addresses",
+    "tag",
     "thread",
     "thread_key",
     "trash",

@@ -343,6 +343,11 @@ A rule set's `handled` marker, the criteria `is_handled` / `is_not_handled` and 
 `is_starred`, `star`… stay the star. A run cannot clear Handled in the folder of the label it is
 kept as (it fails `invalid_argument` before acting).
 
+**Tags.** The criteria `has_tag` / `lacks_tag` and the actions `add_tag` / `remove_tag` name one
+of the user's [tags](tags.md) by its keyword (`{"tag": "next_trip"}`), which the editor shows by
+name: a keyword off Gmail, the tag's label on Gmail, `unsupported` on a server that keeps neither.
+A tag a filter names cannot be deleted (`tag_in_use`).
+
 **Handled replaced To sort** (the keyword `$MailroomSort`), and no rule set acts on different mail
 for it. An account whose rule sets (its own or, whichever *Run filters* says, those for all
 accounts) used the `to_sort` marker or had a filter with one of the To sort criteria or actions

@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Final, cast
 from mailroom.audit import WEB, AuditTrail, Origin
 from mailroom.errors import Refusal, mail_refusal
 from mailroom.filters import changes
+from mailroom.mail import tags as user_tags
 from mailroom.mail.index import reads as index_reads
 from mailroom.mail.index import writes as index_writes
 from mailroom.mail.service._shared import (
@@ -343,6 +344,39 @@ def flag(
         refs,
         lambda connections, _, acting: core.set_flags(
             connections, acting, seen=seen, flagged=flagged, handled=handled
+        ),
+    )
+
+
+def tag(
+    ctx: AppContext,
+    user_id: int,
+    refs: Sequence[str],
+    *,
+    add: Sequence[int] = (),
+    remove: Sequence[int] = (),
+    origin: Origin = WEB,
+) -> OrganizeResult:
+    """Puts the user's tags ``add`` (ids) on the messages and takes ``remove`` off, as each
+    account keeps them (``core.set_tags``), and reads each message's flags and tags back; the
+    refs stay valid. A tag that is not the user's is ``tag_not_found``, before anything
+    connects; tagging is ``unsupported`` where the account's server cannot keep tags."""
+    with ctx.session_maker() as db:
+        adding = user_tags.keywords_of(db, user_id, add)
+        removing = user_tags.keywords_of(db, user_id, remove)
+    try:
+        core.check_tag_change(adding, removing)
+    except MailError as error:
+        raise mail_refusal(error.code, error.message) from None
+    return _organize(
+        ctx,
+        user_id,
+        "mail_tagged",
+        "tag",
+        origin,
+        refs,
+        lambda connections, _, acting: core.set_tags(
+            connections, acting, add=adding, remove=removing
         ),
     )
 

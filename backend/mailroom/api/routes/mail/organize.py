@@ -12,9 +12,13 @@ from mailroom.api.routes.mail._shared import BatchRef, mail_router
 from mailroom.api.token_access import open_to_tokens
 from mailroom.errors import mail_refusal
 from mailroom.mail import service
+from mailroom.mail.tags import ids_of, read_tags
 from mailroom_core.config import MAX_SAFE_INTEGER
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from mailroom.models import Tag
     from mailroom_core.mail import FlagState, GroupResult, OrganizeResult
 
 
@@ -70,10 +74,19 @@ class MessageFlags(BaseModel):
     seen: bool | None
     flagged: bool | None
     handled: bool | None
+    tags: list[int] | None
+    """The ids of the user's tags it holds, in their order; None when they could not be read."""
 
     @classmethod
-    def of(cls, state: FlagState) -> MessageFlags:
-        return cls(ref=state.ref, seen=state.seen, flagged=state.flagged, handled=state.handled)
+    def of(cls, state: FlagState, tags: Sequence[Tag] | None) -> MessageFlags:
+        held = None if state.tags is None or tags is None else ids_of(tags, state.tags)
+        return cls(
+            ref=state.ref,
+            seen=state.seen,
+            flagged=state.flagged,
+            handled=state.handled,
+            tags=held,
+        )
 
 
 class GroupError(BaseModel):
@@ -94,7 +107,7 @@ class GroupOutcome(BaseModel):
     error: GroupError | None
 
     @classmethod
-    def of(cls, group: GroupResult) -> GroupOutcome:
+    def of(cls, group: GroupResult, tags: Sequence[Tag] | None = None) -> GroupOutcome:
         error = group.error
         return cls(
             account=group.account,
@@ -104,7 +117,7 @@ class GroupOutcome(BaseModel):
             new_refs=None if group.new_refs is None else list(group.new_refs),
             destination_account=group.destination_account,
             junk=group.junk,
-            flags=[MessageFlags.of(state) for state in group.flags],
+            flags=[MessageFlags.of(state, tags) for state in group.flags],
             error=None if error is None else GroupError(code=error.code, message=error.message),
         )
 
@@ -113,15 +126,18 @@ class OrganizeAnswer(BaseModel):
     results: list[GroupOutcome]
 
 
-def organize_answer(result: OrganizeResult, *, copies_answer: bool = False) -> OrganizeAnswer:
+def organize_answer(
+    result: OrganizeResult, *, copies_answer: bool = False, tags: Sequence[Tag] | None = None
+) -> OrganizeAnswer:
     """The groups' results, when one succeeded at least; else the first failure's refusal.
     ``copies_answer``: a failed group that made copies (``new_refs``) is answered too, so the
-    client learns its messages are now in both places."""
+    client learns its messages are now in both places. ``tags``: the user's, which the flags
+    read back name by id."""
     copied = copies_answer and any(group.new_refs for group in result.groups)
     if result.succeeded == 0 and not copied:
         error = next(group.error for group in result.groups if group.error is not None)
         raise mail_refusal(error.code, error.message)
-    return OrganizeAnswer(results=[GroupOutcome.of(group) for group in result.groups])
+    return OrganizeAnswer(results=[GroupOutcome.of(group, tags) for group in result.groups])
 
 
 @mail_router.post("/messages/move")
@@ -216,5 +232,6 @@ def flag(request: FlagRequest, ctx: Context, user: CurrentUser) -> OrganizeAnswe
             flagged=request.flagged,
             handled=request.handled,
             origin=ctx.origin,
-        )
+        ),
+        tags=read_tags(ctx, user.id),
     )

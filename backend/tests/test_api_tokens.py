@@ -365,6 +365,8 @@ OPEN: dict[tuple[str, str], str] = {
     ("POST", "/mail/messages/junk"): "mail_organize",
     ("POST", "/mail/messages/trash"): "mail_organize",
     ("POST", "/mail/messages/flag"): "mail_organize",
+    ("POST", "/mail/messages/tag"): "mail_organize",
+    ("GET", "/mail/tags"): "mail_organize|mail_read",
     ("POST", "/mail/messages/count"): "mail_organize",
     ("POST", "/mail/messages/bulk"): "mail_organize",
     ("POST", "/mail/messages/{ref}/snooze"): "mail_organize",

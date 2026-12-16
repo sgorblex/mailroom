@@ -23,8 +23,11 @@ export const MAX_DEPTH = 8
 /** Terms and operators of a line's groups, at most; as the backend's `MAX_NODES`. */
 export const MAX_NODES = 50
 
-/** A criterion a term of a group can set: every field but the scope's. */
-export type CriterionField = Exclude<SearchField, 'folder' | 'account' | 'where'>
+/** A criterion a term of a group can set: every field but the scope's, and `tag`, which is always one of the groups (a line may give several). */
+export type CriterionField = Exclude<SearchField, 'folder' | 'account' | 'where'> | 'tag'
+
+/** What a term can set: a field, or a tag, which goes to the groups. */
+export type TermField = SearchField | 'tag'
 
 /** A tree of criteria, as the backend's `condition_json` writes it: a term (`{ from: 'ada' }`), or AND, OR, NOT of trees. */
 export type SearchNode = { and: SearchNode[] } | { or: SearchNode[] } | { not: SearchNode } | Partial<Record<CriterionField, string | boolean>>
@@ -67,7 +70,7 @@ export type ParseResult = { ok: true; parsed: ParsedSearch } | { ok: false; code
 const SPACE = new Set([' ', '\t', '\n', '\r', '\f', '\v'])
 const KEY = /([A-Za-z_]+):/y
 const DATE = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/
-const FIELD = { from: 'from', to: 'to', subject: 'subject', in: 'folder', account: 'account' } as const
+const FIELD = { from: 'from', to: 'to', subject: 'subject', in: 'folder', account: 'account', tag: 'tag' } as const
 const DATES = { after: 'since', before: 'before' } as const
 const FLAGS = {
   is: {
@@ -276,7 +279,7 @@ function realDate(text: string): boolean {
   return year >= 1 && days !== undefined && day >= 1 && day <= days
 }
 
-type Meaning = { field: SearchField; value: string | boolean } | { code: Exclude<SyntaxCode, 'conflict' | 'unterminated_quote'> }
+type Meaning = { field: TermField; value: string | boolean } | { code: Exclude<SyntaxCode, 'conflict' | 'unterminated_quote'> }
 
 /** What one term sets, or why it cannot. */
 function meaning(term: Term): Meaning {
@@ -302,13 +305,13 @@ function meaning(term: Term): Meaning {
 }
 
 /** The criterion a term sets: `null` for one that sets none (`is:starred`, `from:`). */
-export function termField(term: Term): SearchField | null {
+export function termField(term: Term): TermField | null {
   const read = meaning(term)
   return 'field' in read ? read.field : null
 }
 
 /** The criteria a term's key names: the one it sets, else, for a term at fault, every one its key can set. */
-function keyFields(term: Term): SearchField[] {
+function keyFields(term: Term): TermField[] {
   const field = termField(term)
   const { key } = term
   if (field !== null || key === null) {
@@ -347,7 +350,7 @@ function reading(line: string): Read {
   }
 }
 
-const isCriterion = (field: SearchField): field is CriterionField => field !== 'folder' && field !== 'account' && field !== 'where'
+const isCriterion = (field: TermField): field is CriterionField => field !== 'folder' && field !== 'account' && field !== 'where'
 
 /** A group as a tree, as the backend's `_condition`: an AND's words joined by one space into one text term; `null` for one that asks nothing. */
 function condition(part: Part): SearchNode | null {
@@ -472,6 +475,10 @@ export function parseSearch(line: string): ParseResult {
     if ('code' in meant) {
       continue
     }
+    if (meant.field === 'tag') {
+      groups.push(part)
+      continue
+    }
     if (meant.field === 'text') {
       if (meant.value !== '') {
         words.push(String(meant.value))
@@ -512,7 +519,7 @@ export function parseSearch(line: string): ParseResult {
   return { ok: true, parsed: parsed }
 }
 
-/** What `line` asks for read leniently, as a form shows it: the terms ANDed at the top, one at fault skipped, the last of two winning. */
+/** What `line` asks for read leniently, as a form shows it: the terms ANDed at the top, one at fault skipped, the last of two winning; `tag:` terms, which are groups, left out. */
 export function readLeniently(line: string): ParsedSearch {
   const parsed: Record<string, string | boolean> = {}
   const words: string[] = []
@@ -525,7 +532,7 @@ export function readLeniently(line: string): ParsedSearch {
       if (meant.value !== '') {
         words.push(String(meant.value))
       }
-    } else {
+    } else if (meant.field !== 'tag') {
       parsed[meant.field] = meant.value
     }
   }
@@ -567,7 +574,7 @@ function quoted(text: string): string {
   return bare === '' || /[\s:()]/.test(bare) || bare === 'OR' || bare.startsWith('-') ? `"${bare}"` : bare
 }
 
-const KEY_OF: Partial<Record<SearchField, string>> = {
+const KEY_OF: Partial<Record<TermField, string>> = {
   from: 'from',
   to: 'to',
   subject: 'subject',
@@ -575,10 +582,11 @@ const KEY_OF: Partial<Record<SearchField, string>> = {
   account: 'account',
   since: 'after',
   before: 'before',
+  tag: 'tag',
 }
 
 /** The term that sets `field` to `value`; `null` for no term (an empty value, a flag not set). */
-export function termFor(field: Exclude<SearchField, 'where'>, value: string | boolean | undefined): string | null {
+export function termFor(field: Exclude<TermField, 'where'>, value: string | boolean | undefined): string | null {
   if (value === undefined || value === '' || value === false) {
     return field === 'unread' && value === false ? 'is:read' : null
   }

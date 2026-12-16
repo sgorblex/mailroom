@@ -249,6 +249,10 @@ and may try to run script, track the reader, phish, or — through the MCP — i
   they go with it, a place with its view, folder or account. Revision `202612111100` made the
   default filters kept before (`app.default_filter`) into quick views, each the default of the
   folders and views that had it.
+- **Tags** (`app.tag`, revision `202612161200`, [`tags.md`](tags.md)): per user, each tag's
+  name, colour, order and the keyword and Gmail label it is kept as, kept plain and never logged
+  but by id; read only scoped to their user, they go with it. The mail keeps a deleted tag's
+  keyword or label.
 - **Signatures** (`app.identity_signature`, [`mail-client.md`](mail-client.md#signatures)): per
   user, account and identity address, the name, HTML (sanitised) and text of each the user wrote,
   kept plain and never logged; they go with their account and their user.
@@ -1012,10 +1016,10 @@ What it does and the routes: [`mail-client.md`](mail-client.md). How:
   account's match count on a refused bulk call, the rule sets and filters a rename changed) with
   who acted (`user` on the web, `agent` with the MCP `client_id` and `grant_id` or the personal API token's `token_id`, or `filter`, a
   real run, with its `rule_set_id` and `run_id`), the action (`move`, `move_to_account`,
-  `archive`, `junk`, `trash`, `flag`, `draft_save`, `draft_remove`, `send`,
+  `archive`, `junk`, `trash`, `flag`, `tag`, `draft_save`, `draft_remove`, `send`,
   `send_cancel` and `send_reschedule` (an agent's cancel or move of a held send: the draft's folder
   and UID), `folder_create`,
-  `folder_rename`, `folder_delete`, `mark_folder_read`, `bulk_flag`, `bulk_move`, `bulk_trash`,
+  `folder_rename`, `folder_delete`, `mark_folder_read`, `bulk_flag`, `bulk_tag`, `bulk_move`, `bulk_trash`,
   `unsubscribe` (the list's id, the URL's host and the status it answered, never the URL),
   `mute` and `unmute` (the `muted_thread_id`; a mute's folder and UID), `snooze` (the move into
   Snoozed) and `wake` (marked unread and the move back, or `not_found` with the `snooze_id` for a

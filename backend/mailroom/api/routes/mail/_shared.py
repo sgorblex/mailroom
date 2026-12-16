@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from starlette.datastructures import MutableHeaders
 
 from mailroom.errors import Refusal
-from mailroom.mail import filter_lines, quick_views, saved_views, service
+from mailroom.mail import filter_lines, quick_views, saved_views, service, tags
 from mailroom.mail.search_syntax import ParsedSearch, SearchSyntaxError, combined, parse_search
 from mailroom_core.config import MAX_SAFE_INTEGER
 from mailroom_core.mail import SearchQuery, Source
@@ -175,13 +175,16 @@ class MatchRequest(BaseModel):
         return parsed.query(given.gmail_query)
 
     def filtered_query(self, db: Session, user_id: int) -> SearchQuery:
-        """``query()``, with the filter of ``quick_view``."""
+        """``query()``, with the filter of ``quick_view``; ``unknown_tag`` when ``query`` names
+        a tag the user has not (a quick view's filter may: that term matches nothing)."""
+        asked = self.query()
+        tags.check_named(db, user_id, asked)
         chosen = quick_views.asked(db, user_id, self.quick_view)
         if chosen is None:
-            return self.query()
+            return asked
         if "quick_view_query" in self.model_fields_set and self.quick_view_query != chosen.query:
             raise Refusal("conflict", "quick_view_changed", _QUICK_VIEW_CHANGED)
-        return filter_lines.applied(self.query(), chosen.query)
+        return filter_lines.applied(asked, chosen.query)
 
 
 _QUICK_VIEW_CHANGED: Final = "The quick view's filter was changed: read the list again."
