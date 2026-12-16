@@ -24,7 +24,7 @@ import { FolderSearch } from './folder-search.tsx'
 import { systemContainers } from './folder-tree.ts'
 import { MAIL_NS } from './i18n.ts'
 import { useUGoesBack } from './reading-pane.ts'
-import { inOrder, selectionActionIds } from './selection-order.ts'
+import { inOrder, quickActionIds } from './quick-action-order.ts'
 import { folderName, mailCodeMessage, mailErrorMessage } from './messages.ts'
 import { useTriageActions, type TriageActions } from './triage-actions.ts'
 import { failureKey, isSameFolder, loadedFolders, useTriage, type Action, type Destination, type Outcome } from './triage-context.ts'
@@ -37,8 +37,8 @@ const ALERT_ID = 'triage-outcome-alert'
 
 /**
  * In select mode, its way out (as Escape), how many are selected and the actions on the selection
- * in the user's order (`appearance.selection_actions`; the open message has its own,
- * `MessageActions`), with what the last action did when it did not
+ * in the user's order of the quick actions (`appearance.quick_actions`, which the open message's
+ * bar, `MessageActions`, follows too), with what the last action did when it did not
  * go through in full (shown here, announced by `OutcomeAnnouncer`; one that did is the toast's).
  * Each button names its keyboard shortcut. On a phone, where an icon says too little and a title
  * never shows, a labelled More button opens every action by name in the bottom-sheet menu, and the
@@ -65,8 +65,8 @@ export function Toolbar({ className }: { className?: string }): ReactElement | n
   const [fromMenu, setFromMenu] = useState(false)
   const count =
     actions.matching !== null ? t('matching.selected', { count: actions.matching }) : t('triage.selected', { count: triage.selection.size })
-  const { selection_actions } = useAppearance().appearance
-  const order = useMemo(() => selectionActionIds(selection_actions), [selection_actions])
+  const { quick_actions } = useAppearance().appearance
+  const order = useMemo(() => quickActionIds(quick_actions), [quick_actions])
   const lastFirst = useMemo(() => [...order].reverse(), [order])
   const listed = selecting
     ? inOrder(listedActions('triage', { actions, message: null, account: null, compose, openPicker: () => undefined }), order)
@@ -203,8 +203,9 @@ export function Toolbar({ className }: { className?: string }): ReactElement | n
 }
 
 /**
- * `listed`, the registry's triage actions for `context`, as icon buttons naming their shortcuts where
+ * `listed`, the registry's quick actions for `context`, as icon buttons naming their shortcuts where
  * `shortcuts` (the keys act on these buttons' targets); a picker's button says whether it is open.
+ * While `busy`, the triage ones wait.
  * Each button carries its action's id (`data-action`); those in `overflow` are hidden, kept in
  * place for their width and their focus.
  */
@@ -243,7 +244,7 @@ export function TriageButtons({
             hidden={overflow?.has(action.id) === true}
             label={t(action.label(context))}
             shortcut={triageShortcut(action, shortcuts, uGoesBack)}
-            disabled={busy}
+            disabled={busy && action.group === 'triage'}
             unavailable={reason === null ? undefined : t(reason)}
             expanded={action.picker === 'move' ? picker : action.picker === 'account' ? accountPicker : undefined}
             onClick={() => {

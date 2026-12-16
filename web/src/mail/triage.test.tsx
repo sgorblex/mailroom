@@ -272,7 +272,7 @@ describe('triage', () => {
         index_max_age_days: null,
         conversations: true,
         undo_send_seconds: 10,
-        appearance: { ...DEFAULT_APPEARANCE, selection_actions: ['handled', 'move', 'archive'] },
+        appearance: { ...DEFAULT_APPEARANCE, quick_actions: ['handled', 'move', 'archive'] },
       },
     })
 
@@ -1474,7 +1474,7 @@ function renderAt(path: string): ReturnType<typeof renderMailApp> {
 }
 
 describe("the open message's action bar", () => {
-  it('has the replies, the triage actions and a More menu of the rest, all from the registry', async () => {
+  it('has the replies, the quick actions in their order and a More menu of the rest, all from the registry', async () => {
     stubMailApi(state())
     renderMailApp(`/mail?message=${String(second?.ref)}`)
 
@@ -1485,18 +1485,19 @@ describe("the open message's action bar", () => {
       'Forward',
       'Archive',
       'Move to Trash',
+      'Star',
+      'Mark as unread',
       'Move to…',
       'Move to another account…',
-      'Star',
       'Mark Handled',
-      'Mark as unread',
+      'Snooze',
       'More actions',
     ])
     expect(within(bar).getByRole('button', { name: 'Archive' })).toHaveAttribute('title', 'Archive (e)')
     const more = within(bar).getByRole('button', { name: 'More actions' })
     await userEvent.click(more)
     const menu = screen.getByRole('menu', { name: 'More actions' })
-    expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Print', 'Download .eml', 'Snooze'])
+    expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Print', 'Download .eml'])
     await userEvent.keyboard('{Escape}')
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
     expect(more).toHaveFocus()
@@ -1548,7 +1549,7 @@ describe("the open message's action bar", () => {
 
   it('keeps to one row, the actions that do not fit going to the top of the More menu', async () => {
     // jsdom lays nothing out: every button 40 px wide, the bar `room` wide, its observer fired by hand.
-    let room = 400
+    let room = 360
     const fits: (() => void)[] = []
     vi.stubGlobal(
       'ResizeObserver',
@@ -1574,7 +1575,8 @@ describe("the open message's action bar", () => {
       renderMailApp(`/mail?message=${String(second?.ref)}`)
 
       const bar = await actions()
-      // Twelve buttons, the separator counted as one, are 480 px: Handled and Move to… go first.
+      // Thirteen buttons, the separator counted as one, are 520 px: the quick actions after the
+      // first four go first, last first.
       await waitFor(() => {
         expect(within(bar).getAllByRole('button').map((button) => button.getAttribute('aria-label') ?? button.textContent)).toEqual([
           'Reply',
@@ -1582,7 +1584,6 @@ describe("the open message's action bar", () => {
           'Forward',
           'Archive',
           'Move to Trash',
-          'Move to another account…',
           'Star',
           'Mark as unread',
           'More actions',
@@ -1592,15 +1593,16 @@ describe("the open message's action bar", () => {
       await userEvent.click(more)
       const menu = screen.getByRole('menu', { name: 'More actions' })
       const items = within(menu).getAllByRole('menuitem')
-      expect(items.map((item) => item.textContent)).toEqual(['Move to…v', 'Mark Handledt', 'Print', 'Download .eml', 'Snooze'])
-      // Nothing is selected: the keys act on the open message, and the moved items name theirs.
-      expect(items.map((item) => item.getAttribute('aria-keyshortcuts'))).toEqual([
-        'v',
-        't',
-        null,
-        null,
-        null,
+      expect(items.map((item) => item.textContent)).toEqual([
+        'Move to…v',
+        'Move to another account…',
+        'Mark Handledt',
+        'Snooze',
+        'Print',
+        'Download .eml',
       ])
+      // Nothing is selected: the keys act on the open message, and the moved items name theirs.
+      expect(items.map((item) => item.getAttribute('aria-keyshortcuts'))).toEqual(['v', null, 't', null, null, null])
       // Chosen there, the move picker opens on the open message, and gives focus back to More.
       await userEvent.click(within(menu).getByRole('menuitem', { name: /Move to…/ }))
       const picker = await screen.findByRole('dialog', { name: 'Move to' })

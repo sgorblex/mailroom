@@ -327,17 +327,18 @@ describe('Mail on a phone', () => {
       await waitFor(() => {
         expect(within(bar).getAllByRole('button').map((button) => button.getAttribute('aria-label') ?? button.textContent)).toEqual([
           'Reply',
-          'Forward',
           'Move to Trash',
           'Star',
           'Mark as unread',
+          'Move to…',
           'More actions',
         ])
       })
       await userEvent.click(within(bar).getByRole('button', { name: 'More actions' }))
       const menu = within(screen.getByRole('dialog', { name: 'More actions' })).getByRole('menu')
-      expect(within(menu).getByRole('menuitem', { name: /Reply all/ })).toBeInTheDocument()
-      expect(within(menu).getByRole('menuitem', { name: /Mark Handled/ })).toBeInTheDocument()
+      for (const name of [/Reply all/, /Forward/, /Mark Handled/]) {
+        expect(within(menu).getByRole('menuitem', { name })).toBeInTheDocument()
+      }
     } finally {
       offsetWidth.mockRestore()
       clientWidth.mockRestore()

@@ -46,7 +46,7 @@ RowAction = Literal[
     "mute",
 ]
 
-SelectionAction = Literal[
+QuickAction = Literal[
     "archive",
     "trash",
     "star",
@@ -55,7 +55,11 @@ SelectionAction = Literal[
     "move_to_account",
     "report_spam",
     "handled",
+    "snooze",
+    "mute",
 ]
+"""The actions on messages the open message's bar, the selection's bar and a row's buttons show,
+in one order; each shows those it can do."""
 
 
 def _each_once[A: str](actions: list[A]) -> list[A]:
@@ -67,7 +71,7 @@ def _each_once[A: str](actions: list[A]) -> list[A]:
 
 RowActions = Annotated[list[RowAction], Field(max_length=3), AfterValidator(_each_once)]
 TouchRowActions = Annotated[list[RowAction], Field(max_length=2), AfterValidator(_each_once)]
-SelectionActions = Annotated[list[SelectionAction], AfterValidator(_each_once)]
+QuickActions = Annotated[list[QuickAction], AfterValidator(_each_once)]
 
 
 class Appearance(BaseModel):
@@ -89,8 +93,8 @@ class Appearance(BaseModel):
     """The actions a message list row shows; none when empty."""
     touch_row_actions: TouchRowActions = ["handled"]
     """The actions always on show at a message list row's end on a touch screen; none when empty."""
-    selection_actions: SelectionActions = list(get_args(SelectionAction))
-    """The order of the actions on selected messages; one left out comes after those named."""
+    quick_actions: QuickActions = list(get_args(QuickAction))
+    """The order of the quick actions; one left out comes after those named."""
     single_key_shortcuts: StrictBool = True
     """Whether the web's shortcuts of one character alone work (WCAG 2.1.4)."""
 
@@ -110,7 +114,7 @@ class AppearanceChange(BaseModel):
     swipe_right: SwipeAction | None = None
     row_actions: RowActions | None = None
     touch_row_actions: TouchRowActions | None = None
-    selection_actions: SelectionActions | None = None
+    quick_actions: QuickActions | None = None
     single_key_shortcuts: StrictBool | None = None
 
     @model_validator(mode="after")

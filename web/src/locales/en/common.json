@@ -621,9 +621,9 @@
     "swipeTouch": "What swiping a message row sideways does, on a touch screen. A mouse drags the row to a folder instead.",
     "rowActions": "Row actions with a mouse",
     "rowActionsIntro": "The actions a message row shows over its end when you hover or focus it, up to {{max}}. On a touch screen they show where a swipe is set to “Show the row actions”. The row’s context menu always has every action. Where an account keeps Handled as the star, Star and Handled go on and off together.",
-    "selectionActions": "Order of the actions on selected messages",
-    "selectionActionsIntro": "The actions on the bar shown while you select messages, in this order. On a phone, those that fit stay as icons, from the first; the others are under More.",
-    "selectionActionNames": {
+    "quickActions": "Quick actions",
+    "quickActionsIntro": "The actions on an open message, on selected messages and on a message row, in this order. An open message has Reply, Reply all and Forward first; where they do not all fit, those that fit stay as icons, from the first, and the others are under More. A row shows only the actions chosen below, Reply and Forward first.",
+    "quickActionNames": {
       "archive": "Archive",
       "trash": "Move to Trash",
       "star": "Star or unstar",
@@ -631,7 +631,9 @@
       "move": "Move to…",
       "move_to_account": "Move to another account…",
       "report_spam": "Report spam",
-      "handled": "Mark Handled or clear the mark"
+      "handled": "Mark Handled or clear the mark",
+      "snooze": "Snooze",
+      "mute": "Mute or unmute the conversation"
     },
     "moveUp": "Move up: {{action}}",
     "moveDown": "Move down: {{action}}",

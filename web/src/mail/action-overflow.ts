@@ -1,26 +1,17 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 
+/** How many of its first quick actions the message's action bar keeps over Reply all and Forward. */
+export const KEPT_QUICK_ACTIONS = 4
+
 /**
  * The order the message's action bar gives its actions up to its More menu when they do not fit
- * on one row, first first: Handled, Report spam, the move pickers, then Reply all and Forward; Mark
- * read or unread, Star, Trash and Archive only after them, on a bar too narrow even for those.
- * Reply and the More button itself always stay.
+ * on one row, first first, for its `quick` actions in the user's order: those after the first
+ * `KEPT_QUICK_ACTIONS`, last first, then Reply all and Forward, then the first ones, last first, on
+ * a bar too narrow even for those. Reply and the More button itself always stay.
  */
-export const OVERFLOW_ORDER: readonly string[] = [
-  'handled',
-  'unmarkHandled',
-  'reportSpam',
-  'move',
-  'moveToAccount',
-  'replyAll',
-  'forward',
-  'markRead',
-  'markUnread',
-  'star',
-  'unstar',
-  'trash',
-  'archive',
-]
+export function messageOverflowOrder(quick: readonly string[]): string[] {
+  return [...quick.slice(KEPT_QUICK_ACTIONS).reverse(), 'replyAll', 'forward', ...quick.slice(0, KEPT_QUICK_ACTIONS).reverse()]
+}
 
 /** One thing on the bar, in its order: an action's button (by its id) or a fixed part (anything else). */
 export interface BarItem {
@@ -36,7 +27,7 @@ export function overflowingActions(
   items: readonly BarItem[],
   room: number,
   gap: number,
-  order: readonly string[] = OVERFLOW_ORDER,
+  order: readonly string[],
 ): Set<string> {
   const out = new Set<string>()
   const width = (shown: readonly BarItem[]): number =>
@@ -71,7 +62,7 @@ export function useOverflow(
   row: RefObject<HTMLElement | null>,
   listed: string,
   docked: boolean,
-  order: readonly string[] = OVERFLOW_ORDER,
+  order: readonly string[],
 ): ReadonlySet<string> {
   const [overflow, setOverflow] = useState<ReadonlySet<string>>(NONE)
   const [measuredDocked, setMeasuredDocked] = useState(docked)

@@ -405,8 +405,9 @@ export function mailAction(id: string): MailAction {
 }
 
 /**
- * A triage action of the registry's as an item of a More menu, by name, with its icon; greyed out
- * with the reason where it cannot be done here. Chosen while an action runs (`busy`), it does nothing.
+ * A quick action of the registry's as an item of a More menu, by name, with its icon; greyed out
+ * with the reason where it cannot be done here. A triage one chosen while an action runs (`busy`)
+ * does nothing.
  */
 export function triageMenuItem(
   t: TFunction,
@@ -422,7 +423,7 @@ export function triageMenuItem(
     shortcut: reason === null ? triageShortcut(action, shortcuts, uGoesBack) : undefined,
     disabledReason: reason === null ? null : t(reason),
     onSelect: () => {
-      if (!busy()) {
+      if (action.group !== 'triage' || !busy()) {
         action.run(context)
       }
     },

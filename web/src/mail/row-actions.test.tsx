@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { appearanceSchema, DEFAULT_APPEARANCE, type RowAction, type UserJson, withRowAction } from '@/api/auth.ts'
+import { appearanceSchema, DEFAULT_APPEARANCE, QUICK_ACTIONS, rowActionOrder, type RowAction, type UserJson, withRowAction } from '@/api/auth.ts'
 import { bodiesTo, type FakeMailState, HOME, messageItem, stubMailApi, WORK } from '@/test/fake-mail-api.ts'
 import { renderMailApp } from '@/test/mail-app.tsx'
 
@@ -65,6 +65,13 @@ describe('row_actions as read', () => {
     expect(read(['star', 'read', 'trash', 'move'])).toEqual(['star', 'handled'])
     expect(withRowAction(['trash'], 'read', true)).toEqual(['read', 'trash'])
     expect(withRowAction(['read', 'trash'], 'read', false)).toEqual(['trash'])
+    // Shown Reply and Forward first, then in the quick actions' order.
+    expect(rowActionOrder(['star', 'forward', 'trash', 'reply'], ['trash', ...QUICK_ACTIONS.filter((each) => each !== 'trash')])).toEqual([
+      'reply',
+      'forward',
+      'trash',
+      'star',
+    ])
   })
 })
 
@@ -74,7 +81,7 @@ describe("a row's actions", () => {
     const history = renderMailApp('/mail', { user: alice(['read', 'archive', 'snooze']) })
     const item = await row()
     await waitFor(() => {
-      expect(names(item)).toEqual([expect.stringMatching(/^Mark as (un)?read$/), 'Archive', 'Snooze'])
+      expect(names(item)).toEqual(['Archive', expect.stringMatching(/^Mark as (un)?read$/), 'Snooze'])
     })
     await userEvent.click(within(item).getByRole('button', { name: 'Archive' }))
     await waitFor(() => {
@@ -182,9 +189,9 @@ describe("a row's buttons on a touch screen", () => {
       expect(inReach(item)).not.toBeNull()
     })
     const buttons = within(inReach(item) ?? item)
-    expect(buttons.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['Handled', 'Archive'])
+    expect(buttons.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['Archive', 'Handled'])
     // The row's other action stays for screen readers, Handled not twice.
-    expect(names(item)).toEqual(['Handled', 'Archive', 'Star'])
+    expect(names(item)).toEqual(['Archive', 'Handled', 'Star'])
     await userEvent.click(buttons.getByRole('button', { name: 'Archive' }))
     await waitFor(() => {
       expect(bodiesTo(fetchMock, '/api/v1/mail/messages/archive')).toEqual([{ refs: [second?.ref], source_folder: 'INBOX' }])
