@@ -106,7 +106,6 @@ export function Toolbar({ className }: { className?: string }): ReactElement | n
           ref={row}
           role="group"
           aria-label={t('triage.selectionLabel')}
-          aria-busy={triage.busy}
           className={cn('flex items-center gap-1', !phone && 'flex-wrap')}
         >
           <Button
@@ -127,7 +126,6 @@ export function Toolbar({ className }: { className?: string }): ReactElement | n
             <TriageButtons
               listed={listed}
               context={context}
-              busy={triage.busy}
               shortcuts={singleKeys}
               picker={picker}
               accountPicker={accountPicker}
@@ -177,7 +175,7 @@ export function Toolbar({ className }: { className?: string }): ReactElement | n
                   },
                 },
                 // A phone has no keys to name.
-                { busy: () => triage.busy, shortcuts: false, uGoesBack },
+                { shortcuts: false, uGoesBack },
               ),
             ),
             editActionsItem(t, () => {
@@ -221,14 +219,12 @@ export function Toolbar({ className }: { className?: string }): ReactElement | n
 /**
  * `listed`, the registry's quick actions for `context`, as icon buttons naming their shortcuts where
  * `shortcuts` (the keys act on these buttons' targets); a picker's button says whether it is open.
- * While `busy`, the triage ones wait.
  * Each button carries its action's id (`data-action`); those in `overflow` are hidden, kept in
  * place for their width and their focus.
  */
 export function TriageButtons({
   listed,
   context,
-  busy,
   shortcuts,
   picker,
   accountPicker,
@@ -238,7 +234,6 @@ export function TriageButtons({
 }: {
   listed: readonly MailAction[]
   context: ActionContext
-  busy: boolean
   shortcuts: boolean
   picker: boolean
   accountPicker: boolean
@@ -260,7 +255,6 @@ export function TriageButtons({
             hidden={overflow?.has(action.id) === true}
             label={t(action.label(context))}
             shortcut={triageShortcut(action, shortcuts, uGoesBack)}
-            disabled={busy && action.group === 'triage'}
             unavailable={reason === null ? undefined : t(reason)}
             expanded={action.picker === 'move' ? picker : action.picker === 'account' ? accountPicker : undefined}
             onClick={() => {
@@ -390,7 +384,6 @@ function ToolButton({
   hidden,
   label,
   shortcut,
-  disabled,
   unavailable,
   expanded,
   onClick,
@@ -401,7 +394,6 @@ function ToolButton({
   hidden: boolean
   label: string
   shortcut: string | undefined
-  disabled: boolean
   unavailable?: string
   expanded?: boolean
   onClick: () => void
@@ -419,13 +411,13 @@ function ToolButton({
       aria-label={label}
       title={unavailable === undefined ? named : `${named}: ${unavailable}`}
       aria-keyshortcuts={unavailable === undefined ? shortcut : undefined}
-      aria-disabled={disabled || unavailable !== undefined}
+      aria-disabled={unavailable !== undefined}
       // A finger's size on a touch screen.
       className={cn('pointer-coarse:size-11', unavailable !== undefined && 'opacity-50')}
       aria-haspopup={expanded === undefined ? undefined : 'dialog'}
       aria-expanded={expanded}
       onClick={() => {
-        if (!disabled && unavailable === undefined) {
+        if (unavailable === undefined) {
           onClick()
         }
       }}

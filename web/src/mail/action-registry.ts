@@ -350,16 +350,16 @@ export function unavailableReason(action: MailAction, context: ActionContext): s
   return action.unavailable?.(context) ?? null
 }
 
-/** Whether `action` waits now: a triage action on `busy`, a reply or compose on an open composer. */
-export function waiting(action: MailAction, { busy, composing }: { busy: boolean; composing: boolean }): boolean {
-  return action.group === 'triage' ? busy : action.group !== 'message' && composing
+/** Whether `action` waits now: a reply or compose on an open composer. */
+export function waiting(action: MailAction, { composing }: { composing: boolean }): boolean {
+  return action.group !== 'triage' && action.group !== 'message' && composing
 }
 
 /** Whether `action` can run now: available, not greyed out, not `waiting`. */
 export function runnable(
   action: MailAction,
   context: ActionContext,
-  state: { busy: boolean; composing: boolean },
+  state: { composing: boolean },
 ): boolean {
   return (
     !waiting(action, state) &&
@@ -372,7 +372,7 @@ export function runnable(
 export function shortcutAction(
   key: string,
   context: ActionContext,
-  state: { busy: boolean; composing: boolean },
+  state: { composing: boolean },
 ): MailAction | undefined {
   const action = MAIL_ACTIONS.find((each) => each.shortcut === key)
   return action !== undefined && runnable(action, context, state) ? action : undefined
@@ -406,14 +406,13 @@ export function mailAction(id: string): MailAction {
 
 /**
  * A quick action of the registry's as an item of a More menu, by name, with its icon; greyed out
- * with the reason where it cannot be done here. A triage one chosen while an action runs (`busy`)
- * does nothing.
+ * with the reason where it cannot be done here.
  */
 export function triageMenuItem(
   t: TFunction,
   action: MailAction,
   context: ActionContext,
-  { busy, shortcuts, uGoesBack }: { busy: () => boolean; shortcuts: boolean; uGoesBack: boolean },
+  { shortcuts, uGoesBack }: { shortcuts: boolean; uGoesBack: boolean },
 ): MenuItem {
   const reason = unavailableReason(action, context)
   return {
@@ -423,9 +422,7 @@ export function triageMenuItem(
     shortcut: reason === null ? triageShortcut(action, shortcuts, uGoesBack) : undefined,
     disabledReason: reason === null ? null : t(reason),
     onSelect: () => {
-      if (action.group !== 'triage' || !busy()) {
-        action.run(context)
-      }
+      action.run(context)
     },
   }
 }

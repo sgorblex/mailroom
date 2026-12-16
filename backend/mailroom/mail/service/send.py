@@ -11,7 +11,8 @@ index (``index_writes.resync``): Sent, the draft and what it answers or forwards
 
 An agent's direct send (``send_message``, ``send_reply``, ``send_forward``) goes the same way, by
 ``agent``, without a key: its Message-ID is fresh, so a repeat is a second message. Where the send
-mode only drafts it, the gate saves a draft and the answer says so (``Dispatched``).
+mode only drafts it, the gate saves a draft and the answer says so (``Dispatched``). One to send
+later is saved as a draft and held for then, as send later holds the user's.
 """
 
 from __future__ import annotations
@@ -69,9 +70,11 @@ from mailroom_core.mail import MESSAGES, MailError
 if TYPE_CHECKING:
     import ssl
     from collections.abc import Callable, Iterable, Sequence
+    from datetime import datetime
 
     from mailroom.context import AppContext
     from mailroom.mail.sends import SendRunner
+    from mailroom.mail.service.scheduled import ScheduledView
     from mailroom_core.config import AccountConfig
     from mailroom_core.crypto import SecretsSubkey
     from mailroom_core.mail import (
@@ -546,7 +549,9 @@ def read_compose_send(ctx: AppContext, user_id: int, account_id: int, compose_id
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Dispatched:
     """What an agent's direct send came to: ``send`` (follow it with ``read_send``) when the gate
-    let it go, else it was saved as a draft (``draft``, None when it could not be read back)."""
+    let it go, else it was saved as a draft (``draft``, None when it could not be read back). One
+    to send later is saved as a draft, then ``held`` there for then, when the send mode lets it
+    go; ``not_held`` says why a draft the send mode would let go was not held."""
 
     account: int
     send_mode: str
@@ -554,6 +559,8 @@ class Dispatched:
     """As it goes out or was drafted, from and every recipient included."""
     send: SendView | None = None
     draft: MessageRef | None = None
+    held: ScheduledView | None = None
+    not_held: str | None = None
 
 
 def _dispatch(
@@ -565,10 +572,13 @@ def _dispatch(
     build: Callable[[MailConnections], _Outgoing],
     *,
     on: Sequence[int],
+    send_at: datetime | None = None,
 ) -> Dispatched:
     """An agent's message to the gate. It has no key and a fresh Message-ID, so a repeat is a
     second message: a retry is the caller's to avoid. Where the send mode only drafts it, the
-    gate saves it in Drafts."""
+    gate saves it in Drafts. With ``send_at``, ``_dispatch_later``."""
+    if send_at is not None:
+        return _dispatch_later(ctx, user_id, accounts, account, origin, build, on, send_at)
     built: list[MessageInput] = []
 
     def outgoing(connections: MailConnections) -> _Outgoing:
@@ -589,6 +599,48 @@ def _dispatch(
     return Dispatched(
         account=account.id, send_mode=account.send_mode, message=message, send=started
     )
+
+
+def _dispatch_later(
+    ctx: AppContext,
+    user_id: int,
+    accounts: _Accounts,
+    account: AccountConfig,
+    origin: Origin,
+    build: Callable[[MailConnections], _Outgoing],
+    on: Sequence[int],
+    send_at: datetime,
+) -> Dispatched:
+    """An agent's message to send at ``send_at``: saved in Drafts whatever the send mode, then
+    held there for then as send later holds a draft, when the send mode would let it go now.
+    The draft keeps what it answers or forwards, which its send marks as this one would have."""
+    from mailroom.mail.service.scheduled import check_send_at, schedule_later
+
+    check_send_at(send_at)
+
+    def drafted(connections: MailConnections) -> tuple[MessageInput, gate.Drafted, bool]:
+        message = build(connections).message
+        note = _sending(ctx, user_id, origin).note
+        kept = gate.keep_draft(
+            connections, account, message, note, accounts.write_limits, by="agent"
+        )
+        return message, kept, gate.sends_now(account, message, "agent")
+
+    message, kept, goes = _call(
+        ctx, user_id, accounts, "mail_send_drafted", origin.via, account.id, drafted, on=on
+    )
+    if kept.ref is not None:
+        index_writes.resync(ctx.session_maker, user_id, account.id, [kept.ref.folder])
+    answer = Dispatched(
+        account=account.id, send_mode=account.send_mode, message=message, draft=kept.ref
+    )
+    if kept.ref is None or not goes:
+        return answer
+    try:
+        held = schedule_later(ctx, user_id, core.format_ref(kept.ref), send_at, origin=origin)
+    except Refusal as refusal:
+        return replace(answer, not_held=refusal.message)
+    return replace(answer, held=held)
 
 
 def _written(
@@ -672,6 +724,7 @@ def send_message(
     uploads: Sequence[OutgoingAttachment] = (),
     signature: bool = True,
     origin: Origin,
+    send_at: datetime | None = None,
 ) -> Dispatched:
     """A new message from an agent, as far as the account's send mode lets it. ``attachments``
     are parts of existing messages, ``uploads`` new files; with ``html``, ``text`` is derived from
@@ -700,7 +753,9 @@ def send_message(
             attachments=files,
         )
 
-    return _dispatch(ctx, user_id, accounts, account, origin, _plain(message), on=used)
+    return _dispatch(
+        ctx, user_id, accounts, account, origin, _plain(message), on=used, send_at=send_at
+    )
 
 
 def send_reply(
@@ -719,6 +774,7 @@ def send_reply(
     quote: bool = True,
     signature: bool = True,
     origin: Origin,
+    send_at: datetime | None = None,
 ) -> Dispatched:
     """A reply from an agent: threaded, to the original's Reply-To or sender (everyone with
     ``reply_all``) and ``cc``, from the identity it was sent to, with its default signature unless
@@ -778,7 +834,7 @@ def send_reply(
             original_ref,
         )
 
-    return _dispatch(ctx, user_id, accounts, account, origin, build, on=used)
+    return _dispatch(ctx, user_id, accounts, account, origin, build, on=used, send_at=send_at)
 
 
 def _invite_answer(
@@ -862,6 +918,7 @@ def send_forward(
     uploads: Sequence[OutgoingAttachment] = (),
     signature: bool = True,
     origin: Origin,
+    send_at: datetime | None = None,
 ) -> Dispatched:
     """A forward from an agent: the original inline, its attachments too by default, then
     ``attachments`` and ``uploads`` as ``send_message`` takes them, an optional note above it, and
@@ -920,4 +977,4 @@ def send_forward(
         unmarked = (gate.ORIGINAL_NOT_MARKED_FORWARDED,)
         return _Outgoing(message, None, None, mark, lambda _filed: unmarked, (original_ref,))
 
-    return _dispatch(ctx, user_id, accounts, account, origin, build, on=used)
+    return _dispatch(ctx, user_id, accounts, account, origin, build, on=used, send_at=send_at)

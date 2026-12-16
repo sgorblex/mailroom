@@ -106,6 +106,31 @@ def test_a_message_joins_what_it_answers_only_when_the_index_holds_it_with_its_s
     ) == {9: "gmail:42"}
 
 
+def test_a_draft_answering_a_message_the_index_holds_takes_its_conversations_key(
+    db_session: Session, user: User
+) -> None:
+    inbox = ready(db_session, user, 1, "INBOX")
+    index_sync._store(  # noqa: SLF001
+        db_session,
+        user.id,
+        1,
+        inbox,
+        [indexed(1, "The plan", message_id=ROOT), indexed(2, "Re: the plan", references_root=ROOT)],
+    )
+    db_session.commit()
+
+    def answered(parents: list[str], subject: str, account: int = 1) -> str | None:
+        return threads.answered_thread_key(db_session, user.id, account, parents, subject)
+
+    assert answered([ROOT], "Re: The plan") == ROOT
+    # The References root missing from the index, its In-Reply-To id held there.
+    assert answered(["<gone@example.org>", "<2@example.org>"], "RE: the plan") == ROOT
+    # Not with a subject of its own, not in another account, not with nothing it answers.
+    assert answered([ROOT], "Invoice") is None
+    assert answered([ROOT], "Re: the plan", account=2) is None
+    assert answered([], "Re: the plan") is None
+
+
 def test_replies_stored_before_what_they_answer_join_it(db_session: Session, user: User) -> None:
     inbox = ready(db_session, user, 1, "INBOX")
     older = ready(db_session, user, 1, "Archive")

@@ -54,6 +54,8 @@ export const ruleSetSchema = z.object({
   interval_minutes: z.number().nullable().optional(),
   marker: z.enum(MARKERS),
   enabled: z.boolean(),
+  /** Why the app turned it off (`<code>: <message>`), until the user turns it on; `null` otherwise. */
+  disabled_reason: z.string().nullable().default(null),
   /** The user chose to keep its schedule: no offer to switch it to Automatic. */
   schedule_kept: z.boolean().default(false),
 })

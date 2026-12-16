@@ -315,9 +315,9 @@ function useDrop(accountId: AccountId): Pick<TreeState, 'canDrop' | 'dropOn'> {
     },
   })
   return {
-    canDrop: (folder) => !triage.busy && dropAction(context(folder)) !== undefined,
+    canDrop: (folder) => dropAction(context(folder)) !== undefined,
     dropOn: (folder) => {
-      const action = triage.busy ? undefined : dropAction(context(folder))
+      const action = dropAction(context(folder))
       endMessageDrag()
       action?.run(context(folder))
     },

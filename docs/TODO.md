@@ -152,10 +152,10 @@ agreed on 2026-12-11: I integrations, J operations, K suggestions, L mobile app.
 - [x] **Match counts per filter** — how often each filter matched lately, so dead ones stand out.
 - [x] **Rules for all accounts** — one rule set applied to every account of the user
       ([`filters.md`](requirements/filters.md)).
-- [ ] **Filters that move to another account** — the action, its checks and the loop-guard
-      ledger are in, and the filter editor's account and folder picker
-      ([`filters.md`](requirements/filters.md#moves-to-another-account)); left: the rule set's
-      `disabled_reason` in the web.
+- [x] **Filters that move to another account** — the action, its checks and the loop-guard
+      ledger, the filter editor's account and folder picker
+      ([`filters.md`](requirements/filters.md#moves-to-another-account)), and the rule set's
+      `disabled_reason` shown on the web where the app turned it off.
 
 ### Milestone C: The index
 
@@ -259,11 +259,11 @@ First, fixes carried over from 0.14.0 testing:
       list's toolbar is for selections.
 - [x] **Layout and density** — the reading pane on the right, below the list or off; compact or
       comfortable rows.
-  - [x] **Density** — comfortable or compact rows (less padding, no opening), on the Profile.
+  - [x] **Density** — comfortable, compact (less padding, no opening) or one-line rows, on the Profile.
   - [x] **Reading pane position** — right, below (a horizontal divider, its height per device) or
         off (the message over the list with Back, Escape or `u`), on the Profile; phones always
         open a message in full.
-- [ ] **A message list wide enough to read** — on a laptop the list column is too narrow to tell
+- [x] **A message list wide enough to read** — on a laptop the list column is too narrow to tell
       messages apart, and the checkbox, star and To sort icons take part of it. The columns
       resizable (widths kept per device), the folder pane collapsible or hidden until hovered, the
       row's icons shown on hover or selection only (or folded into one menu), and a compact mode
@@ -275,8 +275,8 @@ First, fixes carried over from 0.14.0 testing:
   - [x] **Calmer rows** — the checkbox on hover, focus or once selecting; the star and To sort
         toggles over the row on hover, small marks by the date when set. On a touch screen
         neither: a finger held on a row selects it.
-  - [ ] **One-line compact rows** (later) — sender, subject and date on one line; the compact
-        density for now keeps two lines.
+  - [x] **One-line compact rows** — a third density, One line: sender, subject, as much of the
+        opening as fits and date on one line where the list is wide enough, compact elsewhere.
 - [x] **Undo where it is seen** — the Undo send toast is easy to miss where it is now: centred at
       the bottom of the window, larger, with the seconds left.
 - [x] **Profile layout** — the Profile uses the width of a desktop screen, its sections side by

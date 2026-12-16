@@ -46,6 +46,7 @@
     "draft_remove": "Draft removed",
     "send": "Sent",
     "send_cancel": "Scheduled send cancelled",
+    "send_reschedule": "Scheduled send moved",
     "folder_create": "Folder created",
     "folder_rename": "Folder renamed",
     "folder_delete": "Folder deleted",

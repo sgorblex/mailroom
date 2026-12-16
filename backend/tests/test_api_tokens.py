@@ -386,8 +386,9 @@ OPEN: dict[tuple[str, str], str] = {
     ("GET", "/mail/sends/{send_id}"): "mail_send",
     ("GET", "/mail/scheduled"): "mail_send",
     ("GET", "/mail/scheduled/{scheduled_id}"): "mail_send",
-    # Only what the same token scheduled: test_a_token_cancels_only_the_held_sends_it_scheduled.
+    # Any of the user's, audited: test_a_token_cancels_and_moves_any_held_send_audited.
     ("DELETE", "/mail/scheduled/{scheduled_id}"): "mail_send",
+    ("PATCH", "/mail/scheduled/{scheduled_id}"): "mail_send",
 }
 """Every route a token reaches, by the groups that open it. A route not here refuses tokens: one
 that joins says why in ``docs/requirements/nonfunctional-requirements.md``."""
@@ -960,16 +961,16 @@ def test_a_held_send_goes_only_while_its_token_still_allows_it(
     assert (listed["by"], listed["app"], listed["code"]) == ("agent", None, "token_revoked")
 
 
-def test_a_token_cancels_only_the_held_sends_it_scheduled(
+def test_a_token_cancels_and_moves_any_held_send_audited(
     composer: Composer,  # noqa: F811
     db_session: Session,
     user: User,
     audited: Callable[[int], list[AuditRecord]],
 ) -> None:
     token, raw = made(db_session, user)
-    _, other_raw = made(db_session, user)
-    mine, other = script(composer.application, raw), script(composer.application, other_raw)
+    mine = script(composer.application, raw)
     later = (datetime.now(UTC) + timedelta(hours=1)).isoformat()
+    later_still = datetime.now(UTC) + timedelta(hours=3)
 
     def held(client: TestClient) -> str:
         ref = draft_to(composer, stranger())
@@ -977,33 +978,39 @@ def test_a_token_cancels_only_the_held_sends_it_scheduled(
         assert answer.status_code == 201, answer.text
         return f"{MAIL}/scheduled/{answer.json()['scheduled_id']}"
 
-    def cancels() -> list[tuple[str, int | None, str]]:
-        records = [r for r in audited(user.id) if r.action == "send_cancel"]
-        return [(r.actor, r.token_id, r.result) for r in records]
+    def records(action: str) -> list[tuple[str, int | None, str]]:
+        found = [r for r in audited(user.id) if r.action == action]
+        return [(r.actor, r.token_id, r.result) for r in found]
 
-    of_user, of_other = held(composer.client), held(other)
-    for path in (of_user, of_other):
-        assert detail(mine.delete(path)) == (404, "not_found")
-        assert composer.client.get(path).json()["state"] == "held"
-    assert cancels() == []
+    # The user's own held send is the token's to move and cancel too.
+    of_user = held(composer.client)
+    moved = mine.patch(of_user, json={"send_at": later_still.isoformat()})
+    assert moved.status_code == 200, moved.text
+    assert datetime.fromisoformat(moved.json()["send_at"]) == later_still
+    assert records("send_reschedule") == [("agent", token.id, "ok")]
 
-    own = held(mine)
-    row = db_session.get(ScheduledSend, int(own.rsplit("/", 1)[1]))
+    row = db_session.get(ScheduledSend, int(of_user.rsplit("/", 1)[1]))
     assert row is not None
     row.state = "sending"
     db_session.flush()
-    assert detail(mine.delete(own)) == (409, "send_started")
+    assert detail(mine.delete(of_user)) == (409, "send_started")
+    assert detail(mine.patch(of_user, json={"send_at": later})) == (409, "send_started")
     row.state = "held"
     db_session.flush()
-    assert mine.delete(own).status_code == 200
-    assert cancels() == [("agent", token.id, "send_started"), ("agent", token.id, "ok")]
+    assert mine.delete(of_user).status_code == 200
+    assert records("send_cancel") == [
+        ("agent", token.id, "send_started"),
+        ("agent", token.id, "ok"),
+    ]
     [done] = [r for r in audited(user.id) if r.result == "ok" and r.action == "send_cancel"]
     assert {"folder", "uid"} <= set(done.detail)
 
-    # The user's own cancel, of any of them, is theirs alone to make and leaves no record.
-    assert composer.client.delete(of_user).status_code == 200
-    assert composer.client.delete(of_other).status_code == 200
-    assert len(cancels()) == 2
+    # The user's own cancel and move leave no record.
+    own = held(mine)
+    assert composer.client.patch(own, json={"send_at": later}).status_code == 200
+    assert composer.client.delete(own).status_code == 200
+    assert len(records("send_cancel")) == 2
+    assert len(records("send_reschedule")) == 2
 
 
 def test_another_users_token_holds_no_send_of_this_ones(db_session: Session, user: User) -> None:

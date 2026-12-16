@@ -147,6 +147,8 @@
     "handled": "Handled",
     "answered": "Answered",
     "forwarded": "Forwarded",
+    "scheduled": "Sends {{when}}",
+    "scheduledFailed": "Not sent",
     "hasAttachments": "Has attachments",
     "menu": "Actions for {{subject}}",
     "rowActions": "Row actions",
@@ -594,7 +596,6 @@
     "handledUnsupported": "the mail server cannot keep the Handled mark",
     "starIsHandled": "{{action}} (the star is this account's Handled mark)",
     "handledIsStar": "{{action}} (this account keeps Handled as the star)",
-    "busy": "another action is still running",
     "markRead": "Mark as read",
     "markUnread": "Mark as unread",
     "dismiss": "Dismiss",
@@ -882,6 +883,11 @@
     "cancel": "Cancel send",
     "cancelLabel": "Cancel sending “{{subject}}”",
     "cancelled": "Cancelled. The message stayed in Drafts.",
+    "move": "Change time",
+    "moveLabel": "Change when “{{subject}}” is sent",
+    "moveTitle": "Send at another time",
+    "movePick": "Send then",
+    "moved": "It now sends {{when}}.",
     "close": "Close"
   },
   "snooze": {

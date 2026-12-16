@@ -52,6 +52,10 @@ export type MailFolder = z.infer<typeof mailFolderSchema>
 
 const folderListSchema = z.object({ account_id: accountIdSchema, folders: z.array(mailFolderSchema) })
 
+/** A held send as a list row shows it: when it goes, or that it failed. */
+const scheduledMarkSchema = z.object({ send_at: z.string(), failed: z.boolean() })
+export type ScheduledMark = z.infer<typeof scheduledMarkSchema>
+
 const messageItemSchema = z.object({
   ref: z.string(),
   account_id: accountIdSchema,
@@ -68,6 +72,8 @@ const messageItemSchema = z.object({
    * All Mail, listed under INBOX or a label's folder, where an action on it acts (`sourceFolders`).
    */
   listed_folder: z.string().nullable().optional(),
+  /** A draft held to send later: when it goes, or `failed` when its held send will not. */
+  scheduled: scheduledMarkSchema.nullable().optional(),
 })
 /** A listed message; in a page grouped by conversation, `conversation` is the one it stands for. */
 export type MessageItem = z.infer<typeof messageItemSchema> & { conversation?: Conversation }
@@ -92,6 +98,8 @@ const conversationSchema = z.object({
   listed_folders: z.record(z.string(), z.string()).default({}),
   /** Its latest sender neither wrote nor was written to in its other messages. */
   latest_from_new_sender: z.boolean().default(false),
+  /** A reply to it is held to send later (or its held send failed). */
+  scheduled: scheduledMarkSchema.nullable().optional(),
 })
 export type Conversation = z.infer<typeof conversationSchema>
 
@@ -1391,4 +1399,9 @@ export function readScheduled(scheduledId: string, signal?: AbortSignal): Promis
 /** Cancels a held send, the draft left in Drafts; `send_started` once the worker took it. */
 export function cancelScheduled(scheduledId: string): Promise<ScheduledSend> {
   return apiDeleteJson(`${base}/scheduled/${encodeURIComponent(scheduledId)}`, { schema: scheduledSchema })
+}
+
+/** Moves a held send to `sendAt`, still to come; `send_started` once the worker took it, `send_failed` for a failed one. */
+export function rescheduleScheduled(scheduledId: string, sendAt: Date): Promise<ScheduledSend> {
+  return apiPatchJson(`${base}/scheduled/${encodeURIComponent(scheduledId)}`, { send_at: sendAt.toISOString() }, { schema: scheduledSchema })
 }

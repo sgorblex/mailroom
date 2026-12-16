@@ -138,12 +138,12 @@ function RowActionButton({
   onRun?: () => void
 }): ReactElement {
   const { t } = useTranslation(MAIL_NS)
-  const { busy, flagsOf } = useTriage()
+  const { flagsOf } = useTriage()
   const handledMark = useAccountHandled()(message.account_id)
   const flags = flagsOf(message)
   const label = t(action.label(context))
   const reason = unavailableReason(action, context)
-  const disabled = reason !== null || (action.group === 'triage' && busy)
+  const disabled = reason !== null
   const toggle =
     action.id === 'star'
       ? { name: t('triage.star'), pressed: flags.flagged, icon: Star, set: 'fill-current text-star' }

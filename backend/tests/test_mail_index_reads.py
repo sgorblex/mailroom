@@ -1309,6 +1309,7 @@ def test_a_read_by_conversation_groups_each_accounts_rows(
         # The user's own copy in Sent is counted, but no action takes it.
         refs=(ref(1, "INBOX", 2), ref(1, "INBOX", 1)),
         latest_from_new_sender=True,
+        key=(1, "<root>"),
     )
     # The same root in another account is another conversation; a row without one is alone.
     assert found[0][2].refs == (ref(2, "INBOX", 1, 9),)

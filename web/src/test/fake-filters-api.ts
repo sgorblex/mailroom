@@ -28,6 +28,8 @@ export interface FakeRuleSet {
   interval_minutes: number | null
   marker: 'none' | 'starred' | 'handled'
   enabled: boolean
+  /** Why the app turned it off (`<code>: <message>`); none unless it says otherwise. */
+  disabled_reason?: string | null
   /** Whether Automatic would miss marks it reads; not unless it says otherwise. */
   automatic_misses_marks?: boolean
 }
@@ -287,6 +289,10 @@ export function stubFiltersApi(state: FakeState): Mock {
       if (rest === '' && method === 'PATCH') {
         const wasRunning = ruleSet.trigger === 'automatic' && ruleSet.enabled
         Object.assign(ruleSet, fields)
+        // As the server: turning it on clears why the app had turned it off.
+        if (ruleSet.enabled) {
+          ruleSet.disabled_reason = null
+        }
         // As the server: an automatic rule set turned on, or switched to it while on, runs once.
         if (!wasRunning && ruleSet.trigger === 'automatic' && ruleSet.enabled) {
           const running = state.accounts

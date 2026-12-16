@@ -561,7 +561,7 @@ describe('triage', () => {
     ])
   })
 
-  it("leaves a row's star alone while another action runs", async () => {
+  it('stars a row at once while another action runs, and sends the star once that one has answered', async () => {
     const archive = deferred()
     const fetchMock = stubMailApi(
       state({
@@ -573,18 +573,17 @@ describe('triage', () => {
     const list = await messagesList()
     await userEvent.click(within(await actions()).getByRole('button', { name: 'Archive' }))
     const star = starToggle(list, 'Message 9')
-    await waitFor(() => {
-      expect(star).toHaveAttribute('aria-disabled', 'true')
-    })
+    expect(star).toHaveAttribute('aria-disabled', 'false')
     await userEvent.click(star)
-    expect(starToggle(list, 'Message 9')).toHaveAttribute('aria-pressed', 'false')
+    expect(starToggle(list, 'Message 9')).toHaveAttribute('aria-pressed', 'true')
+    // In the order given: the star waits for the archive's answer.
     expect(bodiesTo(fetchMock, FLAG)).toEqual([])
 
     archive.resolve()
-    await reported('polite', 'Archived 1 message.')
-    expect(starToggle(list, 'Message 9')).toHaveAttribute('aria-disabled', 'false')
-    expect(starToggle(list, 'Message 9')).toHaveAttribute('aria-pressed', 'false')
-    expect(bodiesTo(fetchMock, FLAG)).toEqual([])
+    // The toast is the last action's.
+    await reported('polite', 'Starred 1 message.')
+    expect(bodiesTo(fetchMock, FLAG)).toEqual([{ refs: [second?.ref], flagged: true }])
+    expect(starToggle(list, 'Message 9')).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('takes the rows off the list at once, before the server answers', async () => {
@@ -1022,6 +1021,23 @@ describe('rows', () => {
     expect(list).toHaveAttribute('data-density', 'compact')
     expect(within(list).getByRole('link', { name: /Message 9/ })).toBeInTheDocument()
     expect(within(list).queryByText('Preview of 9')).not.toBeInTheDocument()
+  })
+
+  it('puts a one-line row on one line where the list is wide enough, the opening after the subject', async () => {
+    stubMailApi(state())
+    renderMailApp('/mail', { user: { ...ALICE, appearance: { ...DEFAULT_APPEARANCE, density: 'one_line' } } })
+
+    const list = await messagesList()
+    expect(list).toHaveAttribute('data-density', 'one_line')
+    expect(list.parentElement).toHaveClass('@container')
+    const link = within(list).getByRole('link', { name: /Message 9/ })
+    expect(link).toHaveClass('@md:flex-row', 'px-3', 'py-1.5')
+    const { sender, subject } = parts(link)
+    expect(sender).toHaveClass('@md:-order-2', '@md:w-32')
+    expect(subject).toHaveClass('@md:-order-1', '@md:flex-1')
+    // The opening only on one line: a narrow list shows the row as compact, without it.
+    const opening = within(link).getByText('· Preview of 9')
+    expect(opening).toHaveClass('hidden', '@md:inline')
   })
 })
 

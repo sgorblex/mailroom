@@ -246,7 +246,8 @@ and may try to run script, track the reader, phish, or — through the MCP — i
   kept plain and never logged; they go with their account and their user.
 - **Held sends** (`app.scheduled_send`, [`mail-client.md`](mail-client.md) — *Send state
   machine*): per user, the account, the draft's ref and send key, its subject and addresses (for
-  the Scheduled list), an agent's connected app and grant, and when it goes, never logged
+  the Scheduled list), its Message-ID and the key of the conversation it answers (for the
+  message list's mark), an agent's connected app and grant, and when it goes, never logged
   but by id; read only scoped to their user, they go with their account and their user, their
   jobs with them.
 - **Snoozes** (`app.snooze`, [`mail-client.md`](mail-client.md#snooze)): per user, the account,
@@ -681,9 +682,9 @@ Code: `mailroom.auth.api_tokens`, `mailroom.api.deps`, `mailroom.api.token_acces
   `two_credentials` rather than one quietly winning (other schemes' credentials are not read). A
   route refuses every token (403 `token_not_accepted`) unless marked `open_to_tokens` with the
   tool groups that open it, one of which the token must hold (403 `token_not_approved`): those
-  with an MCP counterpart, and reads and organize writes of the same kind (the exports too); and
-  cancelling a held send the same token scheduled, any other being `not_found` to it (audited as
-  `send_cancel`, refused ones too once the worker has taken it). Closed, so the
+  with an MCP counterpart, and reads and organize writes of the same kind (the exports too),
+  cancelling and moving a held send among them (audited as `send_cancel` and `send_reschedule`,
+  refused ones too once the worker has taken it). Closed, so the
   cookie's only: password, profile settings, sessions, push devices, linked sign-ins, users,
   instance settings, grants and consent, tokens; an account's settings, test, quota, signatures and vacation reply, and
   the user's limits (a token could widen itself through them); the test send, one-click
@@ -1002,7 +1003,8 @@ What it does and the routes: [`mail-client.md`](mail-client.md). How:
   who acted (`user` on the web, `agent` with the MCP `client_id` and `grant_id` or the personal API token's `token_id`, or `filter`, a
   real run, with its `rule_set_id` and `run_id`), the action (`move`, `move_to_account`,
   `archive`, `junk`, `trash`, `flag`, `draft_save`, `draft_remove`, `send`,
-  `send_cancel` (a token's cancel of its own held send: the draft's folder and UID), `folder_create`,
+  `send_cancel` and `send_reschedule` (an agent's cancel or move of a held send: the draft's folder
+  and UID), `folder_create`,
   `folder_rename`, `folder_delete`, `mark_folder_read`, `bulk_flag`, `bulk_move`, `bulk_trash`,
   `unsubscribe` (the list's id, the URL's host and the status it answered, never the URL),
   `mute` and `unmute` (the `muted_thread_id`; a mute's folder and UID), `snooze` (the move into

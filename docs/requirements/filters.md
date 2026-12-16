@@ -449,7 +449,9 @@ A filter's `move_to_account` moves mail to a folder of **another of the user's a
   turned it off: `copied_not_removed`, `in_both_accounts`, `move_target_removed` or
   `no_chosen_folders` (a rule set on chosen folders whose every folder's account was removed:
   turning it on is refused with that code until it has a folder again); turning the
-  rule set on clears it.
+  rule set on clears it. The web shows it, while the rule set is off, on the Filters page and
+  the rule set's page: "Mailroom turned it off." and what to do, worded per code (the server's
+  message for a code it does not know).
 
 ### Folders renamed or deleted
 

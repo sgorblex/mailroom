@@ -617,9 +617,11 @@ MCP `message_read` still never set `\Seen`.
   sender and subject bold and the date in the accent; a read row's text is dimmed. The marks stay
   on the open and hovered rows' highlight, in either density; a conversation is unread while one
   of its messages is.
-- **Density:** comfortable rows (a sender line, the subject and the message's opening), or
-  compact ones with less padding and no opening, as the user chose in the *Settings* (the same
-  on every device).
+- **Density:** comfortable rows (a sender line, the subject and the message's opening),
+  compact ones with less padding and no opening, or one-line ones (the sender, the subject and as
+  much of the opening as fits, then the marks and the date, all on one line where the list is at
+  least 28 rem wide, a container query; a narrower list shows them as compact), as the user chose
+  in the *Settings* (the same on every device).
 - **Select all matching:** once every loaded row is selected and the list or search has more, a
   line above the list says so and, from [`POST /messages/count`](#every-message-a-search-matches),
   offers to select all the messages it matches (a folder's list being a search with no criteria);
@@ -711,9 +713,8 @@ MCP `message_read` still never set `\Seen`.
   date do not show on a row whose button there says the same (where the account keeps Handled as the
   star, either button does).
 - **The star** among them is a toggle button named *Star* whose pressed
-  state says whether the message is starred (its tooltip says *Star* or *Unstar*). While another
-  action runs it is disabled and looks it, and a click sends nothing. Its result shows as any
-  action's (below).
+  state says whether the message is starred (its tooltip says *Star* or *Unstar*). Its result
+  shows as any action's (below).
 - **Handled** among them marks that one message Handled or clears the
   mark the same way: a toggle named *Handled*, filled when marked (its tooltip says *Mark Handled*
   or *Clear Handled*). Where the account keeps Handled as the star, each keeps its own button, icon
@@ -727,7 +728,10 @@ MCP `message_read` still never set `\Seen`.
   asked apart from the accounts: until it comes, that is not known.
 - Results update the list in place, at once, before the server answers: moved or trashed rows
   disappear (and the reader showing one closes), flags change on the row (a conversation's row once
-  its messages are done; a row still being marked read once that has answered). What the server
+  its messages are done; a row still being marked read, or acted on, once that has answered). So
+  the next action never waits for the last one's answer: the user's actions (an Undo's too) go to
+  the server one after another, in the order given, while a list read again leaves the rows they
+  have yet to answer for as they show. What the server
   then refuses, or does not answer for, comes back on the list as it was, its rows selected again
   (the reader stays closed), and failed groups are shown
   with the mail error wording; a group of a move to another account
@@ -735,7 +739,8 @@ MCP `message_read` still never set `\Seen`.
 - **Undo:** an action that went through in full says so in a toast at the foot of the screen,
   which stays across a change of folder or search and closes after 8 s, the clock paused while
   the pointer is on it or focus is in it; a live region announces it. An action's failure stays a
-  notice under the toolbar, without Undo, and a new action closes the toast. For a move, archive,
+  notice under the toolbar, without Undo, and a new action closes the toast (an earlier one answering
+  after it opens none). For a move, archive,
   report of spam or trash the toast offers **Undo**, which moves each source folder's messages
   back from the `new_refs` the action answered (50 refs a request) and reads the list again (a row
   the list still holds from before the move shows again at once); when a group
@@ -1542,8 +1547,16 @@ user next sends, so a direct send's `GET /sends/{id}` is `not_found` after a day
   in Drafts. The sidebar's **Scheduled** entry, with how many there are, lists the user's held
   sends of every account (`GET /scheduled`, soonest first, the ones that failed included with why,
   and an Undo's while it waits, gone from the count once undone): the subject, the addresses, the
-  account and when it goes, with **Edit** (cancels it and opens the draft in the composer) and
-  **Cancel send** (cancels it, the draft left in Drafts); one the worker has taken shows *Sending…* with neither. Editing the
+  account and when it goes, with **Edit** (cancels it and opens the draft in the composer),
+  **Change time** (a held one: the same choices as Send later, `PATCH /scheduled/{id}` moving it
+  and its job, nothing else of it changed) and **Cancel send** (cancels it, the draft left in
+  Drafts); one the worker has taken shows *Sending…* with none of them.
+  The message list marks a held send too: the draft's own row (matched by its Message-ID, so a
+  Gmail row read from All Mail is marked as well) and the row of the conversation it answers
+  (the index's `thread_key` of the message its References root or In-Reply-To names, with the
+  same subject, kept on the held send when it is scheduled) show a clock and when it goes, or
+  *Not sent* once it failed; each list answer's `scheduled` (`send_at`, `failed`), on a message
+  and on a conversation. Editing the
   draft any other way before it goes makes it another version, so the held send then fails and
   stays listed, with why, until cancelled. A draft with a held send still to go, opened from
   Drafts, says *Scheduled for …* in the composer (`GET /drafts/{ref}` gives it as `scheduled`):
@@ -1552,8 +1565,13 @@ user next sends, so a direct send's `GET /sends/{id}` is `not_found` after a day
   worker took it first (`send_started`, or a `sending` one opened), the composer says the draft is
   being sent and turns read-only, saving nothing over it; a cancel that did not get through keeps
   the change unsaved until the next change tries again. An agent schedules with `draft_send`'s
-  `send_at` ([`mcp.md`](mcp.md)), sent then as the agent, so the send mode applies to it as to
-  `draft_send`, at scheduling and when it goes. Its held send keeps the connected app and grant
+  `send_at`, or `message_send`'s, `message_reply`'s and `message_forward`'s, which save the
+  message in Drafts first ([`mcp.md`](mcp.md)), sent then as the agent, so the send mode applies to
+  it as to `draft_send`, at scheduling and when it goes. It sees every held send of the accounts
+  it reaches, the user's included (`scheduled_list`, and a line under a list or a read naming the
+  held draft and the conversation it answers), and moves or cancels any of them
+  (`scheduled_reschedule`, `scheduled_cancel`; through REST a token does the same), each audited
+  as `send_reschedule` and `send_cancel`. Its held send keeps the connected app and grant
   that scheduled it (`client_id`, `grant_id`): the list shows *Scheduled by* the app, the send is
   audited as the app, and once the grant is revoked or no longer approves `mail_send` or the account the held
   send fails (`grant_revoked`, `not_approved`; refused and audited, the draft kept). One
@@ -1765,7 +1783,8 @@ CSRF check apply. Bodies are JSON except `POST /drafts`. Unknown fields are 422.
 | `POST /drafts/{ref}/schedule` | `{"send_at"}` | 201 the held send ([send later](#send-later)); 400 `invalid_argument` for a time past or over a year ahead; 409 `already_scheduled`, `send_started` |
 | `GET /scheduled` | | 200 `{scheduled: [...]}`, the user's held sends, soonest first |
 | `GET /scheduled/{id}` | | 200 the held send `{scheduled_id, account, ref, subject, recipients, send_at, remaining_ms, state, code, by, app}` (`by` `user` or `agent`, `app` an agent's connected app or API token); 404 `not_found` once it went or was cancelled |
-| `DELETE /scheduled/{id}` | | 200 the held send it was, the draft left in Drafts; 409 `send_started`; 404 `not_found`, for an API token also when another caller scheduled it |
+| `DELETE /scheduled/{id}` | | 200 the held send it was, the draft left in Drafts; 409 `send_started`; 404 `not_found` |
+| `PATCH /scheduled/{id}` | `{"send_at"}` | 200 the held send at its new time; 400 `invalid_argument` for a time past or over a year ahead; 409 `send_started`, `send_failed` (schedule its draft again instead); 404 `not_found` |
 
 The static route `GET /drafts/find` is matched before `GET /drafts/{ref}`.
 
