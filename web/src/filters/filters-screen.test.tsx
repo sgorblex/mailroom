@@ -162,6 +162,35 @@ describe('FiltersScreen', () => {
     expect(sentBody(fetchMock, 'PATCH', '/api/v1/rule-sets/1')).toEqual({ enabled: false })
   })
 
+  it('says why the app turned a rule set off, until it is turned on again', async () => {
+    const reason = 'move_target_removed: A filter moves mail to an account that was removed.'
+    const base = state()
+    stubFiltersApi({ ...base, ruleSets: base.ruleSets.map((item) => ({ ...item, enabled: false, disabled_reason: reason })) })
+    renderFiltersApp('/filters')
+
+    const work = await screen.findByRole('list', { name: 'Rule sets of Work mail' })
+    expect(
+      within(work).getByText(/Mailroom turned it off\. A filter moves mail to an account that was removed: change or remove that filter/),
+    ).toBeInTheDocument()
+    const toggle = within(work).getByRole('switch', { name: 'Enable Newsletters' })
+    await userEvent.click(toggle)
+    await waitFor(() => {
+      expect(toggle).toBeChecked()
+    })
+    expect(within(work).queryByText(/Mailroom turned it off/)).not.toBeInTheDocument()
+  })
+
+  it("shows the server's words for a reason the web does not know", async () => {
+    const base = state()
+    stubFiltersApi({
+      ...base,
+      ruleSets: base.ruleSets.map((item) => ({ ...item, enabled: false, disabled_reason: 'new_reason: Something new happened.' })),
+    })
+    renderFiltersApp('/filters')
+
+    expect(await screen.findByText('Mailroom turned it off. Something new happened.')).toBeInTheDocument()
+  })
+
   it('removes a rule set only once confirmed', async () => {
     stubFiltersApi(state())
     renderFiltersApp('/filters')

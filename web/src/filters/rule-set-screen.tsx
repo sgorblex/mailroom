@@ -28,6 +28,7 @@ import { isInbox, placeLabel, triggerSummary } from './describe.ts'
 import { FilterList } from './filter-list.tsx'
 import { useFolders, type FoldersState } from './folders.ts'
 import { filterErrorMessage } from './messages.ts'
+import { TurnedOffNotice } from './turned-off.tsx'
 import { RuleSetForm } from './rule-set-form.tsx'
 import { RuleSetSiblings } from './rule-set-siblings.tsx'
 import { RunHistory } from './run-history.tsx'
@@ -356,6 +357,7 @@ function RuleSetHeader({
               ruleSet.enabled ? t('filters.ruleSet.isEnabled') : t('filters.ruleSet.isDisabled'),
             ].join(' · ')}
           </p>
+          <TurnedOffNotice ruleSet={ruleSet} />
           {ruleSet.trigger === 'automatic' && (
             <p className="text-sm text-muted-foreground">
               {t('filters.triggerHints.automatic')}

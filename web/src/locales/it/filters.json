@@ -110,6 +110,13 @@
       "enabledHint": "Lasciala spenta finché una simulazione non mostra che i suoi filtri fanno ciò che vuoi.",
       "isEnabled": "abilitata",
       "isDisabled": "disabilitata",
+      "turnedOff": {
+        "title": "Mailroom l'ha spenta.",
+        "no_chosen_folders": "Gli account di tutte le sue cartelle sono stati rimossi: scegli una cartella, poi abilitala di nuovo.",
+        "move_target_removed": "Un filtro sposta la posta in un account che è stato rimosso: cambia o rimuovi quel filtro, poi abilitala di nuovo.",
+        "in_both_accounts": "Alcuni messaggi sono stati copiati in un altro account ma non rimossi da qui, quindi sono in entrambi: controlla i due account, poi abilitala di nuovo.",
+        "copied_not_removed": "Alcuni messaggi sono stati copiati ma forse non rimossi da questa cartella: controlla le due cartelle, poi abilitala di nuovo."
+      },
       "enable": "Abilita {{name}}",
       "remove": "Rimuovi {{name}}",
       "confirmRemoval": "Rimuovere {{name}} con i suoi filtri e lo storico delle esecuzioni? La posta resta com'è.",

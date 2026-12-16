@@ -38,6 +38,7 @@ import { MutedThreads } from './muted-threads.tsx'
 import { mutedQuery, ruleSetsKey, ruleSetsQuery } from './queries.ts'
 import { ImportFiltersDialog } from './import-filters.tsx'
 import { RuleSetForm } from './rule-set-form.tsx'
+import { TurnedOffNotice } from './turned-off.tsx'
 import { Suggestions } from './suggestions.tsx'
 import { FILTERS_NS } from './i18n.ts'
 
@@ -583,7 +584,7 @@ function RuleSetRow({
     setError(null)
     try {
       const answer = await changeRuleSet(ruleSet.id, { enabled: next })
-      onChanged({ ...ruleSet, enabled: answer.enabled })
+      onChanged({ ...ruleSet, enabled: answer.enabled, disabled_reason: answer.disabled_reason })
     } catch (failure) {
       setError(filterErrorMessage(t, failure, t('filters.actionFailed')))
     } finally {
@@ -621,6 +622,7 @@ function RuleSetRow({
               ...(ruleSet.marker === 'none' ? [] : [t(`filters.ruleSet.markerShort.${ruleSet.marker}`)]),
             ].join(' · ')}
           </span>
+          <TurnedOffNotice ruleSet={ruleSet} />
           {foundIn.length > 0 && (
             <span className="text-sm text-muted-foreground">{t('filters.find.inFilters', { names: foundIn.join(', ') })}</span>
           )}

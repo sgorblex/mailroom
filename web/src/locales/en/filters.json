@@ -110,6 +110,13 @@
       "enabledHint": "Leave it off until a dry run shows its filters do what you want.",
       "isEnabled": "enabled",
       "isDisabled": "disabled",
+      "turnedOff": {
+        "title": "Mailroom turned it off.",
+        "no_chosen_folders": "The accounts of all its folders were removed: choose a folder, then enable it again.",
+        "move_target_removed": "A filter moves mail to an account that was removed: change or remove that filter, then enable it again.",
+        "in_both_accounts": "Some messages were copied to another account but not removed from here, so they are in both: check both accounts, then enable it again.",
+        "copied_not_removed": "Some messages were copied but may not have been removed from this folder: check both folders, then enable it again."
+      },
       "enable": "Enable {{name}}",
       "remove": "Remove {{name}}",
       "confirmRemoval": "Remove {{name}} with its filters and run history? The mail stays as it is.",
