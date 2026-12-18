@@ -32,9 +32,10 @@ class AuditListArguments(Arguments):
         min_length=1,
         max_length=200,
         description=(
-            "move, move_to_account, archive, junk, trash, flag, draft_save, draft_remove, send, "
-            "folder_create, folder_rename, folder_delete, mark_folder_read, bulk_flag, bulk_move, "
-            "bulk_trash, mute, unmute, snooze, wake, vacation_reply, or a filter's."
+            "move, move_to_account, archive, junk, trash, flag, tag, draft_save, draft_remove, "
+            "send, folder_create, folder_rename, folder_delete, mark_folder_read, bulk_flag, "
+            "bulk_tag, bulk_move, bulk_trash, mute, unmute, snooze, wake, vacation_reply, or a "
+            "filter's."
         ),
     )
     actor: Literal["user", "agent", "filter"] | None = Field(

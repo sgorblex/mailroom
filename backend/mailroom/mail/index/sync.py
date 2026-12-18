@@ -65,6 +65,7 @@ from mailroom.mail.index.rows import (
 )
 from mailroom.mail.index.settings import effective_max_age
 from mailroom.mail.index.writes import notify
+from mailroom.mail.tags import gmail_labels, tags_of
 from mailroom.models import MailIndexFolder, MailIndexMessage, User
 from mailroom.push import new_mail
 from mailroom_core.mail import (
@@ -520,9 +521,11 @@ def _remarks(
 ) -> list[Seen]:
     """The marks set and cleared in ``flagged``; on Gmail, a label added is mail arriving in its
     folder, but for a snoozed message brought back there (the ledger's, by Message-ID), and the
-    label the account keeps Handled as is that mark."""
+    label the account keeps Handled as is that mark. A label a tag is kept as is the tag: no mail
+    arrives in its folder."""
     found: list[Seen] = []
     handled: HandledMark | None = None
+    tagged: set[str] | None = None
     ledgered: dict[str, set[str]] = {}
 
     def returned(folder: str, message_id: str | None) -> bool:
@@ -539,6 +542,8 @@ def _remarks(
         if added or taken:
             handled = handled or handled_mark(db, user_id, account_id)
             label = handled.name if handled.kind == "label" else None
+            if tagged is None:
+                tagged = gmail_labels(tags_of(db, user_id))
             if label in added:
                 marks[HANDLED] = True
             if label in taken:
@@ -546,7 +551,7 @@ def _remarks(
             found.extend(
                 Seen(folder, arrived=True, message_id=change.message_id)
                 for folder in label_folders(sorted(added - {label}))
-                if not returned(folder, change.message_id)
+                if folder.casefold() not in tagged and not returned(folder, change.message_id)
             )
         if marks:
             labels = label_folders(sorted(change.labels_before | change.labels_after))

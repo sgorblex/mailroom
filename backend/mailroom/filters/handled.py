@@ -309,7 +309,9 @@ def _spelt(
 ) -> HandledMark:
     if mark.kind != "label":
         return mark
-    listed = mail_service.folders(ctx, user_id, account_id, counts=False, every=True, via=via)
+    listed = mail_service.folders(
+        ctx, user_id, account_id, counts=False, every=True, tags=True, via=via
+    )
     return _as_spelt(mark, [folder.path for folder in listed])
 
 

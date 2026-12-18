@@ -17,6 +17,7 @@ from mailroom.accounts.handled import handled_mark
 from mailroom.accounts.provider_sign_in import ProviderError, provider_tokens
 from mailroom.accounts.store import AccountNotFound, account_password, load_accounts, user_store
 from mailroom.errors import SECRETS_KEY_MISSING
+from mailroom.mail.tags import core_tags
 from mailroom_core.mail import MailConnections, MailError
 
 if TYPE_CHECKING:
@@ -24,7 +25,7 @@ if TYPE_CHECKING:
 
     from mailroom_core.config import AccountConfig
     from mailroom_core.crypto import SecretsSubkey
-    from mailroom_core.mail import HandledMark, Timeouts
+    from mailroom_core.mail import HandledMark, Tag, Timeouts
     from mailroom_core.store import AccountStore
 
 logger = logging.getLogger(__name__)
@@ -82,7 +83,8 @@ def user_connections(
 ) -> MailConnections:
     """The user's connections, each account and password looked up in their store whenever a
     connection opens: an account gone is unknown to them, a password that no longer opens raises
-    ``PasswordMissing``. What each keeps Handled as is looked up as it is needed."""
+    ``PasswordMissing``. What each keeps Handled as, and the user's tags, are looked up as they
+    are needed."""
     store = user_store(source.engine, user_id)
     subkey = source.subkey
 
@@ -99,6 +101,10 @@ def user_connections(
         with source.engine.connect() as connection:
             return handled_mark(connection, user_id, account_id)
 
+    def tags() -> list[Tag]:
+        with source.engine.connect() as connection:
+            return core_tags(connection, user_id)
+
     return MailConnections(
         account,
         password,
@@ -106,6 +112,7 @@ def user_connections(
         pool_size=pool_size,
         timeouts=timeouts,
         handled=handled,
+        tags=tags,
     )
 
 

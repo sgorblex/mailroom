@@ -32,7 +32,7 @@ from mailroom.mail.service.read import (
     password_checked,
 )
 from mailroom_core import mail as core
-from mailroom_core.mail import BulkFlag, BulkMove, BulkResult, MatchCountError, Matching
+from mailroom_core.mail import BulkFlag, BulkMove, BulkResult, BulkTag, MatchCountError, Matching
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -142,9 +142,9 @@ def act_on_matching(
     ``count_changed`` (carrying ``matching``, the count now) unless it is ``expected``, and with
     ``too_many`` past ``BULK_MAX``: mailroom-core's ``act_on_matching``. The caller repeats it
     with the ``remaining`` count until none remain. Recorded per message as ``bulk_flag``,
-    ``bulk_move`` or ``bulk_trash``, refusals and failed accounts too; logged with counts and
-    codes only. The thread that does the work brings the mail index in step with what it did
-    (``mailroom.mail.index.writes``), and wakes the automatic rule sets it concerns
+    ``bulk_tag``, ``bulk_move`` or ``bulk_trash``, refusals and failed accounts too; logged with
+    counts and codes only. The thread that does the work brings the mail index in step with what
+    it did (``mailroom.mail.index.writes``), and wakes the automatic rule sets it concerns
     (``mailroom.filters.changes``). ``sources`` as ``count_matching``'s."""
     account, folder, folders = _picked(ctx, user_id, account, folder, sources, subfolders)
     check_search(folder if folders is None else "INBOX", query, subfolders=subfolders)
@@ -152,6 +152,8 @@ def act_on_matching(
     name = (
         "bulk_flag"
         if isinstance(action, BulkFlag)
+        else "bulk_tag"
+        if isinstance(action, BulkTag)
         else "bulk_move"
         if isinstance(action, BulkMove)
         else "bulk_trash"

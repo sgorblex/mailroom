@@ -309,6 +309,7 @@ and `has:` ignore case; double quotes keep spaces in a value and drop out of it
 | `is:flagged` | `flagged` true. |
 | `is:handled` (or `is:to_sort`, its former name) | `handled` true: marked Handled. |
 | `has:attachment` | `has_attachment` true. |
+| `tag:` | Holds the user's [tag](tags.md) of that name, ignoring case; a line may give several, each a group's term (`where`). A name that is none of the user's tags is refused (`unknown_tag`). |
 | `after:YYYY-MM-DD`, `before:YYYY-MM-DD` | `since` (that day on), `before` (up to that day, not included), compared as those fields are. |
 | `in:` | `folder`: a folder path as the server names it, or `*` for every folder. |
 | `account:` | `account`: an id, `*`, or an account's name, else its login, ignoring case (refused when no account or several have it). |
@@ -873,6 +874,7 @@ JSON bodies (unknown fields are 422), CSRF as for every state-changing route.
 | `POST /messages/junk` | `{"refs": ["…"]}` |
 | `POST /messages/trash` | `{"refs": ["…"]}` |
 | `POST /messages/flag` | `{"refs": ["…"], "seen": true, "flagged": false, "handled": true}` (`seen`, `flagged`, `handled` optional, at least one) |
+| `POST /messages/tag` | `{"refs": ["…"], "add": [3], "remove": [5]}` ([tags](tags.md) by id, at least one, none in both) |
 
 `refs` holds 1 to 50 strings of at most 4096 characters. `source_folder` (move, archive, junk
 and trash; optional) is the folder the user acted from, where a Gmail All Mail ref is acted on
@@ -892,7 +894,7 @@ search over several folders is acted on in the label folder it was listed under.
       "new_refs": ["WzIsMSwiSU5CT1gi…"],      // null when the server gave no COPYUID; [] for flags
       "destination_account": null,          // a move to another account: that account
       "junk": null,                         // "spam" | "ham" | null
-      "flags": [],                          // flag route: [{ "ref", "seen", "flagged", "handled" }]
+      "flags": [],                          // flag and tag routes: [{ "ref", "seen", "flagged", "handled", "tags" }]
       "error": null                         // or { "code": "not_found", "message": "…" }
     }
   ]
@@ -911,8 +913,10 @@ client has loaded, with mailroom-core's `count_matching` and `act_on_matching`
 [`POST /search`](#post-search) without `limit` and `cursor` (`account` a number or `*`, `folder`
 a path or `*`, or `sources` in their place, `subfolders`, the criteria, `query`'s groups included: always read live, so a
 negated attachment term off Gmail is `unsupported` there); a list is a search with no criteria. The action is
-`{"kind": "flag", "seen", "flagged", "handled"}` (at least one), `{"kind": "move", "folder"}`
-(of each message's account, never Drafts or Sent) or `{"kind": "trash"}`.
+`{"kind": "flag", "seen", "flagged", "handled"}` (at least one), `{"kind": "tag", "add",
+"remove"}` (tag ids, as [`POST /messages/tag`](tags.md#tagging) takes them),
+`{"kind": "move", "folder"}` (of each message's account, never Drafts or Sent) or
+`{"kind": "trash"}`.
 
 | Route | Body | Answer |
 | --- | --- | --- |
@@ -949,7 +953,7 @@ negated attachment term off Gmail is `unsupported` there); a list is a search wi
   a usable password `password_missing`) and the others are counted and acted on. Over one
   account, its failure, or that of its one folder, is the answer.
 - **Audit:** each message acted on, or failed, is a record of its own, with action `bulk_flag`,
-  `bulk_move` or `bulk_trash` and the fields of the organize records; a refused call is one
+  `bulk_tag`, `bulk_move` or `bulk_trash` and the fields of the organize records; a refused call is one
   record per account searched (`folder`, the scope's, and `messages`, its count), and a failed
   account one record with its code.
 
@@ -2045,7 +2049,8 @@ mode a folder that cannot be read is reported in `failures`, as in a search, nev
       "has_attachments": true,
       "preview": "Dear Charles, the notes are attached…",
       "size": 48213,
-      "listed_folder": null
+      "listed_folder": null,
+      "tags": [3]
     }
   ],
   "next_cursor": "WzIsW1sxLCJJTkJP…",   // null when there is no more
@@ -2063,6 +2068,8 @@ mode a folder that cannot be read is reported in `failures`, as in a search, nev
 - `listed_folder` is the folder the row was listed under when it is not the row's own: a Gmail
   row read from the index names All Mail, listed under INBOX or a label's folder (the first of
   the read's that the message carries); `null` otherwise. Lists, searches and views give it.
+- `tags` holds the ids of the user's [tags](tags.md) the message holds, in their order (`[]` for
+  none, and when the tags could not be read); a message's answer gives them too.
 - A single folder that fails answers its error status instead of a page.
 - `group=thread` asks for the page [by conversation](#conversations); `conversations` is then
   the list of them, one for each message, else null (and always without `group`). Any other

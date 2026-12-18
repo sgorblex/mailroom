@@ -51,6 +51,7 @@ from sqlalchemy.dialects.postgresql import ARRAY
 
 from mailroom.accounts.handled import handled_mark
 from mailroom.mail.index.rows import SEEN, apply_flags, count_rows, upsert_rows
+from mailroom.mail.tags import tags_of
 from mailroom.models import MailIndexFolder, MailIndexMessage
 from mailroom_core import mail as core
 from mailroom_core.mail import MailError
@@ -396,7 +397,8 @@ class _Write:
 
     def _flag(self, row: MailIndexFolder, noted: Sequence[AuditItem]) -> None:
         """The flags each item asked for (``seen``, ``flagged``, ``handled`` as the
-        account keeps it) on its row."""
+        account keeps it) on its row, and the tags it added or removed: their keywords, or on a
+        row carrying Gmail's ids their labels."""
         asked = {item.uid: item for item in noted if item.uid is not None}
         held = self.db.execute(
             select(
@@ -404,21 +406,36 @@ class _Write:
                 MailIndexMessage.flags,
                 MailIndexMessage.keywords,
                 MailIndexMessage.labels,
+                MailIndexMessage.gm_msgid,
             ).where(*self._messages(row, asked))
         )
         mark = handled_mark(self.db, self.user_id, row.account_id)
         stored = _FLAGGED if mark.kind == "star" else mark.name
+        tagging = any(item.tags_added or item.tags_removed for item in noted)
+        tag_labels = (
+            {tag.keyword.lower(): tag.label for tag in tags_of(self.db, self.user_id)}
+            if tagging
+            else {}
+        )
         flags: dict[int, frozenset[str]] = {}
         labels: dict[int, tuple[str, ...]] = {}
-        for uid, system, keywords, carried in held:
+        for uid, system, keywords, carried, gm_msgid in held:
             item = asked[uid]
             now = {*system, *keywords}
             labels[uid] = tuple(carried)
             asks = [(SEEN, item.seen), (_FLAGGED, item.flagged)]
+            tag_asks = [
+                *((keyword, True) for keyword in item.tags_added or ()),
+                *((keyword, False) for keyword in item.tags_removed or ()),
+            ]
+            if gm_msgid is None:
+                asks += tag_asks
+            else:
+                labels[uid] = _labelled(labels[uid], tag_asks, tag_labels)
             if mark.kind != "label":
                 asks.append((stored, item.handled))
             elif item.handled is not None:
-                kept = tuple(label for label in carried if label != stored)
+                kept = tuple(label for label in labels[uid] if label != stored)
                 labels[uid] = (*kept, stored) if item.handled else kept
             for flag, wanted in asks:
                 if wanted is None:
@@ -457,3 +474,19 @@ class _Write:
         for folder_id in sorted(self.changed | set(queued)):
             row = rows.get(folder_id) or queued[folder_id]
             notify(self.db, self.user_id, row.account_id, folder_id)
+
+
+def _labelled(
+    carried: tuple[str, ...], asks: Sequence[tuple[str, bool]], tag_labels: Mapping[str, str]
+) -> tuple[str, ...]:
+    """Gmail's ``carried`` labels with those of the tags kept as the keywords ``asks`` names
+    added (True) or taken off (False), ignoring case; a tag no longer the user's is left out."""
+    now = list(carried)
+    for keyword, wanted in asks:
+        label = tag_labels.get(keyword.lower())
+        if label is None:
+            continue
+        now = [each for each in now if each.casefold() != label.casefold()]
+        if wanted:
+            now.append(label)
+    return tuple(now)

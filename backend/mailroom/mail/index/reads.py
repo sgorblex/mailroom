@@ -51,7 +51,8 @@ from sqlalchemy.orm import aliased
 
 from mailroom.accounts.handled import handled_marks
 from mailroom.mail.index import settings as index_settings
-from mailroom.models import MailIndexFolder, MailIndexMessage
+from mailroom.mail.tags import core_tags
+from mailroom.models import MailIndexFolder, MailIndexMessage, Tag
 from mailroom_core import mail as core
 from mailroom_core.mail import (
     STAR,
@@ -377,8 +378,33 @@ def is_handled(
         return _has(message.flags, _FLAGGED)
     if mark.kind == "label":
         return _has(message.labels, mark.name)
-    kept = func.string_to_array(func.lower(func.array_to_string(message.keywords, " ")), " ")
-    return literal(mark.name.lower()) == any_(kept)
+    return literal(mark.name.lower()) == any_(_lowered(message.keywords))
+
+
+def has_tag(name: str, message: type[MailIndexMessage] = MailIndexMessage) -> ColumnElement[bool]:
+    """Whether a row holds the user's tag named ``name`` (any case): its keywords hold the tag's
+    keyword, or its Gmail labels the tag's label, either in any case. False for a name that is
+    none of the user's tags."""
+    label = func.unnest(message.labels).table_valued("value").render_derived(name="carried")
+    carried = select(func.lower(label.c.value)).scalar_subquery()
+    return (
+        select(Tag.id)
+        .where(
+            Tag.user_id == message.user_id,
+            func.lower(Tag.name) == name.lower(),
+            or_(
+                func.lower(Tag.keyword) == any_(_lowered(message.keywords)),
+                func.lower(Tag.label).in_(carried),
+            ),
+        )
+        .correlate_except(Tag)
+        .exists()
+    )
+
+
+def _lowered(column: InstrumentedAttribute[list[str]]) -> ColumnElement[list[str]]:
+    """The keywords of ``column`` in lower case; keywords hold no space."""
+    return func.string_to_array(func.lower(func.array_to_string(column, " ")), " ")
 
 
 def _criteria(
@@ -443,6 +469,8 @@ def _term(
         return message.received >= start if field == "since" else message.received < start
     if field == "has_attachment":
         return message.has_attachments.is_(True)
+    if field == "tag":
+        return has_tag(str(value), message)
     if field == "handled":
         assert mark is not None
         held = is_handled(mark, message)
@@ -538,6 +566,7 @@ def read_rows(
         return []
     message = MailIndexMessage
     by_folder = {source.folder_id: source for source in sources}
+    tags = core_tags(db, user_id)
     statement = (
         select(message)
         .where(*_of_sources(user_id, sources, query, zone), *_after(after, oldest=oldest))
@@ -545,7 +574,7 @@ def read_rows(
         .limit(limit)
     )
     return [
-        (_summary(by_folder[row.folder_id], row), (row.received, row.folder_id, row.uid))
+        (_summary(by_folder[row.folder_id], row, tags), (row.received, row.folder_id, row.uid))
         for row in db.scalars(statement)
     ]
 
@@ -563,8 +592,13 @@ def _header_date(row: MailIndexMessage) -> datetime | None:
     return core.aware_date(row.date.astimezone(timezone(timedelta(minutes=row.date_offset or 0))))
 
 
-def _summary(source: IndexSource, row: MailIndexMessage) -> MessageSummary:
+def _summary(
+    source: IndexSource, row: MailIndexMessage, tags: Sequence[core.Tag] = ()
+) -> MessageSummary:
+    """The row as a page's summary; ``tags``: the user's, those it holds named by keyword."""
     ref = MessageRef(source.account, source.folder, source.uid_validity, row.uid)
+    gmail = row.gm_msgid is not None
+    flags = (*row.flags, *row.keywords)
     return ListedSummary(
         ref=core.format_ref(ref),
         account=source.account,
@@ -575,13 +609,16 @@ def _summary(source: IndexSource, row: MailIndexMessage) -> MessageSummary:
         received=row.received,
         sender=_addresses(row.sender),
         subject=row.subject,
-        flags=frozenset((*row.flags, *row.keywords)),
+        flags=frozenset(flags),
         has_attachments=row.has_attachments,
         preview=row.snippet,
         size=row.size,
         listed_folder=_listed_folder(source, row),
-        handled=core.holds_handled(source.handled, (*row.flags, *row.keywords), row.labels or ()),
+        handled=core.holds_handled(source.handled, flags, row.labels or ()),
         message_id=row.message_id,
+        tags=tuple(
+            tag.keyword for tag in tags if core.holds_tag(tag, flags, row.labels or (), gmail=gmail)
+        ),
     )
 
 
@@ -725,6 +762,7 @@ def read_conversations(
         for row, account in rows:
             members[(account, row.thread_key)].append(row)
     own_folders = _OwnFolders(sources, listing)
+    tags = core_tags(db, user_id)
     out: list[tuple[MessageSummary, Key, Conversation]] = []
     for own, account in latest:
         held = [own] if own.thread_key is None else members[(account, own.thread_key)]
@@ -751,7 +789,7 @@ def read_conversations(
             key=None if own.thread_key is None else (account, own.thread_key),
         )
         place = (own.received, own.folder_id, own.uid)
-        out.append((_summary(by_folder[own.folder_id], own), place, found))
+        out.append((_summary(by_folder[own.folder_id], own, tags), place, found))
     return out
 
 

@@ -41,16 +41,17 @@ from mailroom.mail import (
     unsubscribe,
 )
 from mailroom.mail.print_page import printable_page
+from mailroom.mail.tags import ids_of, read_tags, tags_of
 from mailroom_core.config import MAX_SAFE_INTEGER
 from mailroom_core.mail import DISPLAYED_IMAGES, FORWARDED, SearchQuery
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Sequence
 
     from sqlalchemy.orm import Session
 
     from mailroom.context import AppContext
-    from mailroom.models import QuickView
+    from mailroom.models import QuickView, Tag
     from mailroom_core.mail import MessageSummary, MessageView, Page, PageFailure
     from mailroom_core.render import Address
 
@@ -225,10 +226,15 @@ class MessageItem(BaseModel):
     ``source_folders`` entry, an action acts there."""
     scheduled: ScheduledMarkOut | None = None
     """The message is a draft held to send later (or one whose held send failed)."""
+    tags: list[int] = Field(default_factory=list)
+    """The ids of the user's tags it holds, in their order."""
 
     @classmethod
     def of(
-        cls, summary: MessageSummary, marks: service.ScheduledMarks = service.NO_MARKS
+        cls,
+        summary: MessageSummary,
+        marks: service.ScheduledMarks = service.NO_MARKS,
+        tags: Sequence[Tag] | None = None,
     ) -> MessageItem:
         sender = summary.sender[0] if summary.sender else None
         return cls(
@@ -246,6 +252,7 @@ class MessageItem(BaseModel):
             if isinstance(summary, service.ListedSummary)
             else None,
             scheduled=ScheduledMarkOut.of(marks.of_message(summary.message_id)),
+            tags=ids_of(tags or (), summary.tags),
         )
 
 
@@ -295,12 +302,17 @@ class MessagePage(BaseModel):
     of them are read live."""
 
     @classmethod
-    def of(cls, page: Page, marks: service.ScheduledMarks = service.NO_MARKS) -> MessagePage:
+    def of(
+        cls,
+        page: Page,
+        marks: service.ScheduledMarks = service.NO_MARKS,
+        tags: Sequence[Tag] | None = None,
+    ) -> MessagePage:
         """``page``, each held draft and each conversation a held draft answers marked as
-        ``marks`` has them."""
+        ``marks`` has them; ``tags``: the user's, which each message's ``tags`` name by id."""
         grouped = page.conversations if isinstance(page, service.ConversationPage) else None
         return cls(
-            messages=[MessageItem.of(summary, marks) for summary in page.messages],
+            messages=[MessageItem.of(summary, marks, tags) for summary in page.messages],
             next_cursor=page.next_cursor,
             failures=[SourceFailure.of(failure) for failure in page.failures],
             conversations=None
@@ -433,6 +445,8 @@ class MessageDetail(BaseModel):
     preferred_view: sender_views.View
     """The view the message opens in: ``html`` when it has HTML, unless the user reads its
     sender as text (``/sender-views``)."""
+    tags: list[int]
+    """The ids of the user's tags it holds, in their order."""
 
     @classmethod
     def of(
@@ -443,6 +457,7 @@ class MessageDetail(BaseModel):
         remote_trusted: bool,
         one_click_unsubscribe: bool,
         preferred_view: sender_views.View,
+        tags: Sequence[Tag],
     ) -> MessageDetail:
         body = view.body
         return cls(
@@ -487,6 +502,7 @@ class MessageDetail(BaseModel):
             remote_trusted=remote_trusted,
             one_click_unsubscribe=one_click_unsubscribe,
             preferred_view=preferred_view,
+            tags=ids_of(tags, view.tags),
         )
 
 
@@ -508,6 +524,7 @@ def messages(
     chosen = quick_views.asked(db, user.id, quick_view)
     oldest = oldest_first(order, chosen)
     line = None if chosen is None else chosen.query
+    tags = tags_of(db, user.id)
     release_connection(db)
     if line is not None:
         filtered = service.search(
@@ -523,7 +540,7 @@ def messages(
             oldest=oldest,
             via=ctx.origin.via,
         )
-        return MessagePage.of(filtered, service.scheduled_marks(ctx, user.id))
+        return MessagePage.of(filtered, service.scheduled_marks(ctx, user.id), tags)
     page = service.list_messages(
         ctx,
         user.id,
@@ -536,7 +553,7 @@ def messages(
         oldest=oldest,
         via=ctx.origin.via,
     )
-    return MessagePage.of(page, service.scheduled_marks(ctx, user.id))
+    return MessagePage.of(page, service.scheduled_marks(ctx, user.id), tags)
 
 
 class SearchRequest(MatchRequest):
@@ -570,6 +587,7 @@ def search(request: SearchRequest, ctx: Context, db: DbSession, user: CurrentUse
     oldest = oldest_first(request.order, quick_view)
     if chosen is not None:
         query = request.filtered_query(db, user.id)
+        tags = tags_of(db, user.id)
         release_connection(db)
         page = service.search_folders(
             ctx,
@@ -584,12 +602,13 @@ def search(request: SearchRequest, ctx: Context, db: DbSession, user: CurrentUse
             bound=True,
             via=ctx.origin.via,
         )
-        return MessagePage.of(page, service.scheduled_marks(ctx, user.id))
+        return MessagePage.of(page, service.scheduled_marks(ctx, user.id), tags)
     if request.view is not None:
         searched = saved_views.searched_folders(
             ctx, db, user.id, request.view, subfolders=request.subfolders, via=ctx.origin.via
         )
         query = request.filtered_query(db, user.id)
+        tags = tags_of(db, user.id)
         release_connection(db)
         page = service.search_folders(
             ctx,
@@ -604,8 +623,9 @@ def search(request: SearchRequest, ctx: Context, db: DbSession, user: CurrentUse
             oldest=oldest,
             via=ctx.origin.via,
         )
-        return MessagePage.of(page, service.scheduled_marks(ctx, user.id))
+        return MessagePage.of(page, service.scheduled_marks(ctx, user.id), tags)
     query = request.filtered_query(db, user.id)
+    tags = tags_of(db, user.id)
     release_connection(db)
     page = service.search(
         ctx,
@@ -620,7 +640,7 @@ def search(request: SearchRequest, ctx: Context, db: DbSession, user: CurrentUse
         oldest=oldest,
         via=ctx.origin.via,
     )
-    return MessagePage.of(page, service.scheduled_marks(ctx, user.id))
+    return MessagePage.of(page, service.scheduled_marks(ctx, user.id), tags)
 
 
 @mail_router.get("/messages/{ref}/thread")
@@ -634,7 +654,7 @@ def thread(
     """The conversation of the message ``ref`` names, newest first, read live: its folder and
     Sent (on Gmail, its thread in All Mail)."""
     page = service.thread(ctx, user.id, ref, limit=limit, via=ctx.origin.via)
-    return MessagePage.of(page, service.scheduled_marks(ctx, user.id))
+    return MessagePage.of(page, service.scheduled_marks(ctx, user.id), read_tags(ctx, user.id))
 
 
 @mail_router.get("/messages/{ref}")
@@ -665,6 +685,7 @@ def message(
         remote_trusted=trusted,
         one_click_unsubscribe=offered,
         preferred_view=sender_views.preferred_view(db, user.id, view),
+        tags=tags_of(db, user.id),
     )
 
 

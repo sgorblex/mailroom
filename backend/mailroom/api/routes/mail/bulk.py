@@ -1,9 +1,10 @@
 """Every message a search matches (*select all matching*): counting them, which changes nothing,
-and flagging, moving or trashing them, a batch a call, with the count the user confirmed."""
+and flagging, tagging, moving or trashing them, a batch a call, with the count the user
+confirmed."""
 
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import TYPE_CHECKING, Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
@@ -13,8 +14,19 @@ from mailroom.api.routes.mail.organize import GroupOutcome
 from mailroom.api.routes.mail.read import SourceFailure
 from mailroom.api.token_access import open_to_tokens
 from mailroom.database import release_connection
-from mailroom.mail import service
-from mailroom_core.mail import BulkAction, BulkFlag, BulkMove, BulkTrash
+from mailroom.mail import service, tags
+from mailroom_core.config import MAX_SAFE_INTEGER
+from mailroom_core.mail import (
+    MAX_TAGS,
+    BulkAction,
+    BulkFlag,
+    BulkMove,
+    BulkTag,
+    BulkTrash,
+)
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 
 class FlagAction(BaseModel):
@@ -39,14 +51,35 @@ class TrashAction(BaseModel):
     kind: Literal["trash"]
 
 
-Action = Annotated[FlagAction | MoveAction | TrashAction, Field(discriminator="kind")]
+TagIds = Annotated[
+    list[Annotated[int, Field(ge=1, le=MAX_SAFE_INTEGER)]], Field(max_length=MAX_TAGS)
+]
 
 
-def _action(action: FlagAction | MoveAction | TrashAction) -> BulkAction:
+class TagAction(BaseModel):
+    """Puts the user's tags ``add`` (ids) on the messages and takes ``remove`` off."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["tag"]
+    add: TagIds = Field(default_factory=list)
+    remove: TagIds = Field(default_factory=list)
+
+
+AnyAction = FlagAction | MoveAction | TrashAction | TagAction
+Action = Annotated[AnyAction, Field(discriminator="kind")]
+
+
+def _action(db: Session, user_id: int, action: AnyAction) -> BulkAction:
+    """As mailroom-core takes it: a tag change's tags by keyword, ``tag_not_found`` for one that
+    is not the user's."""
     if isinstance(action, FlagAction):
         return BulkFlag(seen=action.seen, flagged=action.flagged, handled=action.handled)
     if isinstance(action, MoveAction):
         return BulkMove(action.folder)
+    if isinstance(action, TagAction):
+        add = tuple(tags.keywords_of(db, user_id, action.add))
+        return BulkTag(add, tuple(tags.keywords_of(db, user_id, action.remove)))
     return BulkTrash()
 
 
@@ -79,6 +112,7 @@ class BulkAnswer(BaseModel):
 @open_to_tokens("mail_organize")
 def count(request: CountRequest, ctx: Context, db: DbSession, user: CurrentUser) -> MatchCount:
     query = request.filtered_query(db, user.id)
+    action = None if request.action is None else _action(db, user.id, request.action)
     release_connection(db)
     matching = service.count_matching(
         ctx,
@@ -87,7 +121,7 @@ def count(request: CountRequest, ctx: Context, db: DbSession, user: CurrentUser)
         request.folder,
         query,
         subfolders=request.subfolders,
-        action=None if request.action is None else _action(request.action),
+        action=action,
         sources=request.searched_sources(),
         via=ctx.origin.via,
     )
@@ -101,6 +135,8 @@ def count(request: CountRequest, ctx: Context, db: DbSession, user: CurrentUser)
 @open_to_tokens("mail_organize")
 def bulk(request: BulkRequest, ctx: Context, db: DbSession, user: CurrentUser) -> BulkAnswer:
     query = request.filtered_query(db, user.id)
+    action = _action(db, user.id, request.action)
+    held = tags.tags_of(db, user.id)
     release_connection(db)
     result = service.act_on_matching(
         ctx,
@@ -108,7 +144,7 @@ def bulk(request: BulkRequest, ctx: Context, db: DbSession, user: CurrentUser) -
         request.account,
         request.folder,
         query,
-        _action(request.action),
+        action,
         expected=request.expected,
         subfolders=request.subfolders,
         sources=request.searched_sources(),
@@ -117,6 +153,6 @@ def bulk(request: BulkRequest, ctx: Context, db: DbSession, user: CurrentUser) -
     return BulkAnswer(
         done=result.done,
         remaining=result.remaining,
-        results=[GroupOutcome.of(group) for group in result.groups],
+        results=[GroupOutcome.of(group, held) for group in result.groups],
         failures=[SourceFailure.of(failure) for failure in result.failures],
     )
