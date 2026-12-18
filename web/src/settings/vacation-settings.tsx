@@ -41,7 +41,7 @@ export function AccountVacation({ account }: { account: Account }): ReactElement
           {vacation.isPending && <p>{t('vacation.loading')}</p>}
           {vacation.isError && (
             <p role="alert" className="text-destructive">
-              {mailErrorMessage(t, vacation.error, t('vacation.loadFailed'), ACCOUNT_NOT_FOUND)}
+              {mailErrorMessage(t, vacation.error, t('vacation.loadFailed'), ACCOUNT_NOT_FOUND, account)}
             </p>
           )}
           {data !== undefined && (

@@ -143,7 +143,13 @@ function AgeLimitForm({ cap }: { cap: number | null | undefined }): ReactElement
 }
 
 /** What the index holds of `folder`, or why it holds nothing, in a line. */
-function folderState(t: TFunction, language: string, timeZone: string | undefined, folder: IndexFolder): string {
+function folderState(
+  t: TFunction,
+  language: string,
+  timeZone: string | undefined,
+  folder: IndexFolder,
+  account: Account,
+): string {
   if (folder.indexed_as === 'live') {
     return t('mailIndex.live')
   }
@@ -162,7 +168,7 @@ function folderState(t: TFunction, language: string, timeZone: string | undefine
         ? t('mailIndex.syncing', { count: indexed })
         : t('mailIndex.syncingOf', { count: indexed, total: folder.total })
     case 'failed':
-      return t('mailIndex.failed', { reason: mailCodeMessage(t, folder.error ?? '') })
+      return t('mailIndex.failed', { reason: mailCodeMessage(t, folder.error ?? '', undefined, undefined, account) })
     case 'ready': {
       const parts = [t('mailIndex.ready', { count: indexed, unread: folder.unread ?? 0 })]
       if (folder.oldest_indexed !== null) {
@@ -195,7 +201,7 @@ export function IndexedFolders({ account }: { account: Account }): ReactElement 
           {status.isPending && <p>{t('mailIndex.loading')}</p>}
           {status.isError && (
             <p role="alert" className="text-destructive">
-              {mailErrorMessage(t, status.error, t('mailIndex.loadFailed'), ACCOUNT_NOT_FOUND)}
+              {mailErrorMessage(t, status.error, t('mailIndex.loadFailed'), ACCOUNT_NOT_FOUND, account)}
             </p>
           )}
           {data !== undefined && (
@@ -268,7 +274,7 @@ function IndexTree({ account, status }: { account: Account; status: IndexStatus 
         setProgress({ done: done + 1, total: changing.length })
       }
     } catch (error) {
-      setFailure(mailErrorMessage(t, error, t('mailIndex.switchFailed')))
+      setFailure(mailErrorMessage(t, error, t('mailIndex.switchFailed'), undefined, account))
     } finally {
       await queryClient.invalidateQueries({ queryKey })
       setProgress(null)
@@ -347,7 +353,7 @@ function IndexTree({ account, status }: { account: Account; status: IndexStatus 
       ) : (
         <ul aria-label={t('mailIndex.folders', { account: account.display_name })} className="flex flex-col rounded-lg border py-1">
           {shown.map((node) => (
-            <IndexTreeItem key={node.path} node={node} idPrefix={prefix} disabled={busy} onSwitch={requestSwitch} />
+            <IndexTreeItem key={node.path} node={node} idPrefix={prefix} disabled={busy} onSwitch={requestSwitch} account={account} />
           ))}
         </ul>
       )}
@@ -366,6 +372,8 @@ interface TreeItemProps {
   idPrefix: string
   disabled: boolean
   onSwitch: (targets: readonly IndexFolder[], enabled: boolean) => void
+  /** Whose folders: a failed one's reason points at the account's own Edit. */
+  account: Account
 }
 
 /**
@@ -375,7 +383,7 @@ interface TreeItemProps {
  * them). The checkbox is named by the whole path; the line under it says
  * what the index holds of the folder.
  */
-function IndexTreeItem({ node, idPrefix, disabled, onSwitch }: TreeItemProps): ReactElement {
+function IndexTreeItem({ node, idPrefix, disabled, onSwitch, account }: TreeItemProps): ReactElement {
   const { t, i18n } = useTranslation()
   const timeZone = useTimeZone()
   const inputId = `${idPrefix}-${useId()}`
@@ -409,7 +417,7 @@ function IndexTreeItem({ node, idPrefix, disabled, onSwitch }: TreeItemProps): R
           </label>
           {folder !== null && (
             <p id={described} className="text-xs text-muted-foreground">
-              {folderState(t, i18n.language, timeZone, folder)}
+              {folderState(t, i18n.language, timeZone, folder, account)}
             </p>
           )}
         </div>
@@ -417,7 +425,7 @@ function IndexTreeItem({ node, idPrefix, disabled, onSwitch }: TreeItemProps): R
       {node.children.length > 0 && (
         <ul className="ml-5 flex flex-col border-l">
           {node.children.map((child) => (
-            <IndexTreeItem key={child.path} node={child} idPrefix={idPrefix} disabled={disabled} onSwitch={onSwitch} />
+            <IndexTreeItem key={child.path} node={child} idPrefix={idPrefix} disabled={disabled} onSwitch={onSwitch} account={account} />
           ))}
         </ul>
       )}

@@ -76,7 +76,7 @@ function Signatures({ account }: { account: Account }): ReactElement {
       {signatures.isPending && <p className="text-sm text-muted-foreground">{t('signatures.loading')}</p>}
       {signatures.isError && (
         <p role="alert" className="text-sm text-destructive">
-          {mailErrorMessage(t, signatures.error, t('signatures.loadFailed'), ACCOUNT_NOT_FOUND)}
+          {mailErrorMessage(t, signatures.error, t('signatures.loadFailed'), ACCOUNT_NOT_FOUND, account)}
         </p>
       )}
       {signatures.data?.map((identity) => <AddressSignatures key={identity.address} account={account.id} identity={identity} />)}

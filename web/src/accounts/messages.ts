@@ -4,7 +4,7 @@ import type { Account, LoginTest } from '@/api/accounts.ts'
 import { ApiRequestError, apiErrorMessage } from '@/api/http.ts'
 
 /** The account whose own page shows a message: a refused login there points at its Edit, not at Accounts. */
-type ShownOn = Pick<Account, 'sign_in'>
+export type ShownOn = Pick<Account, 'sign_in'>
 
 function providerName(provider: NonNullable<Account['sign_in']>): string {
   return provider === 'google' ? 'Google' : 'Microsoft'
@@ -30,9 +30,6 @@ function authFailedHere(t: TFunction, account: ShownOn): string {
  */
 export function accountErrorMessage(t: TFunction, failure: unknown, fallback: string, shownOn?: ShownOn): string {
   if (failure instanceof ApiRequestError) {
-    if (failure.code === 'auth_failed' && shownOn !== undefined) {
-      return authFailedHere(t, shownOn)
-    }
     switch (failure.code) {
       case 'invalid_account':
       case 'account_name_taken':
@@ -48,7 +45,7 @@ export function accountErrorMessage(t: TFunction, failure: unknown, fallback: st
       case 'secrets_key_missing':
         return t('accountErrors.secretsKeyMissing')
     }
-    const mailbox = mailboxMessage(t, failure.code, failure.message)
+    const mailbox = mailboxMessage(t, failure.code, failure.message, shownOn)
     if (mailbox !== null) {
       return mailbox
     }
@@ -61,11 +58,8 @@ export function loginTestMessage(t: TFunction, result: LoginTest, account: Shown
   if (result.ok) {
     return t('accounts.testOk')
   }
-  if (result.code === 'auth_failed') {
-    return authFailedHere(t, account)
-  }
   return (
-    mailboxMessage(t, result.code ?? undefined, result.message ?? undefined) ??
+    mailboxMessage(t, result.code ?? undefined, result.message ?? undefined, account) ??
     t('accounts.testFailed', { message: result.message ?? '' })
   )
 }
@@ -102,10 +96,14 @@ const CERTIFICATE_DETAIL = 'Its TLS certificate did not verify.'
 /**
  * A mailbox failure's code in the reader's language: the app's own account codes, then mailroom-core's; `null` for a code it
  * does not know. `message`, the API's own wording, adds the one reason it may carry: a certificate that did not verify.
+ * `shownOn` is the account when the message shows on its own page.
  */
-export function mailboxMessage(t: TFunction, code: string | undefined, message?: string): string | null {
+export function mailboxMessage(t: TFunction, code: string | undefined, message?: string, shownOn?: ShownOn): string | null {
   if (code === 'password_missing') {
     return t('accountErrors.passwordMissing')
+  }
+  if (code === 'auth_failed' && shownOn !== undefined) {
+    return authFailedHere(t, shownOn)
   }
   const key = code === undefined ? undefined : MAIL_CODES[code]
   if (key === undefined) {
