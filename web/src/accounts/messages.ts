@@ -3,16 +3,36 @@ import type { TFunction } from 'i18next'
 import type { Account, LoginTest } from '@/api/accounts.ts'
 import { ApiRequestError, apiErrorMessage } from '@/api/http.ts'
 
-/** Why an account has no stored secret: no password, or a sign-in its provider no longer takes. */
-export function noPasswordMessage(t: TFunction, account: Pick<Account, 'sign_in'>): string {
-  return account.sign_in === undefined
-    ? t('accounts.noPassword')
-    : t('accounts.signIn.expired', { provider: account.sign_in === 'google' ? 'Google' : 'Microsoft' })
+/** The account whose own page shows a message: a refused login there points at its Edit, not at Accounts. */
+type ShownOn = Pick<Account, 'sign_in'>
+
+function providerName(provider: NonNullable<Account['sign_in']>): string {
+  return provider === 'google' ? 'Google' : 'Microsoft'
 }
 
-/** The API's coded refusals about accounts, in the reader's language; anything else as it came. */
-export function accountErrorMessage(t: TFunction, failure: unknown, fallback: string): string {
+/** Why an account has no stored secret: no password, or a sign-in its provider no longer takes. */
+export function noPasswordMessage(t: TFunction, account: ShownOn): string {
+  return account.sign_in === undefined
+    ? t('accounts.noPassword')
+    : t('accounts.signIn.expired', { provider: providerName(account.sign_in) })
+}
+
+/** A refused login, worded for the account's own page, where its Edit changes the password or signs in again. */
+function authFailedHere(t: TFunction, account: ShownOn): string {
+  return account.sign_in === undefined
+    ? t('accounts.authFailedHere')
+    : t('accounts.authFailedSignIn', { provider: providerName(account.sign_in) })
+}
+
+/**
+ * The API's coded refusals about accounts, in the reader's language; anything else as it came.
+ * `shownOn` is the account when the message shows on its own page.
+ */
+export function accountErrorMessage(t: TFunction, failure: unknown, fallback: string, shownOn?: ShownOn): string {
   if (failure instanceof ApiRequestError) {
+    if (failure.code === 'auth_failed' && shownOn !== undefined) {
+      return authFailedHere(t, shownOn)
+    }
     switch (failure.code) {
       case 'invalid_account':
       case 'account_name_taken':
@@ -36,10 +56,13 @@ export function accountErrorMessage(t: TFunction, failure: unknown, fallback: st
   return apiErrorMessage(failure, fallback)
 }
 
-/** What a login test found, worded for the reader. */
-export function loginTestMessage(t: TFunction, result: LoginTest): string {
+/** What a login test of the account, on its own page, found, worded for the reader. */
+export function loginTestMessage(t: TFunction, result: LoginTest, account: ShownOn): string {
   if (result.ok) {
     return t('accounts.testOk')
+  }
+  if (result.code === 'auth_failed') {
+    return authFailedHere(t, account)
   }
   return (
     mailboxMessage(t, result.code ?? undefined, result.message ?? undefined) ??

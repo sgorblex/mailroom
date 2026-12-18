@@ -452,6 +452,8 @@
     "testAccount": "Prova l'accesso di {{account}}",
     "testOk": "L'accesso funziona.",
     "testFailed": "La prova non è riuscita: {{message}}",
+    "authFailedHere": "Il server di posta ha rifiutato l'accesso per questo account: usa Modifica in Server e password per inserire di nuovo la password.",
+    "authFailedSignIn": "Il server di posta ha rifiutato l'accesso di questo account tramite {{provider}}: usa Modifica in Server e password per accedere di nuovo.",
     "edit": "Modifica",
     "remove": "Rimuovi",
     "removeAccount": "Rimuovi {{account}}",
