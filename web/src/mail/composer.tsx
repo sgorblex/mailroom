@@ -745,8 +745,9 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
       {attachmentsLost && <p className="rounded-lg border p-2 text-sm">{t('compose.attachmentsLost')}</p>}
       {view.schedule !== null && <ScheduleBanner schedule={view.schedule} />}
       {readOnly && view.schedule?.state !== 'taken' && <p className="rounded-lg border p-2 text-sm">{t('compose.heldBySend')}</p>}
-      <fieldset className="flex min-w-0 flex-1 flex-col gap-3">
-        <legend className="sr-only">{title}</legend>
+      {/* Not a fieldset: its content box does not stretch to the height a flex parent gives it, so
+          the body could not take the height the fields leave. */}
+      <div className="flex min-w-0 flex-1 flex-col gap-3">
         <fieldset disabled={locked} className="contents">
           <IdentitySelect
             accounts={compose.accounts}
@@ -887,7 +888,7 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
             onRemove={removeItem}
           />
         </fieldset>
-      </fieldset>
+      </div>
       <SendStatus
         state={send}
         onOpenSent={
