@@ -1,0 +1,247 @@
+/**
+ * What the service worker keeps of the app's reads for *Offline mail*, and what it drops first
+ * (`docs/requirements/offline.md`, *What is kept*, *Reading offline*). Pure: the worker's
+ * `sw/offline.ts` keeps and answers, the pages' sync asks for what is to be kept.
+ */
+
+/** Marks an answer the worker gave from what it kept, the network having failed. */
+export const OFFLINE_HEADER = 'X-Mailroom-Offline'
+
+/** The code of the refusal the worker answers a read nothing kept answers with. */
+export const NOT_KEPT = 'not_kept'
+
+/** Where the worker's index of what it kept is, in `OFFLINE_META`. */
+export const INDEX_PATH = '/offline/index'
+
+/** About how much is kept at most: past it the oldest messages go first. */
+export const MAX_KEPT_BYTES = 200_000_000
+
+/** The largest attachment kept. */
+export const MAX_PART_BYTES = 1_000_000
+
+/** The largest HTML document kept (its `cid:` images come inlined). */
+const MAX_DOCUMENT_BYTES = 5_000_000
+
+/** The largest of any other read. */
+const MAX_READ_BYTES = 2_000_000
+
+/** The reads kept, and no other (`docs/requirements/offline.md`, *What is kept*): the user and
+ * their accounts, folders, lists, views, quick views and tags, and each message's read, document,
+ * attachments and conversation. Never a stream, a remote image, a source, the sessions, tokens or
+ * any other setting the server keeps private. */
+const KEPT = [
+  /^\/api\/v1\/auth\/me$/,
+  /^\/api\/v1\/accounts(\/keywords)?$/,
+  /^\/api\/v1\/mail\/accounts\/[^/]+\/(folders|messages)$/,
+  /^\/api\/v1\/mail\/messages\/[^/]+(\/(html|thread|parts\/[^/]+))?$/,
+  /^\/api\/v1\/mail\/views(\/[^/]+\/messages)?$/,
+  /^\/api\/v1\/mail\/(quick-views|tags|sender-views)$/,
+]
+
+/** Whether a GET of `path` is one the worker keeps for reading offline. */
+export function keptRead(path: string): boolean {
+  return KEPT.some((pattern) => pattern.test(path))
+}
+
+const MESSAGE = /^\/api\/v1\/mail\/messages\/([^/]+)(?:\/(.*))?$/
+
+/** The ref of the message a read of `path` belongs to (its read, document, part, conversation). */
+export function messageRefOf(path: string): string | null {
+  const found = MESSAGE.exec(path)
+  if (found?.[1] === undefined) {
+    return null
+  }
+  try {
+    return decodeURIComponent(found[1])
+  } catch {
+    return null
+  }
+}
+
+/** The most kept of one read of `path`. */
+export function byteLimit(path: string): number {
+  const rest = MESSAGE.exec(path)?.[2]
+  if (rest?.startsWith('parts/') === true) {
+    return MAX_PART_BYTES
+  }
+  return rest === 'html' ? MAX_DOCUMENT_BYTES : MAX_READ_BYTES
+}
+
+/** A list's path: kept with `group=thread` and without, the other answering when one is missing. */
+export function isListPath(path: string): boolean {
+  return /^\/api\/v1\/mail\/(accounts\/[^/]+|views\/[^/]+)\/messages$/.test(path) || /^\/api\/v1\/mail\/messages\/[^/]+\/thread$/.test(path)
+}
+
+/** The same list's URL read the other way (by conversation, or not), to answer a list offline. */
+export function otherGrouping(url: URL): URL {
+  const other = new URL(url.href)
+  if (other.searchParams.get('group') === 'thread') {
+    other.searchParams.delete('group')
+  } else {
+    other.searchParams.set('group', 'thread')
+  }
+  return other
+}
+
+/** When each message a read's JSON names is dated (ms; null without a date): a list's rows, a read. */
+export function datesIn(body: unknown): Record<string, number | null> {
+  const dates: Record<string, number | null> = {}
+  const note = (item: unknown): void => {
+    if (typeof item !== 'object' || item === null) {
+      return
+    }
+    const { ref, date } = item as { ref?: unknown; date?: unknown }
+    if (typeof ref !== 'string') {
+      return
+    }
+    const parsed = typeof date === 'string' ? Date.parse(date) : Number.NaN
+    dates[ref] = Number.isNaN(parsed) ? (dates[ref] ?? null) : parsed
+  }
+  if (typeof body === 'object' && body !== null) {
+    const messages = (body as { messages?: unknown }).messages
+    if (Array.isArray(messages)) {
+      messages.forEach(note)
+    } else {
+      note(body)
+    }
+  }
+  return dates
+}
+
+/** What the worker kept, by message (each a set of reads dropped together) and otherwise. */
+export interface KeptIndex {
+  messages: Record<string, KeptMessage>
+  /** Reads of no one message (the user, accounts, folders, lists), by URL. */
+  other: Record<string, KeptRead>
+}
+
+export interface KeptRead {
+  bytes: number
+  /** When it was kept (ms). */
+  at: number
+}
+
+/** A read of no one message unread for this long goes first once over the limit: a list's page
+ * no sync asks for any more. */
+const STALE_MS = 30 * 24 * 60 * 60_000
+
+export interface KeptMessage {
+  /** Its date (ms), once a list or its read said it; null before. */
+  date: number | null
+  /** Its reads kept, by URL: their sizes. */
+  reads: Record<string, number>
+}
+
+export function emptyIndex(): KeptIndex {
+  return { messages: {}, other: {} }
+}
+
+/** A kept index, if `value` reads as one; else an empty one. */
+export function parseIndex(value: unknown): KeptIndex {
+  if (typeof value !== 'object' || value === null) {
+    return emptyIndex()
+  }
+  const { messages, other } = value as { messages?: unknown; other?: unknown }
+  if (typeof messages !== 'object' || messages === null || typeof other !== 'object' || other === null) {
+    return emptyIndex()
+  }
+  const reads = Object.entries(other as Record<string, unknown>).filter(
+    (entry): entry is [string, KeptRead] => typeof entry[1] === 'object' && entry[1] !== null && typeof (entry[1] as KeptRead).bytes === 'number',
+  )
+  return { messages: messages as Record<string, KeptMessage>, other: Object.fromEntries(reads) }
+}
+
+/** Notes a read of `url` (`path`) kept, `bytes` long, at `now`, with the dates its JSON gave: of
+ * them, a message's own read dates it (a list's rows make no entry of a message not kept). */
+export function noteKept(index: KeptIndex, url: string, path: string, bytes: number, dates: Record<string, number | null> = {}, now = Date.now()): void {
+  const ref = messageRefOf(path)
+  for (const [named, date] of Object.entries(dates)) {
+    const message = index.messages[named]
+    if (message !== undefined && date !== null) {
+      message.date = date
+    } else if (message === undefined && named === ref) {
+      index.messages[named] = { date, reads: {} }
+    }
+  }
+  if (ref === null) {
+    index.other[url] = { bytes, at: now }
+    return
+  }
+  const message = index.messages[ref] ?? { date: null, reads: {} }
+  message.reads[url] = bytes
+  index.messages[ref] = message
+}
+
+/** How much is kept, as the index counts it. */
+export function keptBytes(index: KeptIndex): number {
+  let total = 0
+  for (const read of Object.values(index.other)) {
+    total += read.bytes
+  }
+  for (const message of Object.values(index.messages)) {
+    for (const bytes of Object.values(message.reads)) {
+      total += bytes
+    }
+  }
+  return total
+}
+
+/** Takes the messages of `refs` off the index; the URLs of their reads, to delete. */
+export function dropMessages(index: KeptIndex, refs: Iterable<string>): string[] {
+  const urls: string[] = []
+  for (const ref of refs) {
+    const message = index.messages[ref]
+    if (message !== undefined) {
+      urls.push(...Object.keys(message.reads))
+      Reflect.deleteProperty(index.messages, ref)
+    }
+  }
+  return urls
+}
+
+/** Takes reads off the index until it holds at most `max` bytes: first those of no message kept
+ * over `STALE_MS` before `now`, then the oldest messages (those with no date first), then the
+ * other reads, oldest first. The URLs taken off, to delete. */
+export function overLimit(index: KeptIndex, max = MAX_KEPT_BYTES, now = Date.now()): string[] {
+  let total = keptBytes(index)
+  if (total <= max) {
+    return []
+  }
+  const urls: string[] = []
+  const dropOther = (url: string, read: KeptRead): void => {
+    total -= read.bytes
+    urls.push(url)
+    Reflect.deleteProperty(index.other, url)
+  }
+  const others = Object.entries(index.other).sort(([, a], [, b]) => a.at - b.at)
+  for (const [url, read] of others) {
+    if (total > max && now - read.at > STALE_MS) {
+      dropOther(url, read)
+    }
+  }
+  const oldestFirst = Object.entries(index.messages).sort(([, a], [, b]) => (a.date ?? -1) - (b.date ?? -1))
+  const dropped: string[] = []
+  for (const [ref, message] of oldestFirst) {
+    if (total <= max) {
+      break
+    }
+    for (const bytes of Object.values(message.reads)) {
+      total -= bytes
+    }
+    dropped.push(ref)
+  }
+  urls.push(...dropMessages(index, dropped))
+  for (const [url, read] of others) {
+    if (total > max && url in index.other) {
+      dropOther(url, read)
+    }
+  }
+  return urls
+}
+
+/** The refs the index holds a read of. */
+export function keptRefs(index: KeptIndex): string[] {
+  return Object.entries(index.messages)
+    .filter(([, message]) => Object.keys(message.reads).length > 0)
+    .map(([ref]) => ref)
+}
