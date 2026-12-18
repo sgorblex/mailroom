@@ -12,7 +12,7 @@ import {
   MAX_PART_BYTES,
   messageRefOf,
   noteKept,
-  otherGrouping,
+  otherListings,
   overLimit,
   parseIndex,
 } from './policy.ts'
@@ -54,8 +54,13 @@ describe('lists', () => {
     expect(isListPath(`${MESSAGE}/thread`)).toBe(true)
     expect(isListPath(MESSAGE)).toBe(false)
     const grouped = new URL('https://m.example/api/v1/mail/accounts/3/messages?folder=INBOX&group=thread')
-    expect(otherGrouping(grouped).search).toBe('?folder=INBOX')
-    expect(otherGrouping(otherGrouping(grouped)).searchParams.get('group')).toBe('thread')
+    expect(otherListings(grouped).map((each) => each.search)).toEqual(['?folder=INBOX'])
+    const merged = new URL('https://m.example/api/v1/mail/accounts/3/messages?folder=INBOX&subfolders=true')
+    expect(otherListings(merged).map((each) => each.search)).toEqual([
+      '?folder=INBOX&subfolders=true&group=thread',
+      '?folder=INBOX',
+      '?folder=INBOX&group=thread',
+    ])
   })
 
   it('date their messages', () => {

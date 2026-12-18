@@ -1401,6 +1401,11 @@
     "neverSynced": "Not synced yet.",
     "syncedAt": "Last synced {{time}}.",
     "usage": "Mailroom takes about {{megabytes}} MB on this device.",
-    "mayClear": "The browser may clear what is kept when the device runs short of space."
+    "mayClear": "The browser may clear what is kept when the device runs short of space.",
+    "stateTitle": "Kept on this device",
+    "syncing": "Syncing…",
+    "syncFailed": "The last sync stopped early; it tries again later.",
+    "syncSkipped": "Not synced: {{accounts}}. Mailroom could not read them; what was kept before stays.",
+    "syncNow": "Sync now"
   }
 }

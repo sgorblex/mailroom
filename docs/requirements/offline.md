@@ -70,8 +70,10 @@ newest first down to 30 days back (at most 40 pages a list), then each message n
 most 10 of a conversation), one request at a time so the server's own work is not crowded out. A
 message already kept is not read again: its row's flags and tags come from the fresh list, while
 its view keeps those of when it was kept. A message the server refuses to read (gone since the
-list) is skipped for the next sync. Messages that left the kept lists, or grew older than 30 days,
-are dropped, those the user opened elsewhere too. A sync cut off (offline again, the app closed)
+list) is skipped for the next sync. A list the server refuses is passed over too, and an account
+whose folders it refuses (a login it cannot make) is named under *Kept on this device*; the rest
+syncs, and that sync drops nothing, so the mail kept before stays. Otherwise messages that left the
+kept lists, or grew older than 30 days, are dropped, those the user opened elsewhere too. A sync cut off (offline again, the app closed)
 takes up where it stopped. Nothing syncs with the app closed:
 a browser's background sync is not relied on (WebKit has none).
 
