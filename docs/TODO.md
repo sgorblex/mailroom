@@ -572,13 +572,17 @@ Agreed on 2026-12-16, built before milestone L.
 ### Milestone L: Mobile app
 
 Agreed on 2026-11-25: a PWA first, a native shell only if it falls short. Push came in G.
+Scope agreed on 2026-12-15 and specified in [`requirements/offline.md`](requirements/offline.md):
+step 1, opening and reading offline, then a check-in on the owner's phone; step 2, actions, the
+Outbox and search.
 
 #### 17. Mobile app
 
 - [ ] **Opens offline** — the app shell cached by the service worker.
 - [ ] **Offline reading** — opt-in per device, wiped on sign-out: 30 days of INBOX and chosen
       folders, no large attachments.
-- [ ] **Offline actions** — queued and sent when back online.
+- [ ] **Offline actions** — queued and sent when back online; tags and notification buttons too.
+- [ ] **Outbox** — mail sent offline waits on the device, then goes as a held send.
 - [ ] **Search on the device** — over the offline mail (*Body search on the device* in
       [`IDEAS.md`](IDEAS.md)).
 - [ ] **App feel** — to list after a first look on the owner's phones.
