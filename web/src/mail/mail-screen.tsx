@@ -63,6 +63,7 @@ import { InboxSubfoldersButton } from './inbox-subfolders.tsx'
 import { storedSubfolders } from './subfolder-view.ts'
 import { MuteProvider } from './mute-provider.tsx'
 import { SnoozeProvider } from './snooze-provider.tsx'
+import { TagProvider } from './tag-provider.tsx'
 import { RefreshButton } from './refresh-button.tsx'
 import { useRefresh } from './refresh-context.ts'
 import { RefreshProvider } from './refresh-provider.tsx'
@@ -187,49 +188,51 @@ export function MailScreen(): ReactElement {
     <AccountsContext value={accounts.data}>
       <ToastHost>
         <MuteProvider>
-          <TriageProvider
-            sourceKey={grouping(
-              quickSource(
-                view === undefined ? sourceKey(accountId, folder, requested, listed, included, viewed) : viewSource(view, included, search.only),
-                quickView,
-              ),
-              grouped,
-            )}
-            sourceFolder={
-              view !== undefined
-                ? viewFolder(viewOfKey(view), included)
-                : listed?.view !== undefined
-                  ? viewFolder(viewOfKey(listed.view), included)
-                  : shownFolder(folder, listed)
-            }
-            accounts={accountIds}
-          >
-            <SnoozeProvider>
-              <ComposeProvider accounts={accounts.data} accountId={accountId}>
-                <ListRefresh accountId={accountId} folder={folder} requested={requested}>
-                  <HeldToasts />
-                  <SuggestionOffer />
-                  <MailShortcuts accountId={accountId} onHelp={openSheet} />
-                  <MailPanes
-                    accounts={accounts.data}
-                    accountId={accountId}
-                    folder={folder}
-                    requested={requested}
-                    onHelp={openSheet}
-                  />
-                  {sheet && (
-                    <ShortcutSheet
-                      onClose={() => {
-                        setSheet(false)
-                      }}
+          <TagProvider>
+            <TriageProvider
+              sourceKey={grouping(
+                quickSource(
+                  view === undefined ? sourceKey(accountId, folder, requested, listed, included, viewed) : viewSource(view, included, search.only),
+                  quickView,
+                ),
+                grouped,
+              )}
+              sourceFolder={
+                view !== undefined
+                  ? viewFolder(viewOfKey(view), included)
+                  : listed?.view !== undefined
+                    ? viewFolder(viewOfKey(listed.view), included)
+                    : shownFolder(folder, listed)
+              }
+              accounts={accountIds}
+            >
+              <SnoozeProvider>
+                <ComposeProvider accounts={accounts.data} accountId={accountId}>
+                  <ListRefresh accountId={accountId} folder={folder} requested={requested}>
+                    <HeldToasts />
+                    <SuggestionOffer />
+                    <MailShortcuts accountId={accountId} onHelp={openSheet} />
+                    <MailPanes
+                      accounts={accounts.data}
+                      accountId={accountId}
+                      folder={folder}
+                      requested={requested}
+                      onHelp={openSheet}
                     />
-                  )}
-                  {search.list === 'snoozed' && <SnoozedList onClose={closeList} />}
-                  {search.list === 'scheduled' && <ScheduledList onClose={closeList} />}
-                </ListRefresh>
-              </ComposeProvider>
-            </SnoozeProvider>
-          </TriageProvider>
+                    {sheet && (
+                      <ShortcutSheet
+                        onClose={() => {
+                          setSheet(false)
+                        }}
+                      />
+                    )}
+                    {search.list === 'snoozed' && <SnoozedList onClose={closeList} />}
+                    {search.list === 'scheduled' && <ScheduledList onClose={closeList} />}
+                  </ListRefresh>
+                </ComposeProvider>
+              </SnoozeProvider>
+            </TriageProvider>
+          </TagProvider>
         </MuteProvider>
       </ToastHost>
     </AccountsContext>

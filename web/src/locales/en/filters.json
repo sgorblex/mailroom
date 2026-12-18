@@ -57,6 +57,7 @@
     "foldersUnavailable": "The folders could not be listed ({{message}}). Type the path, its parts separated by /.",
     "chooseFolder": "Choose a folder",
     "chooseAccount": "Choose an account",
+    "chooseTag": "Choose a tag",
     "chooseAccountFirst": "Choose the account first",
     "folderTyped": "e.g. Archive/2026",
     "folderDefault": "The account's default",

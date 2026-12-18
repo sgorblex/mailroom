@@ -19,6 +19,7 @@ import {
   ShieldAlert,
   Star,
   StarOff,
+  Tag,
   Trash2,
   type LucideIcon,
 } from 'lucide-react'
@@ -302,6 +303,16 @@ export const MAIL_ACTIONS: readonly MailAction[] = [
     unavailable: ({ actions }) => (actions.handled?.unsupported === true ? 'triage.handledUnsupported' : null),
     run: ({ actions }) => actions.unmarkHandled?.(),
     matching: true,
+  },
+  {
+    id: 'tag',
+    group: 'triage',
+    label: () => 'tags.tag',
+    icon: () => Tag,
+    shortcut: 'l',
+    sheetLabel: 'shortcuts.tag',
+    available: ({ actions }) => actions.tag !== null,
+    run: ({ actions }) => actions.tag?.(),
   },
   {
     id: 'markRead',

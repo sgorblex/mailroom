@@ -221,11 +221,11 @@ describe('AppearanceSettings', () => {
     renderSignedIn(<AppearanceSettings />, ALICE)
     const list = within(screen.getByRole('list', { name: 'Quick actions' }))
     const names = (): (string | null)[] => list.getAllByRole('listitem').map((item) => item.textContent)
-    expect(names().slice(7)).toEqual(['8.Mark Handled or clear the mark', '9.Snooze', '10.Mute or unmute the conversation'])
+    expect(names().slice(7)).toEqual(['8.Mark Handled or clear the mark', '9.Snooze', '10.Mute or unmute the conversation', '11.Tag…'])
 
     const up = list.getByRole('button', { name: 'Move up: Move to Trash' })
     await userEvent.click(up)
-    const saved = ['trash', 'archive', 'star', 'read', 'move', 'move_to_account', 'report_spam', 'handled', 'snooze', 'mute']
+    const saved = ['trash', 'archive', 'star', 'read', 'move', 'move_to_account', 'report_spam', 'handled', 'snooze', 'mute', 'tag']
     expect(fetchMock).toHaveBeenLastCalledWith(
       PATH,
       expect.objectContaining({ body: JSON.stringify({ quick_actions: saved }) }),

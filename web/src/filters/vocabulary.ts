@@ -20,10 +20,13 @@ export type ArgField =
   | { kind: 'choice'; options: string[] }
   | { kind: 'folder'; optional: boolean }
   | { kind: 'account' }
+  /** One of the user's tags, by its keyword. */
+  | { kind: 'tag' }
   | { kind: 'unknown' }
 
 /** The filter engine's folder path, by the name its schema defines it under. */
 const FOLDER_REF = '#/$defs/path'
+const TAG_REF = '#/$defs/tag_keyword'
 
 /** The name of the integer argument the filter engine names another account by (`move_to_account`). */
 const ACCOUNT_ARG = 'account'
@@ -124,6 +127,9 @@ export function readVocabulary(schema: unknown): Vocabulary {
     if (isObject(node) && node['$ref'] === FOLDER_REF) {
       return { kind: 'folder', optional: false }
     }
+    if (isObject(node) && node['$ref'] === TAG_REF) {
+      return { kind: 'tag' }
+    }
     const resolved = resolve(node)
     if (!isObject(resolved)) {
       return { kind: 'unknown' }
@@ -187,6 +193,7 @@ export function initialArg(arg: ArgDef, today: string): unknown {
       // An empty path is "not chosen yet": the folder picker asks for one.
       return arg.field.optional ? undefined : []
     case 'account':
+    case 'tag':
     case 'unknown':
       return undefined
   }

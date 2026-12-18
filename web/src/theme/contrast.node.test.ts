@@ -5,6 +5,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import { ACCENTS } from '@/api/auth.ts'
+import { TAG_COLOURS } from '@/api/tags.ts'
 
 import { BACKGROUNDS } from './look.ts'
 
@@ -146,6 +147,19 @@ describe('the palette', () => {
   it('tints native checkboxes, radios and ranges with the accent', () => {
     const css = readFileSync(path.resolve(import.meta.dirname, '../index.css'), 'utf8')
     expect(css).toMatch(/accent-color:\s*var\(--primary\);/)
+  })
+
+  it('gives each tag colour, light and dark, text readable on its chip', () => {
+    const css = readFileSync(path.resolve(import.meta.dirname, '../index.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    for (const colour of TAG_COLOURS) {
+      for (const mode of ['light', 'dark'] as const) {
+        const selector = `${mode === 'dark' ? '.dark ' : ''}[data-tag-colour='${colour}']`
+        const body = css.split(`\n${selector} {`)[1]?.split('}')[0] ?? ''
+        const tag = /--tag:\s*(#[0-9a-f]{6});/.exec(body)?.[1] ?? ''
+        const text = /--tag-foreground:\s*(#[0-9a-f]{6});/.exec(body)?.[1] ?? ''
+        expect(contrast(text, tag), `${colour} in ${mode}`).toBeGreaterThanOrEqual(4.5)
+      }
+    }
   })
 
   it('has the backgrounds the theme-color meta uses', () => {

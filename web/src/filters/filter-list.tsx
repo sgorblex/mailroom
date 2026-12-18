@@ -18,6 +18,7 @@ import { MAX_FILTERS, filterErrorMessage } from './messages.ts'
 import { readSpec } from './spec.ts'
 import type { Vocabulary } from './vocabulary.ts'
 import { FILTERS_NS } from './i18n.ts'
+import { useTagName } from './tag-names.ts'
 
 type Direction = 'up' | 'down'
 
@@ -58,7 +59,8 @@ export function FilterList({
   /** The filter just moved, whose button takes focus once the list shows the move. */
   const focusAfterMove = useRef<{ id: number; direction: Direction } | null>(null)
   const accountName = useAccountName()
-  const wording: Wording = { t, language: i18n.language, vocabulary, accountName }
+  const tagName = useTagName()
+  const wording: Wording = { t, language: i18n.language, vocabulary, accountName, tagName }
   const accounts = useContext(AccountsContext)
   const targets = (accounts ?? []).filter((account) => account.id !== ruleSet.account_id)
   const full = filters.length >= MAX_FILTERS

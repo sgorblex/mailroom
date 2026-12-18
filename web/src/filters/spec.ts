@@ -240,6 +240,7 @@ export function missingArgs(model: SpecModel, vocabulary: Vocabulary): boolean {
       switch (arg.field.kind) {
         case 'text':
         case 'date':
+        case 'tag':
           return typeof value !== 'string' || value === ''
         case 'integer':
         case 'account':

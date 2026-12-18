@@ -22,6 +22,9 @@ import { mailErrorMessage } from './messages.ts'
 import { fetchPage, messageKey, messageQuery, senderChanged } from './queries.ts'
 import { useReadingBack } from './reading-back.ts'
 import { authenticationState, recipientSummary, resultText } from './sender-checks.ts'
+import { TagChips } from './tag-chips.tsx'
+import { tagsNamed } from './tags.ts'
+import { useTagging } from './tag-context.ts'
 import { useToday } from './today.ts'
 import { isSameFolder, loadedFolders, roleFolder, useTriage, type Target } from './triage-context.ts'
 
@@ -83,6 +86,7 @@ export function MessageView({
       listed_folder: listedFolder,
       flags: view.flags,
       from: view.from,
+      tags: view.tags,
     }
     const target = conversation?.ref === view.ref ? conversation : single
     setOpen(target)
@@ -345,6 +349,23 @@ function LoadedMessage({
   )
 }
 
+/** The tags the message holds, under its subject, each with a × taking it off. */
+function MessageTags({ view }: { view: MessageData }): ReactElement | null {
+  const tagging = useTagging()
+  if (tagging === undefined) {
+    return null
+  }
+  const message = { ref: view.ref, account_id: view.account_id, tags: view.tags }
+  return (
+    <TagChips
+      tags={tagsNamed(tagging.tags, tagging.tagsOf(message))}
+      onUntag={(tag) => {
+        tagging.untag(message, tag.id)
+      }}
+    />
+  )
+}
+
 /**
  * The message's header, short: the subject (beside the way back, where the message takes the
  * list's place), the sender with a mark of its authentication, to whom, and the date. Details
@@ -377,6 +398,7 @@ function MessageHeader({ view, own }: { view: MessageData; own: boolean }): Reac
           {view.subject === '' ? t('message.noSubject') : view.subject}
         </h2>
       </div>
+      <MessageTags view={view} />
       <div className="flex items-start gap-2 text-sm">
         <div className="flex min-w-0 flex-1 flex-col">
           <p className="flex min-w-0 items-center gap-1">

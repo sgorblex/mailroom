@@ -67,9 +67,18 @@ Servers compare keywords ignoring case.
 - **Web.** Tag chips (the tag's name on its colour) on rows, after the subject, and in the message
   view, under the subject. Tag and untag from the open message's bar and a selection's bar (the
   *Tag* quick action, a picker listing the tags with a tick on those every chosen message holds,
-  a dash on those some hold, and *Manage tags* to *Settings › Tags*), a row's menu, the command
-  palette (*Tag…* and *Untag…*), and the key `l` (opens the picker). A chip's own `×`
-  untags that message. Undo sets back what it changed.
+  a dash on those some hold, *Apply* adding what was ticked and taking off what was cleared, and
+  *Manage tags* to *Settings › Tags*), a row's menu, the command palette (*Tag…*), and the key `l`
+  (opens the picker). A row of a conversation tags every message of it. A chip's own `×` (in the
+  message view only; a row's chips are only shown) untags that message. Undo sets back what it
+  changed, message by message; not after tagging a conversation's row, as what its older
+  messages held is not known. Not offered on every message a search matches: the REST bulk
+  action does that.
+- **Settings › Tags** (under *Reading*): the tags in order, each moved up or down, edited (name and
+  colour) or deleted, once confirmed; *New tag*. The colours are checked at 4.5:1 for the chip's text in light and
+  dark (`web/src/theme/contrast.node.test.ts`).
+- **Filter editor.** A tag criterion or action picks one of the user's tags by name; a keyword none
+  of them keeps (a tag made elsewhere) shows as it is.
 - **REST.** `POST /messages/tag` `{"refs": [...], "add": [tag ids], "remove": [tag ids]}`: up to
   50 refs and 10 tags, at least one tag, none in both. Answered as [`POST /messages/flag`](mail-client.md#rest-routes)
   is, each message's `tags` (ids) read back. A tag that is not the user's is `404`

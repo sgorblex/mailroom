@@ -13,6 +13,7 @@ import {
   type SavedView,
 } from '@/api/mail.ts'
 import { listQuickViews, type QuickView } from '@/api/quick-views.ts'
+import { listTags, type Tag } from '@/api/tags.ts'
 import { serverReadsOf } from '@/lib/server-reads.ts'
 
 /** The keys the mail screen's reads are cached under. */
@@ -49,6 +50,9 @@ export const VIEWS_KEY = ['mail-views'] as const
 
 /** The user's quick views. */
 export const QUICK_VIEWS_KEY = ['mail-quick-views'] as const
+
+/** The user's tags. */
+export const TAGS_KEY = ['mail-tags'] as const
 
 /** Every account's mail index status. */
 export const INDEX_KEY = ['mail-index'] as const
@@ -301,6 +305,11 @@ export function foldersQuery(account: AccountId): UseQueryOptions<MailFolder[], 
 /** The user's saved views, in their order. */
 export function viewsQuery(): UseQueryOptions<SavedView[], Error, SavedView[]> {
   return { queryKey: VIEWS_KEY, queryFn: ({ signal }) => listViews(signal) }
+}
+
+/** The user's tags, in their order. */
+export function tagsQuery(): UseQueryOptions<Tag[], Error, Tag[]> {
+  return { queryKey: TAGS_KEY, queryFn: ({ signal }) => listTags(signal) }
 }
 
 /** The user's quick views, in their order. */

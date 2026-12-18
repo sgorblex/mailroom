@@ -634,7 +634,8 @@
       "report_spam": "Segnala come spam",
       "handled": "Segna come gestito o togli il segno",
       "snooze": "Posticipa",
-      "mute": "Silenzia la conversazione o riattivala"
+      "mute": "Silenzia la conversazione o riattivala",
+      "tag": "Etichetta…"
     },
     "dragToMove": "Trascina per spostare",
     "moveUp": "Sposta su: {{action}}",
@@ -680,6 +681,42 @@
     "save": "Salva",
     "saved": "Salvato.",
     "saveFailed": "Impossibile salvare questa scelta."
+  },
+  "tagSettings": {
+    "intro": "Etichette colorate da mettere sui messaggi, le stesse in tutte le cartelle e gli account. Sono conservate sul server di posta (una parola chiave, o un'etichetta su Gmail), quindi le vedono anche le altre app di posta; rinominarne una cambia solo il suo nome qui.",
+    "new": "Nuova etichetta",
+    "none": "Non hai ancora etichette.",
+    "loadFailed": "Non è stato possibile caricare le tue etichette.",
+    "name": "Nome",
+    "colour": "Colore",
+    "save": "Salva",
+    "cancel": "Annulla",
+    "edit": "Modifica",
+    "editOne": "Modifica l'etichetta {{name}}",
+    "delete": "Elimina",
+    "deleteOne": "Elimina l'etichetta {{name}}",
+    "deleteQuestion": "Eliminare l'etichetta {{name}}? La sua posta conserva la parola chiave o l'etichetta.",
+    "up": "Sposta su: {{name}}",
+    "down": "Sposta giù: {{name}}",
+    "deleteNote": "Eliminare un'etichetta la toglie solo da questo elenco: la posta conserva la sua parola chiave o etichetta.",
+    "colours": {
+      "gray": "Grigio",
+      "blue": "Blu",
+      "violet": "Viola",
+      "green": "Verde",
+      "terracotta": "Terracotta",
+      "rose": "Rosa",
+      "amber": "Ambra",
+      "teal": "Verde acqua"
+    },
+    "errors": {
+      "exists": "Hai già un'etichetta con quel nome.",
+      "tooMany_one": "Hai {{count}} etichetta, il massimo possibile.",
+      "tooMany_other": "Hai {{count}} etichette, il massimo possibile.",
+      "invalidName": "Il nome di un'etichetta ha da 1 a {{max}} caratteri, senza / * % \" o \\, e non è una delle etichette di Gmail (INBOX, Sent, Starred, Important…).",
+      "inUse": "Questa etichetta è usata dai filtri: {{names}}. Cambiali prima.",
+      "failed": "Non è stato possibile cambiare le tue etichette."
+    }
   },
   "remoteSenders": {
     "title": "Immagini remote",
@@ -1043,7 +1080,8 @@
     "folderChanged": "La cartella è cambiata da quando sono stati contati i messaggi. Non è stato eliminato nulla.",
     "folderInUse": "Alcune regole usano questa cartella. Non è stato eliminato nulla.",
     "folderIsHandled": "Questo account conserva Gestito come questa etichetta, o una al suo interno, e non potrebbe più farlo. Non è stato cambiato nulla: scegli prima, nella pagina Account, come conservarlo.",
-    "notAsBuilt": "Questa bozza non è più com'era stata importata, quindi non si può salvare così com'è. Sostituisci ne importa di nuovo il messaggio."
+    "notAsBuilt": "Questa bozza non è più com'era stata importata, quindi non si può salvare così com'è. Sostituisci ne importa di nuovo il messaggio.",
+    "unknownTag": "Nessuna delle tue etichette ha quel nome: cerca tag: con una di esse."
   },
   "toolGroups": {
     "legend": "Strumenti che potrà usare",
@@ -1190,6 +1228,10 @@
       "conversations": {
         "title": "Conversazioni",
         "keywords": "thread raggruppa"
+      },
+      "tags": {
+        "title": "Etichette",
+        "keywords": "etichette tag colori parole chiave categorie"
       },
       "remote-senders": {
         "title": "Immagini remote",

@@ -70,6 +70,7 @@ export const MAIL_CODES: Record<string, string> = {
   folder_in_use: 'mailErrors.folderInUse',
   folder_is_handled: 'mailErrors.folderIsHandled',
   not_as_built: 'mailErrors.notAsBuilt',
+  unknown_tag: 'mailErrors.unknownTag',
 }
 
 /** The fixed detail mailroom-core's `unreachable` ends with when the server's TLS certificate did not verify (`CERTIFICATE_DETAIL`). */

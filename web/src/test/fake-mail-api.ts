@@ -26,6 +26,7 @@ import type {
   ViewPage,
 } from '@/api/mail.ts'
 import { isRoleView, ROLE_VIEWS } from '@/api/mail.ts'
+import type { Tag } from '@/api/tags.ts'
 
 type Defaulted = 'delimiter' | 'selectable' | 'uid_validity' | 'uid_next'
 export type FakeFolder = Omit<MailFolder, Defaulted> & Partial<Pick<MailFolder, Defaulted>>
@@ -144,6 +145,8 @@ export interface FakeMailState {
   mutedBy?: Record<string, number>
   /** The snoozed messages the snooze routes keep; a snoozed message leaves its folder's list. */
   snoozes?: Snooze[]
+  /** The user's tags the tag routes keep; none unless it says so. */
+  tags?: Tag[]
   /** The quick views the quick-view routes keep; none unless it says so. */
   quickViews?: QuickViewRow[]
   /** `GET /mail/quick-views` fails while this is true. */
@@ -234,6 +237,7 @@ export function messageItem(account: AccountId, folder: string, uid: number, fie
     has_attachments: false,
     preview: `Preview of ${String(uid)}`,
     size: 1000,
+    tags: [],
     ...fields,
   }
 }
@@ -276,6 +280,7 @@ export function messageView(item: MessageItem, fields: Partial<MessageView> = {}
     subject: item.subject,
     message_id: '<id@example.org>',
     flags: item.flags,
+    tags: item.tags,
     text: {
       content: `Body of ${item.subject}`,
       removed_chars: 0,
@@ -331,6 +336,8 @@ function organize(
     seen?: boolean
     flagged?: boolean
     handled?: boolean
+    add?: number[]
+    remove?: number[]
   },
 ): Response {
   if (body.refs.length === 0 || body.refs.length > 50) {
@@ -376,6 +383,32 @@ function organize(
     const code = state.groupFailures?.[key]
     if (code !== undefined) {
       return failed(code)
+    }
+    if (route === 'tag') {
+      const order = (state.tags ?? []).map((tag) => tag.id)
+      const changed = new Map(
+        items.map((item) => {
+          const held = new Set(item.tags)
+          body.add?.forEach((id) => held.add(id))
+          body.remove?.forEach((id) => held.delete(id))
+          return [item.ref, order.filter((id) => held.has(id))]
+        }),
+      )
+      state.messages[key] = (state.messages[key] ?? []).map((item) => {
+        const tags = changed.get(item.ref)
+        return tags === undefined ? item : { ...item, tags }
+      })
+      for (const [ref, tags] of changed) {
+        const view = state.views[ref]
+        if (view !== undefined) {
+          state.views[ref] = { ...view, tags }
+        }
+      }
+      return {
+        ...group,
+        new_refs: [],
+        flags: items.map((item) => ({ ref: item.ref, seen: item.flags.seen, flagged: item.flags.flagged, handled: item.flags.handled, tags: changed.get(item.ref) ?? [] })),
+      }
     }
     if (route === 'flag') {
       const starred = state.handled?.[String(account)] === 'star'
@@ -1300,6 +1333,51 @@ const isPlace =
   (b: PlaceRow): boolean =>
     a.account_id === b.account_id && a.folder === b.folder && a.view === b.view
 
+/** The tag routes over `state.tags`: listing, making, changing, ordering and deleting them. */
+function tagRoutes(state: FakeMailState, url: URL, init?: RequestInit): Response | null {
+  const match = /^\/api\/v1\/mail\/tags(?:\/(\d+|order))?$/.exec(url.pathname)
+  if (match === null) {
+    return null
+  }
+  const method = init?.method ?? 'GET'
+  const tags = (state.tags ??= [])
+  const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : {}
+  const listed = (): Tag[] => tags.map((tag, position) => ({ ...tag, position }))
+  if (match[1] === undefined && method === 'GET') {
+    return json(200, listed())
+  }
+  if (match[1] === undefined && method === 'POST') {
+    const name = String(body['name'])
+    if (tags.some((tag) => tag.name.toLowerCase() === name.toLowerCase())) {
+      return refuse(409, 'tag_exists')
+    }
+    const id = Math.max(0, ...tags.map((tag) => tag.id)) + 1
+    const tag: Tag = { id, name, colour: body['colour'] as Tag['colour'], keyword: name.toLowerCase().replace(/ +/g, '_'), position: tags.length }
+    tags.push(tag)
+    return json(201, tag)
+  }
+  if (match[1] === 'order' && method === 'PUT') {
+    const ids = body['ids'] as number[]
+    state.tags = ids.flatMap((id) => tags.filter((tag) => tag.id === id))
+    return json(200, state.tags.map((tag, position) => ({ ...tag, position })))
+  }
+  const at = tags.findIndex((tag) => tag.id === Number(match[1]))
+  const found = tags[at]
+  if (found === undefined) {
+    return refuse(404, 'tag_not_found')
+  }
+  if (method === 'PATCH') {
+    const changed = { ...found, ...(body as Partial<Tag>) }
+    tags[at] = changed
+    return json(200, changed)
+  }
+  if (method === 'DELETE') {
+    tags.splice(at, 1)
+    return new Response(null, { status: 204 })
+  }
+  return null
+}
+
 /** The quick-view routes over `state.quickViews`: listing, making, changing, ordering and deleting them, a list's default, and the count left out. */
 function quickViewRoutes(state: FakeMailState, url: URL, init?: RequestInit): Response | null {
   if (/^\/api\/v1\/mail\/(accounts|views)\/[^/]+\/quick-views\/\d+\/left-out$/.test(url.pathname)) {
@@ -1668,7 +1746,11 @@ export function stubMailApi(state: FakeMailState): Mock {
     if (filtersAnswer !== null) {
       return filtersAnswer
     }
-    match = /^\/api\/v1\/mail\/messages\/(move|move-to-account|archive|junk|trash|flag)$/.exec(path)
+    const tagged = tagRoutes(state, url, init)
+    if (tagged !== null) {
+      return tagged
+    }
+    match = /^\/api\/v1\/mail\/messages\/(move|move-to-account|archive|junk|trash|flag|tag)$/.exec(path)
     if (match !== null && init?.method === 'POST' && typeof init.body === 'string') {
       return organize(state, match[1] ?? '', JSON.parse(init.body) as Parameters<typeof organize>[2])
     }

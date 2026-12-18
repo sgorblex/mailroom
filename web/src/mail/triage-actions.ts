@@ -5,6 +5,7 @@ import { isHandledLabel } from '@/accounts/handled.ts'
 import type { AccountId } from '@/api/accounts.ts'
 import type { MailFolder, MoveRemoval } from '@/api/mail.ts'
 
+import { useTagging } from './tag-context.ts'
 import { isHandled, isSameFolder, loadedFolders, OpenMessageContext, roleFolder, useTriage, type Action, type Target } from './triage-context.ts'
 
 /** The actions the toolbars and the shortcuts offer for the current targets; `null` is not offered. */
@@ -41,6 +42,8 @@ export interface TriageActions {
   /** The user's other accounts, none of which holds a target, to move to; `null` when there is none. */
   otherAccounts: AccountId[] | null
   moveToAccount: (account: AccountId, folder: MailFolder, removal: MoveRemoval) => void
+  /** Opens the picker of tags on the targets, inside the mail screen. */
+  tag: (() => void) | null
 }
 
 /** Nothing to act on. */
@@ -60,6 +63,7 @@ export const NO_TRIAGE_ACTIONS: TriageActions = {
   move: () => undefined,
   otherAccounts: null,
   moveToAccount: () => undefined,
+  tag: null,
 }
 
 /** Where a message may be moved to in an account: a selectable folder other than Drafts and Sent. */
@@ -85,6 +89,7 @@ export function useTriageActions(of?: Target[]): TriageActions {
     }
     return triage.run(action, on)
   }
+  const tagging = useTagging()
   const handledOf = useAccountHandled()
   const cannotKeep = useCannotKeepHandled()
   const known = use(AccountsContext)
@@ -146,5 +151,11 @@ export function useTriageActions(of?: Target[]): TriageActions {
     move: (folder) => void run({ kind: 'move', folder }, targets),
     otherAccounts: others.length > 0 ? others : null,
     moveToAccount: (to, folder, removal) => void run({ kind: 'moveToAccount', account: to, folder, removal }, targets),
+    tag:
+      tagging === undefined
+        ? null
+        : () => {
+            tagging.pick(targets)
+          },
   }
 }

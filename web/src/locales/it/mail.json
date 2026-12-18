@@ -845,7 +845,8 @@
     "palette": "Apri la palette dei comandi",
     "paletteKey": "Ctrl/⌘ K",
     "close": "Chiudi",
-    "markUnread": "Segna come non letto; torna all'elenco da un messaggio aperto al suo posto"
+    "markUnread": "Segna come non letto; torna all'elenco da un messaggio aperto al suo posto",
+    "tag": "Aggiungi o togli etichette"
   },
   "palette": {
     "showRowAction": "Mostra sulle righe dei messaggi: {{action}}",
@@ -889,6 +890,22 @@
     "movePick": "Invia allora",
     "moved": "Ora l'invio è previsto per {{when}}.",
     "close": "Chiudi"
+  },
+  "tags": {
+    "tag": "Etichetta…",
+    "chips": "Etichette",
+    "untagOne": "Togli l'etichetta {{name}}",
+    "pickTitle": "Etichette",
+    "none": "Non hai ancora etichette: creale in Impostazioni, Lettura.",
+    "manage": "Gestisci etichette",
+    "cancel": "Annulla",
+    "apply": "Applica",
+    "failed": "Non è stato possibile cambiare le etichette.",
+    "tagged": "Etichetta {{name}} aggiunta.",
+    "untagged": "Etichetta {{name}} tolta.",
+    "changed": "Etichette cambiate.",
+    "tooMany_one": "Cambia al massimo {{count}} etichetta alla volta.",
+    "tooMany_other": "Cambia al massimo {{count}} etichette alla volta."
   },
   "snooze": {
     "snooze": "Posticipa",
