@@ -1,5 +1,49 @@
 # Changelog
 
+## [0.22.0](https://github.com/sgorblex/mailroom/compare/v0.21.0...v0.22.0) (2026-12-18)
+
+
+### Features
+
+* **core:** tags kept as IMAP keywords or Gmail labels, in searches and filters ([#395](https://github.com/sgorblex/mailroom/issues/395)) ([fc507ad](https://github.com/sgorblex/mailroom/commit/fc507adc4ff924269622d752bcbd7079fd72f281))
+* **filters:** compute filter suggestions from triage signals ([#361](https://github.com/sgorblex/mailroom/issues/361)) ([1c91024](https://github.com/sgorblex/mailroom/commit/1c910241279652c7e31e2c3f440cd6eb1451df66))
+* **filters:** list, accept and dismiss filter suggestions ([#362](https://github.com/sgorblex/mailroom/issues/362)) ([e141d12](https://github.com/sgorblex/mailroom/commit/e141d12c11c92d2bfc20e35844b76bbbe4366ba4))
+* **filters:** note the user's triage for filter suggestions ([#360](https://github.com/sgorblex/mailroom/issues/360)) ([5768292](https://github.com/sgorblex/mailroom/commit/5768292da600cbbb864c19eab0f7fa450b1a9e1f))
+* **filters:** offer new filter suggestions and let learning be turned off ([#364](https://github.com/sgorblex/mailroom/issues/364)) ([e7a1672](https://github.com/sgorblex/mailroom/commit/e7a1672e19cde1344be360f5ea995fe7a09f0e69))
+* **filters:** say why Mailroom turned a rule set off ([#380](https://github.com/sgorblex/mailroom/issues/380)) ([0a900bc](https://github.com/sgorblex/mailroom/commit/0a900bc8e717337b83dad6d0efdb7a8ab77c767c))
+* **filters:** show filter suggestions on the Filters page ([#363](https://github.com/sgorblex/mailroom/issues/363)) ([e857df8](https://github.com/sgorblex/mailroom/commit/e857df8910d8c5b00f414d7bb27ed201ec520a52))
+* **filters:** suggest turning off unused filters and reviewing taken-back ones ([#366](https://github.com/sgorblex/mailroom/issues/366)) ([7864b89](https://github.com/sgorblex/mailroom/commit/7864b89c8a03a0623baa358d9555c724981ec3dc))
+* **mail:** add a one-line density for the message list ([#382](https://github.com/sgorblex/mailroom/issues/382)) ([b620862](https://github.com/sgorblex/mailroom/commit/b6208628a839cabc0c7979c58e631dbc9eb0633c))
+* **mail:** edit the quick actions' order from the More menus ([#374](https://github.com/sgorblex/mailroom/issues/374)) ([6a6e0a8](https://github.com/sgorblex/mailroom/commit/6a6e0a885eed80ebe30f67c2f0a9837a2d01e7e9))
+* **mail:** fold the composer's From, To and Subject on a phone ([#391](https://github.com/sgorblex/mailroom/issues/391)) ([626c04e](https://github.com/sgorblex/mailroom/commit/626c04e34da46901d41e14f9d99dd5b73df75b3f))
+* **mail:** let a swipe open Move to… or Snooze ([#371](https://github.com/sgorblex/mailroom/issues/371)) ([fa14065](https://github.com/sgorblex/mailroom/commit/fa1406534b8b8b4fac43613d0cce7c831574bd5e))
+* **mail:** load a message's remote images through the proxy ([#387](https://github.com/sgorblex/mailroom/issues/387)) ([f53e85d](https://github.com/sgorblex/mailroom/commit/f53e85d0395e3c6c9ab73c41505eea2e8426830e))
+* **mail:** make Unsubscribe a quick action of the message's bar ([#389](https://github.com/sgorblex/mailroom/issues/389)) ([ae8d40c](https://github.com/sgorblex/mailroom/commit/ae8d40c8de4b9661fcd0a9c903f60548f254b0ea))
+* **mail:** mark mail held to send later in the message list ([#381](https://github.com/sgorblex/mailroom/issues/381)) ([0c24aea](https://github.com/sgorblex/mailroom/commit/0c24aeadfb6f1f1e43c59c975d9e75a185558142))
+* **mail:** open mailto links in a new message ([#379](https://github.com/sgorblex/mailroom/issues/379)) ([dbf9f81](https://github.com/sgorblex/mailroom/commit/dbf9f81656cd6296d1e657064eb6b7434bb570fb))
+* **mail:** put a row's touch buttons under its date ([#370](https://github.com/sgorblex/mailroom/issues/370)) ([877657c](https://github.com/sgorblex/mailroom/commit/877657c1f31d0b25cf8e3df2caedec6dbbbf1d95))
+* **mail:** put the composer's actions in one row at its top ([#392](https://github.com/sgorblex/mailroom/issues/392)) ([780b53b](https://github.com/sgorblex/mailroom/commit/780b53b678c789f699bfa9fd5329db744afbc59e))
+* **mail:** put the quick actions in one order the user chooses ([#373](https://github.com/sgorblex/mailroom/issues/373)) ([3642175](https://github.com/sgorblex/mailroom/commit/364217519f0ac0134330c94eb56632fcf5a4fd0d))
+* **mail:** serve remote images through a proxy route ([#386](https://github.com/sgorblex/mailroom/issues/386)) ([4009e93](https://github.com/sgorblex/mailroom/commit/4009e93c816d4d5c80d5e0ce7e0e38d590c2dfb9))
+* **mcp:** let agents list tags and tag messages ([#398](https://github.com/sgorblex/mailroom/issues/398)) ([603cce1](https://github.com/sgorblex/mailroom/commit/603cce15cc011944b427a76ef5433f7607761c23))
+* **mcp:** let agents list, move and cancel scheduled sends ([#383](https://github.com/sgorblex/mailroom/issues/383)) ([535b23a](https://github.com/sgorblex/mailroom/commit/535b23a2a2527d83e3236f5abbcda26d7070e22c))
+* **mcp:** list, accept and dismiss filter suggestions ([#365](https://github.com/sgorblex/mailroom/issues/365)) ([f945297](https://github.com/sgorblex/mailroom/commit/f9452971fbda22dbf080f61ffee9fe38bc8ba35f))
+* **tags:** keep the user's tags and tag mail through the API ([#396](https://github.com/sgorblex/mailroom/issues/396)) ([ad872e9](https://github.com/sgorblex/mailroom/commit/ad872e9cbc08aa46eca87eae3aa5737b871711fb))
+* **web:** tag messages, and keep the tags in Settings ([#397](https://github.com/sgorblex/mailroom/issues/397)) ([4c95288](https://github.com/sgorblex/mailroom/commit/4c95288141f1c2b5538f2f3998fd35c012ff1bc9))
+
+
+### Bug Fixes
+
+* **accounts:** point a refused login at Edit on the account's own page ([#400](https://github.com/sgorblex/mailroom/issues/400)) ([20e4b83](https://github.com/sgorblex/mailroom/commit/20e4b83cca0ca493d9e90d15c3ec3e9dab1e33b9))
+* **filters:** keep a sender suggestion's id as senders join it ([#369](https://github.com/sgorblex/mailroom/issues/369)) ([e878f2b](https://github.com/sgorblex/mailroom/commit/e878f2bd69c3325010b89c0baf52c7dfb757f200))
+* **mail:** keep a trashed Gmail row hidden when the server answers for its Inbox ([#375](https://github.com/sgorblex/mailroom/issues/375)) ([56c397f](https://github.com/sgorblex/mailroom/commit/56c397f24d18f6b7b39f38f4f11809e0db21c090))
+* **mail:** let the message body take the composer's free height ([#390](https://github.com/sgorblex/mailroom/issues/390)) ([61ac987](https://github.com/sgorblex/mailroom/commit/61ac987d16244ad2c21a1208774b79fbf9437b80))
+* **mail:** let the next quick action go without waiting for the last ([#378](https://github.com/sgorblex/mailroom/issues/378)) ([f6ac8f0](https://github.com/sgorblex/mailroom/commit/f6ac8f0d8418544122a1e9764843bdebd4612a93))
+* **mail:** read again once at a time for live changes ([#355](https://github.com/sgorblex/mailroom/issues/355)) ([8470b83](https://github.com/sgorblex/mailroom/commit/8470b83f2bf191161f61f656bd7f1c7d4c7085d1))
+* **mail:** try a read once more when Gmail leaves it unanswered ([#356](https://github.com/sgorblex/mailroom/issues/356)) ([76f6df0](https://github.com/sgorblex/mailroom/commit/76f6df0690058216e2c22892ee8a55567f59f1bd))
+* **settings:** point a refused login at Edit in the account's other rows ([#401](https://github.com/sgorblex/mailroom/issues/401)) ([be2e281](https://github.com/sgorblex/mailroom/commit/be2e28118fa8d10125f3ced588125e605c5aefa5))
+* **web:** colour the installed app's navigation bar dark ([#376](https://github.com/sgorblex/mailroom/issues/376)) ([6021b04](https://github.com/sgorblex/mailroom/commit/6021b04ff2aae27a97d69cc0d2909e30f0ca1e31))
+
 ## [0.21.0](https://github.com/sgorblex/mailroom/compare/v0.20.0...v0.21.0) (2026-12-13)
 
 
