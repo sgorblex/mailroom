@@ -331,6 +331,8 @@ ANNOTATIONS = {
     "thread_mute": (False, False, True, True),
     "muted_threads_list": (True, False, True, False),
     "thread_unmute": (False, False, False, False),
+    "tags_list": (True, False, True, False),
+    "messages_tag": (False, False, True, True),
     "folder_create": (False, False, False, True),
     "folder_rename": (False, False, False, True),
     "folder_delete": (False, True, False, True),
@@ -1631,6 +1633,7 @@ def test_the_organize_group_can_be_left_out() -> None:
         "thread_mute",
         "muted_threads_list",
         "thread_unmute",
+        "messages_tag",
     ]
 
 

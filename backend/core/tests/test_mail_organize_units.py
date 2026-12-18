@@ -487,6 +487,21 @@ def test_organize_text() -> None:
     ]
 
 
+def test_organize_text_names_the_tags_read_back() -> None:
+    flags = (
+        FlagState("r1", True, False, False, ("$label1", "$mailroomtag-x")),
+        FlagState("r2", False, False, False, ()),
+        FlagState("r3", False, False, False, None),
+    )
+    result = OrganizeResult((GroupResult(1, "INBOX", count=3, new_refs=(), flags=flags),), ())
+    names = {"$mailroomtag-x": "Next trip", "$label1": "Work"}
+    assert organize_text(result, names) == (
+        "1/INBOX: updated 3: r1 read, tags: Work, Next trip; r2 unread, tags: none; "
+        "r3 unread, tags not read back"
+    )
+    assert organize_text(result) == "1/INBOX: updated 3: r1 read; r2 unread; r3 unread"
+
+
 def test_marks_a_forwarded_original_only_where_the_folder_keeps_keywords() -> None:
     connections, client = stubbed(set())
     mark_forwarded(connections, MessageRef(1, "INBOX", 1, 5))

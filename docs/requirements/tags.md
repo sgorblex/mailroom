@@ -111,7 +111,9 @@ index it is the keyword or the label; live it is `KEYWORD <keyword>` or, on Gmai
 ## MCP
 
 - `tags_list`: the user's tags, `name`, `colour` and `keyword`, in order.
-- `messages_tag`: refs (as `messages_flag` takes them) and tag names to `add` and `remove`.
+- `messages_tag`: refs (as `messages_flag` takes them) and tag names to `add` and `remove`,
+  matched in any case, 10 at most together and each once; a name no tag has is refused
+  (`unknown_tag`). The answer is `messages_flag`'s, each message's tags named.
 - The list lines and `message_read` name the tags a message holds; `messages_search` takes
   `tag:`; `filter_schema` gives the new criteria and actions.
 - Agents cannot make, rename or delete tags.

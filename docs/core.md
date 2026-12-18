@@ -394,7 +394,9 @@ there yet, or taking over one Gmail has in another case), `unsupported` where a 
 keywords off Gmail; a keyword that is none of the user's tags (`resolve_tag`) is set only off
 Gmail and when it is an atom that means nothing else, else `invalid_argument`. It notes `tags_added` /
 `tags_removed`, and reads each message's tags back with its flags; `BulkTag` does it for every
-message a search matches.
+message a search matches. The tools' texts name tags by a host's map of keyword (lower case) to
+name (`named_tags`): a list line after the flags and the header block in a `Tags:` line, only when
+the message holds one, and `organize_text` after each message's flags read back.
 
 `mark_folder_read` takes a folder with the UIDVALIDITY and UIDNEXT its listing gave (`Folder`),
 and in one read-write session refuses with `stale_reference` when the UIDVALIDITY changed, then

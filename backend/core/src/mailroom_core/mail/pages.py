@@ -47,6 +47,7 @@ from mailroom_core.mail.selected import (
     search_uids,
 )
 from mailroom_core.mail.structure import Structure, analyse_structure
+from mailroom_core.mail.tags import named_tags
 from mailroom_core.render import (
     Address,
     ListItem,
@@ -260,9 +261,11 @@ class MessageSummary:
         """The summary's message ref."""
         return MessageRef(self.account, self.folder, self.uid_validity, self.uid)
 
-    def list_item(self, *, folder: bool = False) -> ListItem:
+    def list_item(
+        self, *, folder: bool = False, tag_names: Mapping[str, str] | None = None
+    ) -> ListItem:
         """The summary as the item its list line is made from, naming its folder with
-        `folder`."""
+        `folder`, and its tags by `tag_names` (keyword, lower case, to name)."""
         return ListItem(
             ref=self.ref,
             date=self.date,
@@ -273,12 +276,15 @@ class MessageSummary:
             preview=self.preview,
             folder=self.folder if folder else None,
             handled=self.handled,
+            tags=named_tags(self.tags, tag_names),
         )
 
-    def list_line(self, time_zone: str, *, folder: bool = False) -> str:
-        """The TypeScript's line: `ref · date · from · subject · flags · preview`, with `folder`
-        the folder after the ref."""
-        return list_line(self.list_item(folder=folder), time_zone)
+    def list_line(
+        self, time_zone: str, *, folder: bool = False, tag_names: Mapping[str, str] | None = None
+    ) -> str:
+        """The TypeScript's line: `ref · date · from · subject · flags · tags · preview`, with
+        `folder` the folder after the ref, and the tags `tag_names` names when it holds any."""
+        return list_line(self.list_item(folder=folder, tag_names=tag_names), time_zone)
 
 
 @dataclass(frozen=True, slots=True)
@@ -322,10 +328,20 @@ class Page:
     """Set when more messages follow: pass it back, with the same query, as `cursor`."""
     failures: tuple[PageFailure, ...] = field(default=())
 
-    def lines(self, time_zone: str, *, folders: bool = False) -> list[str]:
+    @property
+    def holds_tags(self) -> bool:
+        """Whether a message of it holds one of the user's tags."""
+        return any(summary.tags for summary in self.messages)
+
+    def lines(
+        self, time_zone: str, *, folders: bool = False, tag_names: Mapping[str, str] | None = None
+    ) -> list[str]:
         """The messages as list lines, with dates in ``time_zone``, each naming its folder with
-        ``folders``."""
-        return [message.list_line(time_zone, folder=folders) for message in self.messages]
+        ``folders`` and its tags by ``tag_names``."""
+        return [
+            message.list_line(time_zone, folder=folders, tag_names=tag_names)
+            for message in self.messages
+        ]
 
 
 @dataclass(eq=False, slots=True)

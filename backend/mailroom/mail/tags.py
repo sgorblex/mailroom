@@ -243,13 +243,19 @@ def ids_of(tags: Sequence[Tag], keywords: Iterable[str]) -> list[int]:
     return [tag.id for tag in tags if tag.keyword.lower() in lowered]
 
 
-def check_named(db: Session | Connection, user_id: int, query: SearchQuery | None) -> None:
-    """``unknown_tag`` when a search names a tag that is none of the user's."""
+def names_in(query: SearchQuery | None) -> list[str]:
+    """The tag names a search gives (``tag:``), as written."""
     if query is None:
-        return
+        return []
     names = [key.keyword for key in query.tags if key.by_name]
     if query.where is not None:
         names += [str(term.value) for term, _ in search_terms(query.where) if term.field == "tag"]
+    return names
+
+
+def check_named(db: Session | Connection, user_id: int, query: SearchQuery | None) -> None:
+    """``unknown_tag`` when a search names a tag that is none of the user's."""
+    names = names_in(query)
     if not names:
         return
     known = {tag.name.lower() for tag in tags_of(db, user_id)}
@@ -257,6 +263,26 @@ def check_named(db: Session | Connection, user_id: int, query: SearchQuery | Non
     if unknown is not None:
         message = f'No tag is named "{clean_header(unknown, 100)}".'
         raise Refusal("invalid", "unknown_tag", message)
+
+
+def names_by_keyword(tags: Sequence[Tag] | None) -> dict[str, str]:
+    """Each tag's name by its keyword in lower case, as mailroom-core's texts name tags; empty
+    when the tags could not be read."""
+    return {tag.keyword.lower(): tag.name for tag in tags or ()}
+
+
+def ids_named(tags: Sequence[Tag], names: Iterable[str]) -> list[int]:
+    """The ids of the ``tags`` named ``names`` (any case), in their order; ``unknown_tag`` for a
+    name that is none of theirs."""
+    by_name = {tag.name.lower(): tag.id for tag in tags}
+    ids = []
+    for name in names:
+        found = by_name.get(name.strip().lower())
+        if found is None:
+            message = f'No tag is named "{clean_header(name, 100)}".'
+            raise Refusal("invalid", "unknown_tag", message)
+        ids.append(found)
+    return ids
 
 
 def gmail_labels(tags: Sequence[Tag]) -> set[str]:

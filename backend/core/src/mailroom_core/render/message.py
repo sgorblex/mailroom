@@ -136,11 +136,18 @@ class ListItem:
     folder: str | None = None
     """Shown after the ref when set: a page over a folder and its subfolders names each one's."""
     handled: bool = False
+    tags: Sequence[str] = ()
+    """The names of the user's tags it holds, in their order: shown after the flags."""
+
+
+def _tag_names(names: Sequence[str]) -> str:
+    """`Work, Next trip`: the user's own names, cleaned as headers."""
+    return ", ".join(clean_header(name, 40) for name in names)
 
 
 def list_line(item: ListItem, time_zone: str) -> str:
     """One line per message: `ref · date · from · subject · flags · preview`, with the folder
-    after the ref when the item names one."""
+    after the ref when the item names one, and its tags after the flags when it holds any."""
     subject = clean_header(item.subject or "", 120) or "(no subject)"
     preview = "" if item.preview is None else clean_header(item.preview, 100)
     fields = [
@@ -150,6 +157,7 @@ def list_line(item: ListItem, time_zone: str) -> str:
         format_addresses(item.sender) or "(unknown sender)",
         subject,
         _format_flags(item.flags, item.has_attachments, item.handled),
+        f"tags: {_tag_names(item.tags)}" if item.tags else "",
         preview,
     ]
     return " · ".join(value for value in fields if value)
@@ -167,6 +175,8 @@ class HeaderView:
     subject: str | None
     attachments: Sequence[PartInfo] = field(default_factory=tuple)
     calendar: PartInfo | None = None
+    tags: Sequence[str] = ()
+    """The names of the user's tags it holds, in their order."""
 
 
 def _part_line(info: PartInfo) -> str:
@@ -182,6 +192,7 @@ def header_block(view: HeaderView, time_zone: str) -> str:
         *([f"Cc: {format_addresses(view.cc)}"] if view.cc else []),
         f"Date: {format_date(view.date, time_zone)}",
         f"Subject: {clean_header(view.subject or '') or '(no subject)'}",
+        *([f"Tags: {_tag_names(view.tags)}"] if view.tags else []),
     ]
     lines.extend(f"Attachment {_part_line(attachment)}" for attachment in view.attachments)
     if view.calendar is not None:

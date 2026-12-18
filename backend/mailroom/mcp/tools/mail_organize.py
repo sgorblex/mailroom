@@ -24,7 +24,7 @@ from mailroom_core.mail import organize_text
 from mailroom_core.render import format_date, untrusted
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
     from mailroom.mcp.tool import ToolCall
     from mailroom_core.mail import OrganizeResult
@@ -97,18 +97,24 @@ class MessagesSnoozeArguments(Arguments):
     source_folder: FolderPath | None = Field(default=None, description=SOURCE_FOLDER)
 
 
-def organize_answer(result: OrganizeResult, *, copies_answer: bool = False) -> types.CallToolResult:
+def organize_answer(
+    result: OrganizeResult,
+    *,
+    copies_answer: bool = False,
+    tag_names: Mapping[str, str] | None = None,
+) -> types.CallToolResult:
     """The text of ``result``, or the refusal when no folder succeeded. ``copies_answer``: a
     failed folder that made copies (``new_refs``) is answered too, its messages being in both
-    places."""
+    places. ``tag_names`` names each message's tags read back."""
     if result.succeeded or (copies_answer and any(group.new_refs for group in result.groups)):
-        return content_result(types.TextContent(type="text", text=untrusted(organize_text(result))))
+        text = organize_text(result, tag_names)
+        return content_result(types.TextContent(type="text", text=untrusted(text)))
     [first, *_] = result.groups
     error = first.error
     assert error is not None  # no folder succeeded, so each has its error
     if len(result.groups) == 1:
         raise mail_refusal(error.code, untrusted(error.message))
-    raise mail_refusal(error.code, untrusted(organize_text(result)))
+    raise mail_refusal(error.code, untrusted(organize_text(result, tag_names)))
 
 
 async def _organize(call: ToolCall, work: Callable[[], OrganizeResult]) -> types.CallToolResult:

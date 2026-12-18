@@ -13,6 +13,7 @@ from mailroom.mcp.tools.mail_mute import MAIL_MUTE_TOOLS
 from mailroom.mcp.tools.mail_organize import MAIL_ORGANIZE_TOOLS
 from mailroom.mcp.tools.mail_read import MAIL_READ_TOOLS
 from mailroom.mcp.tools.mail_send import MAIL_SEND_TOOLS
+from mailroom.mcp.tools.mail_tags import MAIL_TAGS_TOOLS
 from mailroom.mcp.tools.mail_transfer import MAIL_TRANSFER_TOOLS
 from mailroom.mcp.tools.mail_views import MAIL_VIEWS_TOOLS
 from mailroom.mcp.tools.scheduled import SCHEDULED_TOOLS
@@ -27,6 +28,7 @@ TOOLS: Final[tuple[Tool[Any], ...]] = (
     *MAIL_VIEWS_TOOLS,
     *MAIL_ORGANIZE_TOOLS,
     *MAIL_MUTE_TOOLS,
+    *MAIL_TAGS_TOOLS,
     *MAIL_TRANSFER_TOOLS,
     *MAIL_FOLDERS_TOOLS,
     *MAIL_DRAFT_TOOLS,

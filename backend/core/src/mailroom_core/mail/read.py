@@ -30,6 +30,7 @@ from mailroom_core.mail.selected import (
     label_items,
 )
 from mailroom_core.mail.structure import MimePart, Structure, analyse_structure
+from mailroom_core.mail.tags import named_tags
 from mailroom_core.render import (
     Address,
     HeaderView,
@@ -170,8 +171,9 @@ class MessageView:
     authentication: Authentication = NOT_VERIFIED
     """The account's own authentication server's verdict (`message_headers.authentication`)."""
 
-    def header_view(self) -> HeaderView:
-        """The header fields a read shows."""
+    def header_view(self, tag_names: Mapping[str, str] | None = None) -> HeaderView:
+        """The header fields a read shows, its tags named by `tag_names` (keyword in lower case
+        → name)."""
         return HeaderView(
             sender=self.sender,
             to=self.to,
@@ -180,6 +182,7 @@ class MessageView:
             subject=self.subject or None,
             attachments=self.attachments,
             calendar=self.calendar,
+            tags=named_tags(self.tags, tag_names),
         )
 
 

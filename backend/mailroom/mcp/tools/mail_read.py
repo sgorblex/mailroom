@@ -17,7 +17,7 @@ from mcp import types
 from pydantic import AfterValidator, AnyUrl, Field, StrictBool
 
 from mailroom.errors import Refusal
-from mailroom.mail import service
+from mailroom.mail import service, tags
 from mailroom.mail.search_syntax import ParsedSearch, SearchSyntaxError, combined, parse_search
 from mailroom.mcp.tool import (
     MAILBOX_READ,
@@ -152,8 +152,9 @@ class MessagesSearchArguments(Arguments):
         default=None,
         description=(
             "Mailroom's search syntax, ANDed with the other arguments: from: to: subject: "
-            "is:unread is:read is:flagged is:handled has:attachment after:YYYY-MM-DD (on or "
-            "after) before:YYYY-MM-DD in:<folder path> account:<id or name>, double quotes "
+            "is:unread is:read is:flagged is:handled has:attachment tag:<name, as tags_list "
+            "gives it> after:YYYY-MM-DD (on or after) before:YYYY-MM-DD in:<folder path> "
+            "account:<id or name>, double quotes "
             'around a value with spaces (from:"Ada Lovelace"); other words search the headers '
             "and body. Terms side by side all match; OR (capitals) between terms or groups, "
             "either does; -term or -(group) negates; parentheses group. As in Gmail, - binds "
@@ -228,6 +229,12 @@ async def _only_account(call: ToolCall, *, every: bool) -> int:
     raise Refusal("invalid", "invalid_argument", message)
 
 
+def _tag_names(call: ToolCall, held: bool) -> dict[str, str]:
+    """The user's tags' names by keyword, as the texts name them, read only when a message
+    ``held`` one; none when unreadable."""
+    return tags.names_by_keyword(tags.read_tags(call.ctx, call.user_id)) if held else {}
+
+
 async def _messages_list(args: MessagesListArguments, call: ToolCall) -> types.CallToolResult:
     account = await named_account(args.account_id, call)
     page, zone = await call.thread(
@@ -245,8 +252,9 @@ async def _messages_list(args: MessagesListArguments, call: ToolCall) -> types.C
             call.ctx.time_zone(call.user_id),
         )
     )
+    names = await call.thread(lambda: _tag_names(call, page.holds_tags))
     empty = empty_folder_text(args.folder, subfolders=args.subfolders)
-    text = page_text(page, empty, zone, tools=TOOL_NAMES, folders=args.subfolders)
+    text = page_text(page, empty, zone, tools=TOOL_NAMES, folders=args.subfolders, tag_names=names)
     return _dated(text, zone, await page_notes(call, page.messages, zone))
 
 
@@ -296,6 +304,8 @@ async def _messages_search(args: MessagesSearchArguments, call: ToolCall) -> typ
     account = await _searched_account(args, searched.account, call)
     folder = searched.folder or args.folder
     query = searched.query(args.gmail_query)
+    if tags.names_in(query):
+        await call.db(lambda db: tags.check_named(db, call.user_id, query))
     page, zone = await call.thread(
         lambda: (
             service.search(
@@ -312,7 +322,15 @@ async def _messages_search(args: MessagesSearchArguments, call: ToolCall) -> typ
             call.ctx.time_zone(call.user_id),
         )
     )
-    text = page_text(page, "No matching messages.", zone, tools=TOOL_NAMES, folders=args.subfolders)
+    names = await call.thread(lambda: _tag_names(call, page.holds_tags))
+    text = page_text(
+        page,
+        "No matching messages.",
+        zone,
+        tools=TOOL_NAMES,
+        folders=args.subfolders,
+        tag_names=names,
+    )
     return _dated(text, zone, await page_notes(call, page.messages, zone))
 
 
@@ -337,7 +355,8 @@ async def _message_read(args: MessageReadArguments, call: ToolCall) -> types.Cal
             call.ctx, call.user_id, [(view.ref, view.account, view.message_id)]
         )
     )
-    text = read_text(view, offset=args.offset, time_zone=zone, tools=TOOL_NAMES)
+    names = await call.thread(lambda: _tag_names(call, bool(view.tags)))
+    text = read_text(view, offset=args.offset, time_zone=zone, tools=TOOL_NAMES, tag_names=names)
     return _dated(text, zone, notes_text(notes, zone))
 
 
@@ -348,7 +367,8 @@ async def _thread_read(args: ThreadReadArguments, call: ToolCall) -> types.CallT
             call.ctx.time_zone(call.user_id),
         )
     )
-    return _dated(thread_text(page, zone), zone, await page_notes(call, page.messages, zone))
+    names = await call.thread(lambda: _tag_names(call, page.holds_tags))
+    return _dated(thread_text(page, zone, names), zone, await page_notes(call, page.messages, zone))
 
 
 async def _attachment_read(args: AttachmentReadArguments, call: ToolCall) -> types.CallToolResult:

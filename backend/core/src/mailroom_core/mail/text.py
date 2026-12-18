@@ -8,11 +8,12 @@ from typing import TYPE_CHECKING, Final
 
 from mailroom_core.mail._mime import decode_bytes
 from mailroom_core.mail.invites import invite_text
+from mailroom_core.mail.tags import named_tags
 from mailroom_core.render import clean_header, clean_text, format_size, header_block, untrusted
 from mailroom_core.render._js import trim
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
     from mailroom_core.mail.imap import Folder
     from mailroom_core.mail.message_headers import Authentication
@@ -31,11 +32,18 @@ class ToolNames:
 
 
 def page_text(
-    page: Page, empty: str, time_zone: str, *, tools: ToolNames, folders: bool = False
+    page: Page,
+    empty: str,
+    time_zone: str,
+    *,
+    tools: ToolNames,
+    folders: bool = False,
+    tag_names: Mapping[str, str] | None = None,
 ) -> str:
     """A list or search result. `empty` is shown when nothing matched (`No messages in INBOX.`,
-    `No matching messages.`). With `folders` each line names its message's folder."""
-    lines = page.lines(time_zone, folders=folders)
+    `No matching messages.`). With `folders` each line names its message's folder; `tag_names`
+    (keyword in lower case → name) names the tags each holds."""
+    lines = page.lines(time_zone, folders=folders, tag_names=tag_names)
     parts = [empty if not lines else untrusted("\n".join(lines))]
     if page.failures:
         parts.append(f"Could not read: {'; '.join(f.text for f in page.failures)}")
@@ -45,7 +53,7 @@ def page_text(
         parts.append(f'{len(lines)} message(s). More: call again with cursor="{page.next_cursor}".')
     folder = "folder · " if folders else ""
     parts.append(
-        f"Each line: ref · {folder}date · from · subject · flags · preview. "
+        f"Each line: ref · {folder}date · from · subject · flags · tags (if any) · preview. "
         f"Pass a ref to {tools.read}, {tools.thread} or {tools.attachment}."
     )
     return "\n".join(parts)
@@ -57,9 +65,16 @@ def empty_folder_text(folder: str, *, subfolders: bool = False) -> str:
     return f"No messages in {clean_header(folder, 200)}{also}."
 
 
-def read_text(view: MessageView, *, offset: int, time_zone: str, tools: ToolNames) -> str:
-    """A read result; `offset` is the one the view was read from."""
-    sections = [header_block(view.header_view(), time_zone)]
+def read_text(
+    view: MessageView,
+    *,
+    offset: int,
+    time_zone: str,
+    tools: ToolNames,
+    tag_names: Mapping[str, str] | None = None,
+) -> str:
+    """A read result; `offset` is the one the view was read from, `tag_names` names its tags."""
+    sections = [header_block(view.header_view(tag_names), time_zone)]
     if view.invite is not None:
         sections.append(invite_text(view.invite, time_zone))
     if view.raw_headers is not None:
@@ -142,9 +157,10 @@ def _authentication_text(verdict: Authentication) -> str:
     )
 
 
-def thread_text(page: Page, time_zone: str) -> str:
-    """A thread result: the lines, a count, and a note when cut short or a source failed."""
-    lines = page.lines(time_zone)
+def thread_text(page: Page, time_zone: str, tag_names: Mapping[str, str] | None = None) -> str:
+    """A thread result: the lines, a count, and a note when cut short or a source failed;
+    `tag_names` names the tags each message holds."""
+    lines = page.lines(time_zone, tag_names=tag_names)
     more = (
         ""
         if page.next_cursor is None
@@ -204,21 +220,23 @@ _TRAINING: Final = {
 }
 
 
-def organize_text(result: OrganizeResult) -> str:
-    """A move, trash, archive or flag result, one line per folder; a failed folder's line is
-    its error (which names the new refs of a move that copied them before failing). A host
+def organize_text(result: OrganizeResult, tag_names: Mapping[str, str] | None = None) -> str:
+    """A move, trash, archive, flag or tag result, one line per folder; a failed folder's line
+    is its error (which names the new refs of a move that copied them before failing). With
+    `tag_names` (keyword in lower case → name), each message's tags read back are named. A host
     raises the error itself when the call had only one folder."""
     return "\n".join(
-        f"{group.account}/{clean_header(group.folder, 200)}: {_group_text(group)}"
+        f"{group.account}/{clean_header(group.folder, 200)}: {_group_text(group, tag_names)}"
         for group in result.groups
     )
 
 
-def _group_text(group: GroupResult) -> str:
+def _group_text(group: GroupResult, tag_names: Mapping[str, str] | None) -> str:
     if group.error is not None:
         return group.error.message
     if group.destination is None:
-        return f"updated {len(group.flags)}: {'; '.join(_flag_text(f) for f in group.flags)}"
+        flags = "; ".join(_flag_text(state, tag_names) for state in group.flags)
+        return f"updated {len(group.flags)}: {flags}"
     where = clean_header(group.destination, 200)
     if group.destination_account is not None:
         where = f"{group.destination_account}/{where}"
@@ -231,9 +249,17 @@ def _group_text(group: GroupResult) -> str:
     return moved + refs + ("" if group.junk is None else _TRAINING[group.junk])
 
 
-def _flag_text(state: FlagState) -> str:
+def _flag_text(state: FlagState, tag_names: Mapping[str, str] | None) -> str:
     if state.seen is None:
         return f"{state.ref} (flags not read back)"
     flagged = ", flagged" if state.flagged else ""
     handled = ", handled" if state.handled else ""
-    return f"{state.ref} {'read' if state.seen else 'unread'}{flagged}{handled}"
+    tags = ""
+    if tag_names is not None:
+        named = named_tags(state.tags or (), tag_names)
+        tags = (
+            ", tags not read back"
+            if state.tags is None
+            else f", tags: {', '.join(clean_header(name, 40) for name in named) or 'none'}"
+        )
+    return f"{state.ref} {'read' if state.seen else 'unread'}{flagged}{handled}{tags}"

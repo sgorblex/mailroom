@@ -13,7 +13,7 @@ from pydantic import BeforeValidator, Field, StrictBool
 
 from mailroom.auth.users import BuiltInView
 from mailroom.errors import Refusal
-from mailroom.mail import saved_views, service
+from mailroom.mail import saved_views, service, tags
 from mailroom.mail.search_syntax import SearchSyntaxError, parse_search
 from mailroom.mcp.tool import (
     MAILBOX_READ,
@@ -179,13 +179,17 @@ def _read(call: ToolCall, db: Session, args: ViewMessagesArguments) -> Page:
 async def _view_messages(args: ViewMessagesArguments, call: ToolCall) -> types.CallToolResult:
     query = None if args.query is None else _parsed(args.query).query()
 
-    def work(db: Session) -> tuple[Page, str]:
+    def work(db: Session) -> tuple[Page, str, dict[str, str]]:
+        if tags.names_in(query):
+            tags.check_named(db, call.user_id, query)
         page = _read(call, db, args) if query is None else _search(call, db, args, query)
-        return page, call.ctx.time_zone(call.user_id)
+        held = page.holds_tags
+        names = tags.names_by_keyword(tags.tags_of(db, call.user_id)) if held else {}
+        return page, call.ctx.time_zone(call.user_id), names
 
-    page, zone = await call.db(work)
+    page, zone, names = await call.db(work)
     empty = "No messages in this view." if query is None else "No matching messages."
-    text = page_text(page, empty, zone, tools=TOOL_NAMES, folders=True)
+    text = page_text(page, empty, zone, tools=TOOL_NAMES, folders=True, tag_names=names)
     notes = await page_notes(call, page.messages, zone)
     noted = f"\n{notes}" if notes else ""
     return text_result(f"{text}{noted}\nDates are in {zone}.")
