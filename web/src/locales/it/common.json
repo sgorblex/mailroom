@@ -1331,13 +1331,18 @@
       "suggestions": {
         "title": "Suggerimenti di filtri",
         "keywords": "imparare apprendimento smistamento suggerimenti filtri agenti dimentica"
+      },
+      "offline-mail": {
+        "title": "Posta offline",
+        "keywords": "offline dispositivo conservare sincronizzare telefono senza connessione"
       }
     },
     "default": "Predefinito: {{value}}",
     "on": "attivo",
     "off": "disattivato",
     "accountFor": {
-      "notifications": "Account per le cartelle che notificano"
+      "notifications": "Account per le cartelle che notificano",
+      "offlineMail": "Account per le cartelle conservate offline"
     },
     "folded": {
       "more": "{{names}} e altre {{count}}"
@@ -1376,5 +1381,25 @@
   "appStatus": {
     "offline": "Offline",
     "updateReady": "È pronta una nuova versione di Mailroom."
+  },
+  "offlineMail": {
+    "title": "Posta offline",
+    "intro": "Conserva su questo dispositivo gli ultimi 30 giorni della Posta in arrivo di ogni account e le cartelle che scegli, per leggerli senza connessione. Disattivandola o uscendo, tutto ciò che è conservato viene eliminato.",
+    "keep": "Conserva la posta su questo dispositivo",
+    "unsupported": "Questo browser non può conservare la posta da leggere offline.",
+    "homeScreen": "Su iPhone o iPad, aggiungi Mailroom alla schermata Home e aprilo da lì: Safari può cancellare ciò che un sito conserva quando non è installato.",
+    "saveFailed": "Impossibile cambiare ciò che questo dispositivo conserva.",
+    "foldersTitle": "Cartelle conservate offline",
+    "foldersIntro": "La Posta in arrivo di ogni account è sempre conservata. Scegli altre cartelle da conservare.",
+    "foldersButton_zero": "Scegli cartelle",
+    "foldersButton_one": "{{count}} cartella in più",
+    "foldersButton_other": "{{count}} cartelle in più",
+    "folders": "Cartelle di {{account}} conservate offline",
+    "loading": "Caricamento delle cartelle…",
+    "loadFailed": "Impossibile caricare le cartelle.",
+    "neverSynced": "Nessuna sincronizzazione finora.",
+    "syncedAt": "Ultima sincronizzazione: {{time}}.",
+    "usage": "Mailroom occupa circa {{megabytes}} MB su questo dispositivo.",
+    "mayClear": "Il browser può cancellare ciò che è conservato quando il dispositivo resta senza spazio."
   }
 }

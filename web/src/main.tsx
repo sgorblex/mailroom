@@ -10,6 +10,7 @@ import { preloadMailOpening } from '@/auth/opening.ts'
 import { OpeningSync } from '@/auth/opening-sync.tsx'
 import i18n, { i18nReady } from '@/i18n/i18n.ts'
 import { createQueryClient } from '@/lib/query-client.ts'
+import { OfflineMailSync } from '@/offline/offline-mail-sync.tsx'
 import { ServiceWorkerSync } from '@/push/service-worker-sync.tsx'
 import { router } from '@/router.tsx'
 import { LookSync } from '@/theme/look-sync.tsx'
@@ -45,6 +46,7 @@ void i18nReady.then(() => {
             <LookSync />
             <OpeningSync />
             <ServiceWorkerSync navigate={openPage} />
+            <OfflineMailSync />
             <RouterProvider router={router} />
           </AuthProvider>
         </QueryClientProvider>
