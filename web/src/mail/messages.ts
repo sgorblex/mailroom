@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next'
 
-import { MAIL_CODES, accountErrorMessage, mailboxMessage } from '@/accounts/messages.ts'
+import { MAIL_CODES, accountErrorMessage, mailboxMessage, type ShownOn } from '@/accounts/messages.ts'
 import { ApiRequestError } from '@/api/http.ts'
 import type { MailAddress, MailFolder } from '@/api/mail.ts'
 
@@ -14,9 +14,9 @@ export const ACCOUNT_NOT_FOUND = 'mailErrors.accountNotFound'
  * (`mailboxMessage`: mailroom-core's codes and the app's `password_missing`), plus
  * `secrets_key_missing` and a held send's `token_revoked`; one it does not know reads as a server error. `notFound` words
  * `not_found` where it names an account rather than a message; `message`, the API's wording, as
- * `mailboxMessage` reads it.
+ * `mailboxMessage` reads it; `shownOn` as for `mailboxMessage`.
  */
-export function mailCodeMessage(t: TFunction, code: string, notFound?: string, message?: string): string {
+export function mailCodeMessage(t: TFunction, code: string, notFound?: string, message?: string, shownOn?: ShownOn): string {
   if (code === 'not_found' && notFound !== undefined) {
     return t(notFound)
   }
@@ -26,15 +26,15 @@ export function mailCodeMessage(t: TFunction, code: string, notFound?: string, m
   if (code === 'token_revoked') {
     return t('mailErrors.tokenRevoked')
   }
-  return mailboxMessage(t, code, message) ?? t('mailErrors.serverError')
+  return mailboxMessage(t, code, message, shownOn) ?? t('mailErrors.serverError')
 }
 
 /**
  * A refused mail request in the reader's language; `notFound` as for `mailCodeMessage`. Any
  * other code (the account ones) as Accounts words it; no code at all (a proxy's error page),
- * `fallback`.
+ * `fallback`. `shownOn` as for `mailboxMessage`.
  */
-export function mailErrorMessage(t: TFunction, failure: unknown, fallback: string, notFound?: string): string {
+export function mailErrorMessage(t: TFunction, failure: unknown, fallback: string, notFound?: string, shownOn?: ShownOn): string {
   if (failure instanceof ApiRequestError) {
     const code = failure.code
     if (code === undefined) {
@@ -47,10 +47,10 @@ export function mailErrorMessage(t: TFunction, failure: unknown, fallback: strin
       return t('quickViews.errors.gone')
     }
     if (code in MAIL_CODES) {
-      return mailCodeMessage(t, code, notFound, failure.message)
+      return mailCodeMessage(t, code, notFound, failure.message, shownOn)
     }
   }
-  return accountErrorMessage(t, failure, fallback)
+  return accountErrorMessage(t, failure, fallback, shownOn)
 }
 
 /** A refused save or send: what is invalid there is one of the composer's limits, `limit` if it knows which. */

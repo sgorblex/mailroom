@@ -84,7 +84,9 @@ describe('The index settings', () => {
     expect(inbox).toBeChecked()
     expect(inbox).toHaveAccessibleDescription(/^120 messages indexed, 3 unread · updated /)
     expect(within(list).getByRole('checkbox', { name: 'Archive' })).toHaveAccessibleDescription('Indexing: 400 of 900 messages')
-    expect(within(list).getByRole('checkbox', { name: 'Projects' })).toHaveAccessibleDescription(/^Indexing failed: /)
+    expect(within(list).getByRole('checkbox', { name: 'Projects' })).toHaveAccessibleDescription(
+      'Indexing failed: The mail server rejected the login for this account: use Edit in Server and password to enter its password again.',
+    )
     const junk = within(list).getByRole('checkbox', { name: 'Junk' })
     expect(junk).not.toBeChecked()
     expect(junk).toHaveAccessibleDescription('Not indexed: read from the server')
