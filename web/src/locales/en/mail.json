@@ -457,6 +457,8 @@
     "remoteBlocked_one": "{{count}} remote image is blocked, so the sender cannot tell you opened it.",
     "remoteBlocked_other": "{{count}} remote images are blocked, so the sender cannot tell you opened it.",
     "showRemote": "Show remote images",
+    "remoteNotKept_one": "{{count}} remote image is not kept on this device, so it is not shown offline.",
+    "remoteNotKept_other": "{{count}} remote images are not kept on this device, so they are not shown offline.",
     "remoteShown_one": "{{count}} remote image is shown for this message.",
     "remoteShown_other": "{{count}} remote images are shown for this message.",
     "remoteShownSender_one": "{{count}} remote image is shown: you always show this sender's.",

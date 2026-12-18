@@ -93,7 +93,8 @@ function formatErrorMessage(status: number, body: unknown): string {
   return fallback
 }
 
-async function parseJsonResponse(response: Response): Promise<unknown> {
+/** A response's body: its JSON, else its text, else null when empty. */
+export async function parseJsonResponse(response: Response): Promise<unknown> {
   const text = await response.text()
   if (text.trim() === '') {
     return null
