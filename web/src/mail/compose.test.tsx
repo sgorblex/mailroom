@@ -396,8 +396,9 @@ describe('composing', () => {
     renderMailApp(`/mail?compose=${encodeURIComponent(link)}`)
     const form = await composer()
     expect(field(form, 'Subject')).toHaveValue('Tickets for Friday')
-    expect(within(form).getByText('ada@example.org')).toBeInTheDocument()
-    expect(within(form).getByText('bob@example.org')).toBeInTheDocument()
+    // The folded line repeats To, so each address is looked for in its own field.
+    expect(within(form).getByRole('list', { name: 'To recipients' })).toHaveTextContent('ada@example.org')
+    expect(within(form).getByRole('list', { name: 'Cc recipients' })).toHaveTextContent('bob@example.org')
     expect(await body(form)).toHaveTextContent('Two, please')
   })
 
