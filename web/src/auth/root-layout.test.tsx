@@ -324,7 +324,7 @@ describe('RootLayout', () => {
     expect(await screen.findByText('Home page')).toBeInTheDocument()
     // jsdom lays nothing out: the classes are what keep it there.
     const header = screen.getByRole('banner')
-    expect(header).toHaveClass('sticky', 'top-(--deploy-banner)', 'z-30')
+    expect(header).toHaveClass('sticky', 'top-[calc(var(--deploy-banner)+var(--app-status))]', 'z-30')
     expect(header).not.toHaveClass('max-md:hidden')
     expect(document.documentElement.style.getPropertyValue('--app-header')).toBe('57px')
     unmount()

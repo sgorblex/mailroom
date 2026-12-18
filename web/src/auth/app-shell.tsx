@@ -83,7 +83,7 @@ export function AppShell({
         <header
           ref={measureHeader}
           className={cn(
-            'sticky top-(--deploy-banner) z-30 flex items-center gap-3 border-b bg-card px-3 py-2 md:gap-6 md:px-4',
+            'sticky top-[calc(var(--deploy-banner)+var(--app-status))] z-30 flex items-center gap-3 border-b bg-card px-3 py-2 md:gap-6 md:px-4',
             onMail && 'max-md:hidden',
           )}
         >

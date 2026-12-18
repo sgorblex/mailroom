@@ -298,7 +298,7 @@ First, fixes carried over from 0.14.0 testing:
       sender.
 - [x] **Mobile and installable** — a layout pass for phones, and a web app manifest (with
       *Theme and design pass*).
-  - [x] **Installable** — a web app manifest and icons; no offline (the service worker shows pushes only).
+  - [x] **Installable** — a web app manifest and icons; offline came with milestone L.
   - [x] **Phone layout** — a Mail header (☰ folders drawer, search, compose), the list full
         width, a message in full view with its action bar at the foot.
   - [x] **Default email app on desktop** — `mailto:` links open a new message: the manifest's
@@ -578,7 +578,7 @@ Outbox and search.
 
 #### 17. Mobile app
 
-- [ ] **Opens offline** — the app shell cached by the service worker.
+- [x] **Opens offline** — the app shell cached by the service worker.
 - [ ] **Offline reading** — opt-in per device, wiped on sign-out: 30 days of INBOX and chosen
       folders, no large attachments.
 - [ ] **Offline actions** — queued and sent when back online; tags and notification buttons too.
