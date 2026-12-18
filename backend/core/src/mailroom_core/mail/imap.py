@@ -52,10 +52,11 @@ from mailroom_core.mail.handled import STAR
 from mailroom_core.mail.structure_cache import StructureCache
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Iterator, Mapping
+    from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 
     from mailroom_core.config import AccountConfig
     from mailroom_core.mail.handled import HandledMark
+    from mailroom_core.mail.tags import Tag
 
 _log = logging.getLogger("mailroom_core.mail")
 
@@ -144,6 +145,10 @@ def _star() -> HandledMark:
     return STAR
 
 
+def _no_tags() -> Mapping[str, Tag]:
+    return {}
+
+
 @dataclass(frozen=True, slots=True)
 class MailboxContext:
     """What `with_mailbox` hands its function: the connection, with `path` selected."""
@@ -169,6 +174,10 @@ class MailboxContext:
     """The connections' kept message structures (`read.fetch_structure`); None outside them."""
     handled_lookup: Callable[[], HandledMark] = field(default=_star, repr=False, compare=False)
     """Gives `handled`; each session of the connections asks its host once, when first used."""
+    tags_lookup: Callable[[], Mapping[str, Tag]] = field(
+        default=_no_tags, repr=False, compare=False
+    )
+    """Gives `tags`, asked once per session as `handled_lookup` is."""
 
     @property
     def gmail(self) -> bool:
@@ -179,6 +188,12 @@ class MailboxContext:
     def handled(self) -> HandledMark:
         """What the account keeps the Handled mark as, the same throughout a session."""
         return self.handled_lookup()
+
+    @property
+    def tags(self) -> Mapping[str, Tag]:
+        """The user's tags by their keyword in lower case, in the user's order, the same
+        throughout a session."""
+        return self.tags_lookup()
 
 
 @dataclass(frozen=True, slots=True)
@@ -308,16 +323,19 @@ class MailConnections:
         timeouts: Timeouts = Timeouts(),  # noqa: B008  (frozen)
         health_cache: float = 60.0,
         handled: Callable[[int], HandledMark] | None = None,
+        tags: Callable[[], Sequence[Tag]] | None = None,
     ) -> None:
         """`ssl_context` defaults to `ssl.create_default_context()`, which verifies the server's
         certificate and name; only tests pass one that does not. `health_cache` is how many
         seconds `reachability` keeps an answer. `handled` looks up what an account keeps the
-        Handled mark as (None: the star, for every account)."""
+        Handled mark as (None: the star, for every account); `tags` gives the user's tags, in
+        their order (None: none)."""
         if pool_size < 1:
             raise ValueError("pool_size must be at least 1")
         self._lookup_account = account
         self._lookup_password = password
         self._lookup_handled = handled
+        self._lookup_tags = tags
         self._ssl_context = ssl_context if ssl_context is not None else ssl.create_default_context()
         self._pool_size = pool_size
         self._timeouts = timeouts
@@ -424,6 +442,12 @@ class MailConnections:
     def handled(self, account_id: int) -> HandledMark:
         """What the account keeps the Handled mark as, asked of the host now."""
         return STAR if self._lookup_handled is None else self._lookup_handled(account_id)
+
+    def tags(self) -> dict[str, Tag]:
+        """The user's tags by their keyword in lower case, in their order, asked of the host
+        now."""
+        found = () if self._lookup_tags is None else self._lookup_tags()
+        return {tag.keyword.lower(): tag for tag in found}
 
     def capabilities(self, account_id: int) -> Capabilities:
         """What the account's server supports, as it announced after the login."""
@@ -823,7 +847,11 @@ class MailConnections:
                 )
                 # A kept selection asks again: the host may have changed it since.
                 lookup = lru_cache(maxsize=1)(partial(self.handled, account_id))
-                context = replace(context, handled_lookup=lookup)
+                context = replace(
+                    context,
+                    handled_lookup=lookup,
+                    tags_lookup=lru_cache(maxsize=1)(self.tags),
+                )
             except Exception as error:
                 raise self._failure(account_id, state, slot, error, "lock", read_only) from None
             except BaseException:

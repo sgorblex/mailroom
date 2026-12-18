@@ -25,6 +25,7 @@ from mailroom_core.filters.actions.flags import (
 )
 from mailroom_core.filters.actions.move import Junk, MoveTo, Trash
 from mailroom_core.filters.actions.noop import NoOp
+from mailroom_core.filters.actions.tags import AddTag, RemoveTag
 from mailroom_core.filters.actions.transfer import AccountTarget, MoveToAccount
 from mailroom_core.filters.criteria.address import (
     BccContains,
@@ -62,6 +63,7 @@ from mailroom_core.filters.criteria.flags import (
 )
 from mailroom_core.filters.criteria.lists import ListIs
 from mailroom_core.filters.criteria.subject import SubjectContains, SubjectIs, SubjectMatches
+from mailroom_core.filters.criteria.tags import HasTag, LacksTag
 from mailroom_core.filters.criteria.thread import InThread, ThreadMembers
 from mailroom_core.filters.filter import Filter, If
 from mailroom_core.filters.flags import Flag
@@ -98,6 +100,7 @@ CRITERIA: list[Criterion] = [
     FromMatchesName(r"Example .*"),
     HasFlag(Flag.FLAGGED),
     HasFlag(Flag.TO_SORT),
+    HasTag("work"),
     InThread("muted-1"),
     IsAnswered(),
     IsHandled(),
@@ -110,6 +113,7 @@ CRITERIA: list[Criterion] = [
     IsUnread(),
     IsUnstarred(),
     LacksFlag(Flag.SEEN),
+    LacksTag("$MailroomTag-ab12cd34"),
     ListIs("news.example.com"),
     OlderThan(date(2025, 1, 31)),
     OlderThanDays(30),
@@ -127,6 +131,7 @@ CRITERIA: list[Criterion] = [
 ]
 
 ACTIONS: list[Action] = [
+    AddTag("next_trip"),
     Delete(),
     Junk(),
     MarkAsAnswered(),
@@ -139,6 +144,7 @@ ACTIONS: list[Action] = [
     MoveTo(Path("INBOX")),
     MoveToAccount(2, Path(["Archive", "2025"])),
     NoOp(),
+    RemoveTag("work"),
     Star(),
     Trash(),
     Trash(Path(["Deleted Items"])),

@@ -16,6 +16,7 @@ from mailroom.filters import changes
 from mailroom.filters.changes import (
     _LEAVING,
     _MARKING,
+    _TAGGING,
     Changes,
     RunDone,
     names,
@@ -689,7 +690,7 @@ def test_every_action_of_the_engine_is_known() -> None:
 
     leaves = json_schema()["$defs"]["action_leaf"]["oneOf"]
     every = {name for each in leaves for name in each["properties"]["type"]["enum"]}
-    assert every == {*_MARKING, *_LEAVING, "no_op"}
+    assert every == {*_MARKING, *_LEAVING, *_TAGGING, "no_op"}
 
 
 def test_a_wait_is_no_interrupted_run(

@@ -24,6 +24,7 @@ from mailroom_core.filters.actions.flags import (
 )
 from mailroom_core.filters.actions.move import Junk, MoveTo, Trash
 from mailroom_core.filters.actions.noop import NoOp
+from mailroom_core.filters.actions.tags import AddTag, RemoveTag
 from mailroom_core.filters.actions.transfer import AccountResolver, AccountTarget, MoveToAccount
 from mailroom_core.filters.criteria.address import (
     BccContains,
@@ -61,6 +62,7 @@ from mailroom_core.filters.criteria.flags import (
 )
 from mailroom_core.filters.criteria.lists import ListIs
 from mailroom_core.filters.criteria.subject import SubjectContains, SubjectIs, SubjectMatches
+from mailroom_core.filters.criteria.tags import HasTag, LacksTag
 from mailroom_core.filters.criteria.thread import InThread, ThreadMembers, ThreadResolver
 from mailroom_core.filters.filter import Filter, If
 from mailroom_core.filters.flags import Flag
@@ -105,6 +107,7 @@ __all__ = [
     "AccountResolver",
     "AccountTarget",
     "Action",
+    "AddTag",
     "All",
     "Anything",
     "BccContains",
@@ -129,6 +132,7 @@ __all__ = [
     "FromMatches",
     "FromMatchesName",
     "HasFlag",
+    "HasTag",
     "IMAPQuery",
     "If",
     "InThread",
@@ -144,6 +148,7 @@ __all__ = [
     "IsUnstarred",
     "Junk",
     "LacksFlag",
+    "LacksTag",
     "Landed",
     "ListIs",
     "MarkAsAnswered",
@@ -165,6 +170,7 @@ __all__ = [
     "OlderThanDays",
     "Path",
     "Q",
+    "RemoveTag",
     "Rules",
     "RunRulesError",
     "Selected",

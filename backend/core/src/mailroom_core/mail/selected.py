@@ -25,6 +25,7 @@ from mailroom_core.mail.changes import stored_labels
 from mailroom_core.mail.errors import MailError, is_connection_error, mail_error
 from mailroom_core.mail.handled import HandledKey, handled_criteria, holds_handled
 from mailroom_core.mail.imap import folders_from
+from mailroom_core.mail.tags import TagKey, holds_tag, tag_criteria
 from mailroom_core.render import clean_header
 
 if TYPE_CHECKING:
@@ -35,6 +36,8 @@ if TYPE_CHECKING:
     from mailroom_core.mail.errors import MailErrorCode
     from mailroom_core.mail.imap import Folder, FolderRole, MailboxContext
 
+type Resolved = HandledKey | TagKey
+"""A search key written in the account's own way: Handled's mark, or a tag."""
 type Criteria = Sequence[object]
 """Core's own SEARCH criteria, written by `search_arguments` (not imapclient), e.g.
 `["SUBJECT", "invoice", "UNSEEN"]`; nested lists are parenthesised groups."""
@@ -90,13 +93,14 @@ def _token(item: object) -> bytes:
 
 
 def search_arguments(
-    criteria: Criteria, resolve: Callable[[HandledKey], Criteria] = lambda _: ["ALL"]
+    criteria: Criteria, resolve: Callable[[Resolved], Criteria] = lambda _: ["ALL"]
 ) -> tuple[list[bytes], bool]:
     """`criteria` as UID SEARCH arguments, and whether they need CHARSET UTF-8; nested lists
     become parenthesised groups. A group ending in non-ASCII text gets `ALL` before its closing
-    parenthesis, which cannot follow a literal. `resolve` gives a `HandledKey`'s own criteria, sent
-    as a group (without it, to check criteria only, `ALL` stands for them). `invalid_argument` for
-    text with a line break, for an empty group, or for non-ASCII text opening a group."""
+    parenthesis, which cannot follow a literal. `resolve` gives a `HandledKey`'s or a `TagKey`'s
+    own criteria, sent as a group (without it, to check criteria only, `ALL` stands for them).
+    `invalid_argument` for text with a line break, for an empty group, or for non-ASCII text
+    opening a group."""
     out: list[bytes] = []
 
     def walk(items: Sequence[object], depth: int) -> None:
@@ -104,7 +108,7 @@ def search_arguments(
             raise MailError("invalid_argument", "A search group cannot be empty.")
         start = len(out)
         for item in items:
-            if isinstance(item, HandledKey):
+            if isinstance(item, HandledKey | TagKey):
                 walk(resolve(item), depth + 1)
             elif isinstance(item, list | tuple):
                 walk(item, depth + 1)
@@ -125,7 +129,9 @@ def search_arguments(
 def search_uids(context: MailboxContext, criteria: Criteria) -> list[int]:
     """UID SEARCH in the selected folder: the matching UIDs, as the server ordered them."""
 
-    def resolve(key: HandledKey) -> Criteria:
+    def resolve(key: Resolved) -> Criteria:
+        if isinstance(key, TagKey):
+            return tag_criteria(key, context.tags, gmail=context.gmail, folder=context.path)
         return handled_criteria(key, context.handled, gmail=context.gmail, folder=context.path)
 
     arguments, utf8 = search_arguments(criteria, resolve)
@@ -275,6 +281,8 @@ class FetchedMessage:
     """Gmail's thread id (`X-GM-THRID`), on a server with `X-GM-EXT-1`."""
     handled: bool = False
     """Marked Handled, in the account's own way."""
+    tags: tuple[str, ...] = ()
+    """The keywords of the user's tags it holds (`fetched_tags`)."""
 
 
 def fetch_sources(context: MailboxContext, uids: Iterable[int]) -> dict[int, FetchedMessage]:
@@ -298,14 +306,17 @@ def fetch_sources(context: MailboxContext, uids: Iterable[int]) -> dict[int, Fet
             flags=_flags(data),
             gmail_thread=thread if isinstance(thread, int) else None,
             handled=fetched_handled(context, data),
+            tags=fetched_tags(context, data),
         )
     return out
 
 
 def label_items(context: MailboxContext) -> list[str]:
-    """What a FETCH asks besides FLAGS to tell whether a message is marked Handled: Gmail's
-    labels, where the account keeps it as one."""
-    return ["X-GM-LABELS"] if context.handled.kind == "label" and context.gmail else []
+    """What a FETCH asks besides FLAGS to tell whether a message is marked Handled and which
+    tags it holds: Gmail's labels, where the account keeps Handled as one or the user has a
+    tag."""
+    wanted = context.handled.kind == "label" or bool(context.tags)
+    return ["X-GM-LABELS"] if wanted and context.gmail else []
 
 
 def fetched_handled(context: MailboxContext, data: Mapping[bytes, object]) -> bool:
@@ -318,6 +329,22 @@ def fetched_handled(context: MailboxContext, data: Mapping[bytes, object]) -> bo
     if not context.gmail:
         return False
     return holds_handled(mark, texts, stored_labels(data), folder=context.path)
+
+
+def fetched_tags(context: MailboxContext, data: Mapping[bytes, object]) -> tuple[str, ...]:
+    """The keywords of the user's tags (in their order) that the message a FETCH of FLAGS and
+    `label_items` answered for holds: on Gmail by its labels, elsewhere by its keywords."""
+    if not context.tags:
+        return ()
+    flags = data.get(b"FLAGS")
+    texts = [text_value(flag) for flag in (flags if isinstance(flags, tuple | list) else ())]
+    gmail = context.gmail
+    labels = stored_labels(data) if gmail else ()
+    return tuple(
+        tag.keyword
+        for tag in context.tags.values()
+        if holds_tag(tag, texts, labels, gmail=gmail, folder=context.path)
+    )
 
 
 def fetch_envelopes(context: MailboxContext, uids: Iterable[int]) -> dict[int, Envelope | None]:

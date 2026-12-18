@@ -9,10 +9,10 @@ if TYPE_CHECKING:
 
 
 class Message:
-    """A fetched message: IMAP id, parsed body/headers, flags, whether it is marked Handled, and on
-    Gmail its thread id."""
+    """A fetched message: IMAP id, parsed body/headers, flags, whether it is marked Handled, the
+    keywords of the user's tags it holds, and on Gmail its thread id."""
 
-    __slots__ = ("flags", "gmail_thread", "handled", "id", "parsed")
+    __slots__ = ("flags", "gmail_thread", "handled", "id", "parsed", "tags")
 
     def __init__(
         self,
@@ -22,10 +22,13 @@ class Message:
         gmail_thread: int | None = None,
         *,
         handled: bool = False,
+        tags: tuple[str, ...] = (),
     ) -> None:
-        """Create a Message with IMAP id, parsed body/headers, flags, Gmail thread id and mark."""
+        """Create a Message with IMAP id, parsed body/headers, flags, Gmail thread id, mark and
+        tags."""
         self.id = id
         self.parsed = parsed
         self.flags = flags
         self.gmail_thread = gmail_thread
         self.handled = handled
+        self.tags = tags

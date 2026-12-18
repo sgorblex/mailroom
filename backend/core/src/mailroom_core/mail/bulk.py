@@ -27,11 +27,14 @@ from mailroom_core.mail.organize import (
     _Group,
     _junk,
     _move,
+    _tag_group,
+    check_tag_change,
 )
 from mailroom_core.mail.pages import PageFailure
 from mailroom_core.mail.ref import MessageRef
 from mailroom_core.mail.search import ALL_FOLDERS, _any_of, check_subfolders, search_sources
 from mailroom_core.mail.selected import move_target, search_uids, special_folder_in
+from mailroom_core.mail.tags import TagKey
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -65,6 +68,15 @@ class BulkFlag:
 
 
 @dataclass(frozen=True, slots=True)
+class BulkTag:
+    """Put on the user's tags kept as the keywords of `add` and take off those of `remove`
+    (`set_tags`)."""
+
+    add: tuple[str, ...] = ()
+    remove: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
 class BulkMove:
     """Move to `folder` of each message's account, never Drafts or Sent."""
 
@@ -76,7 +88,7 @@ class BulkTrash:
     """Move to each account's Trash."""
 
 
-type BulkAction = BulkFlag | BulkMove | BulkTrash
+type BulkAction = BulkFlag | BulkTag | BulkMove | BulkTrash
 
 
 class MatchCountError(MailError):
@@ -226,6 +238,9 @@ def act_on_matching(
                 handled=action.handled,
             )
             return replace(flagged, flags=())
+        if isinstance(action, BulkTag):
+            tagged = _tag_group(connections, group, noted, add=action.add, remove=action.remove)
+            return replace(tagged, flags=())
         plan = plans[group.account]
         destination = plan.destination
         if destination is None:  # _plan gives a move or a trash one
@@ -252,6 +267,8 @@ def _check(action: BulkAction | None) -> None:
         action.seen is None and action.flagged is None and action.handled is None
     ):
         raise MailError("invalid_argument", "Give `seen`, `flagged`, `handled` or several.")
+    if isinstance(action, BulkTag):
+        check_tag_change(action.add, action.remove)
 
 
 def _find(
@@ -333,6 +350,10 @@ def _pending(action: BulkAction | None) -> list[object]:
     one it clears; for a move or a trash, those not marked `\\Deleted`."""
     if action is None:
         return []
+    if isinstance(action, BulkTag):
+        wanted: list[list[object]] = [[TagKey(keyword, held=False)] for keyword in action.add]
+        wanted += [[TagKey(keyword)] for keyword in action.remove]
+        return [_any_of(wanted)]
     if not isinstance(action, BulkFlag):
         return ["UNDELETED"]
     keys: list[list[object]] = []
@@ -359,7 +380,7 @@ def _plan(
     reads, except that a move over several (`ALL_FOLDERS`, or with `subfolders`) reads
     `_moved_from`'s. Refused (`invalid_argument`) when the destination is still one of them, or
     a move leaves from All Mail: what was done would still match."""
-    if action is None or isinstance(action, BulkFlag):
+    if action is None or isinstance(action, BulkFlag | BulkTag):
         return _Plan(), list(paths)
     folders = tuple(connections.folders(account))
     if isinstance(action, BulkMove):

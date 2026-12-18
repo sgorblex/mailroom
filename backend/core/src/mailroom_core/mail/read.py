@@ -22,7 +22,13 @@ from mailroom_core.mail.message_headers import (
     parse_headers,
 )
 from mailroom_core.mail.ref import MessageRef, check_fresh, format_ref, parse_ref
-from mailroom_core.mail.selected import fetch_envelopes, fetch_source, fetched_handled, label_items
+from mailroom_core.mail.selected import (
+    fetch_envelopes,
+    fetch_source,
+    fetched_handled,
+    fetched_tags,
+    label_items,
+)
 from mailroom_core.mail.structure import MimePart, Structure, analyse_structure
 from mailroom_core.render import (
     Address,
@@ -125,6 +131,8 @@ class MessageView:
     flags: frozenset[str]
     handled: bool
     """Marked Handled, as its account keeps it."""
+    tags: tuple[str, ...]
+    """The keywords of the user's tags it holds, in their order."""
     size: int
     body: RenderedBody | None
     """The body part (text/plain, else HTML as text) rendered and windowed; None when the
@@ -285,6 +293,7 @@ def read_message(
                 text_value(f) for f in (flags if isinstance(flags, tuple | list) else ())
             ),
             handled=fetched_handled(context, data),
+            tags=fetched_tags(context, data),
             size=size if isinstance(size, int) else 0,
             body=body,
             body_format=fmt,

@@ -41,6 +41,7 @@ from mailroom_core.mail.ref import (
 from mailroom_core.mail.selected import (
     Criteria,
     fetched_handled,
+    fetched_tags,
     label_items,
     search_arguments,
     search_uids,
@@ -251,6 +252,8 @@ class MessageSummary:
     message_id: str | None = field(default=None, kw_only=True)
     """Its Message-ID as the server gives it (`<local@domain>`), None when it has none: what a
     host matches its own records of the message by, across folders."""
+    tags: tuple[str, ...] = field(default=(), kw_only=True)
+    """The keywords of the user's tags it holds, in their order."""
 
     @property
     def message_ref(self) -> MessageRef:
@@ -335,6 +338,7 @@ class _Candidate:
     structure: Structure
     arrival: float
     handled: bool
+    tags: tuple[str, ...] = ()
 
 
 def _timestamp(value: datetime | None) -> float:
@@ -382,6 +386,7 @@ def _summary(source: Source, candidate: _Candidate, preview: str | None) -> Mess
         size=size if isinstance(size, int) else 0,
         handled=candidate.handled,
         message_id=text_value(getattr(envelope, "message_id", None)).strip() or None,
+        tags=candidate.tags,
     )
 
 
@@ -414,6 +419,7 @@ def _fetch_candidates(
                 structure=structure,
                 arrival=_timestamp(received or envelope_date),
                 handled=fetched_handled(context, data),
+                tags=fetched_tags(context, data) if "FLAGS" in items else (),
             )
         )
     candidates.sort(key=lambda c: c.uid, reverse=True)

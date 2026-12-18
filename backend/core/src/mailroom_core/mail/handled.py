@@ -26,9 +26,9 @@ HANDLED_LABEL: Final = "Handled"
 MAX_HANDLED_NAME: Final = 64
 
 _FLAGGED: Final = "\\Flagged"
-_KEYWORD: Final = re.compile(r"[!#$&'+,\-./0-9:;<=>?@A-Z\[^_`a-z|}~]+")
+KEYWORD_ATOM: Final = re.compile(r"[!#$&'+,\-./0-9:;<=>?@A-Z\[^_`a-z|}~]+")
 """An atom (RFC 3501), as a keyword must be."""
-_TAKEN: Final = frozenset(
+TAKEN_KEYWORDS: Final = frozenset(
     {
         "$forwarded",
         "$mdnsent",
@@ -76,13 +76,13 @@ def parse_handled(text: str) -> HandledMark:
         case "star" if text == "star":
             return STAR
         case "keyword":
-            if not _KEYWORD.fullmatch(name) or len(name) > MAX_HANDLED_NAME:
+            if not KEYWORD_ATOM.fullmatch(name) or len(name) > MAX_HANDLED_NAME:
                 raise MailError(
                     "invalid_argument",
                     "A keyword is 1 to 64 letters, digits and signs, without spaces, quotes, "
                     "parentheses, backslashes, % or *.",
                 )
-            if name.lower() in _TAKEN:
+            if name.lower() in TAKEN_KEYWORDS:
                 raise MailError("invalid_argument", f"{name} already means something else.")
             return HandledMark("keyword", name)
         case "label":

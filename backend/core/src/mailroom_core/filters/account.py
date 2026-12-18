@@ -341,6 +341,7 @@ class Folder:
                     [flag.encode() for flag in message.flags],
                     message.gmail_thread,
                     handled=message.handled,
+                    tags=message.tags,
                 )
         candidates = {uid: fetched[uid] for uid in uids if uid in fetched}
         if len(candidates) < len(uids):

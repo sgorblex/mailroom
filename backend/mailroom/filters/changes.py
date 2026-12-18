@@ -75,6 +75,9 @@ _MARKING: Final[dict[str, tuple[str, bool]]] = {
 """The filter actions that set (True) or clear a mark."""
 _LEAVING: Final = frozenset({"move_to", "trash", "junk", "delete", "move_to_account"})
 """The filter actions that take a message out of the folder."""
+_TAGGING: Final = frozenset({"add_tag", "remove_tag"})
+"""The filter actions that change a message's tags: no mark a rule set waits on, so they wake
+none."""
 _MARKERS: Final = {"starred": _FLAGGED, "handled": _HANDLED}
 
 

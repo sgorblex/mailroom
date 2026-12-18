@@ -19,6 +19,7 @@ from mailroom_core.mail import (
     MailError,
     MessageRef,
     OrganizeResult,
+    Tag,
     archive_messages,
     audit_outcome,
     format_ref,
@@ -28,6 +29,7 @@ from mailroom_core.mail import (
     organize_text,
     parse_ref,
     set_flags,
+    set_tags,
     trash_messages,
 )
 from mailroom_core.mail.organize import FlagState
@@ -102,6 +104,7 @@ class StubConnections:
         self.selected: list[tuple[str, bool]] = []
         self.keywords = True
         self.handled = STAR
+        self.tags: dict[str, Tag] = {}
 
     def serves(self, account_id: str) -> bool:
         return account_id == 1
@@ -124,6 +127,7 @@ class StubConnections:
                 account=account_id,
                 keywords=self.keywords,
                 handled_lookup=lambda: self.handled,
+                tags_lookup=lambda: self.tags,
             )
         )
 
@@ -383,7 +387,7 @@ def test_set_flags_stores_and_reads_back() -> None:
     client.shutdown = lambda: shut.append(True)  # type: ignore[attr-defined]
     [unread_back] = set_flags(connections, [ref()], flagged=True).groups
     assert unread_back.ok
-    assert unread_back.flags == (FlagState(ref(), None, None, None),)
+    assert unread_back.flags == (FlagState(ref(), None, None, None, None),)
     assert shut == [True]  # the connection's state is unknown after a lost read
 
     def refuse_shutdown() -> None:
@@ -493,3 +497,38 @@ def test_marks_a_forwarded_original_only_where_the_folder_keeps_keywords() -> No
     assert client.calls == []
     with pytest.raises(MailError, match="out of date"):
         mark_forwarded(connections, MessageRef(1, "INBOX", 2, 5))
+
+
+def test_set_tags_stores_keywords_and_reads_them_back() -> None:
+    connections, client = stubbed(set())
+    stub = cast("StubConnections", connections)
+    stub.tags = {"work": Tag("work", "Work"), "home": Tag("home", "Home")}
+    client.flags = (b"\\Seen", b"WORK")
+    result = set_tags(connections, [ref()], add=["work"], remove=["home"])
+    assert client.calls == [("remove_flags", [5], [b"home"]), ("add_flags", [5], [b"work"])]
+    [group] = result.groups
+    assert group.flags == (FlagState(ref(), True, False, False, ("work",)),)
+    assert [(i.tags_added, i.tags_removed, i.result) for i in result.items] == [
+        (("work",), ("home",), "ok")
+    ]
+
+    client.calls.clear()
+    stub.keywords = False
+    [refused] = set_tags(connections, [ref()], add=["work"]).groups
+    assert refused.error is not None
+    assert refused.error.code == "unsupported"
+    assert client.calls == []
+
+
+@pytest.mark.parametrize(
+    ("add", "remove"),
+    [((), ()), (("a",), ("A",)), (("a", "a"), ()), (tuple("abcdefghijk"), ())],
+)
+def test_set_tags_needs_a_change_of_each_tag_once(
+    add: tuple[str, ...], remove: tuple[str, ...]
+) -> None:
+    connections, client = stubbed(set())
+    with pytest.raises(MailError) as refused:
+        set_tags(connections, [ref()], add=add, remove=remove)
+    assert refused.value.code == "invalid_argument"
+    assert client.calls == []
