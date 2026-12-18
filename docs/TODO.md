@@ -579,7 +579,7 @@ Outbox and search.
 #### 17. Mobile app
 
 - [x] **Opens offline** — the app shell cached by the service worker.
-- [ ] **Offline reading** — opt-in per device, wiped on sign-out: 30 days of INBOX and chosen
+- [x] **Offline reading** — opt-in per device, wiped on sign-out: 30 days of INBOX and chosen
       folders, no large attachments.
 - [ ] **Offline actions** — queued and sent when back online; tags and notification buttons too.
 - [ ] **Outbox** — mail sent offline waits on the device, then goes as a held send.
