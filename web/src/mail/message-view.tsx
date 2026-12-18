@@ -316,7 +316,7 @@ function LoadedMessage({
 
   return (
     <>
-      <MessageActions account={view.account_id} messageRef={view.ref} />
+      <MessageActions view={view} />
       <MessageHeader view={view} own={own} />
       <InviteCard view={view} />
       {html ? (
@@ -370,7 +370,7 @@ function MessageTags({ view }: { view: MessageData }): ReactElement | null {
  * The message's header, short: the subject (beside the way back, where the message takes the
  * list's place), the sender with a mark of its authentication, to whom, and the date. Details
  * opens every line in full (From, Authentication, Sent to, To and Cc, Reply to, the full date);
- * the mailing list, with its Unsubscribe, stays shown. What warns stays shown closed too: a sender's name hiding another address,
+ * the mailing list stays shown. What warns stays shown closed too: a sender's name hiding another address,
  * and a failed authentication.
  */
 function MessageHeader({ view, own }: { view: MessageData; own: boolean }): ReactElement {
@@ -470,7 +470,7 @@ function MessageHeader({ view, own }: { view: MessageData; own: boolean }): Reac
           )}
         </dl>
       )}
-      {/* Out of Details: its Unsubscribe stays a tap away. */}
+      {/* Out of Details: the list's name says why the action bar offers Unsubscribe. */}
       {view.headers.mailing_list !== null && (
         <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-3 text-sm">
           <MailingListRow view={view} />

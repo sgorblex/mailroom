@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -47,17 +47,26 @@ const header = async (): Promise<HTMLElement> => {
   return found
 }
 
+/** The message's action bar, where Unsubscribe is a quick action. */
+const bar = async (): Promise<HTMLElement> => screen.findByRole('group', { name: 'Message actions' })
+
+/** Opens Unsubscribe from the action bar: its dialog. */
+const openUnsubscribe = async (): Promise<HTMLElement> => {
+  await userEvent.click(within(await bar()).getByRole('button', { name: 'Unsubscribe' }))
+  return screen.findByRole('dialog')
+}
+
 afterEach(() => {
   vi.unstubAllGlobals()
 })
 
 describe('the mailing list row', () => {
-  it('is not there for a message from no list', async () => {
+  it('is not there for a message from no list, nor is Unsubscribe', async () => {
     stubMailApi(state(null))
     renderMailApp(`/mail?message=${item.ref}`)
     await header()
     expect(screen.queryByText('Mailing list')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Unsubscribe/ })).not.toBeInTheDocument()
+    expect(within(await bar()).queryByRole('button', { name: 'Unsubscribe' })).not.toBeInTheDocument()
   })
 
   it('names the list as plain text and links an https archive in a new tab, without referrer', async () => {
@@ -69,10 +78,9 @@ describe('the mailing list row', () => {
     expect(archive).toHaveAttribute('href', 'https://news.example/archive')
     expect(archive).toHaveAttribute('target', '_blank')
     expect(archive).toHaveAttribute('rel', 'noopener noreferrer')
-    // Not one click: the list's own page, in a new tab.
-    const site = within(row).getByRole('link', { name: "Unsubscribe on the list's site" })
-    expect(site).toHaveAttribute('href', 'https://news.example/u?t=1')
-    expect(site).toHaveAttribute('rel', 'noopener noreferrer')
+    // Unsubscribe is the action bar's, not the header's.
+    expect(within(row).queryByRole('button', { name: /Unsubscribe/ })).not.toBeInTheDocument()
+    expect(within(row).queryByRole('link', { name: /Unsubscribe/ })).not.toBeInTheDocument()
   })
 
   it('links no archive that is not https, and falls back to the id', async () => {
@@ -83,22 +91,28 @@ describe('the mailing list row', () => {
     expect(within(row).queryByRole('link', { name: 'Archive' })).not.toBeInTheDocument()
   })
 
+  it('offers no Unsubscribe for a list that names no way to', async () => {
+    stubMailApi(state({}))
+    renderMailApp(`/mail?message=${item.ref}`)
+    await header()
+    expect(within(await bar()).queryByRole('button', { name: 'Unsubscribe' })).not.toBeInTheDocument()
+  })
+})
+
+describe('the Unsubscribe quick action', () => {
   it('unsubscribes in one click only once the reader confirms', async () => {
     const fetchMock = stubMailApi(
       state({ unsubscribe_https: 'https://news.example/u?t=1', one_click: true, unsubscribe_post_fields: 1 }, { one_click_unsubscribe: true }),
     )
     renderMailApp(`/mail?message=${item.ref}`)
-    await userEvent.click(within(await header()).getByRole('button', { name: 'Unsubscribe' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Unsubscribe from Weekly <b>news</b>?' })
-    // Inside the row's definition, never a child of the list of headers itself.
-    expect(dialog.parentElement?.tagName).toBe('DD')
+    const dialog = await openUnsubscribe()
+    expect(dialog).toHaveAccessibleName('Unsubscribe from Weekly <b>news</b>?')
     expect(within(dialog).getByText(/Mailroom will ask news\.example to unsubscribe you/)).toBeInTheDocument()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(bodiesTo(fetchMock, unsubscribePath)).toEqual([])
 
-    await userEvent.click(within(await header()).getByRole('button', { name: 'Unsubscribe' }))
-    const again = await screen.findByRole('dialog')
+    const again = await openUnsubscribe()
     await userEvent.click(within(again).getByRole('button', { name: 'Unsubscribe' }))
     expect(await within(again).findByText('news.example accepted the request: you should get no more mail from this list.')).toBeInTheDocument()
     expect(fetchMock.mock.calls.filter(([path]) => String(path).endsWith('/unsubscribe'))).toHaveLength(1)
@@ -116,8 +130,7 @@ describe('the mailing list row', () => {
       }),
     )
     renderMailApp(`/mail?message=${item.ref}`)
-    await userEvent.click(within(await header()).getByRole('button', { name: 'Unsubscribe' }))
-    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Unsubscribe' }))
+    await userEvent.click(within(await openUnsubscribe()).getByRole('button', { name: 'Unsubscribe' }))
     expect(await screen.findByText(text)).toHaveAttribute('role', 'alert')
   })
 
@@ -128,8 +141,7 @@ describe('the mailing list row', () => {
       }),
     )
     renderMailApp(`/mail?message=${item.ref}`)
-    await userEvent.click(within(await header()).getByRole('button', { name: 'Unsubscribe' }))
-    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Unsubscribe' }))
+    await userEvent.click(within(await openUnsubscribe()).getByRole('button', { name: 'Unsubscribe' }))
     expect(
       await screen.findByText("Set the account's authentication server on the Accounts page to unsubscribe in one click."),
     ).toHaveAttribute('role', 'alert')
@@ -138,33 +150,47 @@ describe('the mailing list row', () => {
   it('opens the composer on the unsubscribe mail, which it does not send', async () => {
     const fetchMock = stubMailApi(state({ unsubscribe_mailto: 'mailto:leave@news.example?subject=stop' }))
     renderMailApp(`/mail?message=${item.ref}`)
-    await userEvent.click(within(await header()).getByRole('button', { name: 'Unsubscribe by mail' }))
+    await userEvent.click(within(await openUnsubscribe()).getByRole('button', { name: 'Unsubscribe by mail' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     const form = await screen.findByRole('form', { name: 'Unsubscribe' })
-    expect(within(form).getByText('leave@news.example')).toBeInTheDocument()
+    expect(within(form).getByRole('list', { name: 'To recipients' })).toHaveTextContent('leave@news.example')
     expect(within(form).getByRole('textbox', { name: 'Subject' })).toHaveValue('stop')
+    // Its fields fold on a phone: the body takes the focus, not To.
+    expect(within(form).getByRole('button', { name: /Show From, To and Subject/ })).toBeInTheDocument()
+    await waitFor(() => {
+      expect(within(form).getByRole('textbox', { name: 'Message' })).toHaveFocus()
+    })
     expect(bodiesTo(fetchMock, '/api/v1/mail/drafts/prefill')).toEqual([{ ref: item.ref, mode: 'unsubscribe' }])
     expect(fetchMock.mock.calls.filter(([path]) => String(path).includes('/send'))).toEqual([])
   })
 
-  it('offers no mail to write when sending is off, but the link if there is one', async () => {
+  it("opens the list's own page in a new tab, without referrer, when sending is off", async () => {
     stubMailApi(
       state({ unsubscribe_mailto: 'mailto:leave@news.example', unsubscribe_https: 'https://news.example/u' }, {}, { sendModes: { [WORK]: 'off' } }),
     )
     renderMailApp(`/mail?message=${item.ref}`)
-    const row = await header()
-    expect(within(row).queryByRole('button', { name: 'Unsubscribe by mail' })).not.toBeInTheDocument()
-    expect(within(row).getByRole('link', { name: "Unsubscribe on the list's site" })).toBeInTheDocument()
+    const dialog = await openUnsubscribe()
+    expect(within(dialog).queryByRole('button', { name: 'Unsubscribe by mail' })).not.toBeInTheDocument()
+    const site = within(dialog).getByRole('link', { name: "Unsubscribe on the list's site" })
+    expect(site).toHaveAttribute('href', 'https://news.example/u')
+    expect(site).toHaveAttribute('target', '_blank')
+    expect(site).toHaveAttribute('rel', 'noopener noreferrer')
   })
 
-  it('says once why it cannot write the unsubscribe mail when sending is off', async () => {
+  it('says why it cannot write the unsubscribe mail when sending is off', async () => {
     stubMailApi(state({ unsubscribe_mailto: 'mailto:leave@news.example' }, {}, { sendModes: { [WORK]: 'off' } }))
     renderMailApp(`/mail?message=${item.ref}`)
-    const row = await header()
-    const button = within(row).getByRole('button', { name: 'Unsubscribe by mail' })
-    const hint = "Sending is off for this account, so it can't write mail. Change that in Accounts."
+    const dialog = await openUnsubscribe()
+    const button = within(dialog).getByRole('button', { name: 'Unsubscribe by mail' })
     expect(button).toHaveAttribute('aria-disabled', 'true')
-    expect(button).not.toHaveAttribute('title')
-    expect(button).toHaveAccessibleDescription(hint)
-    expect(within(row).getAllByText(hint)).toHaveLength(1)
+    expect(button).toHaveAccessibleDescription("Sending is off for this account, so it can't write mail. Change that in Accounts.")
+    await userEvent.click(button)
+    expect(screen.queryByRole('form', { name: 'Unsubscribe' })).not.toBeInTheDocument()
+  })
+
+  it('offers no filter where the instance runs none', async () => {
+    stubMailApi(state({ unsubscribe_https: 'https://news.example/u' }))
+    renderMailApp(`/mail?message=${item.ref}`)
+    expect(within(await openUnsubscribe()).queryByRole('link', { name: 'Filter instead' })).not.toBeInTheDocument()
   })
 })

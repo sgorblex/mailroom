@@ -131,12 +131,15 @@ notifications](#desktop-notifications).
   removed either way is in the HTML route below. Shown remote images load through the server's
   [image proxy](#get-imagestoken), never from the sender's servers directly.
 - **Mailing list** row in the message view's headers, from `headers.mailing_list`: the list's name
-  (else its id) as plain text, its archive as a link only when `https:` (new tab, `noopener
-  noreferrer`), and an Unsubscribe button that acts only when the reader asks. It takes the first
-  way the message allows: [one click](#one-click-unsubscribe) when `one_click_unsubscribe`, behind
-  a confirm dialog that names the host and then says how the list answered; else a draft to the
+  (else its id) as plain text, and its archive as a link only when `https:` (new tab, `noopener
+  noreferrer`).
+- **Unsubscribe**, a quick action of the message's action bar (below) on a message from a list
+  that names a way to leave it, acts only when the reader asks: it opens a dialog naming the list,
+  which takes the first way the message allows: [one click](#one-click-unsubscribe) when
+  `one_click_unsubscribe`, naming the host, then saying how the list answered; else a draft to the
   `mailto:` address in the composer ([prefill](#compose) `unsubscribe`), when the account can
-  write mail; else the `https:` link in a new tab. *Filter instead* beside it opens the filter
+  write mail (greyed out, saying why, when it cannot and there is no link); else the `https:` link
+  in a new tab. The dialog's *Filter instead* opens the filter
   [drafted from the message](filters.md#filter-drafts), when the instance runs filters.
 - **Print and download:** in the open message's *More actions* menu, *Print* opens the message's
   [printable page](#get-messagesrefprint) in a new tab, for the browser's own print, and
@@ -197,7 +200,13 @@ message takes the screen with Back (an arrow beside its subject), its HTML the s
 width, and scrolls with the page as one, the HTML frame as tall as its document; its action bar fixed at the foot of the screen, above the
 tab bar and the home indicator, with Reply, Reply all and Forward as icons (their names kept
 for screen readers) and what does not fit in *More actions*, as on desktop, the toasts showing above it; *Back to draft* and the
-sent or scheduled notice stay above the message. The composer takes the screen likewise. The phone has no
+sent or scheduled notice stay above the message. The composer takes the screen likewise, its body
+the height the rest leaves. On every screen its actions are one row at its top, beside its title,
+whatever the body's length: Attach files and Delete draft as icons, Send with an arrow whose menu
+holds *Send later…*, and Close; whether it is saved shows under the title, and what stops a send
+under the row; below `md` its From, To and Subject fold into one line (to whom, the
+subject) once there is someone to write to and a subject, as in a reply, the body taking the focus;
+a tap opens them, as does a send they stop. The phone has no
 rail and no shortcut button; the desktop layout is unchanged.
 
 Below `md` (768 px, where the tab bar shows) **every menu is a sheet** at the foot of the screen,
@@ -644,10 +653,10 @@ MCP `message_read` still never set `\Seen`.
   selection cleared; done in full, the toast says so, without Undo.
 - **The message's action bar**, at the top of the open message (fixed at the foot on a phone): Reply, Reply all and Forward
   as labelled buttons, first; then its quick actions (the toolbar's, below, with Snooze and Mute or
-  Unmute conversation) as icon buttons in the user's order (*Quick actions*, below), whose name and
-  tooltip say the action and, while nothing is selected (the keys then act on the open message),
-  its key; and *More actions*, a menu of the rest (Print, Download
-  .eml, Filter messages like this) ending with *Edit actions…* (below). It keeps to one row: as
+  Unmute conversation, and Unsubscribe on a mailing list's message) as icon buttons in the user's
+  order (*Quick actions*, below), whose name and tooltip say the action and, while nothing is
+  selected (the keys then act on the open message), its key; and *More actions*, a menu of the
+  rest (Print, Download .eml, Filter messages like this) ending with *Edit actions…* (below). It keeps to one row: as
   the pane narrows, the buttons that do not fit move to the top of *More actions*, still naming
   their key: the quick actions after the first four, the last first, then Reply all and
   Forward; Reply and the first four stay, giving way (the last first) only on a bar too
@@ -668,9 +677,10 @@ MCP `message_read` still never set `\Seen`.
   Tag… ([Tags](tags.md#tagging), not on every matching message).
   They come in the order of the *Quick actions*, which the message's action bar and the row
   actions follow too: the order the user chose in the *Settings* (`quick_actions`, the same on
-  every device): Archive, Trash, Star, Mark read or unread, Move to…, Move to another account…,
-  Report spam, Handled, Snooze, Mute and Tag unless changed. On a phone, where an icon's name never
-  shows, a labelled *More* button opens all of them by name, in that order, in the bottom-sheet
+  every device): Unsubscribe (the message's bar alone), Archive, Trash, Star, Mark read or unread,
+  Move to…, Move to another account…, Report spam, Handled, Snooze, Mute and Tag unless changed; an
+  action a saved order lacks (one added since) comes where this default has it, after the one
+  before it there. On a phone, where an icon's name never shows, a labelled *More* button opens all of them by name, in that order, in the bottom-sheet
   menu, then *Edit actions…*; of the icons, the last in the order give way where they do not all
   fit beside it. The context menus keep their own order.
 - **Edit actions…**, the last item of the message's *More actions* and of the selection's *More*,
@@ -1544,7 +1554,7 @@ user next sends, so a direct send's `GET /sends/{id}` is `not_found` after a day
   row gone with no send was cancelled elsewhere. A draft written elsewhere and sent as it is has no
   `compose_id` to follow it by, so it goes at once. The hold lives on the server: a closed tab or a
   restart does not stop it.
-- **Send later:** <a id="send-later"></a>the composer's **Send later** saves the draft, checks it
+- **Send later:** <a id="send-later"></a>the composer's **Send later…** (in the menu of Send's arrow) saves the draft, checks it
   as Send does, and offers *Later today* (18:00, until 17:00), *Tomorrow morning* and *Monday
   morning* (08:00; Monday unless tomorrow is Monday) and a date and time of the user's own, all in
   the user's time zone (the browser's while they have none), still to come and a year ahead at

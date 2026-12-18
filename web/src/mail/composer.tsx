@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from '@tanstack/react-router'
-import { X } from 'lucide-react'
+import { ChevronDown, ChevronUp, Clock, Paperclip, Trash2, X } from 'lucide-react'
 import { flushSync } from 'react-dom'
 
 import { accountSignatures, type AccountId, type Signature } from '@/api/accounts.ts'
@@ -11,13 +11,16 @@ import { useTimeZone, useUndoSendSeconds } from '@/auth/auth-context.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Dialog } from '@/components/ui/dialog.tsx'
 import { Input } from '@/components/ui/input.tsx'
+import { Menu } from '@/components/ui/menu.tsx'
 import { Textarea } from '@/components/ui/textarea.tsx'
 import { formatDateTime } from '@/lib/format.ts'
+import { cn } from '@/lib/utils.ts'
 import { useLoad } from '@/lib/use-load.ts'
 import { useUnmountSignal } from '@/lib/use-unmount-signal.ts'
 
 import { AttachmentTray } from './attachment-tray.tsx'
 import { useCompose } from './compose-context.ts'
+import { addressLabel } from './format.ts'
 import {
   isBlank,
   MAX_FILES,
@@ -229,6 +232,10 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
   const { form } = view
   const [typed, setTyped] = useState(NOTHING_TYPED)
   const [copies, setCopies] = useState(start.form.cc.length + start.form.bcc.length > 0)
+  // On a phone, From, To and Subject fold into one line once there is someone to write to and a
+  // subject, as in a reply: the body takes the room, and the focus.
+  const startsFolded = start.form.to.length > 0 && start.form.subject !== ''
+  const [fieldsShown, setFieldsShown] = useState(!startsFolded)
   const [send, setSend] = useState<SendState>(() => sendStateOf(start.send))
   const [held, setHeld] = useState(() => holdsTheDraft(start.send))
   const [refusalShown, setRefusalShown] = useState<DraftView['refusedBy']>(null)
@@ -240,12 +247,20 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
   const { state: folders } = useAccountFolders(form.account)
   const titleId = useId()
   const subjectId = useId()
+  const fieldsId = useId()
   const bodyId = useId()
   const bodyLabelId = useId()
   const problemId = useId()
   /** Switched to rich text here: the editor takes the focus of the button that went. */
   const [richChosen, setRichChosen] = useState(false)
   const toInput = useRef<HTMLInputElement>(null)
+  // The fold's two buttons: the one shown takes the focus of the one pressed.
+  const foldButton = useRef<HTMLButtonElement>(null)
+  const unfoldButton = useRef<HTMLButtonElement>(null)
+  // The tray's file input, which Attach in the header opens.
+  const filePicker = useRef<HTMLInputElement>(null)
+  // The menu of Send's other ways (Send later), open under its button.
+  const [sendMenu, setSendMenu] = useState<HTMLElement | null>(null)
   const ccInput = useRef<HTMLInputElement>(null)
   const bodyInput = useRef<HTMLTextAreaElement>(null)
   const richInput = useRef<RichEditorHandle>(null)
@@ -294,13 +309,14 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
   // The rich editor focuses itself once it is loaded.
   const richStart = start.form.html !== null
   useEffect(() => {
-    if (!replying) {
+    // Folded on a phone, To cannot take the focus: the body does, wherever it is folded.
+    if (!replying && !startsFolded) {
       toInput.current?.focus()
     } else if (!richStart) {
       bodyInput.current?.focus()
       bodyInput.current?.setSelectionRange(0, 0)
     }
-  }, [replying, richStart])
+  }, [replying, startsFolded, richStart])
 
   useEffect(() => {
     identified(start.composeId, savedIn)
@@ -476,16 +492,19 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
     setProblem(null)
     if (!commitRecipients()) {
       setCopies((value) => value || typed.cc.text !== '' || typed.bcc.text !== '')
+      setFieldsShown(true)
       return false
     }
     const { form: current } = model.getView()
     if (current.to.length + current.cc.length + current.bcc.length === 0) {
       setProblem(t('compose.noRecipients'))
+      setFieldsShown(true)
       return false
     }
     const limit = overLimit(current)
     if (limit !== null) {
       setProblem(limit)
+      setFieldsShown(true)
       return false
     }
     return true
@@ -726,10 +745,83 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
         event.preventDefault()
       }}
     >
-      <header className="flex items-center gap-2">
-        <h2 id={titleId} className="min-w-0 flex-1 truncate text-lg font-semibold tracking-tight">
-          {title}
-        </h2>
+      {/* Its actions in one row at the top, where they are without scrolling past a long body. */}
+      <header className="flex items-center gap-1">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <h2 id={titleId} className="truncate text-lg font-semibold tracking-tight">
+            {title}
+          </h2>
+          <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs empty:hidden *:text-xs">
+            {refusedBy !== null && <span className="text-destructive">{t('compose.notSaved')}</span>}
+            {!readOnly && (
+              <SaveStatus view={view} sending={sending} limit={overLimit(form)} onSave={() => void model.queue.flush()} />
+            )}
+          </div>
+        </div>
+        {!start.designed && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t('compose.attach')}
+            title={t('compose.attach')}
+            aria-disabled={locked}
+            onClick={() => {
+              if (!locked) {
+                filePicker.current?.click()
+              }
+            }}
+          >
+            <Paperclip aria-hidden="true" />
+          </Button>
+        )}
+        {(view.ref !== null || !isBlank(form)) && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t('compose.deleteDraft')}
+            title={t('compose.deleteDraft')}
+            aria-disabled={sending || deleting}
+            onClick={() => {
+              if (!model.busy() && !deleting) {
+                setDialog('delete')
+              }
+            }}
+          >
+            <Trash2 aria-hidden="true" />
+          </Button>
+        )}
+        <div className="flex">
+          <Button
+            type="button"
+            size="sm"
+            className="rounded-r-none"
+            aria-disabled={sending || deleting || spent || refusedBy !== null}
+            aria-describedby={problem === null ? undefined : problemId}
+            onClick={() => void sendDraftNow(false)}
+          >
+            {sending ? t('compose.sending') : scheduling ? t('compose.scheduling') : t('compose.send')}
+          </Button>
+          <Button
+            type="button"
+            size="icon-sm"
+            className="rounded-l-none border-l border-primary-foreground/30"
+            aria-label={t('compose.sendOptions')}
+            title={t('compose.sendOptions')}
+            aria-haspopup="menu"
+            aria-expanded={sendMenu !== null}
+            // The menu's click-outside does not see this press: a second click closes the menu.
+            onPointerDown={(event) => {
+              event.stopPropagation()
+            }}
+            onClick={(event) => {
+              setSendMenu(sendMenu === null ? event.currentTarget : null)
+            }}
+          >
+            <ChevronDown aria-hidden="true" />
+          </Button>
+        </div>
         <Button
           type="button"
           variant="ghost"
@@ -741,58 +833,154 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
           <X aria-hidden="true" />
         </Button>
       </header>
+      {sendMenu !== null && (
+        <Menu
+          label={t('compose.sendOptions')}
+          anchor={sendMenu}
+          items={[
+            {
+              id: 'later',
+              label: t('compose.sendLaterItem'),
+              icon: <Clock aria-hidden="true" className="size-4" />,
+              disabledReason: sending || scheduling || deleting || spent || refusedBy !== null ? t('compose.sendLaterBusy') : null,
+              onSelect: () => {
+                if (!model.busy() && !deleting && !spent && refusedBy === null) {
+                  setDialog('later')
+                }
+              },
+            },
+          ]}
+          onClose={() => {
+            setSendMenu(null)
+          }}
+        />
+      )}
+      <SendStatus
+        state={send}
+        onOpenSent={
+          sentFolder === undefined
+            ? null
+            : () => {
+                openSent(sentFolder.path)
+              }
+        }
+        onKeep={() => {
+          setSend({ kind: 'idle' })
+        }}
+        onSendAnyway={
+          refusedBy !== null
+            ? null
+            : () => {
+                setDialog('resend')
+              }
+        }
+      />
+      {problem !== null && (
+        <p id={problemId} role="alert" className="text-sm text-destructive">
+          {problem}
+        </p>
+      )}
       {start.lossy && <p className="rounded-lg border p-2 text-sm">{t('compose.lossy')}</p>}
       {attachmentsLost && <p className="rounded-lg border p-2 text-sm">{t('compose.attachmentsLost')}</p>}
       {view.schedule !== null && <ScheduleBanner schedule={view.schedule} />}
       {readOnly && view.schedule?.state !== 'taken' && <p className="rounded-lg border p-2 text-sm">{t('compose.heldBySend')}</p>}
-      <fieldset className="flex min-w-0 flex-1 flex-col gap-3">
-        <legend className="sr-only">{title}</legend>
-        <fieldset disabled={locked} className="contents">
-          <IdentitySelect
-            accounts={compose.accounts}
-            account={account}
-            value={form.from}
-            onChange={(to, address) => {
-              changing.current = changeFrom(to, address)
+      {/* Not a fieldset: its content box does not stretch to the height a flex parent gives it, so
+          the body could not take the height the fields leave. */}
+      <div className="flex min-w-0 flex-1 flex-col gap-3">
+        {fieldsShown ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            ref={foldButton}
+            className="self-start md:hidden"
+            aria-expanded
+            aria-controls={fieldsId}
+            onClick={() => {
+              flushSync(() => {
+                setFieldsShown(false)
+              })
+              unfoldButton.current?.focus()
             }}
-          />
-          {typedRecipient('to', t('message.to'), toInput)}
-          {copies ? (
-            <>
-              {typedRecipient('cc', t('message.cc'), ccInput)}
-              {typedRecipient('bcc', t('compose.bcc'))}
-            </>
-          ) : (
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              className="self-start"
-              onClick={() => {
-                flushSync(() => {
-                  setCopies(true)
-                })
-                ccInput.current?.focus()
+          >
+            {t('compose.foldFields')}
+            <ChevronUp aria-hidden="true" />
+          </Button>
+        ) : (
+          <button
+            ref={unfoldButton}
+            type="button"
+            aria-expanded={false}
+            aria-controls={fieldsId}
+            className="flex min-w-0 items-center gap-2 rounded-md border border-input px-3 py-2 text-left text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring md:hidden"
+            onClick={() => {
+              flushSync(() => {
+                setFieldsShown(true)
+              })
+              foldButton.current?.focus()
+            }}
+          >
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate">
+                <span className="text-muted-foreground">{t('message.to')}</span> {form.to.map(addressLabel).join(', ')}
+                {form.cc.length + form.bcc.length > 0 && (
+                  <span className="text-muted-foreground"> {t('compose.foldCopies', { count: form.cc.length + form.bcc.length })}</span>
+                )}
+              </span>
+              <span className="truncate font-medium">{form.subject === '' ? t('message.noSubject') : form.subject}</span>
+            </span>
+            <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+            <span className="sr-only">{t('compose.unfoldFields')}</span>
+          </button>
+        )}
+        <div id={fieldsId} className={cn('flex flex-col gap-3', !fieldsShown && 'max-md:hidden')}>
+          <fieldset disabled={locked} className="contents">
+            <IdentitySelect
+              accounts={compose.accounts}
+              account={account}
+              value={form.from}
+              onChange={(to, address) => {
+                changing.current = changeFrom(to, address)
               }}
-            >
-              {t('compose.showCopies')}
-            </Button>
-          )}
-        </fieldset>
-        <div className="flex flex-col gap-1">
-          <label htmlFor={subjectId} className="text-sm text-muted-foreground">
-            {t('compose.subject')}
-          </label>
-          <Input
-            id={subjectId}
-            type="text"
-            maxLength={MAX_SUBJECT}
-            readOnly={locked}
-            value={form.subject}
-            onChange={(event) => {
-              model.update({ subject: event.target.value })
-            }}
-          />
+            />
+            {typedRecipient('to', t('message.to'), toInput)}
+            {copies ? (
+              <>
+                {typedRecipient('cc', t('message.cc'), ccInput)}
+                {typedRecipient('bcc', t('compose.bcc'))}
+              </>
+            ) : (
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                className="self-start"
+                onClick={() => {
+                  flushSync(() => {
+                    setCopies(true)
+                  })
+                  ccInput.current?.focus()
+                }}
+              >
+                {t('compose.showCopies')}
+              </Button>
+            )}
+          </fieldset>
+          <div className="flex flex-col gap-1">
+            <label htmlFor={subjectId} className="text-sm text-muted-foreground">
+              {t('compose.subject')}
+            </label>
+            <Input
+              id={subjectId}
+              type="text"
+              maxLength={MAX_SUBJECT}
+              readOnly={locked}
+              value={form.subject}
+              onChange={(event) => {
+                model.update({ subject: event.target.value })
+              }}
+            />
+          </div>
         </div>
         {start.designed && view.ref !== null ? (
           <DesignedBody
@@ -853,7 +1041,7 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
                 <Suspense fallback={<p className="text-sm text-muted-foreground">{t('compose.loading')}</p>}>
                   <RichEditor
                     ref={richInput}
-                    focusStart={replying || richChosen}
+                    focusStart={replying || startsFolded || richChosen}
                     labelId={bodyLabelId}
                     html={form.html}
                     inline={form.inline}
@@ -882,77 +1070,13 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
             inline={shown}
             maxMb={maxMb}
             fixed={start.designed}
+            picker={filePicker}
             onAdd={addFiles}
             onRename={renameItem}
             onRemove={removeItem}
           />
         </fieldset>
-      </fieldset>
-      <SendStatus
-        state={send}
-        onOpenSent={
-          sentFolder === undefined
-            ? null
-            : () => {
-                openSent(sentFolder.path)
-              }
-        }
-        onKeep={() => {
-          setSend({ kind: 'idle' })
-        }}
-        onSendAnyway={
-          refusedBy !== null
-            ? null
-            : () => {
-                setDialog('resend')
-              }
-        }
-      />
-      {problem !== null && (
-        <p id={problemId} role="alert" className="text-sm text-destructive">
-          {problem}
-        </p>
-      )}
-      <footer className="flex flex-wrap items-center gap-2">
-        <Button
-          type="button"
-          aria-disabled={sending || deleting || spent || refusedBy !== null}
-          aria-describedby={problem === null ? undefined : problemId}
-          onClick={() => void sendDraftNow(false)}
-        >
-          {sending ? t('compose.sending') : t('compose.send')}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          aria-disabled={sending || scheduling || deleting || spent || refusedBy !== null}
-          onClick={() => {
-            if (!model.busy() && !deleting && !spent && refusedBy === null) {
-              setDialog('later')
-            }
-          }}
-        >
-          {scheduling ? t('compose.scheduling') : t('compose.sendLater')}
-        </Button>
-        {(view.ref !== null || !isBlank(form)) && (
-          <Button
-            type="button"
-            variant="ghost"
-            aria-disabled={sending || deleting}
-            onClick={() => {
-              if (!model.busy() && !deleting) {
-                setDialog('delete')
-              }
-            }}
-          >
-            {t('compose.deleteDraft')}
-          </Button>
-        )}
-        {refusedBy !== null && <span className="text-sm text-destructive">{t('compose.notSaved')}</span>}
-        {!readOnly && (
-          <SaveStatus view={view} sending={sending} limit={overLimit(form)} onSave={() => void model.queue.flush()} />
-        )}
-      </footer>
+      </div>
       {dialog === 'replace' && (
         <ImportDialog
           replacing

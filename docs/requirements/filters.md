@@ -530,7 +530,7 @@ picks what it does.
   `incl_subdomains`, a country's shared second level that holds them (`co.uk`, `com.br`) is
   refused too.
 - **In the web**, *Filter messages like this* (beside Print, in a row's context menu and the
-  command palette), the mailing list row's *Filter instead* and the search form's *Create filter
+  command palette), Unsubscribe's *Filter instead* and the search form's *Create filter
   from this search* open `/filters/new`, which keeps the message's ref and account or the search
   in its URL as the mail screen does. It shows the filter editor started from the draft, a
   message's `criteria` to match on instead, and the search's `dropped` fields named as left out.

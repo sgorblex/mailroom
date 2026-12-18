@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactElement } from 'react'
+import { useEffect, useId, useRef, useState, type ReactElement, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Paperclip, Pencil, X } from 'lucide-react'
 
@@ -58,13 +58,15 @@ function NameInput({ name: current, onDone }: { name: string; onDone: (name: str
 
 /**
  * What the draft attaches: files to upload and parts it keeps. Limits are said before any upload.
- * `fixed`: what a designed draft carries, listed only.
+ * `fixed`: what a designed draft carries, listed only. `picker`: its file input, for an Attach
+ * button elsewhere.
  */
 export function AttachmentTray({
   items,
   inline,
   maxMb,
   fixed = false,
+  picker,
   onAdd,
   onRename,
   onRemove,
@@ -74,6 +76,8 @@ export function AttachmentTray({
   inline: TrayItem[]
   maxMb: number
   fixed?: boolean
+  /** The file input, opened by an Attach button elsewhere: the tray shows none of its own then. */
+  picker?: RefObject<HTMLInputElement | null>
   onAdd: (files: File[]) => void
   onRename: (item: TrayItem, name: string) => void
   onRemove: (item: TrayItem) => void
@@ -85,7 +89,8 @@ export function AttachmentTray({
   /** The id of the item whose name is being changed. */
   const [renaming, setRenaming] = useState<string | null>(null)
   const list = useRef<HTMLUListElement>(null)
-  const input = useRef<HTMLInputElement>(null)
+  const ownInput = useRef<HTMLInputElement>(null)
+  const input = picker ?? ownInput
 
   function endRename(item: TrayItem, typed: string | null): void {
     setRenaming(null)
@@ -176,6 +181,9 @@ export function AttachmentTray({
             id={id}
             type="file"
             multiple
+            // Opened by the Attach button elsewhere: not a stop of its own on the way through the form.
+            tabIndex={picker === undefined ? undefined : -1}
+            aria-label={picker === undefined ? undefined : t('compose.attach')}
             className="peer sr-only"
             aria-describedby={error === null ? undefined : errorId}
             onChange={(event) => {
@@ -187,6 +195,7 @@ export function AttachmentTray({
           />
           <label
             htmlFor={id}
+            hidden={picker !== undefined}
             className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border px-3 text-sm font-medium hover:bg-accent peer-focus-visible:ring-[3px] peer-focus-visible:ring-ring"
           >
             <Paperclip aria-hidden="true" className="size-4" />

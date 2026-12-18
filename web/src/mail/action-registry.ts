@@ -11,6 +11,7 @@ import {
   Forward,
   ListFilter,
   Mail,
+  MailMinus,
   MailOpen,
   PenLine,
   Printer,
@@ -56,14 +57,16 @@ export interface ActionContext {
   muting?: Muting
   /** Snoozes the message until a time the user picks. */
   snoozing?: Snoozing
+  /** Asks to leave the mailing list the open message came from, where it names a way to. */
+  unsubscribing?: () => void
 }
 
 /**
  * A mail action: the toolbar, the message's action bar, the shortcuts and the context menus all
  * read these. `triage` ones act on the targets and wait while another runs; `reply` and `compose` ones
  * open the composer, and their keys wait while one is open; `message` ones open the message in
- * another form, in a tab or as a download, or a filter drafted from it, mute its conversation or
- * snooze it, and never wait.
+ * another form, in a tab or as a download, or a filter drafted from it, mute its conversation,
+ * snooze it or ask to leave its mailing list, and never wait.
  */
 export interface MailAction {
   id: string
@@ -187,6 +190,16 @@ export const MAIL_ACTIONS: readonly MailAction[] = [
       if (message !== null) {
         snoozing?.snooze(message)
       }
+    },
+  },
+  {
+    id: 'unsubscribe',
+    group: 'message',
+    label: () => 'mailingList.unsubscribe',
+    icon: () => MailMinus,
+    available: ({ message, unsubscribing }) => message !== null && unsubscribing !== undefined,
+    run: ({ unsubscribing }: ActionContext): void => {
+      unsubscribing?.()
     },
   },
   {

@@ -9,7 +9,7 @@ export type UnsubscribeWay =
   /** A draft to the `mailto:` address, in the composer; `allowed` false when the account's send mode is off. */
   | { kind: 'mail'; allowed: boolean }
   /** The list's own page, in a new tab. */
-  | { kind: 'link'; url: string }
+  | { kind: 'link'; url: string; host: string }
 
 /** `value` when it is an absolute `https:` URL, else `null`: the sender's words, never trusted to be one. */
 export function httpsUrl(value: string | null): URL | null {
@@ -41,5 +41,5 @@ export function unsubscribeWay(view: MessageView, canCompose: boolean): Unsubscr
   if (list.unsubscribe_mailto !== null && (canCompose || https === null)) {
     return { kind: 'mail', allowed: canCompose }
   }
-  return https === null ? null : { kind: 'link', url: https.href }
+  return https === null ? null : { kind: 'link', url: https.href, host: https.hostname }
 }
