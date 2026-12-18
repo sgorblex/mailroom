@@ -625,6 +625,7 @@
     "quickActions": "Azioni rapide",
     "quickActionsIntro": "Le azioni su un messaggio aperto, sui messaggi selezionati e sulla riga di un messaggio, in quest’ordine. Un messaggio aperto ha prima Rispondi, Rispondi a tutti e Inoltra; dove non ci stanno tutte, restano come icone quelle che ci stanno, a partire dalla prima, e le altre sono in Altro, dove Modifica azioni… cambia anche quest’ordine. Una riga mostra solo le azioni scelte qui sotto, prima Rispondi e Inoltra.",
     "quickActionNames": {
+      "unsubscribe": "Annulla l'iscrizione a una lista",
       "archive": "Archivia",
       "trash": "Sposta nel Cestino",
       "star": "Aggiungi o togli da Speciali",

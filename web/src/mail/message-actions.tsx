@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { MoreHorizontal } from 'lucide-react'
 
 import { useAccountName } from '@/accounts/accounts-context.ts'
-import type { AccountId } from '@/api/accounts.ts'
+import type { MessageView } from '@/api/mail.ts'
 import { useAppearance } from '@/auth/auth-context.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Menu, type MenuItem } from '@/components/ui/menu.tsx'
@@ -19,6 +19,8 @@ import { editActionsItem } from './edit-actions-item.ts'
 import { useDraftFilter } from './filter-draft.ts'
 import { MAIL_NS } from './i18n.ts'
 import { useMuting } from './mute-context.ts'
+import { unsubscribeWay } from './list-unsubscribe.ts'
+import { UnsubscribeDialog } from './mailing-list.tsx'
 import { inOrder, isQuickAction, quickActionIds } from './quick-action-order.ts'
 import { useUGoesBack } from './reading-pane.ts'
 import { overlayOpen } from './shortcuts.ts'
@@ -33,10 +35,10 @@ type Picker = 'move' | 'account'
  * The open message's action bar, all from the action registry: Reply, Reply all and Forward, which
  * open the composer; its quick actions as icon buttons, in the user's order (`appearance.quick_actions`,
  * which the selection's bar follows too; on the message, or the conversation it stands for, whatever
- * is selected in the list); the rest (print, download, a filter drafted from it) in a More menu,
- * which ends with Edit actions… (`EditActions`). All on one row: the buttons that do not fit go to
- * the top of the More menu, in the order `messageOverflowOrder` gives them up. Once muted, says so,
- * and when the account's Run filters is off, that muting has no effect until it is on.
+ * is selected in the list; Unsubscribe on a message from a mailing list that names a way to); the
+ * rest (print, download, a filter drafted from it) in a More menu, which ends with Edit actions…
+ * (`EditActions`). All on one row: the buttons that do not fit go to the top of the More menu, in
+ * the order `messageOverflowOrder` gives them up. Once muted, says so, and when the account's Run filters is off, that muting has no effect until it is on.
  *
  * With nothing selected the screen's keys act on the open message too, so its pickers are the
  * screen's (`v` opens the move picker here); with a selection those are the list toolbar's, and
@@ -46,7 +48,8 @@ type Picker = 'move' | 'account'
  * indicator, Reply, Reply all and Forward as icons. Its height is then
  * `--action-bar`, which the toasts and the reading pane leave free.
  */
-export function MessageActions({ account, messageRef }: { account: AccountId; messageRef: string }): ReactElement {
+export function MessageActions({ view }: { view: MessageView }): ReactElement {
+  const { account_id: account, ref: messageRef } = view
   const { t, i18n } = useTranslation(MAIL_NS)
   const triage = useTriage()
   const uGoesBack = useUGoesBack()
@@ -74,6 +77,8 @@ export function MessageActions({ account, messageRef }: { account: AccountId; me
   // The More button the menu is open under.
   const [menu, setMenu] = useState<HTMLElement | null>(null)
   const [editing, setEditing] = useState(false)
+  const [unsubscribing, setUnsubscribing] = useState(false)
+  const way = unsubscribeWay(view, compose.canCompose(account))
   if (shared && own !== null) {
     setOwn(null)
   }
@@ -121,6 +126,12 @@ export function MessageActions({ account, messageRef }: { account: AccountId; me
     draftFilter,
     muting,
     snoozing,
+    unsubscribing:
+      way === null
+        ? undefined
+        : () => {
+            setUnsubscribing(true)
+          },
   }
   const muted = muting?.mutedAs(messageRef)
   const singleKeys = useSingleKeys()
@@ -248,6 +259,15 @@ export function MessageActions({ account, messageRef }: { account: AccountId; me
           ]}
           onClose={() => {
             setMenu(null)
+          }}
+        />
+      )}
+      {unsubscribing && way !== null && (
+        <UnsubscribeDialog
+          view={view}
+          way={way}
+          onClose={() => {
+            setUnsubscribing(false)
           }}
         />
       )}

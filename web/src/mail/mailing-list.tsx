@@ -13,7 +13,7 @@ import { Dialog } from '@/components/ui/dialog.tsx'
 import { useCompose } from './compose-context.ts'
 import { useFiltersOffered } from './filter-draft.ts'
 import { MAIL_NS } from './i18n.ts'
-import { httpsUrl, listName, unsubscribeWay } from './list-unsubscribe.ts'
+import { httpsUrl, listName, type UnsubscribeWay } from './list-unsubscribe.ts'
 import { mailErrorMessage } from './messages.ts'
 
 /** The server's refusals of a one-click unsubscribe, with their wording key. */
@@ -26,93 +26,30 @@ const REFUSALS: Record<string, string> = {
 }
 
 /**
- * The list a message came from, as a header row: its name (plain text), its archive when that is
- * `https:`, and Unsubscribe, which acts only when the reader asks.
+ * The list a message came from, as a header row: its name (plain text) and its archive when that
+ * is `https:`. Unsubscribe is the message's quick action (`UnsubscribeDialog`).
  */
 export function MailingListRow({ view }: { view: MessageView }): ReactElement | null {
   const { t } = useTranslation(MAIL_NS)
-  const compose = useCompose()
-  const filters = useFiltersOffered()
-  const [confirming, setConfirming] = useState(false)
-  const hintId = useId()
   const list = view.headers.mailing_list
   if (list === null) {
     return null
   }
   const name = listName(list) ?? t('mailingList.unnamed')
   const archive = httpsUrl(list.archive)
-  const way = unsubscribeWay(view, compose.canCompose(view.account_id))
   return (
     <>
       <dt className="text-muted-foreground">{t('mailingList.label')}</dt>
-      <dd className="flex min-w-0 flex-col gap-1">
-        <span className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex max-w-full items-center gap-1 rounded-md border bg-muted px-1.5 py-0.5 text-xs break-all">
-            <List aria-hidden="true" className="size-3 shrink-0" />
-            {name}
-          </span>
-          {archive !== null && (
-            <a href={archive.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs underline">
-              {t('mailingList.archive')}
-              <ExternalLink aria-hidden="true" className="size-3" />
-            </a>
-          )}
-          {way?.kind === 'oneClick' && (
-            <Button
-              variant="outline"
-              size="xs"
-              onClick={() => {
-                setConfirming(true)
-              }}
-            >
-              {t('mailingList.unsubscribe')}
-            </Button>
-          )}
-          {way?.kind === 'mail' && (
-            <Button
-              variant="outline"
-              size="xs"
-              aria-disabled={!way.allowed}
-              aria-describedby={way.allowed ? undefined : hintId}
-              onClick={() => {
-                if (way.allowed) {
-                  compose.start({ kind: 'unsubscribe', account: view.account_id, ref: view.ref })
-                }
-              }}
-            >
-              {t('mailingList.unsubscribeByMail')}
-            </Button>
-          )}
-          {way?.kind === 'link' && (
-            <a href={way.url} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: 'outline', size: 'xs' })}>
-              {t('mailingList.unsubscribeOnSite')}
-              <ExternalLink aria-hidden="true" />
-            </a>
-          )}
-          {way !== null && filters && (
-            <Link
-              to="/filters/new"
-              search={{ account: view.account_id, message: view.ref }}
-              className="text-xs underline"
-            >
-              {t('mailingList.filterInstead')}
-            </Link>
-          )}
+      <dd className="flex min-w-0 flex-wrap items-center gap-2">
+        <span className="inline-flex max-w-full items-center gap-1 rounded-md border bg-muted px-1.5 py-0.5 text-xs break-all">
+          <List aria-hidden="true" className="size-3 shrink-0" />
+          {name}
         </span>
-        {way?.kind === 'mail' && !way.allowed && (
-          <span id={hintId} className="text-xs text-muted-foreground">
-            {t('compose.offHint')}
-          </span>
-        )}
-        {confirming && way?.kind === 'oneClick' && (
-          <OneClickDialog
-            messageRef={view.ref}
-            name={name}
-            host={way.host}
-            onClose={() => {
-              setConfirming(false)
-            }}
-          />
+        {archive !== null && (
+          <a href={archive.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs underline">
+            {t('mailingList.archive')}
+            <ExternalLink aria-hidden="true" className="size-3" />
+          </a>
         )}
       </dd>
     </>
@@ -143,20 +80,28 @@ function failureText(t: TFunction, error: unknown): string {
   return key === undefined ? mailErrorMessage(t, error, t('mailingList.requestFailed')) : t(key)
 }
 
-/** Asks before the one request, then says how the list answered. */
-function OneClickDialog({
-  messageRef,
-  name,
-  host,
+/**
+ * Leaving the list `view` came from, the `way` it allows, asked before anything goes: one click
+ * (RFC 8058) sends the one request, then says how the list answered; by mail opens the composer on
+ * the unsubscribe message, which the user sends; on the list's site opens it in a new tab. Filter
+ * instead, where the instance runs filters, drafts a filter from the message.
+ */
+export function UnsubscribeDialog({
+  view,
+  way,
   onClose,
 }: {
-  messageRef: string
-  name: string
-  host: string
+  view: MessageView
+  way: UnsubscribeWay
   onClose: () => void
 }): ReactElement {
   const { t } = useTranslation(MAIL_NS)
+  const compose = useCompose()
+  const filters = useFiltersOffered()
+  const hintId = useId()
   const [state, setState] = useState<DialogState>({ kind: 'asking' })
+  const list = view.headers.mailing_list
+  const name = (list === null ? null : listName(list)) ?? t('mailingList.unnamed')
   const title = t('mailingList.confirmTitle', { name })
 
   async function submit(event: SubmitEvent<HTMLFormElement>): Promise<void> {
@@ -164,9 +109,19 @@ function OneClickDialog({
     if (state.kind !== 'asking') {
       return
     }
+    if (way.kind === 'mail') {
+      if (way.allowed) {
+        onClose()
+        compose.start({ kind: 'unsubscribe', account: view.account_id, ref: view.ref })
+      }
+      return
+    }
+    if (way.kind !== 'oneClick') {
+      return
+    }
     setState({ kind: 'sending' })
     try {
-      setState({ kind: 'done', answer: await unsubscribe(messageRef) })
+      setState({ kind: 'done', answer: await unsubscribe(view.ref) })
     } catch (error) {
       setState({ kind: 'failed', message: failureText(t, error) })
     }
@@ -179,11 +134,22 @@ function OneClickDialog({
   }
 
   const asking = state.kind === 'asking' || state.kind === 'sending'
+  const question =
+    way.kind === 'oneClick'
+      ? t('mailingList.confirmQuestion', { host: way.host })
+      : way.kind === 'mail'
+        ? t('mailingList.mailQuestion')
+        : t('mailingList.linkQuestion', { host: way.host })
   return (
     <Dialog label={title} onCancel={cancel}>
       <form noValidate onSubmit={(event) => void submit(event)} className="flex w-96 max-w-full flex-col gap-3">
         <h2 className="text-base font-medium break-words">{title}</h2>
-        {asking && <p className="text-sm">{t('mailingList.confirmQuestion', { host })}</p>}
+        {asking && <p className="text-sm">{question}</p>}
+        {way.kind === 'mail' && !way.allowed && (
+          <p id={hintId} className="text-sm text-muted-foreground">
+            {t('compose.offHint')}
+          </p>
+        )}
         {state.kind === 'sending' && (
           <p role="status" className="text-sm text-muted-foreground">
             {t('mailingList.sending')}
@@ -191,7 +157,7 @@ function OneClickDialog({
         )}
         {state.kind === 'done' && (
           <p role={state.answer.outcome === 'ok' ? 'status' : 'alert'} className="text-sm">
-            {answerText(t, state.answer, host)}
+            {way.kind === 'oneClick' && answerText(t, state.answer, way.host)}
           </p>
         )}
         {state.kind === 'failed' && (
@@ -199,15 +165,43 @@ function OneClickDialog({
             {state.message}
           </p>
         )}
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {asking && filters && (
+            <Link
+              to="/filters/new"
+              search={{ account: view.account_id, message: view.ref }}
+              className="mr-auto text-sm underline"
+              onClick={onClose}
+            >
+              {t('mailingList.filterInstead')}
+            </Link>
+          )}
           {asking ? (
             <>
               <Button type="button" variant="outline" size="sm" aria-disabled={state.kind === 'sending'} onClick={cancel}>
                 {t('mailingList.cancel')}
               </Button>
-              <Button type="submit" size="sm" aria-disabled={state.kind === 'sending'}>
-                {t('mailingList.unsubscribe')}
-              </Button>
+              {way.kind === 'link' ? (
+                <a
+                  href={way.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={buttonVariants({ size: 'sm' })}
+                  onClick={onClose}
+                >
+                  {t('mailingList.unsubscribeOnSite')}
+                  <ExternalLink aria-hidden="true" />
+                </a>
+              ) : (
+                <Button
+                  type="submit"
+                  size="sm"
+                  aria-disabled={state.kind === 'sending' || (way.kind === 'mail' && !way.allowed)}
+                  aria-describedby={way.kind === 'mail' && !way.allowed ? hintId : undefined}
+                >
+                  {t(way.kind === 'mail' ? 'mailingList.unsubscribeByMail' : 'mailingList.unsubscribe')}
+                </Button>
+              )}
             </>
           ) : (
             <Button type="button" size="sm" onClick={onClose}>

@@ -46,12 +46,12 @@ describe('the quick actions list', () => {
     fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientY: 20 })
     // Past the middle of the second and third items.
     fireEvent.pointerMove(handle, { pointerId: 1, clientY: 105 })
-    expect(names(list).slice(0, 3)).toEqual(['Move to Trash', 'Star or unstar', 'Archive'])
+    expect(names(list).slice(0, 3)).toEqual(['Archive', 'Move to Trash', 'Unsubscribe from a mailing list'])
     expect(onChange).not.toHaveBeenCalled()
 
     fireEvent.pointerUp(handle, { pointerId: 1, clientY: 105 })
     expect(onChange).toHaveBeenCalledTimes(1)
-    expect(onChange).toHaveBeenCalledWith(['trash', 'star', 'archive', ...QUICK_ACTIONS.slice(3)])
+    expect(onChange).toHaveBeenCalledWith(['archive', 'trash', 'unsubscribe', ...QUICK_ACTIONS.slice(3)])
   })
 
   it('saves nothing for a drag that ends where it began, and hides the handle from screen readers', () => {

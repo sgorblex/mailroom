@@ -482,6 +482,8 @@
     "filterInstead": "Filter instead",
     "confirmTitle": "Unsubscribe from {{name}}?",
     "confirmQuestion": "Mailroom will ask {{host}} to unsubscribe you from this list. It sends nothing else.",
+    "mailQuestion": "This list unsubscribes you by mail: Mailroom opens the message for you to send.",
+    "linkQuestion": "This list unsubscribes you on its own site, {{host}}, which opens in a new tab.",
     "sending": "Unsubscribing…",
     "cancel": "Cancel",
     "close": "Close",

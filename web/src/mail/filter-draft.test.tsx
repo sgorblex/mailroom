@@ -49,11 +49,13 @@ describe('drafting a filter from the mail screen', () => {
     expect(search.get('message')).toBe(item.ref)
   })
 
-  it('points Filter instead at the drafted filter', async () => {
+  it("points Unsubscribe's Filter instead at the drafted filter", async () => {
     stubMailApi(state())
     renderMailApp(`/mail?message=${item.ref}`, withFilters)
 
-    const link = await screen.findByRole('link', { name: 'Filter instead' })
+    const bar = await screen.findByRole('group', { name: 'Message actions' })
+    await userEvent.click(within(bar).getByRole('button', { name: 'Unsubscribe' }))
+    const link = within(await screen.findByRole('dialog')).getByRole('link', { name: 'Filter instead' })
     const href = new URL(link.getAttribute('href') ?? '', 'http://localhost')
     expect(href.pathname).toBe('/filters/new')
     expect(href.searchParams.get('message')).toBe(item.ref)

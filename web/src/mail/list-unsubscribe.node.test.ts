@@ -65,13 +65,13 @@ describe('unsubscribeWay', () => {
       kind: 'oneClick',
       host: 'news.example',
     })
-    expect(unsubscribeWay(listed({ unsubscribe_https: https, one_click: true }), true)).toEqual({ kind: 'link', url: https })
+    expect(unsubscribeWay(listed({ unsubscribe_https: https, one_click: true }), true)).toEqual({ kind: 'link', url: https, host: 'news.example' })
   })
 
   it('prefers the mail to the link, when the account can write mail', () => {
     const both = listed({ unsubscribe_https: https, unsubscribe_mailto: mailto })
     expect(unsubscribeWay(both, true)).toEqual({ kind: 'mail', allowed: true })
-    expect(unsubscribeWay(both, false)).toEqual({ kind: 'link', url: https })
+    expect(unsubscribeWay(both, false)).toEqual({ kind: 'link', url: https, host: 'news.example' })
     expect(unsubscribeWay(listed({ unsubscribe_mailto: mailto }), false)).toEqual({ kind: 'mail', allowed: false })
   })
 

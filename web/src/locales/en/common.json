@@ -625,6 +625,7 @@
     "quickActions": "Quick actions",
     "quickActionsIntro": "The actions on an open message, on selected messages and on a message row, in this order. An open message has Reply, Reply all and Forward first; where they do not all fit, those that fit stay as icons, from the first, and the others are under More, where Edit actions… changes this order too. A row shows only the actions chosen below, Reply and Forward first.",
     "quickActionNames": {
+      "unsubscribe": "Unsubscribe from a mailing list",
       "archive": "Archive",
       "trash": "Move to Trash",
       "star": "Star or unstar",

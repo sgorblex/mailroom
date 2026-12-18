@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 
-import { QUICK_ACTIONS } from '@/api/auth.ts'
+import { appearanceSchema, QUICK_ACTIONS, withEveryQuickAction } from '@/api/auth.ts'
 
 import { MAIL_ACTIONS } from './action-registry.ts'
 import { inOrder, isQuickAction, quickActionIds } from './quick-action-order.ts'
@@ -30,6 +30,27 @@ it("puts the actions in the user's order, a pair together", () => {
     'unmarkHandled',
     'markRead',
     'markUnread',
-    'archive',
+    'unsubscribe',
   ])
+})
+
+it('puts an action a saved order lacks where the default order has it', () => {
+  // Saved before Unsubscribe came, first in the default order.
+  expect(withEveryQuickAction(['trash', 'archive', 'star', 'read', 'move', 'move_to_account', 'report_spam', 'handled', 'snooze', 'mute'])).toEqual([
+    'unsubscribe',
+    'trash',
+    'archive',
+    'star',
+    'read',
+    'move',
+    'move_to_account',
+    'report_spam',
+    'handled',
+    'snooze',
+    'mute',
+    'tag',
+  ])
+  // After the one before it there, wherever the user put that one.
+  expect(withEveryQuickAction(['mute', 'unsubscribe', 'handled'])).toEqual(['mute', 'tag', 'unsubscribe', 'archive', 'trash', 'star', 'read', 'move', 'move_to_account', 'report_spam', 'handled', 'snooze'])
+  expect(appearanceSchema.parse({ quick_actions: ['star', 'star'] }).quick_actions).toHaveLength(QUICK_ACTIONS.length)
 })
