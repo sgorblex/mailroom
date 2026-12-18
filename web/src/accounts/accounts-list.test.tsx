@@ -29,6 +29,7 @@ interface StoredAccount {
   run_filters?: boolean
   handled?: string
   handled_follows?: boolean
+  sign_in?: 'google' | 'microsoft'
 }
 
 const WORK: StoredAccount = {
@@ -996,7 +997,17 @@ describe('Accounts settings', () => {
     await userEvent.click(within(screen.getByRole('list', { name: 'Accounts' })).getByRole('link', { name: 'old' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Test the login of old' }))
     expect(await within(screen.getByRole('region', { name: 'Server and password' })).findByRole('alert')).toHaveTextContent(
-      'The mail server rejected the login for this account. Check its password in Accounts.',
+      'The mail server rejected the login for this account: use Edit in Server and password to enter its password again.',
+    )
+  })
+
+  it('points a refused sign-in at signing in again', async () => {
+    stubApi([{ ...WORK, name: 'work', login: 'bob@example.org', sign_in: 'google' }])
+    renderSettings('/settings/accounts/1')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Test the login of work' }))
+    expect(await within(screen.getByRole('region', { name: 'Server and password' })).findByRole('alert')).toHaveTextContent(
+      "The mail server rejected this account's sign-in through Google: use Edit in Server and password to sign in again.",
     )
   })
 

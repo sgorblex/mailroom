@@ -83,6 +83,7 @@ function HandledForm({
   const filters = useFeature('filters')
   const prefix = useId()
   const current = readHandled(account.handled)
+  const signIn = account.sign_in
   const [kind, setKind] = useState<HandledKind | 'list'>(account.handled_follows === true ? 'list' : current.kind)
   const [names, setNames] = useState({ ...HANDLED_NAMES, ...(current.kind === 'star' ? {} : { [current.kind]: current.name }) })
   /** The rule sets the change is about, as shown: what a save confirms. */
@@ -97,13 +98,13 @@ function HandledForm({
     const controller = new AbortController()
     accountHandled(account.id, controller.signal).then(setSetting, (failure: unknown) => {
       if (!controller.signal.aborted) {
-        setError(accountErrorMessage(t, failure, t('accounts.handled.loadFailed')))
+        setError(accountErrorMessage(t, failure, t('accounts.handled.loadFailed'), { sign_in: signIn }))
       }
     })
     return () => {
       controller.abort()
     }
-  }, [account.id, attempt, t])
+  }, [account.id, signIn, attempt, t])
 
   useEffect(() => {
     form.current?.querySelector<HTMLInputElement>('input:checked')?.focus()
@@ -130,7 +131,7 @@ function HandledForm({
       setError(
         failure instanceof ApiRequestError && failure.code === 'invalid_argument'
           ? t('accountErrors.handledInvalid')
-          : accountErrorMessage(t, failure, t('accounts.handled.saveFailed')),
+          : accountErrorMessage(t, failure, t('accounts.handled.saveFailed'), account),
       )
       if (failure instanceof ApiRequestError && failure.code === 'handled_rule_sets') {
         setAttempt((value) => value + 1)

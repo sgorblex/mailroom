@@ -101,9 +101,9 @@ export function AccountServer({ account, onChange }: AccountSectionProps): React
     setTestResult(null)
     try {
       const result = await testAccount(account.id)
-      setTestResult({ ok: result.ok, message: loginTestMessage(t, result) })
+      setTestResult({ ok: result.ok, message: loginTestMessage(t, result, account) })
     } catch (failure) {
-      setError(accountErrorMessage(t, failure, t('accounts.actionFailed')))
+      setError(accountErrorMessage(t, failure, t('accounts.actionFailed'), account))
     } finally {
       setPending(false)
     }
@@ -119,7 +119,7 @@ export function AccountServer({ account, onChange }: AccountSectionProps): React
       await navigate({ to: '/settings/accounts', replace: true, ignoreBlocker: true })
       onChange()
     } catch (failure) {
-      setError(accountErrorMessage(t, failure, t('accounts.actionFailed')))
+      setError(accountErrorMessage(t, failure, t('accounts.actionFailed'), account))
       setPending(false)
     }
   }
@@ -245,7 +245,7 @@ export function AccountRunFilters({ account }: AccountSectionProps): ReactElemen
     try {
       setRunFiltersState(await setRunFilters(account.id, !runFilters))
     } catch (failure) {
-      setError(accountErrorMessage(t, failure, t('accounts.actionFailed')))
+      setError(accountErrorMessage(t, failure, t('accounts.actionFailed'), account))
     } finally {
       setPending(false)
     }

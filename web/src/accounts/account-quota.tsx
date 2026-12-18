@@ -16,7 +16,7 @@ export function AccountQuotaBars({ account }: { account: Account }): ReactElemen
   const { t } = useTranslation()
   const load = useCallback((signal: AbortSignal) => accountQuota(account.id, signal), [account.id])
   // A changed account (a new object after a reload) may be on another server: ask again.
-  const { state, retry } = useLoad(load, (error) => accountErrorMessage(t, error, t('accounts.actionFailed')), account)
+  const { state, retry } = useLoad(load, (error) => accountErrorMessage(t, error, t('accounts.actionFailed'), account), account)
 
   if (state.kind === 'loading') {
     return null
