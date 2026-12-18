@@ -117,6 +117,18 @@ describe('the web app manifest', () => {
     }
   })
 
+  it('is kept with its icons for the app to open offline', () => {
+    const kept = /const PUBLIC_SHELL = \[([^\]]*)\]/.exec(read('vite.config.ts'))?.[1] ?? ''
+    const files = [...kept.matchAll(/"([^"]+)"/g)].map(([, file = '']) => file)
+    expect(files).toContain('/manifest.webmanifest')
+    for (const icon of manifest.icons) {
+      expect(files).toContain(icon.src)
+    }
+    for (const file of files) {
+      expect(existsSync(web(`public${file}`))).toBe(true)
+    }
+  })
+
   it("has the notifications' status-bar badge at 96 pixels", () => {
     expect(pngSize(web(`public${BADGE}`))).toBe('96x96')
   })
