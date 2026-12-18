@@ -1401,6 +1401,11 @@
     "neverSynced": "Nessuna sincronizzazione finora.",
     "syncedAt": "Ultima sincronizzazione: {{time}}.",
     "usage": "Mailroom occupa circa {{megabytes}} MB su questo dispositivo.",
-    "mayClear": "Il browser può cancellare ciò che è conservato quando il dispositivo resta senza spazio."
+    "mayClear": "Il browser può cancellare ciò che è conservato quando il dispositivo resta senza spazio.",
+    "stateTitle": "Conservata su questo dispositivo",
+    "syncing": "Sincronizzazione…",
+    "syncFailed": "L'ultima sincronizzazione si è fermata prima; riprova più tardi.",
+    "syncSkipped": "Non sincronizzati: {{accounts}}. Mailroom non è riuscito a leggerli; quanto già conservato resta.",
+    "syncNow": "Sincronizza ora"
   }
 }

@@ -5,7 +5,9 @@ import { useTranslation } from 'react-i18next'
 import { listAccounts, type Account } from '@/api/accounts.ts'
 import { apiErrorMessage } from '@/api/http.ts'
 import { useAuth, useTimeZone } from '@/auth/auth-context.ts'
+import { Button } from '@/components/ui/button.tsx'
 import { Switch } from '@/components/ui/switch.tsx'
+import { useConnection } from '@/lib/connection.ts'
 import { formatDateTime } from '@/lib/format.ts'
 import { folderOption } from '@/mail/folder-options.ts'
 import { FolderSearch } from '@/mail/folder-search.tsx'
@@ -13,10 +15,12 @@ import { ACCOUNTS_KEY, foldersQuery, READ_ON_MOUNT } from '@/mail/queries.ts'
 import { isSameFolder } from '@/mail/triage-context.ts'
 import { canKeep, type OfflineConfig } from '@/offline/config.ts'
 import { changeConfig, turnOn, useOfflineConfig, wipeKeptMail } from '@/offline/offline-mail.ts'
+import { runSync, useSyncState } from '@/offline/sync-runner.ts'
 import { needsHomeScreen } from '@/push/push.ts'
 import { serviceWorkerSupported } from '@/push/service-worker.ts'
 import { EachAccount } from '@/settings/setting-parts.tsx'
-import { EditorRow, RowNote, SettingRow, SettingRows } from '@/settings/setting-row.tsx'
+import { EditorRow, ROW_BUTTON, SettingRow, SettingRows } from '@/settings/setting-row.tsx'
+import { useDark } from '@/theme/use-dark.ts'
 
 /**
  * *Offline mail* (`docs/requirements/offline.md`, *Offline reading*): this device keeps 30 days of
@@ -182,10 +186,14 @@ interface KeptStorage {
   persisted: boolean | null
 }
 
-/** What the browser holds for Mailroom, whether it may clear it, and the last sync. */
+/** The last sync, with *Sync now*; what the browser holds for Mailroom, and whether it may clear it. */
 function KeptState({ config }: { config: OfflineConfig }): ReactElement {
   const { t, i18n } = useTranslation()
   const timeZone = useTimeZone()
+  const auth = useAuth()
+  const dark = useDark()
+  const connection = useConnection()
+  const sync = useSyncState()
   const [storage, setStorage] = useState<KeptStorage>({ usage: null, persisted: null })
   useEffect(() => {
     let stopped = false
@@ -197,17 +205,42 @@ function KeptState({ config }: { config: OfflineConfig }): ReactElement {
     return () => {
       stopped = true
     }
-  }, [config])
+  }, [config, sync])
+
+  function syncNow(): void {
+    if (auth.status === 'signed-in') {
+      void runSync({ grouped: auth.user.conversations, included: auth.user.inbox_subfolders, dark })
+    }
+  }
+
   return (
-    <RowNote className="flex flex-col gap-1 text-muted-foreground">
-      <p>
-        {config.syncedAt === null
-          ? t('offlineMail.neverSynced')
-          : t('offlineMail.syncedAt', { time: formatDateTime(i18n.language, new Date(config.syncedAt).toISOString(), timeZone) })}
-      </p>
-      {storage.usage !== null && <p>{t('offlineMail.usage', { megabytes: Math.round(storage.usage / 1_000_000) })}</p>}
-      {storage.persisted === false && <p>{t('offlineMail.mayClear')}</p>}
-    </RowNote>
+    <SettingRow
+      level={4}
+      titleId="offline-mail-state"
+      title={t('offlineMail.stateTitle')}
+      description={
+        <>
+          <p role="status">
+            {sync.kind === 'syncing'
+              ? t('offlineMail.syncing')
+              : config.syncedAt === null
+                ? t('offlineMail.neverSynced')
+                : t('offlineMail.syncedAt', { time: formatDateTime(i18n.language, new Date(config.syncedAt).toISOString(), timeZone) })}
+          </p>
+          {sync.kind === 'failed' && <p className="text-destructive">{t('offlineMail.syncFailed')}</p>}
+          {sync.kind === 'idle' && sync.skipped !== undefined && (
+            <p className="text-destructive">{t('offlineMail.syncSkipped', { accounts: sync.skipped.join(', ') })}</p>
+          )}
+          {storage.usage !== null && <p>{t('offlineMail.usage', { megabytes: Math.round(storage.usage / 1_000_000) })}</p>}
+          {storage.persisted === false && <p>{t('offlineMail.mayClear')}</p>}
+        </>
+      }
+      control={
+        <Button type="button" variant="outline" size="sm" className={ROW_BUTTON} disabled={sync.kind === 'syncing' || connection === 'offline'} onClick={syncNow}>
+          {t('offlineMail.syncNow')}
+        </Button>
+      }
+    />
   )
 }
 
