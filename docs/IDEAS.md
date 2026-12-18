@@ -6,8 +6,6 @@ Exploratory, not scoped, not scheduled, no maturity. Promote to [`TODO.md`](TODO
 - **Explain a suggestion in plain words** next to the generated rule ("every mail from these three
   senders went to Receipts").
 - **Suggestion quality metrics** — how often accepted suggestions are later edited or disabled.
-- **Tags** — coloured labels across folders and accounts, kept as IMAP keywords so other
-  clients see them.
 - **Read receipts** — asked before sending one, never automatic.
 - **Remote images fetched on arrival** — through the image proxy as mail comes in, so the sender
   no longer learns when, or whether, a message was opened (the proxy alone hides only who).
