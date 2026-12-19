@@ -20,8 +20,10 @@ opens without a connection, on every browser that runs it, whether or not *Offli
   fails the install, and the worker that was running stays. A first worker installs anyway,
   keeping nothing, so that its notifications work.
 - **Pages**: a navigation to a page of the app's (not `/api/`, `/mcp`, `/oauth/`,
-  `/.well-known/`) asks the network first and answers the kept `index.html` when that fails, so an
-  online page is always the server's latest. Hashed files are answered from what is kept, else the
+  `/.well-known/`) asks the network first and answers the kept `index.html` when that fails, when
+  the device says it is offline, or when no answer comes within 3 seconds (a signal too weak, a
+  Wi-Fi without internet), so an online page is the server's latest and the app never waits on a
+  network that does not answer. Hashed files are answered from what is kept, else the
   network. Nothing else passes through the worker but what *Offline reading* answers.
 - **A new version**: the new worker waits while a page of the app's is open; the page shows *A new
   version of Mailroom is ready* with *Reload*, which lets the new worker take over and loads

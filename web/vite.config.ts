@@ -1,4 +1,5 @@
 import { execSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import babel from "@rolldown/plugin-babel";
@@ -64,11 +65,12 @@ const SERVICE_WORKER_ENTRY = path.resolve(import.meta.dirname, "src/sw/sw.ts");
 /** The service worker as one classic script (an IIFE: a module worker is not registered
  * everywhere), bundled with its imports, the locales' strings included; refused if it evaluates
  * strings, as the app's chunks are. */
-async function bundleServiceWorker(minify: boolean): Promise<string> {
+async function bundleServiceWorker(minify: boolean, shell: Shell): Promise<string> {
   const built = await build({
     configFile: false,
     logLevel: "warn",
     publicDir: false,
+    define: { __MAILROOM_SHELL__: JSON.stringify(shell) },
     resolve: { alias: { "@": path.resolve(import.meta.dirname, "./src") } },
     build: {
       write: false,
@@ -91,6 +93,39 @@ async function bundleServiceWorker(minify: boolean): Promise<string> {
   return chunk.code;
 }
 
+/** The files the service worker keeps so that the app opens offline (`src/sw/shell.ts`). */
+interface Shell {
+  version: string;
+  files: string[];
+}
+
+/** The public folder's files the app's pages and notifications use, served under these names on
+ * every instance (nginx picks staging's manifest and icons for them). */
+const PUBLIC_SHELL = [
+  "/manifest.webmanifest",
+  "/icon.svg",
+  "/apple-touch-icon.png",
+  "/icon-192.png",
+  "/icon-512.png",
+  "/icon-maskable-512.png",
+  "/icon-staging-192.png",
+  "/badge-96.png",
+];
+
+/** Every file of the build but the worker itself and source maps, with the public ones; named
+ * after their list, which the hashed names make change with their contents. */
+function shellOf(bundle: Rolldown.OutputBundle): Shell {
+  const built = Object.keys(bundle)
+    .filter((name) => name !== "sw.js" && !name.endsWith(".map"))
+    .map((name) => `/${name}`);
+  const files = [...new Set([...built, ...PUBLIC_SHELL])].sort();
+  const version = createHash("sha256").update(files.join("\n")).digest("hex").slice(0, 16);
+  return { version, files };
+}
+
+/** Development keeps nothing: Vite's own reloads stay as they are. */
+const NO_SHELL: Shell = { version: "dev", files: [] };
+
 /**
  * `/sw.js`, the service worker, at the origin's root so that it may control all of it, under a
  * name that never changes (the browser checks it for updates, which nginx serves `no-cache`): a
@@ -105,7 +140,7 @@ function serviceWorker(): Plugin {
           next();
           return;
         }
-        bundleServiceWorker(false).then(
+        bundleServiceWorker(false, NO_SHELL).then(
           (code) => {
             response.setHeader("Content-Type", "text/javascript; charset=utf-8");
             response.setHeader("Cache-Control", "no-cache");
@@ -117,11 +152,16 @@ function serviceWorker(): Plugin {
         );
       });
     },
-    async generateBundle() {
-      if (this.environment.config.build.ssr) {
-        return;
-      }
-      this.emitFile({ type: "asset", fileName: "sw.js", source: await bundleServiceWorker(true) });
+    // After the other plugins', so that index.html and every asset are in the bundle it lists.
+    generateBundle: {
+      order: "post",
+      async handler(_options, bundle) {
+        if (this.environment.config.build.ssr) {
+          return;
+        }
+        const source = await bundleServiceWorker(true, shellOf(bundle));
+        this.emitFile({ type: "asset", fileName: "sw.js", source });
+      },
     },
   };
 }

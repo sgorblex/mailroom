@@ -1,4 +1,7 @@
 import { z } from 'zod'
+
+import { BAD_GATEWAY, requestAnswered, requestFailed } from '@/lib/connection.ts'
+
 import { getApiBaseUrl } from './api-base-url.ts'
 import { ApiResponseValidationError, parseResponseBody } from './validate.ts'
 
@@ -113,7 +116,18 @@ async function apiRequest<T>(
   init: RequestInit,
   schema: z.ZodType<T> | undefined,
 ): Promise<T> {
-  const response = await fetch(`${getApiBaseUrl()}${path}`, { ...init, credentials: 'include' })
+  let response: Response
+  try {
+    response = await fetch(`${getApiBaseUrl()}${path}`, { ...init, credentials: 'include' })
+  } catch (error) {
+    requestFailed(error)
+    throw error
+  }
+  if (response.status === BAD_GATEWAY) {
+    requestFailed(new TypeError('Mailroom did not answer its proxy'))
+  } else {
+    requestAnswered()
+  }
   const body = await parseJsonResponse(response)
   if (!response.ok) {
     if (response.status === 401 && path !== LOGIN_PATH) {

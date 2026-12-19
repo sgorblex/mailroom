@@ -4,16 +4,18 @@ import { useTranslation } from 'react-i18next'
 import { AppShell } from '@/auth/app-shell.tsx'
 import { useAuth } from '@/auth/auth-context.ts'
 import { LoginScreen } from '@/auth/login-screen.tsx'
-import { Button } from '@/components/ui/button.tsx'
+import { AppStatus } from '@/components/app-status.tsx'
 import { DeployBanner } from '@/components/deploy-banner.tsx'
+import { Button } from '@/components/ui/button.tsx'
 
-/** Every page sits behind sign-in, under the deploy banner; the nav shows only the instance's
- * features. The banner and the page share the window's height, so a screen that fits it (mail)
- * does not scroll as a whole. */
+/** Every page sits behind sign-in, under the deploy banner and the status lines (offline, a new
+ * version); the nav shows only the instance's features. The banner and the page share the
+ * window's height, so a screen that fits it (mail) does not scroll as a whole. */
 export function RootLayout(): ReactElement {
   return (
     <div className="flex min-h-dvh flex-col">
       <DeployBanner />
+      <AppStatus />
       <SignedInLayout />
     </div>
   )

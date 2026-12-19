@@ -3,8 +3,9 @@
  * (`docs/requirements/mail-client.md`, *Notifications*): it shows pushed new mail and opens a
  * notification's page on a click, or does what its button says (the user's choice), closes those
  * whose messages were read, moved or Handled since (a `clear` push), and keeps
- * a subscription its push service renewed (`renewal.ts`). Nothing else: no fetch handler and no
- * cache (offline is a later milestone), so the app's requests never pass through it.
+ * a subscription its push service renewed (`renewal.ts`), and keeps the app's own files so that it
+ * opens offline (`shell.ts`): a navigation asks the network first, a kept file is answered from the
+ * cache. No other request passes through it.
  *
  * Its texts are the locales' `push.json`, in the browser's language as the pages pick it
  * (`resolveLanguage` on `navigator.languages`); its icon is staging's when it was registered as
@@ -34,8 +35,13 @@ import {
   type PushStrings,
 } from './notifications.ts'
 import { CHOICES_CACHE, CHOICES_PATH, choicesFor, DEVICES_PATH, renewalBody } from './renewal.ts'
+import { answerWithin, APP_PAGE, isTakeOver, PAGE_WAIT_MS, REPLACED, replacedShells, shellAnswer, shellCache, type Replaced, type Shell } from './shell.ts'
 
 declare const self: ServiceWorkerGlobalScope
+
+/** The build's files, written in by `vite.config.ts`; none where nothing wrote them (tests). */
+declare const __MAILROOM_SHELL__: Shell | undefined
+const shell: Shell = typeof __MAILROOM_SHELL__ === 'undefined' ? { version: 'none', files: [] } : __MAILROOM_SHELL__
 
 /** How long a window has to say which folder it shows before the notification shows anyway. */
 const ANSWER_MS = 300
@@ -45,13 +51,95 @@ const icon = staging ? '/icon-staging-192.png' : '/icon-192.png'
 
 const strings = (): PushStrings => PUSH_STRINGS[resolveLanguage(self.navigator.languages)]
 
-self.addEventListener('install', () => {
-  void self.skipWaiting()
+self.addEventListener('install', (event) => {
+  event.waitUntil(install())
+})
+
+/** Keeps the build's files. A worker that replaces another version's kept files waits for the
+ * page's *Reload* (`TAKE_OVER`), so that an open page never runs on files of two builds; any other
+ * takes over at once. Should a file not come, a worker that replaces another fails, which stays;
+ * a first one goes on keeping nothing, so that notifications still work. */
+async function install(): Promise<void> {
+  const before = await caches.keys()
+  if (shell.files.length > 0) {
+    const name = shellCache(shell)
+    try {
+      const cache = await caches.open(name)
+      await cache.addAll(shell.files.map((file) => new Request(file, { cache: 'reload' })))
+    } catch (error) {
+      // Not left half kept: the next worker would count it as files it replaces.
+      await caches.delete(name)
+      if (self.registration.active !== null) {
+        throw error
+      }
+    }
+  }
+  if (self.registration.active === null || replacedShells(before, shell).length === 0) {
+    await self.skipWaiting()
+  }
+}
+
+self.addEventListener('message', (event) => {
+  if (isTakeOver(event.data)) {
+    void self.skipWaiting()
+  }
 })
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim())
+  event.waitUntil(activate())
 })
+
+/** Drops the versions it replaces and takes the open pages; those that ran a replaced version's
+ * files load again (`REPLACED`). A first worker, or one after a worker that kept nothing, replaces
+ * no files, so no page reloads. */
+async function activate(): Promise<void> {
+  const replaced = replacedShells(await caches.keys(), shell)
+  await Promise.all(replaced.map((name) => caches.delete(name)))
+  await self.clients.claim()
+  if (replaced.length > 0) {
+    for (const client of await self.clients.matchAll({ type: 'window' })) {
+      client.postMessage({ type: REPLACED } satisfies Replaced)
+    }
+  }
+}
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event
+  if (request.method !== 'GET') {
+    return
+  }
+  const answer = shellAnswer(shell, new URL(request.url), self.location.origin, request.mode === 'navigate')
+  if (answer === 'page') {
+    event.respondWith(page(request))
+  } else if (answer === 'file') {
+    event.respondWith(file(request))
+  }
+})
+
+/** A page of the app's: the server's, else the kept one when the network fails, says the device
+ * is offline, or does not answer within `PAGE_WAIT_MS`. */
+async function page(request: Request): Promise<Response> {
+  const answer = fetch(request)
+  const kept = (): Promise<Response | undefined> => caches.match(APP_PAGE, { cacheName: shellCache(shell), ignoreVary: true })
+  let answered: Response | null
+  try {
+    answered = await answerWithin(answer, PAGE_WAIT_MS, self.navigator.onLine)
+  } catch (error) {
+    const keptPage = await kept()
+    if (keptPage === undefined) {
+      throw error
+    }
+    return keptPage
+  }
+  return answered ?? (await kept()) ?? answer
+}
+
+/** A file of the build's: the kept one, else the network's. Matched whatever its `Vary` says:
+ * a module script's request carries an `Origin` the kept one was not asked with, and a hashed
+ * file is the same for every request. */
+async function file(request: Request): Promise<Response> {
+  return (await caches.match(request, { cacheName: shellCache(shell), ignoreVary: true })) ?? fetch(request)
+}
 
 self.addEventListener('push', (event) => {
   event.waitUntil(showPush(event.data?.text() ?? null))
