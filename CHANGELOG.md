@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.1](https://github.com/sgorblex/mailroom/compare/v0.22.0...v0.22.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **web:** line up the phone tab bar's icons and labels ([#409](https://github.com/sgorblex/mailroom/issues/409)) ([9130c17](https://github.com/sgorblex/mailroom/commit/9130c173e5138473f8a8884acbe8fe021f0d3743))
+
 ## [0.22.0](https://github.com/sgorblex/mailroom/compare/v0.21.0...v0.22.0) (2026-12-18)
 
 
