@@ -457,6 +457,8 @@
     "remoteBlocked_one": "{{count}} immagine remota è bloccata, così il mittente non sa che l'hai aperto.",
     "remoteBlocked_other": "{{count}} immagini remote sono bloccate, così il mittente non sa che l'hai aperto.",
     "showRemote": "Mostra le immagini remote",
+    "remoteNotKept_one": "{{count}} immagine remota non è conservata su questo dispositivo, quindi offline non è mostrata.",
+    "remoteNotKept_other": "{{count}} immagini remote non sono conservate su questo dispositivo, quindi offline non sono mostrate.",
     "remoteShown_one": "{{count}} immagine remota è mostrata per questo messaggio.",
     "remoteShown_other": "{{count}} immagini remote sono mostrate per questo messaggio.",
     "remoteShownSender_one": "{{count}} immagine remota è mostrata: per questo mittente le mostri sempre.",

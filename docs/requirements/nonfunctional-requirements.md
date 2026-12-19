@@ -153,7 +153,9 @@ and may try to run script, track the reader, phish, or — through the MCP — i
   front end keeps the same rules.
 - **Strict CSP on the app** (`web/nginx-default.conf`): `script-src 'self'` with no inline script
   (so the user's theme is set on `<html>` by the bundle itself, before its first render, from a
-  copy kept in the browser), fonts only from the app's own origin (bundled, under `default-src
+  copy kept in the browser) but the HTML mail view's height script, by its hash, which the view of
+  a kept message runs offline in a `srcdoc` frame under the app's policy ([`offline.md`](offline.md);
+  `backend/tests/test_spa_csp.py`), fonts only from the app's own origin (bundled, under `default-src
   'self'`), `frame-ancestors 'none'`,
   `frame-src 'self'` (the HTML mail view), `object-src 'none'`, `base-uri 'none'`, plus `nosniff`
   and `Referrer-Policy: no-referrer`. The `/api/` location gets the last two but not the SPA's CSP:

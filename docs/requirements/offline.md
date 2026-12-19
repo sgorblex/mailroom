@@ -5,8 +5,8 @@ device, and catches up once the connection is back. It stays the installed web a
 native wrapper comes in only where a PWA cannot do something (the Android default mail app,
 TODO's *Default email app on Android*).
 
-**Maturity: Current** — specified here, being built in two steps. Step 1, *Opens offline* and
-*Offline reading*, is built first; step 2, *Offline actions*, the *Outbox* and *Search on the
+**Maturity: Current** — built in two steps. Step 1, *Opens offline* and *Offline reading*, is
+in; step 2, *Offline actions*, the *Outbox* and *Search on the
 device*, is **Planned**. Agreed with the owner on 2026-12-15.
 
 ## Opens offline
