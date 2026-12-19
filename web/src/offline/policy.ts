@@ -67,20 +67,30 @@ export function byteLimit(path: string): number {
   return rest === 'html' ? MAX_DOCUMENT_BYTES : MAX_READ_BYTES
 }
 
-/** A list's path: kept with `group=thread` and without, the other answering when one is missing. */
+/** A list's path: kept by conversation or not, with its subfolders or not, any answering offline
+ * when the one asked was not kept. */
 export function isListPath(path: string): boolean {
   return /^\/api\/v1\/mail\/(accounts\/[^/]+|views\/[^/]+)\/messages$/.test(path) || /^\/api\/v1\/mail\/messages\/[^/]+\/thread$/.test(path)
 }
 
-/** The same list's URL read the other way (by conversation, or not), to answer a list offline. */
-export function otherGrouping(url: URL): URL {
-  const other = new URL(url.href)
-  if (other.searchParams.get('group') === 'thread') {
-    other.searchParams.delete('group')
+/** The same list read the other ways (by conversation or not, without its subfolders), in the order
+ * they are tried offline. */
+export function otherListings(url: URL): URL[] {
+  const regrouped = new URL(url.href)
+  if (regrouped.searchParams.get('group') === 'thread') {
+    regrouped.searchParams.delete('group')
   } else {
-    other.searchParams.set('group', 'thread')
+    regrouped.searchParams.set('group', 'thread')
   }
-  return other
+  const others = [regrouped]
+  for (const each of [url, regrouped]) {
+    if (each.searchParams.has('subfolders')) {
+      const without = new URL(each.href)
+      without.searchParams.delete('subfolders')
+      others.push(without)
+    }
+  }
+  return others
 }
 
 /** When each message a read's JSON names is dated (ms; null without a date): a list's rows, a read. */

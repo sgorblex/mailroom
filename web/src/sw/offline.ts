@@ -10,6 +10,7 @@ import { CONFIG_CHANGED, CONFIG_PATH, OFFLINE_CACHE, OFFLINE_META, parseConfig, 
 import {
   byteLimit,
   datesIn,
+  dropMessages,
   emptyIndex,
   INDEX_PATH,
   isListPath,
@@ -17,7 +18,7 @@ import {
   NOT_KEPT,
   noteKept,
   OFFLINE_HEADER,
-  otherGrouping,
+  otherListings,
   overLimit,
   parseIndex,
   type KeptIndex,
@@ -185,8 +186,11 @@ async function keptAnswer(request: Request, on: OfflineConfig): Promise<Response
   }
   const url = new URL(request.url)
   let kept = await caches.match(url.href, { cacheName: OFFLINE_CACHE })
-  if (kept === undefined && isListPath(url.pathname)) {
-    kept = await caches.match(otherGrouping(url).href, { cacheName: OFFLINE_CACHE })
+  for (const other of isListPath(url.pathname) ? otherListings(url) : []) {
+    if (kept !== undefined) {
+      break
+    }
+    kept = await caches.match(other.href, { cacheName: OFFLINE_CACHE })
   }
   if (kept === undefined) {
     return null
@@ -276,6 +280,20 @@ function datesOf(contentType: string | null, body: ArrayBuffer): Record<string, 
   } catch {
     return {}
   }
+}
+
+/** Drops every kept message but those of `refs`: what the sync found in the kept folders' 30 days. */
+export async function keepOnly(refs: ReadonlySet<string>): Promise<void> {
+  await serially(async () => {
+    const kept = await currentIndex()
+    const cache = await caches.open(OFFLINE_CACHE)
+    const gone = dropMessages(
+      kept,
+      Object.keys(kept.messages).filter((ref) => !refs.has(ref)),
+    )
+    await Promise.all(gone.map((each) => cache.delete(each)))
+  })
+  await saveSoon()
 }
 
 async function stillOn(): Promise<boolean> {
