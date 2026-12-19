@@ -287,7 +287,7 @@ const TAB = 'flex flex-1 flex-col items-center gap-0.5 py-1.5 text-[0.6875rem] f
 function TabIcon({ icon: Icon, active }: { icon: NavPage['icon']; active: boolean }): ReactElement {
   return (
     <span
-      className={cn('rounded-full px-4 py-1', active ? 'bg-accent-soft text-accent-soft-foreground' : 'text-muted-foreground')}
+      className={cn('flex rounded-full px-4 py-1', active ? 'bg-accent-soft text-accent-soft-foreground' : 'text-muted-foreground')}
     >
       <Icon aria-hidden="true" className="size-5" />
     </span>
@@ -323,7 +323,7 @@ function TabBar({ pages, signOut, suggestions }: { pages: NavPage[]; signOut: Me
             >
               {({ isActive }) => (
                 <>
-                  <span className="relative">
+                  <span className="relative flex">
                     <TabIcon icon={page.icon} active={isActive} />
                     {page.to === '/filters' && <SuggestionBadge count={suggestions} className="absolute -top-1 right-1" />}
                   </span>
