@@ -67,6 +67,11 @@ export function requestFailed(error: unknown): void {
   }
 }
 
+/** The service worker answered a request from the mail kept on this device: the network failed. */
+export function requestServedOffline(): void {
+  setUnreachable(true)
+}
+
 /** The server answered a request, whatever it said. */
 export function requestAnswered(): void {
   setUnreachable(false)

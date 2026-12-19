@@ -5,13 +5,15 @@
  * whose messages were read, moved or Handled since (a `clear` push), and keeps
  * a subscription its push service renewed (`renewal.ts`), and keeps the app's own files so that it
  * opens offline (`shell.ts`): a navigation asks the network first, a kept file is answered from the
- * cache. No other request passes through it.
+ * cache; with *Offline mail* on, the app's reads are kept and answered offline (`offline.ts`). No
+ * other request passes through it.
  *
  * Its texts are the locales' `push.json`, in the browser's language as the pages pick it
  * (`resolveLanguage` on `navigator.languages`); its icon is staging's when it was registered as
  * `/sw.js?env=staging`.
  */
 import { resolveLanguage } from '@/i18n/language.ts'
+import { isConfigChanged } from '@/offline/config.ts'
 
 import { failureNotification, mailAction, messageOf, runAction, type ActedMessage, type MailAction } from './actions.ts'
 import {
@@ -35,6 +37,8 @@ import {
   type PushStrings,
 } from './notifications.ts'
 import { CHOICES_CACHE, CHOICES_PATH, choicesFor, DEVICES_PATH, renewalBody } from './renewal.ts'
+
+import { answerRead, forgetState, takesRead } from './offline.ts'
 import { answerWithin, APP_PAGE, isTakeOver, PAGE_WAIT_MS, REPLACED, replacedShells, shellAnswer, shellCache, type Replaced, type Shell } from './shell.ts'
 
 declare const self: ServiceWorkerGlobalScope
@@ -82,6 +86,8 @@ async function install(): Promise<void> {
 self.addEventListener('message', (event) => {
   if (isTakeOver(event.data)) {
     void self.skipWaiting()
+  } else if (isConfigChanged(event.data)) {
+    event.waitUntil(forgetState())
   }
 })
 
@@ -108,7 +114,12 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') {
     return
   }
-  const answer = shellAnswer(shell, new URL(request.url), self.location.origin, request.mode === 'navigate')
+  const url = new URL(request.url)
+  if (takesRead(request, self.location.origin)) {
+    event.respondWith(answerRead(request, (work) => { event.waitUntil(work); }))
+    return
+  }
+  const answer = shellAnswer(shell, url, self.location.origin, request.mode === 'navigate')
   if (answer === 'page') {
     event.respondWith(page(request))
   } else if (answer === 'file') {

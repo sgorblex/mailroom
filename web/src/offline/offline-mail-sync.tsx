@@ -3,7 +3,7 @@ import { useEffect } from 'react'
 import { useAuth } from '@/auth/auth-context.ts'
 import { useConnection } from '@/lib/connection.ts'
 
-import { followSignedIn, SEEN_EVERY_MS } from './offline-mail.ts'
+import { followSignedIn, followWorker, SEEN_EVERY_MS } from './offline-mail.ts'
 
 /** Keeps the mail kept on this device in step with who is signed in (`followSignedIn`). */
 export function OfflineMailSync(): null {
@@ -11,6 +11,8 @@ export function OfflineMailSync(): null {
   const connection = useConnection()
   const user = auth.status === 'signed-in' ? auth.user.username : null
   const signedOut = auth.status === 'signed-out'
+
+  useEffect(() => followWorker(), [])
 
   useEffect(() => {
     if (!signedOut && user === null) {

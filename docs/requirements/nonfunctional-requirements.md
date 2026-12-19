@@ -177,8 +177,8 @@ and may try to run script, track the reader, phish, or — through the MCP — i
 - **The service worker** (`web/src/sw/sw.ts`, [`mail-client.md`](mail-client.md) —
   *Service worker*): pushed notifications, and the build's files kept for opening offline
   (`web/src/sw/shell.ts`, [`offline.md`](offline.md)). Its fetch handler answers the app's pages
-  and kept files only, and lets every other request (the API's above all) go as it would without
-  it. Built as a
+  and kept files only, and, while *Offline mail* is on, the reads it keeps (below); every other
+  request goes as it would without it. Built as a
   classic script (an IIFE, not a module worker, which not every browser registers) by a Vite
   plugin of its own (`web/vite.config.ts`): a second, small build bundling it with the locales'
   `push.json`, written as `dist/sw.js` under a name that never changes; the dev server bundles it
@@ -200,6 +200,15 @@ and may try to run script, track the reader, phish, or — through the MCP — i
   …/devices` with the session cookie, a same-origin request the CSRF check takes). A pushed text
   reaches a notification only, as plain text; a page it opens is a path of the app's as the URL
   parser reads it (tabs and line breaks dropped), never another origin.
+- **Mail kept on the device** (*Offline mail*, [`offline.md`](offline.md)): off unless the user
+  turns it on for this device. Then the worker keeps the server's answers to a listed set of reads
+  in Cache Storage, in the clear, as the browser keeps any site's data (`web/src/offline/policy.ts`
+  `keptRead`: the user, accounts, folders, lists, views, quick views, tags and each message's
+  read, document, attachments up to 1 MB and conversation; never a session, token, grant, send,
+  audit or other setting), whatever their `no-store`, which is the point of keeping them. It is
+  deleted on sign-out, on the server ending the session, as another user signs in, when turned
+  off and after 30 days without the server seeing the device signed in. Nothing of it reaches
+  another origin; the worker answers same-origin reads only, and none while it is off.
 - **Staging installs as Mailroom staging.** `web/public/manifest-staging.webmanifest` is the same
   manifest named *Mailroom staging*, its icons the same mark with a band of the deploy banner's
   amber along the bottom (`*-staging*` beside each production file, rendered by the same

@@ -1,0 +1,293 @@
+/**
+ * The service worker's side of *Offline mail* (`docs/requirements/offline.md`, *Reading
+ * offline*): while it is on, each read of the app's goes to the network as before, and what the
+ * server answers is kept (`keep`); when the network fails, the read is answered from what was
+ * kept, marked `X-Mailroom-Offline: 1`, or refused as `not_kept`. The worker alone writes what is
+ * kept and its index; the pages write the config and may wipe it all (`config.ts`), after which
+ * they say so (`CONFIG_CHANGED`) and the worker reads both again.
+ */
+import { CONFIG_CHANGED, CONFIG_PATH, OFFLINE_CACHE, OFFLINE_META, parseConfig, unseenTooLong, type ConfigChanged, type OfflineConfig } from '@/offline/config.ts'
+import {
+  byteLimit,
+  datesIn,
+  emptyIndex,
+  INDEX_PATH,
+  isListPath,
+  keptRead,
+  NOT_KEPT,
+  noteKept,
+  OFFLINE_HEADER,
+  otherGrouping,
+  overLimit,
+  parseIndex,
+  type KeptIndex,
+} from '@/offline/policy.ts'
+
+import { answerWithin } from './shell.ts'
+
+/** The proxy's answer while the API is down, as the pages take it (`BAD_GATEWAY` of
+ * `lib/connection.ts`, which the worker does not bundle: it brings React). */
+const BAD_GATEWAY = 502
+
+/** How long a kept read waits on the network before the kept answer comes instead: the network's
+ * answer, when it comes, is kept still for the next read. */
+export const READ_WAIT_MS = 5000
+
+/** Whether a read waited out `READ_WAIT_MS` with no answer of the network's since: the reads after
+ * it answer what is kept at once, rather than each waiting in turn, until the network answers one. */
+let stalled = false
+
+/** Whether to wait on the network at all: not where the device says it has no connection, nor
+ * while it is `stalled`. */
+function worthWaiting(): boolean {
+  return !stalled && (globalThis as { navigator?: { onLine?: boolean } }).navigator?.onLine !== false
+}
+
+/** The worker's open pages, as far as telling them goes (the module is typed for pages too). */
+interface Pages {
+  matchAll: (options: { type: 'window' }) => Promise<readonly { postMessage: (message: unknown) => void }[]>
+}
+
+/** What the worker knows of the config: `unknown` until read, which every read waits for. */
+let config: OfflineConfig | null | 'unknown' = 'unknown'
+let index: KeptIndex | null = null
+/** Every write of the index and the cache, one after the other. */
+let queue: Promise<unknown> = Promise.resolve()
+
+function serially<T>(task: () => Promise<T>): Promise<T> {
+  const run = queue.then(task, task)
+  queue = run.catch(() => undefined)
+  return run
+}
+
+async function readMeta(path: string): Promise<unknown> {
+  const kept = await caches.match(path, { cacheName: OFFLINE_META })
+  return kept === undefined ? null : ((await kept.json()) as unknown)
+}
+
+async function currentConfig(): Promise<OfflineConfig | null> {
+  if (config === 'unknown') {
+    try {
+      config = parseConfig(await readMeta(CONFIG_PATH))
+    } catch {
+      config = null
+    }
+  }
+  return config
+}
+
+async function currentIndex(): Promise<KeptIndex> {
+  if (index === null) {
+    try {
+      index = parseIndex(await readMeta(INDEX_PATH))
+    } catch {
+      index = emptyIndex()
+    }
+  }
+  return index
+}
+
+/** How long the index waits to be written after a read was kept: a sync keeps hundreds in a row,
+ * which one write then covers. */
+const SAVE_AFTER_MS = 250
+
+let saving: Promise<void> | null = null
+
+/** Writes the index in memory soon, once for all the reads kept until then, unless wiped by then;
+ * the worker is held up until it is written (each `keep` waits for it). */
+function saveSoon(): Promise<void> {
+  saving ??= new Promise((resolve) => setTimeout(resolve, SAVE_AFTER_MS)).then(() =>
+    serially(async () => {
+      saving = null
+      if (index !== null && (await stillOn())) {
+        const meta = await caches.open(OFFLINE_META)
+        await meta.put(INDEX_PATH, new Response(JSON.stringify(index), { headers: { 'Content-Type': 'application/json' } }))
+      }
+    }),
+  )
+  return saving
+}
+
+/** The config changed or was wiped: read both again at the next read, once every write asked
+ * before is done. */
+export function forgetState(): Promise<void> {
+  return serially(() => {
+    config = 'unknown'
+    index = null
+    stalled = false
+    return Promise.resolve()
+  })
+}
+
+/** Whether the worker takes a GET of `request` on: a read it keeps, unless Offline mail is known
+ * off; never a range of one, which the cache cannot keep. */
+export function takesRead(request: Request, origin: string): boolean {
+  const url = new URL(request.url)
+  return url.origin === origin && config !== null && !request.headers.has('Range') && keptRead(url.pathname)
+}
+
+/** Answers a read of the app's: the network's answer, kept while Offline mail is on; else, offline,
+ * the kept one. `later` holds the worker up while the answer is kept. */
+export async function answerRead(request: Request, later: (work: Promise<unknown>) => void): Promise<Response> {
+  const on = await currentConfig()
+  if (on === null) {
+    return fetch(request)
+  }
+  const answer = fetch(request)
+  answer.then(
+    () => {
+      stalled = false
+    },
+    () => undefined,
+  )
+  let response: Response | null
+  try {
+    response = await answerWithin(answer, READ_WAIT_MS, worthWaiting())
+    if (response === null) {
+      stalled = true
+      // No answer yet, or none to come: what was kept answers, the network's is kept when it comes.
+      const kept = await keptAnswer(request, on)
+      if (kept !== null) {
+        later(answer.then((late) => (keepable(late) ? keep(request.url, late) : undefined)).catch(() => undefined))
+        return kept
+      }
+      response = await answer
+    }
+  } catch (error) {
+    if (request.signal.aborted) {
+      throw error
+    }
+    return (await keptAnswer(request, on)) ?? notKept()
+  }
+  if (response.status === BAD_GATEWAY) {
+    // The proxy answered for an API that is down: Mailroom was not reached, as offline.
+    return (await keptAnswer(request, on)) ?? response
+  }
+  if (keepable(response)) {
+    later(keep(request.url, response.clone()))
+  }
+  return response
+}
+
+/** Whether the server's answer is one to keep: whole (200), its own, not one answered offline. */
+function keepable(response: Response): boolean {
+  return response.status === 200 && !response.type.startsWith('opaque') && !response.headers.has(OFFLINE_HEADER)
+}
+
+/** What was kept for `request`, marked so: a list kept only the other way (by conversation or
+ * not) answers too. Null where nothing was, or where the device went unseen too long, which wipes
+ * it all. */
+async function keptAnswer(request: Request, on: OfflineConfig): Promise<Response | null> {
+  if (unseenTooLong(on, Date.now())) {
+    await serially(wipe)
+    await tellPages()
+    return null
+  }
+  const url = new URL(request.url)
+  let kept = await caches.match(url.href, { cacheName: OFFLINE_CACHE })
+  if (kept === undefined && isListPath(url.pathname)) {
+    kept = await caches.match(otherGrouping(url).href, { cacheName: OFFLINE_CACHE })
+  }
+  if (kept === undefined) {
+    return null
+  }
+  const headers = new Headers(kept.headers)
+  headers.set(OFFLINE_HEADER, '1')
+  return new Response(kept.body, { status: kept.status, statusText: kept.statusText, headers })
+}
+
+function notKept(): Response {
+  return new Response(JSON.stringify({ detail: { code: NOT_KEPT, message: 'Not kept on this device.' } }), {
+    status: 503,
+    headers: { 'Content-Type': 'application/json', [OFFLINE_HEADER]: '1' },
+  })
+}
+
+/** Tells the open pages the config changed under them: the worker wiped it. */
+async function tellPages(): Promise<void> {
+  const pages = (globalThis as { clients?: Pages }).clients
+  for (const client of (await pages?.matchAll({ type: 'window' })) ?? []) {
+    client.postMessage({ type: CONFIG_CHANGED } satisfies ConfigChanged)
+  }
+}
+
+/** Keeps the server's answer to a read of `url`, unless past its size; drops the oldest messages
+ * once over the limit. */
+export async function keep(url: string, response: Response): Promise<void> {
+  await serially(async () => {
+    const path = new URL(url).pathname
+    const body = await bodyWithin(response, byteLimit(path))
+    // Read again, not remembered: a page may have turned it off, or wiped it, a moment ago.
+    if (body === null || !(await stillOn())) {
+      return
+    }
+    const kept = await currentIndex()
+    const cache = await caches.open(OFFLINE_CACHE)
+    await cache.put(url, new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers }))
+    noteKept(kept, url, path, body.byteLength, datesOf(response.headers.get('Content-Type'), body))
+    await Promise.all(overLimit(kept).map((each) => cache.delete(each)))
+    if (!(await stillOn())) {
+      // Wiped while this was written: nothing of it stays.
+      await wipe()
+    }
+  })
+  await saveSoon()
+}
+
+/** The body of `response`, or null past `limit` bytes, read no further than that. */
+async function bodyWithin(response: Response, limit: number): Promise<ArrayBuffer | null> {
+  if (Number(response.headers.get('Content-Length') ?? 0) > limit) {
+    await response.body?.cancel()
+    return null
+  }
+  const reader = response.body?.getReader()
+  if (reader === undefined) {
+    return new ArrayBuffer(0)
+  }
+  const chunks: Uint8Array[] = []
+  let length = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) {
+      break
+    }
+    length += value.byteLength
+    if (length > limit) {
+      await reader.cancel()
+      return null
+    }
+    chunks.push(value)
+  }
+  const body = new Uint8Array(length)
+  let at = 0
+  for (const chunk of chunks) {
+    body.set(chunk, at)
+    at += chunk.byteLength
+  }
+  return body.buffer
+}
+
+function datesOf(contentType: string | null, body: ArrayBuffer): Record<string, number | null> {
+  if (contentType?.startsWith('application/json') !== true) {
+    return {}
+  }
+  try {
+    return datesIn(JSON.parse(new TextDecoder().decode(body)))
+  } catch {
+    return {}
+  }
+}
+
+async function stillOn(): Promise<boolean> {
+  try {
+    return parseConfig(await readMeta(CONFIG_PATH)) !== null
+  } catch {
+    return false
+  }
+}
+
+async function wipe(): Promise<void> {
+  await Promise.all([caches.delete(OFFLINE_CACHE), caches.delete(OFFLINE_META)])
+  config = null
+  index = emptyIndex()
+}
