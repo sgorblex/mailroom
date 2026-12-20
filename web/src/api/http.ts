@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
-import { BAD_GATEWAY, requestAnswered, requestFailed, requestServedOffline } from '@/lib/connection.ts'
-import { OFFLINE_HEADER } from '@/offline/policy.ts'
+import { BAD_GATEWAY, deviceOffline, requestAnswered, requestFailed, requestServedKept, requestServedOffline, serverReached } from '@/lib/connection.ts'
+import { KEPT_FIRST_HEADER, KEPT_HEADER, OFFLINE_HEADER } from '@/offline/policy.ts'
 
 import { getApiBaseUrl } from './api-base-url.ts'
 import { ApiResponseValidationError, parseResponseBody } from './validate.ts'
@@ -113,19 +113,47 @@ export function apiErrorMessage(error: unknown, fallbackMessage: string): string
   return fallbackMessage
 }
 
+/** The code of a change refused on this page for want of a connection: it never went out. */
+export const NEEDS_CONNECTION = 'needs_connection'
+
+const NEEDS_CONNECTION_TEXT = 'This needs a connection.'
+
+/** A read's headers, asking the service worker for what this device kept first while the server
+ * has not answered this page yet: the app opens on it without waiting on the network. Only where a
+ * worker controls the page, so that no other server sees the header. */
+function keptFirst(reading: boolean, headers: HeadersInit | undefined): HeadersInit | undefined {
+  const controlled = typeof navigator !== 'undefined' && 'serviceWorker' in navigator && navigator.serviceWorker.controller !== null
+  if (!reading || serverReached() || !controlled) {
+    return headers
+  }
+  const asked = new Headers(headers)
+  asked.set(KEPT_FIRST_HEADER, '1')
+  return asked
+}
+
 async function apiRequest<T>(
   path: string,
   init: RequestInit,
   schema: z.ZodType<T> | undefined,
 ): Promise<T> {
+  const reading = (init.method ?? 'GET') === 'GET'
+  if (!reading && deviceOffline()) {
+    // Nothing that changes mail goes out where the device has no connection: said at once, rather
+    // than failing on the way.
+    throw new ApiRequestError(0, { detail: { code: NEEDS_CONNECTION, message: NEEDS_CONNECTION_TEXT } }, NEEDS_CONNECTION_TEXT)
+  }
   let response: Response
   try {
-    response = await fetch(`${getApiBaseUrl()}${path}`, { ...init, credentials: 'include' })
+    response = await fetch(`${getApiBaseUrl()}${path}`, { ...init, headers: keptFirst(reading, init.headers), credentials: 'include' })
   } catch (error) {
     requestFailed(error)
     throw error
   }
-  if (response.headers.get(OFFLINE_HEADER) === '1') {
+  if (response.headers.get(KEPT_HEADER) === '1') {
+    // The service worker answered what this device kept while it asks the server: whether it can be
+    // reached comes from the worker (`REACHED`), and the answer is read again once it is.
+    requestServedKept()
+  } else if (response.headers.get(OFFLINE_HEADER) === '1') {
     // The service worker answered from what this device kept: the server was not reached.
     requestServedOffline()
   } else if (response.status === BAD_GATEWAY) {

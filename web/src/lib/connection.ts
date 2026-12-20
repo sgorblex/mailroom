@@ -6,7 +6,8 @@ import { getApiBaseUrl } from '@/api/api-base-url.ts'
  * Whether Mailroom can be reached from this page (`docs/requirements/offline.md`, *Offline
  * banner*): offline while the browser says so, or since a request of the app's failed to go at all
  * (`requestFailed`), until one is answered (`requestAnswered`). While unreachable it asks the
- * server again every `PROBE_MS`, and as the browser comes back online.
+ * server again every `PROBE_MS`, and as the browser comes back online. Until the server first
+ * answers, an answer kept on this device says neither (`serverReached`).
  */
 export type Connection = 'online' | 'offline'
 
@@ -19,11 +20,18 @@ const PROBE_PATH = '/api/v1/health'
 export const BAD_GATEWAY = 502
 
 let unreachable = false
-let browserOffline = typeof navigator !== 'undefined' && !navigator.onLine
+/** Whether the server answered this page yet: until it does, reads ask for what this device kept
+ * first (`KEPT_FIRST_HEADER`), and nothing says whether it can be reached. */
+let reached = false
+/** Whether this page shows an answer kept on this device, asked for first, that the server's has
+ * not replaced yet (`staleKept`). */
+let servedKept = false
+let browserOffline = typeof navigator !== 'undefined' && 'onLine' in navigator && !navigator.onLine
 const listeners = new Set<() => void>()
 let probe: ReturnType<typeof setInterval> | null = null
 
-function current(): Connection {
+/** Whether this page reaches Mailroom now (`useConnection` follows it). */
+export function current(): Connection {
   return unreachable || browserOffline ? 'offline' : 'online'
 }
 
@@ -53,7 +61,7 @@ async function tryServer(): Promise<void> {
   try {
     const answer = await fetch(`${getApiBaseUrl()}${PROBE_PATH}`, { credentials: 'include', cache: 'no-store' })
     if (answer.status !== BAD_GATEWAY) {
-      setUnreachable(false)
+      requestAnswered()
     }
   } catch {
     // Still not reached: the next probe asks again.
@@ -74,7 +82,44 @@ export function requestServedOffline(): void {
 
 /** The server answered a request, whatever it said. */
 export function requestAnswered(): void {
+  if (!reached) {
+    reached = true
+    emit()
+  }
   setUnreachable(false)
+}
+
+/** The service worker answered a request first from the mail kept on this device, while it asks
+ * the server: once the server answers, that answer is stale (`staleKept`). */
+export function requestServedKept(): void {
+  if (!servedKept) {
+    servedKept = true
+    emit()
+  }
+}
+
+/** Whether the page shows kept answers the server can now replace: they are read again then. */
+function staleKept(): boolean {
+  return reached && servedKept
+}
+
+/** The kept answers `staleKept` named are being read again. */
+export function keptRefreshed(): void {
+  if (servedKept) {
+    servedKept = false
+    emit()
+  }
+}
+
+/** Whether the server answered this page yet. */
+export function serverReached(): boolean {
+  return reached
+}
+
+/** Whether the device says it has no connection: a change is not even tried then. (A server that
+ * did not answer may answer the next request, which a retried change must reach.) */
+export function deviceOffline(): boolean {
+  return browserOffline
 }
 
 function subscribe(listener: () => void): () => void {
@@ -105,10 +150,22 @@ export function useConnection(): Connection {
   return useSyncExternalStore(subscribe, current, () => 'online')
 }
 
-/** For tests: back to reachable, the browser online, no probe. */
-export function resetConnection(): void {
+/** Whether the server answered this page yet (`serverReached`). */
+export function useServerReached(): boolean {
+  return useSyncExternalStore(subscribe, serverReached, () => false)
+}
+
+/** Whether the page shows kept answers the server can now replace (`staleKept`). */
+export function useStaleKept(): boolean {
+  return useSyncExternalStore(subscribe, staleKept, () => false)
+}
+
+/** For tests: back to reachable, the browser online unless `browserOnline` is false, no probe. */
+export function resetConnection(browserOnline = true): void {
   unreachable = false
-  browserOffline = false
+  reached = false
+  servedKept = false
+  browserOffline = !browserOnline
   if (probe !== null) {
     clearInterval(probe)
     probe = null

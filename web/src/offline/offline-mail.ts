@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 
-import { CONFIG_CHANGED, canKeep, isConfigChanged, readConfig, wipeOffline, writeConfig, type ConfigChanged, type OfflineConfig } from './config.ts'
+import { requestAnswered, requestFailed, serverReached } from '@/lib/connection.ts'
+
+import { CONFIG_CHANGED, canKeep, isConfigChanged, isReached, readConfig, wipeOffline, writeConfig, type ConfigChanged, type OfflineConfig } from './config.ts'
 
 /** How often the page notes, at most, that the server answered this device as signed in. */
 export const SEEN_EVERY_MS = 60 * 60_000
@@ -32,8 +34,9 @@ function serially(work: () => Promise<void>): Promise<void> {
   return done
 }
 
-/** Follows the worker's word that it changed the config (it wipes a device unseen too long):
- * every reader of it reads it again. Returns what stops it. */
+/** Follows the worker's word that it changed the config (it wipes a device unseen too long): every
+ * reader of it reads it again; and its word on the server, asked behind an answer kept on this
+ * device (`REACHED`), which the page's connection takes as its own request's. Returns what stops it. */
 export function followWorker(): () => void {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
     return () => undefined
@@ -43,6 +46,14 @@ export function followWorker(): () => void {
     if (isConfigChanged(event.data)) {
       for (const listener of listeners) {
         listener()
+      }
+    } else if (isReached(event.data)) {
+      if (event.data.ok) {
+        requestAnswered()
+      } else if (!serverReached()) {
+        // Only reads sent before the server first answered are asked behind: a late word of one
+        // says nothing about the connection since.
+        requestFailed(new TypeError('Mailroom did not answer'))
       }
     }
   }

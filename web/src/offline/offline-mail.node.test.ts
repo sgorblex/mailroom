@@ -1,9 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { current, resetConnection, serverReached } from '@/lib/connection.ts'
 
 import { dropFakeCaches, fakeCaches, type FakeCacheStorage } from '@/test/fake-caches.ts'
 
-import { OFFLINE_CACHE, parseConfig, readConfig, UNSEEN_MS, unseenTooLong } from './config.ts'
-import { changeConfig, followSignedIn, SEEN_EVERY_MS, turnOn, wipeKeptMail } from './offline-mail.ts'
+import { OFFLINE_CACHE, parseConfig, REACHED, readConfig, UNSEEN_MS, unseenTooLong } from './config.ts'
+import { changeConfig, followSignedIn, followWorker, SEEN_EVERY_MS, turnOn, wipeKeptMail } from './offline-mail.ts'
 
 let storage: FakeCacheStorage
 
@@ -94,5 +96,42 @@ describe('followSignedIn', () => {
     await keepSomething()
     await followSignedIn(null, true, NOW)
     expect(await storage.keys()).toEqual([])
+  })
+})
+
+describe('followWorker', () => {
+  let worker: EventTarget
+  let stop: () => void
+
+  beforeEach(() => {
+    worker = new EventTarget()
+    vi.stubGlobal('navigator', { onLine: true, serviceWorker: worker })
+    stop = followWorker()
+  })
+
+  afterEach(() => {
+    stop()
+    vi.unstubAllGlobals()
+    resetConnection()
+  })
+
+  const tell = (ok: boolean): void => {
+    worker.dispatchEvent(new MessageEvent('message', { data: { type: REACHED, ok } }))
+  }
+
+  it('takes the worker’s word that the server answered behind a kept answer', () => {
+    tell(true)
+    expect(serverReached()).toBe(true)
+    expect(current() === 'offline').toBe(false)
+  })
+
+  it('says the page is offline on its word that the server was not reached, until it is', () => {
+    tell(false)
+    expect(current() === 'offline').toBe(true)
+    tell(true)
+    expect(current() === 'offline').toBe(false)
+    // A late word of a read sent before says nothing of the connection since.
+    tell(false)
+    expect(current() === 'offline').toBe(false)
   })
 })

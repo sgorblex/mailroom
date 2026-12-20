@@ -1,7 +1,8 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 
 import { useAuth } from '@/auth/auth-context.ts'
-import { useConnection } from '@/lib/connection.ts'
+import { keptRefreshed, useConnection, useServerReached, useStaleKept } from '@/lib/connection.ts'
 import { useDark } from '@/theme/use-dark.ts'
 
 import { followSignedIn, followWorker, SEEN_EVERY_MS, useOfflineConfig } from './offline-mail.ts'
@@ -9,13 +10,17 @@ import { runSync, stopSync, SYNC_EVERY_MS } from './sync-runner.ts'
 
 /**
  * Keeps the mail kept on this device in step with who is signed in (`followSignedIn`), and syncs
- * it while the app is open: as it opens online, when the connection comes back, when Offline mail
- * is turned on or its folders change, and every `SYNC_EVERY_MS`. Offline, signed out or turned
- * off, the sync running stops.
+ * it while the app is open: once the server first answers, when the connection comes back, when
+ * Offline mail is turned on or its folders change, and every `SYNC_EVERY_MS`. Offline, signed out
+ * or turned off, the sync running stops. The app opens on what was kept (`KEPT_FIRST_HEADER`):
+ * once the server answers, what it showed of that is read again.
  */
 export function OfflineMailSync(): null {
   const auth = useAuth()
   const connection = useConnection()
+  const reached = useServerReached()
+  const staleKept = useStaleKept()
+  const queryClient = useQueryClient()
   const config = useOfflineConfig()
   const dark = useDark()
   const user = auth.status === 'signed-in' ? auth.user : null
@@ -23,6 +28,13 @@ export function OfflineMailSync(): null {
   const signedOut = auth.status === 'signed-out'
 
   useEffect(() => followWorker(), [])
+
+  useEffect(() => {
+    if (staleKept) {
+      keptRefreshed()
+      void queryClient.invalidateQueries()
+    }
+  }, [staleKept, queryClient])
 
   useEffect(() => {
     if (!signedOut && username === null) {
@@ -45,7 +57,8 @@ export function OfflineMailSync(): null {
   const grouped = user?.conversations ?? false
   const included = user?.inbox_subfolders ?? false
   useEffect(() => {
-    if (!on || connection !== 'online') {
+    // Not before the server first answers: the sync must read the server's mail, not what was kept.
+    if (!on || !reached || connection !== 'online') {
       stopSync()
       return
     }
@@ -59,7 +72,7 @@ export function OfflineMailSync(): null {
       // A sync of other folders or choices starts over with them.
       stopSync()
     }
-  }, [on, connection, folders, grouped, included, dark])
+  }, [on, reached, connection, folders, grouped, included, dark])
 
   return null
 }
