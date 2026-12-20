@@ -10,6 +10,7 @@ import {
   readDraft,
   saveDraft,
   type Draft,
+  type DraftFields,
   type DraftSend,
   type FoundDraft,
   type ImportedDraft,
@@ -33,6 +34,7 @@ import {
   type ComposeForm,
 } from './compose-form.ts'
 import type { ComposeSession } from './compose-session.ts'
+import { readOutboxEntry, type OutboxEntry } from './outbox.ts'
 import { SaveQueue, type SaveState } from './save-queue.ts'
 import { defaultSignature, fromAddress, newMessageHtml, signaturesOf } from './signature.ts'
 
@@ -92,7 +94,56 @@ function draftStart(draft: Draft, composeId: string, account: Account | undefine
   }
 }
 
-/** Reads what `session` starts from; `null` for a recovered draft that was never saved. */
+function outboxStart(entry: OutboxEntry, signatures: IdentitySignatures[]): ComposeStart {
+  return {
+    account: entry.account,
+    composeId: entry.composeId,
+    ref: entry.ref,
+    answers: entry.answers,
+    forwards: entry.forwards,
+    elsewhere: false,
+    form: entry.form,
+    lossy: false,
+    designed: false,
+    send: null,
+    scheduled: null,
+    signatures,
+  }
+}
+
+/** What a save of `form` sends, over the version `ref`: its fields, and the files to upload. */
+export function draftUpload(
+  form: ComposeForm,
+  key: Pick<ComposeStart, 'composeId' | 'answers' | 'forwards'>,
+  ref: string | null,
+): { fields: DraftFields; files: File[] } {
+  const uploads = form.inline.filter(isFile)
+  return {
+    fields: {
+      account: form.account,
+      compose_id: key.composeId,
+      ref,
+      answers: key.answers,
+      forwards: key.forwards,
+      from: form.from,
+      to: form.to,
+      cc: form.cc,
+      bcc: form.bcc,
+      subject: form.subject,
+      text: form.html === null ? form.text : '',
+      html: form.html,
+      content_ids: uploads.map((item) => item.contentId),
+      keep: [
+        ...form.inline.filter(isPart).map(({ ref: from, part }) => ({ ref: from, part, inline: true })),
+        ...form.tray.filter(isPart).map(({ ref: from, part, newName }) => ({ ref: from, part, name: newName })),
+      ],
+    },
+    files: [...uploads, ...form.tray.filter(isFile)].map((item) => item.file),
+  }
+}
+
+/** Reads what `session` starts from; `null` for a recovered draft that was never saved, or a
+ * message gone from the Outbox. */
 export async function loadStart(
   session: ComposeSession,
   accountOf: (id: AccountId) => Account | undefined,
@@ -144,7 +195,16 @@ export async function loadStart(
       const draft = await readDraft(source.ref, signal)
       return draftStart(draft, composeId, accountOf(draft.account), await readSignatures(draft.account))
     }
+    case 'outbox': {
+      const entry = await readOutboxEntry(source.composeId)
+      return entry === null ? null : outboxStart(entry, await readSignatures(entry.form.account))
+    }
     case 'recover': {
+      // Sent while Mailroom could not be reached, it is in the Outbox, whatever Drafts holds.
+      const waiting = await readOutboxEntry(source.composeId)
+      if (waiting !== null) {
+        return outboxStart(waiting, await readSignatures(waiting.form.account))
+      }
       const [found, signatures] = await Promise.all([findDraft(source.account, source.composeId, signal), readSignatures(source.account)])
       if (found === null) {
         return null
@@ -260,30 +320,8 @@ export class DraftModel {
             this.settle(form)
             return kept
           }
-          const uploads = form.inline.filter(isFile)
-          const saved = await saveDraft(
-            {
-              account: form.account,
-              compose_id: start.composeId,
-              ref,
-              answers: start.answers,
-              forwards: start.forwards,
-              from: form.from,
-              to: form.to,
-              cc: form.cc,
-              bcc: form.bcc,
-              subject: form.subject,
-              text: form.html === null ? form.text : '',
-              html: form.html,
-              content_ids: uploads.map((item) => item.contentId),
-              keep: [
-                ...form.inline.filter(isPart).map(({ ref: from, part }) => ({ ref: from, part, inline: true })),
-                ...form.tray.filter(isPart).map(({ ref: from, part, newName }) => ({ ref: from, part, name: newName })),
-              ],
-            },
-            [...uploads, ...form.tray.filter(isFile)].map((item) => item.file),
-            { keepalive },
-          )
+          const { fields, files } = draftUpload(form, start, ref)
+          const saved = await saveDraft(fields, files, { keepalive })
           this.settle(form)
           return saved
         },

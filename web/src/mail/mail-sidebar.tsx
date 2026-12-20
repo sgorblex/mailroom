@@ -13,6 +13,7 @@ import { FolderTree } from './folder-tree-view.tsx'
 import { MAIL_NS } from './i18n.ts'
 import { ACCOUNT_NOT_FOUND, mailErrorMessage } from './messages.ts'
 import { ViewsSection } from './saved-views.tsx'
+import { OutboxButton } from './outbox-list.tsx'
 import { ScheduledEntry } from './scheduled-sends.tsx'
 import { SnoozedEntry } from './snoozed-list.tsx'
 import { useAccountFolders } from './triage-context.ts'
@@ -56,6 +57,7 @@ export function MailSidebar({
       {header}
       <AccountSwitcher accounts={accounts} accountId={accountId} view={view} />
       <ViewsSection accounts={accounts} accountId={accountId} current={view} />
+      <OutboxButton />
       <ScheduledEntry />
       <SnoozedEntry />
       {shown !== undefined && (

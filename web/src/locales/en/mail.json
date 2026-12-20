@@ -1126,5 +1126,33 @@
     "dropped_other": "{{count}} actions done offline were not done: their messages changed elsewhere meanwhile.",
     "refused_one": "An action done offline was refused by the mail server.",
     "refused_other": "{{count}} actions done offline were refused by the mail server."
+  },
+  "outbox": {
+    "title": "Outbox",
+    "message": "Message in the Outbox",
+    "count_one": "{{count}} waiting to be sent",
+    "count_other": "{{count}} waiting to be sent",
+    "about": "Messages sent while Mailroom could not be reached. Each goes once it can, with your usual time to undo.",
+    "empty": "The Outbox is empty.",
+    "to": "To {{recipients}}, from {{account}}",
+    "waiting": "Waiting for a connection",
+    "sending": "Sending…",
+    "due": "Waiting to send",
+    "notSent": "Not sent: {{reason}} Edit it to send it again.",
+    "edit": "Edit",
+    "editLabel": "Edit “{{subject}}”",
+    "delete": "Delete",
+    "deleteLabel": "Delete “{{subject}}” from the Outbox",
+    "deleteAsk": "Delete this message for good?",
+    "deleteAskDraft": "Delete this message from the Outbox? An earlier version stays in Drafts.",
+    "keep": "Keep",
+    "deleted": "Deleted from the Outbox.",
+    "close": "Close",
+    "composerHint": "Mailroom can't be reached now: Send puts this message in the Outbox, and it goes once Mailroom can be reached.",
+    "kept": "In the Outbox: it is sent once Mailroom can be reached.",
+    "keepFailed": "Could not put the message in the Outbox, so nothing was sent. Try again.",
+    "refused": "“{{subject}}” in the Outbox was not sent: {{reason}} Open the Outbox to change it.",
+    "failed": "“{{subject}}” from the Outbox was not sent. {{reason}} It stayed in Drafts.",
+    "unknown": "Can't confirm that “{{subject}}” from the Outbox was sent. It stayed in Drafts: look in Sent before you send it again."
   }
 }

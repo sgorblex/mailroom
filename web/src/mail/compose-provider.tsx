@@ -15,7 +15,9 @@ import { composeKey, sourceFromParam, type ComposeSession, type ComposeSource } 
 import { MAIL_NS } from './i18n.ts'
 import { sentMessage } from './messages.ts'
 import { SCHEDULED_KEY } from './queries.ts'
+import { outboxEndMessage, useOutboxSender } from './outbox-sender.ts'
 import { followHeld } from './send-flow.ts'
+import { useToast } from './toast-context.ts'
 import { useTriage } from './triage-context.ts'
 
 /** In `shownOver`, which no message equals: the editor waits behind whatever the pane shows. */
@@ -42,9 +44,10 @@ export function ComposeProvider({
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const { loadFolders } = useTriage()
+  const toast = useToast()
   const [session, setSession] = useState<ComposeSession | null>(null)
   // Known once the editor has loaded: what the URL names it by, and whose draft it is.
-  const [named, setNamed] = useState<{ key: string; account: AccountId } | null>(null)
+  const [named, setNamed] = useState<{ key: string; account: AccountId; composeId: string } | null>(null)
   const [shownOver, setShownOver] = useState<string | undefined | typeof BEHIND>(BEHIND)
   const [revision, setRevision] = useState(0)
   const [notice, setNotice] = useState<SendNotice | null>(null)
@@ -133,7 +136,7 @@ export function ComposeProvider({
   const identified = useCallback(
     (composeId: string, account: AccountId) => {
       const before = latest.current.named
-      setNamed({ key: composeKey(composeId, account), account })
+      setNamed({ key: composeKey(composeId, account), account, composeId })
       // Its draft moved to another account: Drafts there counts it once the composer closes, here one less now.
       if (before !== null && before.account !== account) {
         // The URL still names it there for a moment: no other composer to open.
@@ -193,7 +196,8 @@ export function ComposeProvider({
   }, [])
 
   const undoMs = undoSeconds * 1_000
-  const holdSent = useCallback(
+  /** Follows a send held for an Undo, to `to`, to its end, its toast offering Undo meanwhile. */
+  const followHeldSend = useCallback(
     (send: ScheduledSend, composeId: string, to: MailAddress[]) => {
       const id = send.scheduled_id
       stopFollowing(id)
@@ -208,7 +212,6 @@ export function ComposeProvider({
         ...list.filter((notice) => notice.send.scheduled_id !== id),
         { send, composeId, to: whom, until: Date.now() + holdMs, holdMs, phase: 'undoable' },
       ])
-      close()
       const past = setTimeout(() => {
         changeHeld(id, (notice) => (notice.phase === 'undoable' ? { ...notice, phase: 'sending' } : notice))
       }, holdMs)
@@ -232,8 +235,36 @@ export function ComposeProvider({
         mailChanged()
       })
     },
-    [changeHeld, close, mailChanged, stopFollowing, t, undoMs],
+    [changeHeld, mailChanged, stopFollowing, t, undoMs],
   )
+
+  const holdSent = useCallback(
+    (send: ScheduledSend, composeId: string, to: MailAddress[]) => {
+      followHeldSend(send, composeId, to)
+      close()
+    },
+    [close, followHeldSend],
+  )
+
+  // The Outbox goes as this page reaches the server, but for the message open here.
+  const source = session?.source
+  useOutboxSender({
+    editing:
+      source === undefined
+        ? null
+        : (named?.composeId ?? (source.kind === 'outbox' || source.kind === 'recover' ? source.composeId : null)),
+    undoable: undoSeconds > 0,
+    held: followHeldSend,
+    sent: ({ filed, rejected, note_codes }) => {
+      setNotice({ filed, rejected, note_codes })
+      setAnnouncement({ text: sentMessage(t, { filed, rejected, note_codes }), urgent: false })
+      mailChanged()
+    },
+    ended: (end, entry) => {
+      toast.show({ message: outboxEndMessage(t, end, entry), tone: 'error' })
+      mailChanged()
+    },
+  })
 
   const heldNow = useRef(held)
   useEffect(() => {

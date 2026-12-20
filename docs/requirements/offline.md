@@ -161,12 +161,38 @@ replayed only while the app is open.
 
 ## Outbox
 
-**Maturity: Planned** — step 2.
+**Maturity: Current** — step 2.
 
 A message sent offline (from the composer or a `mailto:` link) waits in an *Outbox* on the device,
 editable and deletable there. Once the server answers it is sent as the composer sends online: a
 [held send](mail-client.md#send-later), with the same mark in the list and the account's Undo
 window.
+
+- **When**: with *Offline mail* on, Send in a composer while the page cannot reach Mailroom (the
+  *Offline* line shows) puts the message in the Outbox and closes the composer, which says so
+  beforehand. Not a draft built elsewhere and sent as it is, nor one a held send still holds:
+  those need the connection, as Send later does. With *Offline mail* off, Send says the connection
+  is needed.
+- **Kept**: in the device's records of *Offline mail*, with its attachments and inline images,
+  and wiped with them (*Wiped*): turning *Offline mail* off deletes what the Outbox holds. No save
+  of the composer follows it, so no draft is left beside the message sent.
+- **The list**: the sidebar's *Outbox* entry, shown while it holds anything, with how many
+  messages wait. Each is listed with its subject, recipients, account and state (waiting for a
+  connection, waiting to send, sending, or refused and why); *Edit* opens it in the composer,
+  *Delete* deletes it after asking; neither while it is being sent. A reload of an open composer of one finds it there again. Once a composer of one
+  saves to the server, its draft is the message: it leaves the Outbox for Drafts.
+- **Sent**: by an open page of the app, as soon as the server answers it, oldest first, one at a
+  time across the device's tabs; the one open in a composer waits. Each is saved as its draft
+  (the version on the server the composer had saved, if any, replaced), then sent as Send sends,
+  its toast offering Undo. Not reached (no network; `502` to `504`, `408` or `429`; signed out or
+  refused as `403`), it waits, and is tried again after 30 seconds or when the connection comes
+  back; so does a draft the server failed to save with an error of its own. Saved again elsewhere
+  meanwhile, it is saved over the version Drafts holds now; gone from Drafts (sent or deleted
+  there), it is not saved anew. A draft the server refuses to keep stays in the Outbox with the
+  reason, for the user to change; a send that failed, or whose delivery is not confirmed (an error
+  of the server's after a lost answer too), leaves the Outbox and the draft in Drafts, and a toast
+  says so. Nothing goes back in the Outbox once *Offline mail* was turned off, or the user deleted
+  the message while it was being sent.
 
 ## Search on the device
 
