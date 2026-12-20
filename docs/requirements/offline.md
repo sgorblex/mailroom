@@ -129,9 +129,10 @@ Read and unread, flag, move, archive, junk, trash, Handled, snooze, mute and tag
 at once on the kept mail and wait in a queue on the device, marked *Waiting to sync* on the row;
 the queue is replayed in order once the server answers, through the same routes as online (so the
 audit, the rule sets and the filter suggestions see them as the user's). An action on a message that
-changed elsewhere meanwhile (moved, deleted) is dropped with a notice, never forced. Actions that
-need the server at once (*Unsubscribe*, *Report spam*'s filter offer, moving to another account,
-*Every matching message*) are greyed out offline. A notification button pressed offline joins the
+changed elsewhere meanwhile (moved, deleted) is dropped, never forced, and one the server refused
+is not done: a notice on the open screen says how many of each. Actions that need the server at
+once (*Unsubscribe*, moving to another account, *Every matching message*) are greyed out offline,
+and a *Report spam* done offline offers no filter. A notification button pressed offline joins the
 same queue, which the worker then replays. Without background sync (WebKit), the queue is
 replayed only while the app is open.
 

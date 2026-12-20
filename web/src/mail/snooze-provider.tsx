@@ -6,6 +6,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { ApiRequestError } from '@/api/http.ts'
 import { snoozeMessage, wakeSnooze } from '@/api/mail.ts'
 import { useTimeZone } from '@/auth/auth-context.ts'
+import { queuedCount } from '@/lib/connection.ts'
 import { formatDateTime } from '@/lib/format.ts'
 
 import { MAIL_NS } from './i18n.ts'
@@ -61,14 +62,21 @@ export function SnoozeProvider({ children }: { children: ReactNode }): ReactElem
       pending.current.add(ref)
       const open = triage.openMessage()
       const listed = message.listed_folder ?? (open?.ref === ref ? open.listed_folder : undefined)
+      const queuedBefore = queuedCount()
       snoozeMessage(ref, until, listed)
         .then((snoozed) => {
           if (triage.openMessage()?.ref === ref) {
             triage.setOpen(null)
             void navigate({ to: '/mail', search: (previous) => ({ ...previous, message: undefined, thread: undefined }) })
           }
+          const when = t('snooze.snoozed', { when: formatDateTime(i18n.language, snoozed.until, timeZone) })
+          if (queuedCount() > queuedBefore) {
+            // Done offline: its Undo needs the snooze the server makes once it is sent.
+            toast.show({ message: `${when} ${t('offline.queued')}` })
+            return
+          }
           toast.show({
-            message: t('snooze.snoozed', { when: formatDateTime(i18n.language, snoozed.until, timeZone) }),
+            message: when,
             action: {
               label: t('undo.undo'),
               run: () => {

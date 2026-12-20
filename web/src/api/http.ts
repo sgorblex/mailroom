@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { BAD_GATEWAY, deviceOffline, requestAnswered, requestFailed, requestServedKept, requestServedOffline, serverReached } from '@/lib/connection.ts'
+import { BAD_GATEWAY, deviceOffline, requestAnswered, requestFailed, requestQueued, requestServedKept, requestServedOffline, serverReached } from '@/lib/connection.ts'
 import { KEPT_FIRST_HEADER, KEPT_HEADER, OFFLINE_HEADER } from '@/offline/policy.ts'
 import { QUEUED_HEADER, queuedChange } from '@/offline/queue.ts'
 
@@ -166,6 +166,7 @@ async function apiRequest<T>(
   }
   if (response.headers.get(QUEUED_HEADER) === '1') {
     // The service worker queued the change until the server answers: its word is not known.
+    requestQueued()
   } else if (response.headers.get(KEPT_HEADER) === '1') {
     // The service worker answered what this device kept while it asks the server: whether it can be
     // reached comes from the worker (`REACHED`), and the answer is read again once it is.

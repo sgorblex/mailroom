@@ -47,6 +47,19 @@ const ids = (group: MailAction['group'], each: ActionContext): string[] =>
   listedActions(group, each).map((action) => action.id)
 
 describe('the action registry', () => {
+  it('greys out offline every action but those queued on the device', () => {
+    const offline = context({ ...offered, offline: true }, { message: target, muting: { mute: vi.fn(), unmute: vi.fn(), mutedAs: () => undefined } as unknown as ActionContext['muting'], unsubscribing: vi.fn() })
+    const greyed = [...listedActions('triage', offline), ...listedActions('message', offline)]
+      .filter((action) => unavailableReason(action, offline) !== null)
+      .map((action) => action.id)
+    expect(greyed).toEqual(['moveToAccount', 'print', 'downloadSource', 'unsubscribe'])
+    expect(unavailableReason(mailAction('moveToAccount'), offline)).toBe('offline.needsConnection')
+    expect(shortcutAction('#', offline, { composing: false })?.id).toBe('trash')
+    expect(unavailableReason(mailAction('reply'), offline)).toBeNull()
+    // Every matching message goes through the server's bulk route, which the queue does not hold.
+    expect(unavailableReason(mailAction('trash'), context({ ...offered, offline: true, matching: 1200 }))).toBe('offline.needsConnection')
+  })
+
   it('greys out all but the flag changes, the move and the trash when every matching message is selected', () => {
     const matching = context({ ...offered, matching: 1200 })
     const greyed = listedActions('triage', matching)

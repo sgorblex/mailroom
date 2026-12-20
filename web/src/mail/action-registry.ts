@@ -89,6 +89,11 @@ export interface MailAction {
   destructive?: boolean
   /** It acts on every message the list or search matches when they are selected; the other triage actions are greyed out then. */
   matching?: boolean
+  /**
+   * It is done offline too, queued on the device until the server answers (`offline/queue.ts`):
+   * every other triage and message action needs the server at once, and is greyed out offline.
+   */
+  offline?: boolean
 }
 
 function answer(id: string, mode: PrefillMode, label: string, icon: LucideIcon, shortcut: string): MailAction {
@@ -159,6 +164,7 @@ export const MAIL_ACTIONS: readonly MailAction[] = [
   {
     id: 'mute',
     group: 'message',
+    offline: true,
     label: () => 'mute.mute',
     icon: () => BellOff,
     available: ({ message, muting }) => message !== null && muting !== undefined && muting.mutedAs(message.ref) === undefined,
@@ -183,6 +189,7 @@ export const MAIL_ACTIONS: readonly MailAction[] = [
   {
     id: 'snooze',
     group: 'message',
+    offline: true,
     label: () => 'snooze.snooze',
     icon: () => AlarmClock,
     available: ({ message, snoozing }) => message !== null && snoozing !== undefined,
@@ -219,6 +226,7 @@ export const MAIL_ACTIONS: readonly MailAction[] = [
   {
     id: 'archive',
     group: 'triage',
+    offline: true,
     label: () => 'triage.archive',
     icon: () => Archive,
     shortcut: 'e',
@@ -228,6 +236,7 @@ export const MAIL_ACTIONS: readonly MailAction[] = [
   {
     id: 'reportSpam',
     group: 'triage',
+    offline: true,
     label: () => 'triage.reportSpam',
     icon: () => ShieldAlert,
     shortcut: '!',
@@ -237,6 +246,7 @@ export const MAIL_ACTIONS: readonly MailAction[] = [
   {
     id: 'trash',
     group: 'triage',
+    offline: true,
     label: () => 'triage.trash',
     icon: () => Trash2,
     shortcut: '#',
@@ -248,6 +258,7 @@ export const MAIL_ACTIONS: readonly MailAction[] = [
   {
     id: 'move',
     group: 'triage',
+    offline: true,
     label: () => 'triage.move',
     icon: () => FolderInput,
     shortcut: 'v',
@@ -276,6 +287,7 @@ export const MAIL_ACTIONS: readonly MailAction[] = [
   {
     id: 'star',
     group: 'triage',
+    offline: true,
     label: ({ actions }) => (actions.star?.flagged === false ? 'triage.unstar' : 'triage.star'),
     icon: ({ actions }) => (actions.star?.flagged === false ? StarOff : Star),
     shortcut: 's',
@@ -288,6 +300,7 @@ export const MAIL_ACTIONS: readonly MailAction[] = [
     // Every matching message selected: star sets, this clears.
     id: 'unstar',
     group: 'triage',
+    offline: true,
     label: () => 'triage.unstar',
     icon: () => StarOff,
     available: ({ actions }) => actions.unstar !== null,
@@ -297,6 +310,7 @@ export const MAIL_ACTIONS: readonly MailAction[] = [
   {
     id: 'handled',
     group: 'triage',
+    offline: true,
     label: ({ actions }) => (actions.handled?.handled === false ? 'triage.unmarkHandled' : 'triage.markHandled'),
     icon: ({ actions }) => (actions.handled?.handled === false ? BookmarkCheck : BookmarkPlus),
     shortcut: 't',
@@ -310,6 +324,7 @@ export const MAIL_ACTIONS: readonly MailAction[] = [
     // Every matching message selected: Handled sets, this clears.
     id: 'unmarkHandled',
     group: 'triage',
+    offline: true,
     label: () => 'triage.unmarkHandled',
     icon: () => BookmarkCheck,
     available: ({ actions }) => actions.unmarkHandled !== null,
@@ -320,6 +335,7 @@ export const MAIL_ACTIONS: readonly MailAction[] = [
   {
     id: 'tag',
     group: 'triage',
+    offline: true,
     label: () => 'tags.tag',
     icon: () => Tag,
     shortcut: 'l',
@@ -330,6 +346,7 @@ export const MAIL_ACTIONS: readonly MailAction[] = [
   {
     id: 'markRead',
     group: 'triage',
+    offline: true,
     label: () => 'triage.markRead',
     icon: () => MailOpen,
     available: ({ actions }) => actions.read?.seen === true,
@@ -340,6 +357,7 @@ export const MAIL_ACTIONS: readonly MailAction[] = [
     // Listed when every target is read, or every matching message is selected; `u` marks unread whatever they are.
     id: 'markUnread',
     group: 'triage',
+    offline: true,
     label: () => 'triage.markUnread',
     icon: () => Mail,
     shortcut: 'u',
@@ -370,6 +388,10 @@ export function listedActions(group: MailAction['group'], context: ActionContext
 export function unavailableReason(action: MailAction, context: ActionContext): string | null {
   if (context.actions.matching !== null && action.group === 'triage' && action.matching !== true) {
     return 'matching.unavailable'
+  }
+  // Offline, the queue holds the actions on given messages, never on every matching one.
+  if (context.actions.offline && (action.group === 'triage' || action.group === 'message') && (action.offline !== true || context.actions.matching !== null)) {
+    return 'offline.needsConnection'
   }
   return action.unavailable?.(context) ?? null
 }

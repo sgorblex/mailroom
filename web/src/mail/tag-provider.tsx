@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { tagMessages, type Tag } from '@/api/tags.ts'
+import { queuedCount } from '@/lib/connection.ts'
 
 import { MAIL_NS } from './i18n.ts'
 import { mailCodeMessage, mailErrorMessage } from './messages.ts'
@@ -103,6 +104,7 @@ export function TagProvider({ children }: { children: ReactNode }): ReactElement
         }),
       )
       setChanged((previous) => new Map([...previous, ...shown]))
+      const queuedBefore = queuedCount()
       void send([{ refs, add: [...add], remove: [...remove] }], shown).then((failure) => {
         if (failure !== null) {
           // Rows no answer read back show again what they hold.
@@ -111,12 +113,14 @@ export function TagProvider({ children }: { children: ReactNode }): ReactElement
           return
         }
         const name = (id: number | undefined): string => tags.find((tag) => tag.id === id)?.name ?? ''
-        const message =
+        const done =
           add.length === 1 && remove.length === 0
             ? t('tags.tagged', { name: name(add[0]) })
             : remove.length === 1 && add.length === 0
               ? t('tags.untagged', { name: name(remove[0]) })
               : t('tags.changed')
+        // Done offline: it says it goes once Mailroom can be reached; its Undo is queued as it is.
+        const message = queuedCount() > queuedBefore ? `${done} ${t('offline.queued')}` : done
         if (!alone) {
           toast.show({ message })
           return

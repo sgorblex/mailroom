@@ -4,6 +4,7 @@ import { AccountsContext, useAccountHandled, useCannotKeepHandled } from '@/acco
 import { isHandledLabel } from '@/accounts/handled.ts'
 import type { AccountId } from '@/api/accounts.ts'
 import type { MailFolder, MoveRemoval } from '@/api/mail.ts'
+import { useConnection } from '@/lib/connection.ts'
 
 import { useTagging } from './tag-context.ts'
 import { isHandled, isSameFolder, loadedFolders, OpenMessageContext, roleFolder, useTriage, type Action, type Target } from './triage-context.ts'
@@ -44,6 +45,8 @@ export interface TriageActions {
   moveToAccount: (account: AccountId, folder: MailFolder, removal: MoveRemoval) => void
   /** Opens the picker of tags on the targets, inside the mail screen. */
   tag: (() => void) | null
+  /** Mailroom cannot be reached: only the actions queued on the device can run (`MailAction.offline`). */
+  offline: boolean
 }
 
 /** Nothing to act on. */
@@ -64,6 +67,7 @@ export const NO_TRIAGE_ACTIONS: TriageActions = {
   otherAccounts: null,
   moveToAccount: () => undefined,
   tag: null,
+  offline: false,
 }
 
 /** Where a message may be moved to in an account: a selectable folder other than Drafts and Sent. */
@@ -109,8 +113,9 @@ export function useTriageActions(of?: Target[]): TriageActions {
       return where === undefined || !isSameFolder(target.folder, where)
     })
 
+  const offline = useConnection() === 'offline'
   if (targets.length === 0) {
-    return NO_TRIAGE_ACTIONS
+    return offline ? { ...NO_TRIAGE_ACTIONS, offline } : NO_TRIAGE_ACTIONS
   }
 
   const canMoveTo = (role: 'archive' | 'junk'): boolean =>
@@ -157,5 +162,6 @@ export function useTriageActions(of?: Target[]): TriageActions {
         : () => {
             tagging.pick(targets)
           },
+    offline,
   }
 }
