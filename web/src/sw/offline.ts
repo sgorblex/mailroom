@@ -36,6 +36,9 @@ import {
   parseIndex,
   type KeptIndex,
 } from '@/offline/policy.ts'
+import { noEffect, overlaid, queuedChange } from '@/offline/queue.ts'
+
+import { answerChange, currentEffect, forgetQueue, sendQueue } from './queue.ts'
 
 
 /** The proxy's answer while the API is down, as the pages take it (`BAD_GATEWAY` of
@@ -156,7 +159,7 @@ export function forgetState(): Promise<void> {
     config = 'unknown'
     index = null
     stalled = false
-    return Promise.resolve()
+    return forgetQueue()
   })
 }
 
@@ -185,12 +188,8 @@ export async function answerRead(request: Request, later: (work: Promise<unknown
     }
   }
   const answer = fetch(request)
-  answer.then(
-    () => {
-      stalled = false
-    },
-    () => undefined,
-  )
+  // The server answering sends what waits in the queue of actions done offline.
+  later(answer.then((reached) => (reached.status === BAD_GATEWAY ? undefined : answered()), () => undefined))
   let response: Response | null
   try {
     response = await answerWithin(answer, READ_WAIT_MS, worthWaiting())
@@ -247,7 +246,33 @@ async function keptAnswer(request: Request, on: OfflineConfig, mark = OFFLINE_HE
   }
   const headers = new Headers(kept.headers)
   headers.set(mark, '1')
-  return new Response(kept.body, { status: kept.status, statusText: kept.statusText, headers })
+  // The queue may have rewritten the body: its length is the new body's own.
+  headers.delete('Content-Length')
+  return new Response(await withQueue(kept), { status: kept.status, statusText: kept.statusText, headers })
+}
+
+/** A kept answer's body with the actions done offline laid over it (`overlaid`): what they moved
+ * away is gone, what they flagged is flagged. */
+async function withQueue(kept: Response): Promise<BodyInit | null> {
+  if (kept.headers.get('Content-Type')?.startsWith('application/json') !== true) {
+    return kept.body
+  }
+  const effect = await currentEffect()
+  if (noEffect(effect)) {
+    return kept.body
+  }
+  const text = await kept.text()
+  try {
+    return JSON.stringify(overlaid(JSON.parse(text), effect))
+  } catch {
+    return text
+  }
+}
+
+/** The server answered: reads wait on the network again, and the actions done offline are sent. */
+function answered(): Promise<void> {
+  stalled = false
+  return sendQueue()
 }
 
 function notKept(): Response {
@@ -281,13 +306,13 @@ async function askBehind(request: Request): Promise<void> {
   })
   const response = await answer
   const ok = response !== null && response.status !== BAD_GATEWAY
-  if (ok) {
-    stalled = false
-  }
   await timedOut
   await tellPages({ type: REACHED, ok })
   if (response !== null && keepable(response)) {
     await keep(request.url, response)
+  }
+  if (ok) {
+    await answered()
   }
 }
 
@@ -384,4 +409,17 @@ async function wipe(): Promise<void> {
   await Promise.all([caches.delete(OFFLINE_CACHE), caches.delete(OFFLINE_META)])
   config = null
   index = emptyIndex()
+  await forgetQueue()
+}
+
+/** Whether the worker takes a change of `request` on: one the queue holds offline
+ * (`offline/queue.ts`), of the app's, unless *Offline mail* is known off. */
+export function takesChange(request: Request, origin: string): boolean {
+  const url = new URL(request.url)
+  return url.origin === origin && config !== null && request.method === 'POST' && queuedChange(url.pathname) !== null
+}
+
+/** Answers a change `takesChange` took: queued offline while *Offline mail* is on, else sent. */
+export async function answerChangeRequest(request: Request, later: (work: Promise<unknown>) => void): Promise<Response> {
+  return (await currentConfig()) === null ? fetch(request) : answerChange(request, later)
 }

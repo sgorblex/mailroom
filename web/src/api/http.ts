@@ -2,6 +2,7 @@ import { z } from 'zod'
 
 import { BAD_GATEWAY, deviceOffline, requestAnswered, requestFailed, requestServedKept, requestServedOffline, serverReached } from '@/lib/connection.ts'
 import { KEPT_FIRST_HEADER, KEPT_HEADER, OFFLINE_HEADER } from '@/offline/policy.ts'
+import { QUEUED_HEADER, queuedChange } from '@/offline/queue.ts'
 
 import { getApiBaseUrl } from './api-base-url.ts'
 import { ApiResponseValidationError, parseResponseBody } from './validate.ts'
@@ -118,12 +119,20 @@ export const NEEDS_CONNECTION = 'needs_connection'
 
 const NEEDS_CONNECTION_TEXT = 'This needs a connection.'
 
+/** Whether a service worker controls this page: what it answers is the app's own. */
+function workerControls(): boolean {
+  return typeof navigator !== 'undefined' && 'serviceWorker' in navigator && navigator.serviceWorker.controller !== null
+}
+
+function needsConnection(): ApiRequestError {
+  return new ApiRequestError(0, { detail: { code: NEEDS_CONNECTION, message: NEEDS_CONNECTION_TEXT } }, NEEDS_CONNECTION_TEXT)
+}
+
 /** A read's headers, asking the service worker for what this device kept first while the server
  * has not answered this page yet: the app opens on it without waiting on the network. Only where a
  * worker controls the page, so that no other server sees the header. */
 function keptFirst(reading: boolean, headers: HeadersInit | undefined): HeadersInit | undefined {
-  const controlled = typeof navigator !== 'undefined' && 'serviceWorker' in navigator && navigator.serviceWorker.controller !== null
-  if (!reading || serverReached() || !controlled) {
+  if (!reading || serverReached() || !workerControls()) {
     return headers
   }
   const asked = new Headers(headers)
@@ -137,19 +146,27 @@ async function apiRequest<T>(
   schema: z.ZodType<T> | undefined,
 ): Promise<T> {
   const reading = (init.method ?? 'GET') === 'GET'
-  if (!reading && deviceOffline()) {
-    // Nothing that changes mail goes out where the device has no connection: said at once, rather
-    // than failing on the way.
-    throw new ApiRequestError(0, { detail: { code: NEEDS_CONNECTION, message: NEEDS_CONNECTION_TEXT } }, NEEDS_CONNECTION_TEXT)
+  // Where the device has no connection, a change goes only to the service worker's queue of
+  // actions done offline (`offline/queue.ts`), which takes the organize, tag, snooze and mute routes
+  // while Offline mail is on; any other is refused at once, rather than failing on the way.
+  const queueable = !reading && workerControls() && queuedChange(path) !== null
+  if (!reading && deviceOffline() && !queueable) {
+    throw needsConnection()
   }
   let response: Response
   try {
     response = await fetch(`${getApiBaseUrl()}${path}`, { ...init, headers: keptFirst(reading, init.headers), credentials: 'include' })
   } catch (error) {
     requestFailed(error)
+    if (!reading && deviceOffline()) {
+      // The worker did not queue it (Offline mail is off): it never went.
+      throw needsConnection()
+    }
     throw error
   }
-  if (response.headers.get(KEPT_HEADER) === '1') {
+  if (response.headers.get(QUEUED_HEADER) === '1') {
+    // The service worker queued the change until the server answers: its word is not known.
+  } else if (response.headers.get(KEPT_HEADER) === '1') {
     // The service worker answered what this device kept while it asks the server: whether it can be
     // reached comes from the worker (`REACHED`), and the answer is read again once it is.
     requestServedKept()
