@@ -2992,7 +2992,8 @@ on the device when the network fails ([`offline.md`](offline.md)).
   longer there (404, `not_found`, `stale_reference`), the account's login needs fixing
   (`auth_failed`, `password_missing`), no Archive or Trash folder, or a server that cannot keep the
   Handled mark (`unsupported`), Mailroom could not be reached, or the server's error; a click on
-  it opens the message.
+  it opens the message. While *Offline mail* is on, one pressed offline waits in the device's queue
+  instead ([`offline.md`](offline.md) — *Offline actions*).
 - **Closing**: a `clear` push closes the notifications of its tags, then, as every push must show
   something, shows a silent one and closes it at once when no other notification of the app's
   stays shown and, but on WebKit, no window of the app's is visible. A page's own move, archive,

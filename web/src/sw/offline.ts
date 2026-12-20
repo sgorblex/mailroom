@@ -419,6 +419,11 @@ export function takesChange(request: Request, origin: string): boolean {
   return url.origin === origin && config !== null && request.method === 'POST' && queuedChange(url.pathname) !== null
 }
 
+/** Whether *Offline mail* is on on this device. */
+export async function offlineOn(): Promise<boolean> {
+  return (await currentConfig()) !== null
+}
+
 /** Answers a change `takesChange` took: queued offline while *Offline mail* is on, else sent. */
 export async function answerChangeRequest(request: Request, later: (work: Promise<unknown>) => void): Promise<Response> {
   return (await currentConfig()) === null ? fetch(request) : answerChange(request, later)
