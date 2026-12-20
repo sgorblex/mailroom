@@ -1,5 +1,3 @@
-import type { Account } from '@/api/accounts.ts'
-
 /**
  * The search syntax: one line such as `from:ada is:unread "board meeting"` as a search's criteria,
  * folder and account (`docs/requirements/mail-client.md`, *Search syntax*). The backend parses the
@@ -713,10 +711,18 @@ export function takesScope(line: string, start: number, end: number): boolean {
   return open === 0 && last !== 'OR' && next !== 'OR'
 }
 
+/** What `account:` reads of an account: an account as the API lists it will do. Its own type, so
+ * that the service worker, which searches offline with this grammar, takes in nothing of the API's. */
+export interface NamedAccount {
+  id: number
+  name?: string | null
+  login: string
+}
+
 export type AccountChoice = { ok: true; account: string } | { ok: false; code: 'unknown_account' | 'ambiguous_account' }
 
 /** The account `account:` names, as the backend's `account_by_name` finds it: `*`, an id, else the one account whose name, else login, it is, ignoring case. */
-export function namedAccount(accounts: Account[], written: string): AccountChoice {
+export function namedAccount(accounts: NamedAccount[], written: string): AccountChoice {
   if (written === '*') {
     return { ok: true, account: '*' }
   }
@@ -738,7 +744,7 @@ export function namedAccount(accounts: Account[], written: string): AccountChoic
 }
 
 /** How `account:` names an account: by its name, else its login, when that finds it alone; else by its id. */
-export function accountTerm(accounts: Account[], id: string): string {
+export function accountTerm(accounts: NamedAccount[], id: string): string {
   if (id === '*') {
     return id
   }

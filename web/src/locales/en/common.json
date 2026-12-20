@@ -1086,7 +1086,8 @@
     "notAsBuilt": "This draft is not as it was imported, so it can't be saved as built. Replace imports its message again.",
     "unknownTag": "None of your tags has that name: search tag: with one of them.",
     "notKept": "Not kept on this device: it needs the connection.",
-    "needsConnection": "This needs a connection: Mailroom cannot be reached now."
+    "needsConnection": "This needs a connection: Mailroom cannot be reached now.",
+    "searchNeedsConnection": "This search needs a connection: offline, the mail kept on this device can be searched by sender, recipients, subject, text, tags, flags and dates, in its folders and views."
   },
   "toolGroups": {
     "legend": "Tools it may use",

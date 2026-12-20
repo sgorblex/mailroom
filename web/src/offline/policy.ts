@@ -18,6 +18,12 @@ export const KEPT_HEADER = 'X-Mailroom-Kept'
 /** The code of the refusal the worker answers a read nothing kept answers with. */
 export const NOT_KEPT = 'not_kept'
 
+/** Where the app searches (`POST`): offline, the worker searches the kept mail (`device-search.ts`). */
+export const SEARCH_PATH = '/api/v1/mail/search'
+
+/** The code of the worker's refusal of a search the kept mail cannot answer: it needs the server. */
+export const SEARCH_OFFLINE_CODE = 'search_needs_connection'
+
 /** Where the worker's index of what it kept is, in `OFFLINE_META`. */
 export const INDEX_PATH = '/offline/index'
 

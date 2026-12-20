@@ -2,7 +2,7 @@ import type { TFunction } from 'i18next'
 
 import { MAIL_CODES, accountErrorMessage, mailboxMessage, type ShownOn } from '@/accounts/messages.ts'
 import { ApiRequestError, NEEDS_CONNECTION } from '@/api/http.ts'
-import { NOT_KEPT } from '@/offline/policy.ts'
+import { NOT_KEPT, SEARCH_OFFLINE_CODE } from '@/offline/policy.ts'
 import type { MailAddress, MailFolder } from '@/api/mail.ts'
 
 import type { HeldEnd } from './send-flow.ts'
@@ -46,6 +46,9 @@ export function mailErrorMessage(t: TFunction, failure: unknown, fallback: strin
     }
     if (code === NEEDS_CONNECTION) {
       return t('mailErrors.needsConnection')
+    }
+    if (code === SEARCH_OFFLINE_CODE) {
+      return t('mailErrors.searchNeedsConnection')
     }
     if (code === 'quick_view_changed') {
       return t('quickViews.errors.changed')

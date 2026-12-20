@@ -1086,7 +1086,8 @@
     "notAsBuilt": "Questa bozza non è più com'era stata importata, quindi non si può salvare così com'è. Sostituisci ne importa di nuovo il messaggio.",
     "unknownTag": "Nessuna delle tue etichette ha quel nome: cerca tag: con una di esse.",
     "notKept": "Non conservato su questo dispositivo: serve la connessione.",
-    "needsConnection": "Serve la connessione: Mailroom ora non è raggiungibile."
+    "needsConnection": "Serve la connessione: Mailroom ora non è raggiungibile.",
+    "searchNeedsConnection": "Per questa ricerca serve la connessione: offline, la posta conservata su questo dispositivo si può cercare per mittente, destinatari, oggetto, testo, etichette, stato (da leggere, speciali, gestiti) e date, nelle sue cartelle e viste."
   },
   "toolGroups": {
     "legend": "Strumenti che potrà usare",

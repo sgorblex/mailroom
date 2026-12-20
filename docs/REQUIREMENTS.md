@@ -286,7 +286,8 @@ the index and live updates; tier 3 items arrive one at a time.
 - The installed app opens without a connection: the service worker keeps the app's files.
 - *Offline mail*, per device: 30 days of INBOX and chosen folders kept on the device, read when the
   network fails, wiped on sign-out.
-- Planned: actions queued offline, an Outbox, search on the device.
+- Actions done offline queued on the device and sent once Mailroom answers; mail sent offline
+  kept in an Outbox until then; the kept mail searched on the device.
 
 ## Filters UI
 
