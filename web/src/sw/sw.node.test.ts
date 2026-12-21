@@ -1,5 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { CONFIG_CHANGED, OFFLINE_META, writeConfig } from '@/offline/config.ts'
+import { QUEUE_PATH } from '@/offline/queue.ts'
+import { dropFakeCaches, fakeCaches } from '@/test/fake-caches.ts'
+
 /**
  * The service worker's handlers (`sw.ts`) under a fake `self`: a click on a notification's
  * button, on the notification itself, and a push. `sw.ts` is typed under the WebWorker lib alone
@@ -102,6 +106,26 @@ describe("a click on a notification's button", () => {
       tag: 'mailroom:3:INBOX:7:42',
       data: { url },
     })
+  })
+
+  it('queues one pressed offline while Offline mail is on, and shows no failure', async () => {
+    fakeCaches()
+    await writeConfig({ user: 'ada', folders: {}, since: Date.now(), seenAt: Date.now(), syncedAt: null })
+    await dispatch('message', { data: { type: CONFIG_CHANGED } })
+    const real = globalThis.fetch
+    const network = vi.fn(() => Promise.reject(new TypeError('Failed to fetch')))
+    vi.stubGlobal('fetch', network)
+    try {
+      await click('archive')
+      expect(network).toHaveBeenCalledOnce()
+      expect(showNotification).not.toHaveBeenCalled()
+      const queued = await (await caches.open(OFFLINE_META)).match(QUEUE_PATH)
+      expect(await queued?.json()).toMatchObject([{ route: 'archive', refs: ['3:INBOX:7:42'], body: { source_folder: 'INBOX' } }])
+    } finally {
+      vi.stubGlobal('fetch', real)
+      dropFakeCaches()
+      await dispatch('message', { data: { type: CONFIG_CHANGED } })
+    }
   })
 
   it('shows a network failure, in Italian for an Italian browser', async () => {

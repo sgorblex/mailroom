@@ -155,6 +155,9 @@ replayed only while the app is open.
   open pages are told how many went, and read their screens again, and which the server refused.
   An action the server did, whose answer was lost, is sent again: a move then comes back refused
   as gone, though it was done. Nothing is written back once the kept mail was wiped.
+- **Notification buttons**: while *Offline mail* is on, a button pressed offline, or while actions
+  wait, joins the queue as the pages' actions do, and no failure shows for it. What the server
+  refuses of it on replay is told to the open pages alone: with none open, it goes unsaid.
 
 ## Outbox
 

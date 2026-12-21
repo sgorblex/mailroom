@@ -37,7 +37,7 @@ import {
   type Place,
   type PushStrings,
 } from './notifications.ts'
-import { answerChangeRequest, answerRead, forgetState, keepOnly, takesChange, takesRead } from './offline.ts'
+import { answerChangeRequest, answerRead, forgetState, keepOnly, offlineOn, takesChange, takesRead } from './offline.ts'
 import { SEND_QUEUE_TAG, sendQueue } from './queue.ts'
 import { CHOICES_CACHE, CHOICES_PATH, choicesFor, DEVICES_PATH, renewalBody } from './renewal.ts'
 import { APP_PAGE, isTakeOver, REPLACED, replacedShells, shellAnswer, shellCache, type Replaced, type Shell } from './shell.ts'
@@ -240,9 +240,20 @@ async function clear(tags: readonly string[]): Promise<void> {
 }
 
 /** Does a button's `action` to `message` with the session's cookie, as the pages would; its
- * notification is closed already, and a failure shows one saying why, opening `url` on a click. */
+ * notification is closed already, and a failure shows one saying why, opening `url` on a click.
+ * While *Offline mail* is on, one pressed offline (or while others wait) joins the queue of actions
+ * done offline, as the pages' do. */
 async function act(action: MailAction, message: ActedMessage, tag: string, url: string): Promise<void> {
-  const reason = await runAction(action, message, (path, init) => self.fetch(path, init))
+  const later: Promise<unknown>[] = []
+  const queues = await offlineOn()
+  const reason = await runAction(action, message, (path, init) =>
+    queues
+      ? answerChangeRequest(new Request(new URL(path, self.location.origin), init), (work) => {
+          later.push(work)
+        })
+      : self.fetch(path, init),
+  )
+  await Promise.all(later)
   if (reason === null) {
     return
   }
