@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { OFFLINE_CACHE, REACHED, readConfig, UNSEEN_MS, writeConfig } from '@/offline/config.ts'
-import { INDEX_PATH, KEPT_FIRST_HEADER, KEPT_HEADER, OFFLINE_HEADER } from '@/offline/policy.ts'
+import { INDEX_PATH, KEPT_FIRST_HEADER, KEPT_HEADER, OFFLINE_HEADER, SEARCH_OFFLINE_CODE } from '@/offline/policy.ts'
 import { dropFakeCaches, fakeCaches, type FakeCacheStorage } from '@/test/fake-caches.ts'
 
-import { answerRead, answerWithin, forgetState, keep, READ_WAIT_MS, takesRead } from './offline.ts'
+import { answerRead, answerSearch, answerWithin, forgetState, keep, READ_WAIT_MS, takesRead, takesSearch } from './offline.ts'
 
 const ORIGIN = 'https://mailroom.example'
 const VIEWS = `${ORIGIN}/api/v1/mail/views`
@@ -263,6 +263,71 @@ describe('a read asked for what was kept first', () => {
     await Promise.all(behind)
     expect(answer.headers.get(KEPT_HEADER)).toBeNull()
     expect(await answer.json()).toEqual([{ id: 9 }])
+  })
+})
+
+describe('a search', () => {
+  const SEARCH = `${ORIGIN}/api/v1/mail/search`
+  const row = (ref: string, subject: string) => ({
+    ref,
+    account_id: 3,
+    folder: 'INBOX',
+    date: '2026-12-10T09:00:00Z',
+    from: { name: 'Ada', address: 'ada@example.org' },
+    subject,
+    flags: { seen: true, flagged: false, answered: false, forwarded: false, draft: false, handled: false },
+    has_attachments: false,
+    preview: '',
+    size: 1,
+    tags: [],
+  })
+  const search = async (body: object): Promise<Response> => {
+    const later: Promise<unknown>[] = []
+    const answer = await answerSearch(new Request(SEARCH, { method: 'POST', body: JSON.stringify(body) }), (work) => later.push(work))
+    await Promise.all(later)
+    return answer
+  }
+
+  beforeEach(async () => {
+    await turnOn()
+    network.mockResolvedValueOnce(json({ messages: [row('r1', 'Lunch'), row('r2', 'Invoice')], next_cursor: null, failures: [] }))
+    await read(LIST)
+    network.mockResolvedValueOnce(json({ ...row('r2', 'Invoice'), to: [{ name: 'Bob', address: 'bob@example.org' }], cc: [], text: { content: 'Payment due on Friday' } }))
+    await read(`${ORIGIN}/api/v1/mail/messages/r2`)
+  })
+
+  it('is taken on while Offline mail is on, and answered by the server while it answers', async () => {
+    expect(takesSearch(new Request(SEARCH, { method: 'POST' }), ORIGIN)).toBe(true)
+    expect(takesSearch(new Request(SEARCH), ORIGIN)).toBe(false)
+    network.mockResolvedValueOnce(json({ messages: [], next_cursor: null, failures: [] }))
+    const answer = await search({ account: '*', folder: '*', text: 'payment' })
+    expect(answer.headers.get(OFFLINE_HEADER)).toBeNull()
+    expect(await answer.json()).toEqual({ messages: [], next_cursor: null, failures: [] })
+  })
+
+  it('searches the kept mail, bodies included, when the server is not reached', async () => {
+    network.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    const answer = await search({ account: '*', folder: '*', text: 'payment' })
+    expect(answer.headers.get(OFFLINE_HEADER)).toBe('1')
+    const page = (await answer.json()) as { messages: { ref: string }[] }
+    expect(page.messages.map((item) => item.ref)).toEqual(['r2'])
+  })
+
+  it('refuses offline what only the server can answer', async () => {
+    network.mockResolvedValueOnce(new Response('Bad gateway', { status: 502 }))
+    const answer = await search({ account: 3, folder: 'INBOX', gmail_query: 'has:drive' })
+    expect(answer.status).toBe(503)
+    expect(await answer.json()).toMatchObject({ detail: { code: SEARCH_OFFLINE_CODE } })
+  })
+
+  it('answers the next page of a search the device answered from the device, without asking the server', async () => {
+    network.mockClear()
+    const answer = await search({ account: '*', folder: '*', limit: 1, cursor: 'device:1' })
+    expect(network).not.toHaveBeenCalled()
+    expect(answer.headers.get(OFFLINE_HEADER)).toBe('1')
+    const page = (await answer.json()) as { messages: { ref: string }[]; next_cursor: string | null }
+    expect(page.messages).toHaveLength(1)
+    expect(page.next_cursor).toBeNull()
   })
 })
 

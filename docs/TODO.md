@@ -581,9 +581,9 @@ Outbox and search.
 - [x] **Opens offline** — the app shell cached by the service worker.
 - [x] **Offline reading** — opt-in per device, wiped on sign-out: 30 days of INBOX and chosen
       folders, no large attachments.
-- [ ] **Offline actions** — queued and sent when back online; tags and notification buttons too.
-- [ ] **Outbox** — mail sent offline waits on the device, then goes as a held send.
-- [ ] **Search on the device** — over the offline mail (*Body search on the device* in
+- [x] **Offline actions** — queued and sent when back online; tags and notification buttons too.
+- [x] **Outbox** — mail sent offline waits on the device, then goes as a held send.
+- [x] **Search on the device** — over the offline mail (*Body search on the device* in
       [`IDEAS.md`](IDEAS.md)).
 - [ ] **App feel** — to list after a first look on the owner's phones.
 - [ ] **Default email app on Android** — a Trusted Web Activity wrapper with a `mailto:` intent

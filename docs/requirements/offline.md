@@ -5,9 +5,9 @@ device, and catches up once the connection is back. It stays the installed web a
 native wrapper comes in only where a PWA cannot do something (the Android default mail app,
 TODO's *Default email app on Android*).
 
-**Maturity: Current** — built in two steps. Step 1, *Opens offline* and *Offline reading*, is
-in; step 2, *Offline actions*, the *Outbox* and *Search on the
-device*, is **Planned**. Agreed with the owner on 2026-12-15.
+**Maturity: Current** — built in two steps, agreed with the owner on 2026-12-15: step 1, *Opens
+offline* and *Offline reading*, then step 2, *Offline actions*, the *Outbox* and *Search on the
+device*.
 
 ## Opens offline
 
@@ -196,9 +196,32 @@ window.
 
 ## Search on the device
 
-**Maturity: Planned** — step 2.
+**Maturity: Current** — step 2.
 
 Offline, the search box searches the kept mail on the device, bodies included (the server never
 indexes bodies); online it searches as before. The syntax's fields that the kept mail carries
 (`from:`, `to:`, `subject:`, `tag:`, the flags, dates) are honoured; others are said not to work
 offline.
+
+- **When**: the service worker takes every search of the app's while *Offline mail* is on, as it
+  takes reads: the server's answer when it comes within 20 seconds (a slow search does not make
+  the reads after it stop waiting on the network); else, offline or with the API down, the kept
+  mail's, marked as answered offline. The next page of a search the device answered is the
+  device's too; the next page of one the server answered needs the connection. Where the device
+  says it has no connection, the page still asks the worker.
+- **What it reads**: every row of the lists kept, each with its kept read's recipients (To, Cc)
+  and text, and the kept tags, views, quick views and folders; the actions done offline laid over
+  the answer, as over a kept list.
+- **How it matches**: as the server does, ignoring case: `from:` and `to:` within names and
+  addresses, `subject:` within the subject, text within the subject, the sender, the recipients
+  and the body; `after:` and `before:` by the day the message is dated, as its sender wrote it
+  (the server's day can differ by one near midnight); the flags as the row
+  holds them; `tag:` by the tag's name; the groups (`OR`, `-`, parentheses). Within the account and
+  folder searched (INBOX unless named, `*` for all), their subfolders when asked, a view's folders
+  (its own line is for its list, not for a search of it), a quick view's line (as kept, else as
+  the page read it); newest first (or oldest, when asked), paged, each message alone in a page
+  grouped by conversation.
+- **Refused**: a Gmail search, a view or quick view the device did not keep, a built-in view whose
+  folders it does not know (but All inboxes), a line that does not read or names a scope in a
+  quick view's line, the next page of a search the server answered: refused before any mail is
+  read, the search says it needs a connection, and what offline searches.

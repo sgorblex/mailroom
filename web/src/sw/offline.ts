@@ -34,11 +34,15 @@ import {
   otherListings,
   overLimit,
   parseIndex,
+  SEARCH_OFFLINE_CODE,
+  SEARCH_PATH,
   type KeptIndex,
 } from '@/offline/policy.ts'
+import { deviceCursor } from '@/offline/device-search.ts'
 import { noEffect, overlaid, queuedChange } from '@/offline/queue.ts'
 
 import { answerChange, currentEffect, forgetQueue, sendQueue } from './queue.ts'
+import { searchKept } from './search.ts'
 
 
 /** The proxy's answer while the API is down, as the pages take it (`BAD_GATEWAY` of
@@ -48,6 +52,10 @@ const BAD_GATEWAY = 502
 /** How long a kept read waits on the network before the kept answer comes instead: the network's
  * answer, when it comes, is kept still for the next read. */
 export const READ_WAIT_MS = 5000
+
+/** How long a search waits on the network before the kept mail answers it: searching the
+ * server's way takes longer than a read, and the device's answer is the lesser one. */
+export const SEARCH_WAIT_MS = 20_000
 
 /**
  * `answer` when it comes within `ms`, else null (the caller answers what it kept): at once where
@@ -427,4 +435,63 @@ export async function offlineOn(): Promise<boolean> {
 /** Answers a change `takesChange` took: queued offline while *Offline mail* is on, else sent. */
 export async function answerChangeRequest(request: Request, later: (work: Promise<unknown>) => void): Promise<Response> {
   return (await currentConfig()) === null ? fetch(request) : answerChange(request, later)
+}
+
+/** Whether the worker takes a search of `request` on, to answer it from the kept mail offline,
+ * unless *Offline mail* is known off. */
+export function takesSearch(request: Request, origin: string): boolean {
+  const url = new URL(request.url)
+  return url.origin === origin && config !== null && request.method === 'POST' && url.pathname === SEARCH_PATH
+}
+
+/** Answers a search `takesSearch` took: the server's answer, else, offline, the kept mail's
+ * (`offline/device-search.ts`), with the actions done offline laid over it. */
+export async function answerSearch(request: Request, later: (work: Promise<unknown>) => void): Promise<Response> {
+  const on = await currentConfig()
+  if (on === null) {
+    return fetch(request)
+  }
+  const asked = await request.clone().text()
+  // The next page of one the device answered: only the device has it.
+  if (deviceCursor(parsedOrNull(asked))) {
+    return searchOnDevice(asked, on, new URL(request.url).origin)
+  }
+  const answer = fetch(request)
+  later(answer.then((reached) => (reached.status === BAD_GATEWAY ? undefined : answered()), () => undefined))
+  try {
+    // A slow search is not a sign that the network is gone: the reads go on waiting on it.
+    const response = await answerWithin(answer, SEARCH_WAIT_MS, worthWaiting())
+    if (response !== null && response.status !== BAD_GATEWAY) {
+      return response
+    }
+  } catch (error) {
+    if (request.signal.aborted) {
+      throw error
+    }
+  }
+  return searchOnDevice(asked, on, new URL(request.url).origin)
+}
+
+function parsedOrNull(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown
+  } catch {
+    return null
+  }
+}
+
+async function searchOnDevice(asked: string, on: OfflineConfig, origin: string): Promise<Response> {
+  if (unseenTooLong(on, Date.now())) {
+    await serially(wipe)
+    await tellPages()
+    return notKept()
+  }
+  const page = await searchKept(asked, await currentIndex(), origin)
+  const headers = { 'Content-Type': 'application/json', [OFFLINE_HEADER]: '1' }
+  if (page === null) {
+    const detail = { code: SEARCH_OFFLINE_CODE, message: 'This search needs a connection.' }
+    return new Response(JSON.stringify({ detail }), { status: 503, headers })
+  }
+  const effect = await currentEffect()
+  return new Response(JSON.stringify(noEffect(effect) ? page : overlaid(page, effect)), { status: 200, headers })
 }

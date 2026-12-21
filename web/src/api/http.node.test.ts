@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 
 import { current, resetConnection, serverReached } from '@/lib/connection.ts'
-import { KEPT_FIRST_HEADER, KEPT_HEADER } from '@/offline/policy.ts'
+import { KEPT_FIRST_HEADER, KEPT_HEADER, OFFLINE_HEADER } from '@/offline/policy.ts'
 import { QUEUED_HEADER } from '@/offline/queue.ts'
 
 import {
@@ -196,6 +196,15 @@ describe('a change offline', () => {
     expect(serverReached()).toBe(false)
     const error: unknown = await apiPostJson('/api/v1/mail/sends', {}).catch((e: unknown) => e)
     expect((error as ApiRequestError).code).toBe(NEEDS_CONNECTION)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('goes to the worker as a search, which searches the mail kept on the device', async () => {
+    vi.stubGlobal('navigator', { onLine: false, serviceWorker: { controller: {} } })
+    resetConnection(false)
+    const fetchMock = vi.fn(() => Promise.resolve(new Response('{"messages":[]}', { status: 200, headers: { [OFFLINE_HEADER]: '1' } })))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(apiPostJson('/api/v1/mail/search', { text: 'x' })).resolves.toEqual({ messages: [] })
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 

@@ -6,7 +6,8 @@
  * a subscription its push service renewed (`renewal.ts`), and keeps the app's own files so that it
  * opens offline (`shell.ts`): a navigation asks the network first, a kept file is answered from the
  * cache; with *Offline mail* on, the app's reads are kept and answered offline (`offline.ts`), and
- * the mail actions done offline wait in a queue sent once back online (`queue.ts`). No
+ * the mail actions done offline wait in a queue sent once back online (`queue.ts`), and a search
+ * offline searches the kept mail (`search.ts`). No
  * other request passes through it.
  *
  * Its texts are the locales' `push.json`, in the browser's language as the pages pick it
@@ -37,7 +38,7 @@ import {
   type Place,
   type PushStrings,
 } from './notifications.ts'
-import { answerChangeRequest, answerRead, forgetState, keepOnly, offlineOn, takesChange, takesRead } from './offline.ts'
+import { answerChangeRequest, answerRead, answerSearch, forgetState, keepOnly, offlineOn, takesChange, takesRead, takesSearch } from './offline.ts'
 import { SEND_QUEUE_TAG, sendQueue } from './queue.ts'
 import { CHOICES_CACHE, CHOICES_PATH, choicesFor, DEVICES_PATH, renewalBody } from './renewal.ts'
 import { APP_PAGE, isTakeOver, REPLACED, replacedShells, shellAnswer, shellCache, type Replaced, type Shell } from './shell.ts'
@@ -117,6 +118,8 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') {
     if (takesChange(request, self.location.origin)) {
       event.respondWith(answerChangeRequest(request, (work) => { event.waitUntil(work); }))
+    } else if (takesSearch(request, self.location.origin)) {
+      event.respondWith(answerSearch(request, (work) => { event.waitUntil(work); }))
     }
     return
   }

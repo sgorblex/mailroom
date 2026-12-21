@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 import { BAD_GATEWAY, deviceOffline, requestAnswered, requestFailed, requestQueued, requestServedKept, requestServedOffline, serverReached } from '@/lib/connection.ts'
-import { KEPT_FIRST_HEADER, KEPT_HEADER, OFFLINE_HEADER } from '@/offline/policy.ts'
+import { KEPT_FIRST_HEADER, KEPT_HEADER, OFFLINE_HEADER, SEARCH_PATH } from '@/offline/policy.ts'
 import { QUEUED_HEADER, queuedChange } from '@/offline/queue.ts'
 
 import { getApiBaseUrl } from './api-base-url.ts'
@@ -149,7 +149,8 @@ async function apiRequest<T>(
   // Where the device has no connection, a change goes only to the service worker's queue of
   // actions done offline (`offline/queue.ts`), which takes the organize, tag, snooze and mute routes
   // while Offline mail is on; any other is refused at once, rather than failing on the way.
-  const queueable = !reading && workerControls() && queuedChange(path) !== null
+  // A search goes to the worker too, which searches the mail kept on this device (`offline/device-search.ts`).
+  const queueable = !reading && workerControls() && (queuedChange(path) !== null || path === SEARCH_PATH)
   if (!reading && deviceOffline() && !queueable) {
     throw needsConnection()
   }
