@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
-import { BAD_GATEWAY, requestAnswered, requestFailed } from '@/lib/connection.ts'
+import { BAD_GATEWAY, requestAnswered, requestFailed, requestServedOffline } from '@/lib/connection.ts'
+import { OFFLINE_HEADER } from '@/offline/policy.ts'
 
 import { getApiBaseUrl } from './api-base-url.ts'
 import { ApiResponseValidationError, parseResponseBody } from './validate.ts'
@@ -123,7 +124,10 @@ async function apiRequest<T>(
     requestFailed(error)
     throw error
   }
-  if (response.status === BAD_GATEWAY) {
+  if (response.headers.get(OFFLINE_HEADER) === '1') {
+    // The service worker answered from what this device kept: the server was not reached.
+    requestServedOffline()
+  } else if (response.status === BAD_GATEWAY) {
     requestFailed(new TypeError('Mailroom did not answer its proxy'))
   } else {
     requestAnswered()

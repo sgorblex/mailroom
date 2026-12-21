@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 
-import { CONFIG_CHANGED, canKeep, readConfig, wipeOffline, writeConfig, type ConfigChanged, type OfflineConfig } from './config.ts'
+import { CONFIG_CHANGED, canKeep, isConfigChanged, readConfig, wipeOffline, writeConfig, type ConfigChanged, type OfflineConfig } from './config.ts'
 
 /** How often the page notes, at most, that the server answered this device as signed in. */
 export const SEEN_EVERY_MS = 60 * 60_000
@@ -30,6 +30,26 @@ function serially(work: () => Promise<void>): Promise<void> {
   const done = writes.then(work, work)
   writes = done.catch(() => undefined)
   return done
+}
+
+/** Follows the worker's word that it changed the config (it wipes a device unseen too long):
+ * every reader of it reads it again. Returns what stops it. */
+export function followWorker(): () => void {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+    return () => undefined
+  }
+  const container = navigator.serviceWorker
+  const onMessage = (event: MessageEvent<unknown>): void => {
+    if (isConfigChanged(event.data)) {
+      for (const listener of listeners) {
+        listener()
+      }
+    }
+  }
+  container.addEventListener('message', onMessage)
+  return () => {
+    container.removeEventListener('message', onMessage)
+  }
 }
 
 /** Changes the config as it is kept by the time the change runs, and tells every reader of it;

@@ -1084,7 +1084,8 @@
     "folderInUse": "Alcune regole usano questa cartella. Non è stato eliminato nulla.",
     "folderIsHandled": "Questo account conserva Gestito come questa etichetta, o una al suo interno, e non potrebbe più farlo. Non è stato cambiato nulla: scegli prima, nella pagina Account, come conservarlo.",
     "notAsBuilt": "Questa bozza non è più com'era stata importata, quindi non si può salvare così com'è. Sostituisci ne importa di nuovo il messaggio.",
-    "unknownTag": "Nessuna delle tue etichette ha quel nome: cerca tag: con una di esse."
+    "unknownTag": "Nessuna delle tue etichette ha quel nome: cerca tag: con una di esse.",
+    "notKept": "Non conservato su questo dispositivo: serve la connessione."
   },
   "toolGroups": {
     "legend": "Strumenti che potrà usare",

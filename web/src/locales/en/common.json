@@ -1084,7 +1084,8 @@
     "folderInUse": "Rule sets use this folder. Nothing was deleted.",
     "folderIsHandled": "This account keeps Handled as this label, or one under it, and no longer could. Nothing was changed: first choose on the Accounts page what it keeps Handled as.",
     "notAsBuilt": "This draft is not as it was imported, so it can't be saved as built. Replace imports its message again.",
-    "unknownTag": "None of your tags has that name: search tag: with one of them."
+    "unknownTag": "None of your tags has that name: search tag: with one of them.",
+    "notKept": "Not kept on this device: it needs the connection."
   },
   "toolGroups": {
     "legend": "Tools it may use",

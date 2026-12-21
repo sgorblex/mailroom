@@ -81,7 +81,10 @@ While *Offline mail* is on, every read of the app's goes to the server as before
 keeps what the server answers to the reads listed above (never a refusal, a partial answer or what
 is past its size): what the sync reads, and what the user opens of them online, until the next sync
 drops what is not in the kept lists. Searches are posted, so never kept. When a read fails because
-the network does, or the proxy answers `502` for an API that is down, the worker answers it from what is kept, marked `X-Mailroom-Offline: 1` (a list
+the network does, the proxy answers `502` for an API that is down, the device says it is offline,
+or no answer comes within 5 seconds (the network's answer is kept still when it comes, and the
+reads after it wait no more until the network answers one), the worker
+answers it from what is kept, marked `X-Mailroom-Offline: 1` (a list
 kept only by conversation, or only not, answers either way); a read that nothing kept answers (a
 folder not kept, a page past 30 days, a search) is refused `503` `not_kept`, worded *Not kept on
 this device: it needs the connection*. The worker alone writes what
