@@ -6,12 +6,13 @@ import { keptRefreshed, useConnection, useServerReached, useStaleKept } from '@/
 import { useDark } from '@/theme/use-dark.ts'
 
 import { followSignedIn, followWorker, SEEN_EVERY_MS, useOfflineConfig } from './offline-mail.ts'
-import { runSync, stopSync, SYNC_EVERY_MS } from './sync-runner.ts'
+import { runSync, stopSync, SYNC_CHECK_MS } from './sync-runner.ts'
 
 /**
  * Keeps the mail kept on this device in step with who is signed in (`followSignedIn`), and syncs
- * it while the app is open: once the server first answers, when the connection comes back, when
- * Offline mail is turned on or its folders change, and every `SYNC_EVERY_MS`. Offline, signed out
+ * it while the app is open, whenever a sync is due (`syncDue`): looked at once the server first
+ * answers, when the connection comes back, when Offline mail is turned on or its folders change,
+ * and every `SYNC_CHECK_MS`. So an app opened again soon after a sync opens without one. Offline, signed out
  * or turned off, the sync running stops. The app opens on what was kept (`KEPT_FIRST_HEADER`):
  * once the server answers, what it showed of that is read again.
  */
@@ -72,10 +73,10 @@ export function OfflineMailSync(): null {
       return
     }
     const sync = (): void => {
-      void runSync({ grouped, included, dark })
+      void runSync({ grouped, included, dark }, { whenDue: true })
     }
     sync()
-    const timer = setInterval(sync, SYNC_EVERY_MS)
+    const timer = setInterval(sync, SYNC_CHECK_MS)
     return () => {
       clearInterval(timer)
       // A sync of other folders or choices starts over with them.

@@ -6,13 +6,30 @@ import { listMailFolders, listMessages, listTextSenders, listViews, messageHtmlU
 import { listQuickViews } from '@/api/quick-views.ts'
 import { listTags } from '@/api/tags.ts'
 
-import { KEEP_ONLY, OFFLINE_CACHE, OFFLINE_META, readConfig, type KeepOnly } from './config.ts'
+import { KEEP_ONLY, OFFLINE_CACHE, OFFLINE_META, readConfig, type KeepOnly, type OfflineConfig } from './config.ts'
 import { INDEX_PATH, keptRefs, parseIndex } from './policy.ts'
 import { changeConfig } from './offline-mail.ts'
 import { syncKept, type SyncReads } from './sync.ts'
 
 /** How often the open app syncs, while it is online and Offline mail is on. */
 export const SYNC_EVERY_MS = 15 * 60_000
+
+/** How often an open app looks whether a sync is due. */
+export const SYNC_CHECK_MS = 60_000
+
+/** What a sync keeps, to tell whether the last one kept the same: the folders and the list choices. */
+export function syncKey(config: OfflineConfig, choices: ListChoices): string {
+  const folders = Object.entries(config.folders)
+    .map(([account, paths]) => [account, [...paths].sort()] as const)
+    .sort(([a], [b]) => a.localeCompare(b))
+  return JSON.stringify({ folders, grouped: choices.grouped, included: choices.included, dark: choices.dark })
+}
+
+/** Whether a sync is due at `now`: none yet, the last one more than `SYNC_EVERY_MS` ago, or it kept
+ * other folders or choices. An app opened again soon after its last sync opens without one. */
+export function syncDue(config: OfflineConfig, choices: ListChoices, now: number): boolean {
+  return config.syncedAt === null || now - config.syncedAt >= SYNC_EVERY_MS || config.syncedWith !== syncKey(config, choices)
+}
 
 /** What the screens read the lists with: the signed-in user's choices. */
 export interface ListChoices {
@@ -115,16 +132,17 @@ async function aloneAcrossPages(work: () => Promise<void>): Promise<void> {
 }
 
 /**
- * Syncs the mail kept on this device, unless a sync runs already, here or in another page: reads
+ * Syncs the mail kept on this device (with `whenDue`, only when `syncDue`), unless a sync runs
+ * already, here or in another page: reads
  * what is to be kept, then tells the worker to drop the rest (unless a list was refused) and notes
  * when it ended. Needs the
  * worker to control the page, as it is the one that keeps; without it, nothing runs. Only the
  * sync running says how it went: one stopped (`stopSync`) says nothing more.
  */
-export async function runSync(choices: ListChoices): Promise<void> {
+export async function runSync(choices: ListChoices, { whenDue = false }: { whenDue?: boolean } = {}): Promise<void> {
   const worker = typeof navigator === 'undefined' ? null : (('serviceWorker' in navigator ? navigator.serviceWorker.controller : null) ?? null)
   const config = await readConfig()
-  if (running !== null || config === null || worker === null) {
+  if (running !== null || config === null || worker === null || (whenDue && !syncDue(config, choices, Date.now()))) {
     return
   }
   const abort = new AbortController()
@@ -147,7 +165,8 @@ export async function runSync(choices: ListChoices): Promise<void> {
       if (!result.partial) {
         worker.postMessage({ type: KEEP_ONLY, refs: [...result.refs] } satisfies KeepOnly)
       }
-      await changeConfig((kept) => (kept.user === config.user ? { ...kept, syncedAt: Date.now() } : kept))
+      const syncedWith = syncKey(config, choices)
+      await changeConfig((kept) => (kept.user === config.user ? { ...kept, syncedAt: Date.now(), syncedWith } : kept))
     })
     report(skipped.length > 0 ? { kind: 'idle', skipped } : { kind: 'idle' })
   } catch {
