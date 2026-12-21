@@ -1372,5 +1372,9 @@
     "cancel": "Annulla",
     "forgotten": "Dimenticato.",
     "forgetFailed": "Impossibile dimenticare quanto imparato."
+  },
+  "appStatus": {
+    "offline": "Offline",
+    "updateReady": "È pronta una nuova versione di Mailroom."
   }
 }

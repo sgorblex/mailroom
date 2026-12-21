@@ -89,7 +89,7 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
   work from the keyboard (the ARIA menu button pattern); on a phone they, and every other menu, are
   sheets at the foot of the screen that Back closes ([`requirements/mail-client.md`](requirements/mail-client.md)). The web app installs on a phone's home
   screen or as a desktop app, with Mailroom's icon (on staging, as *Mailroom staging* with the icon
-  banded in amber); it still needs the server, nothing works offline.
+  banded in amber); installed, it opens offline ([`requirements/offline.md`](requirements/offline.md)).
 - **Settings.** One category at a time (`/settings/<category>`): General (time zone), Appearance,
   Reading (*Mark all as read*, conversations, remote images, read as text), Writing (Undo send,
   limits), Notifications, Accounts (the list, the index's age limit; choosing an account opens its

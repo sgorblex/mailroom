@@ -162,21 +162,23 @@ and may try to run script, track the reader, phish, or — through the MCP — i
   (decided; revisit if that stops being needed). The production build fails on a chunk that
   evaluates strings (`eval`, `new Function`; `web/vite.config.ts`), which `script-src 'self'`
   would refuse at run time.
-- **Installable, not offline.** `web/public/manifest.webmanifest` (standalone, at `/`, the dark
+- **Installable, and opens offline.** `web/public/manifest.webmanifest` (standalone, at `/`, the dark
   background as `theme_color`, which Android takes for the installed app's navigation bar whatever
   the theme, since the page cannot change it; the light one as `background_color`) and its icons, drawn from the header's mark (an SVG, PNGs at 192 and
   512, a maskable 512, and a 180 `apple-touch-icon`), let a phone or a desktop browser install the
   app. nginx serves the manifest as `application/manifest+json`, which its stock types lack;
   `default-src 'self'` covers loading it, so the CSP names no `manifest-src`. The service worker
-  shows pushed notifications only (below): it caches nothing, so the installed app needs the
-  server as the tab does. `web/src/manifest.node.test.ts`
+  keeps the build's files, so the installed app opens offline ([`offline.md`](offline.md); below). `web/src/manifest.node.test.ts`
   checks the manifest, its icons' sizes, the links in `index.html` and the nginx location. The
   PNGs are committed; `mise run web-icons` renders them again with `rsvg-convert`, the 192 and 512
   from `web/public/icon.svg` and the maskable 512 and `apple-touch-icon` from the full-bleed
   `web/icons/icon-maskable.svg` (kept outside `public/`, so it is not shipped), and the notifications'
   status-bar badge (`badge-96.png`, the mark alone in white on transparent) from `web/icons/badge.svg`.
-- **A push-only service worker** (`web/src/sw/sw.ts`, [`mail-client.md`](mail-client.md) —
-  *Service worker*): no fetch handler (none would slow every request) and no cache. Built as a
+- **The service worker** (`web/src/sw/sw.ts`, [`mail-client.md`](mail-client.md) —
+  *Service worker*): pushed notifications, and the build's files kept for opening offline
+  (`web/src/sw/shell.ts`, [`offline.md`](offline.md)). Its fetch handler answers the app's pages
+  and kept files only, and lets every other request (the API's above all) go as it would without
+  it. Built as a
   classic script (an IIFE, not a module worker, which not every browser registers) by a Vite
   plugin of its own (`web/vite.config.ts`): a second, small build bundling it with the locales'
   `push.json`, written as `dist/sw.js` under a name that never changes; the dev server bundles it
