@@ -1117,5 +1117,14 @@
     },
     "create": "Create filter",
     "review": "Review"
+  },
+  "offline": {
+    "needsConnection": "Needs a connection: Mailroom cannot be reached now.",
+    "waiting": "Waiting to sync",
+    "queued": "Done on this device: it goes to the mail server once Mailroom can be reached.",
+    "dropped_one": "An action done offline was not done: its message changed elsewhere meanwhile.",
+    "dropped_other": "{{count}} actions done offline were not done: their messages changed elsewhere meanwhile.",
+    "refused_one": "An action done offline was refused by the mail server.",
+    "refused_other": "{{count}} actions done offline were refused by the mail server."
   }
 }

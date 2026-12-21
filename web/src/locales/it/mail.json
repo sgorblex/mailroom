@@ -1117,5 +1117,14 @@
     },
     "create": "Crea filtro",
     "review": "Rivedi"
+  },
+  "offline": {
+    "needsConnection": "Serve la connessione: Mailroom ora non è raggiungibile.",
+    "waiting": "In attesa di sincronizzazione",
+    "queued": "Fatto su questo dispositivo: arriverà al server di posta appena Mailroom sarà raggiungibile.",
+    "dropped_one": "Un'azione fatta offline non è stata eseguita: il suo messaggio è cambiato altrove nel frattempo.",
+    "dropped_other": "{{count}} azioni fatte offline non sono state eseguite: i loro messaggi sono cambiati altrove nel frattempo.",
+    "refused_one": "Un'azione fatta offline è stata rifiutata dal server di posta.",
+    "refused_other": "{{count}} azioni fatte offline sono state rifiutate dal server di posta."
   }
 }

@@ -98,6 +98,19 @@ export function requestServedKept(): void {
   }
 }
 
+/** How many changes the service worker queued for this page, as done offline (`QUEUED_HEADER`). */
+let queued = 0
+
+/** The service worker queued a change of the page's until the server answers. */
+export function requestQueued(): void {
+  queued += 1
+}
+
+/** How many changes were queued so far: an action compares it before and after it ran. */
+export function queuedCount(): number {
+  return queued
+}
+
 /** Whether the page shows kept answers the server can now replace: they are read again then. */
 function staleKept(): boolean {
   return reached && servedKept

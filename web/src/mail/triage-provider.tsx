@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type RefObject } from 'react'
 import { useQueries, useQueryClient, type QueryObserverResult } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
@@ -18,6 +18,8 @@ import {
   type SourceFolders,
 } from '@/api/mail.ts'
 import { ApiRequestError } from '@/api/http.ts'
+import { queuedCount } from '@/lib/connection.ts'
+import { onDropped } from '@/offline/waiting.ts'
 import { useUnmountSignal } from '@/lib/use-unmount-signal.ts'
 import { closeNotifications, closesNotifications } from '@/push/close-notifications.ts'
 
@@ -87,6 +89,9 @@ interface Scope {
 const NO_SELECTION: ReadonlyMap<string, Target> = new Map()
 const NO_OVERRIDES: ReadonlyMap<string, Flags> = new Map()
 const NO_ACCOUNTS: readonly AccountId[] = []
+
+/** A refusal of an action done offline whose message is not where its ref says any more. */
+const GONE_CODES = new Set(['not_found', 'stale_reference', 'mailbox_missing'])
 
 function freshScope(key: string): Scope {
   return {
@@ -286,6 +291,21 @@ export function TriageProvider({
   const navigate = useNavigate()
   const { t } = useTranslation(MAIL_NS)
   const toast = useToast()
+
+  // What the server refused of the actions done offline, as the worker sent them: said once.
+  useEffect(
+    () =>
+      onDropped((dropped) => {
+        const gone = dropped.filter((each) => GONE_CODES.has(each.code)).length
+        const refused = dropped.length - gone
+        const lines = [
+          ...(gone > 0 ? [t('offline.dropped', { count: gone })] : []),
+          ...(refused > 0 ? [t('offline.refused', { count: refused })] : []),
+        ]
+        toast.show({ message: lines.join(' '), tone: 'error' })
+      }),
+    [toast, t],
+  )
   const unmountSignal = useUnmountSignal()
   const queryClient = useQueryClient()
   // The accounts whose folders the screen asked for: their queries are kept and shared from here.
@@ -653,6 +673,8 @@ export function TriageProvider({
         }
       }
       const signal = unmountSignal()
+      // Whether the service worker queued it, done offline: the server's word comes later.
+      const queuedBefore = queuedCount()
       let count = 0
       const failures: Failure[] = []
       // The first refused batch's error, and how many were refused: when every batch was, the
@@ -801,10 +823,23 @@ export function TriageProvider({
         updateScope(key, () => ({ outcome }))
         return
       }
-      if (action.kind === 'junk') {
+      const queued = queuedCount() > queuedBefore
+      // A filter needs the server: none is offered for a report done offline.
+      if (action.kind === 'junk' && !queued) {
         setSpamOffer(oneSender(pending))
       }
       if (order !== given.current) {
+        return
+      }
+      if (queued) {
+        // Done offline: whether it can be undone, and how, is the server's to say once it is sent.
+        toast.show({
+          message: (
+            <>
+              <DoneMessage action={action} count={count} /> {t('offline.queued')}
+            </>
+          ),
+        })
         return
       }
       // Done in full: the toast says so, with Undo where it can be taken back.

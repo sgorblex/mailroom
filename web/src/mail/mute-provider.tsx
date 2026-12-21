@@ -5,6 +5,7 @@ import { useAccountName } from '@/accounts/accounts-context.ts'
 import { ApiRequestError } from '@/api/http.ts'
 import { muteThread, unmuteThread, type MutedThread } from '@/api/mail.ts'
 import { useMutedChanged } from '@/filters/queries.ts'
+import { queuedCount } from '@/lib/connection.ts'
 
 import { MAIL_NS } from './i18n.ts'
 import { mailErrorMessage } from './messages.ts'
@@ -74,8 +75,14 @@ export function MuteProvider({ children }: { children: ReactNode }): ReactElemen
           return
         }
         pending.current.add(ref)
+        const queuedBefore = queuedCount()
         void muteThread(ref)
           .then((thread) => {
+            if (queuedCount() > queuedBefore) {
+              // Done offline: the mute the server makes, and its Undo, come once it is sent.
+              toast.show({ message: `${t('mute.muted')} ${t('offline.queued')}` })
+              return
+            }
             settle(ref, thread)
             const parts = [t('mute.muted')]
             if (!thread.run_filters) {

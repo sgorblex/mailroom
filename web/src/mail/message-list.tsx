@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useSearch } from '@tanstack/react-router'
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual'
-import { Bookmark, Check, CircleAlert, Clock, Forward, ListChecks, Paperclip, Reply, Star } from 'lucide-react'
+import { Bookmark, Check, CircleAlert, Clock, CloudUpload, Forward, ListChecks, Paperclip, Reply, Star } from 'lucide-react'
 
 import { AccountName } from '@/accounts/account-name.tsx'
 import { useAccountHandled, useAccountLabel, useAccountName } from '@/accounts/accounts-context.ts'
@@ -16,6 +16,7 @@ import { formatDateTime } from '@/lib/format.ts'
 import { titleWithKey, useKeyName } from '@/lib/single-keys.ts'
 import { useUnmountSignal } from '@/lib/use-unmount-signal.ts'
 import { cn } from '@/lib/utils.ts'
+import { useWaitingRefs } from '@/offline/waiting.ts'
 
 import { rowEstimate } from './list-size.ts'
 import { measureRow } from './row-measure.ts'
@@ -833,6 +834,9 @@ function MessageRow({
   const shows = (part: RowPart): boolean => !hidden.includes(part)
   // A held draft's own row, or the conversation a held reply answers.
   const scheduled = conversation?.scheduled ?? message.scheduled ?? null
+  // An action done offline waits on it (or on a message of the conversation) to reach the server.
+  const waitingRefs = useWaitingRefs()
+  const waiting = waitingRefs.has(message.ref) || (conversation?.refs.some((ref) => waitingRefs.has(ref)) ?? false)
   const tagging = useTagging()
   const shownTags = tagging === undefined ? [] : tagsNamed(tagging.tags, tagging.tagsOf(message))
   const subjectText = (
@@ -903,6 +907,12 @@ function MessageRow({
           </span>
         )}
         {scheduled !== null && <ScheduledMarkLabel mark={scheduled} timeZone={timeZone} today={today} />}
+        {waiting && (
+          <span data-waiting-mark title={t('offline.waiting')} className="flex shrink-0 items-center self-center text-muted-foreground">
+            <CloudUpload aria-hidden="true" className="size-3.5" />
+            <span className="sr-only">{t('offline.waiting')}</span>
+          </span>
+        )}
         {shows('answered') && message.flags.answered && (
           <Reply role="img" aria-label={t('list.answered')} className="size-3.5 shrink-0 self-center text-muted-foreground" />
         )}
