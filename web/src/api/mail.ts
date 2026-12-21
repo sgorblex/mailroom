@@ -608,6 +608,11 @@ export function readThread(ref: string, signal?: AbortSignal): Promise<MessagePa
   return apiGetJson(`${messagePath(ref)}/thread`, { init: { signal }, schema: messagePageSchema })
 }
 
+/** Where `readThread` reads the conversation of `ref`: what the service worker keeps it as. */
+export function threadUrl(ref: string): string {
+  return `${getApiBaseUrl()}${messagePath(ref)}/thread`
+}
+
 /** One window of the message's text from `offset`; reading never marks it seen. */
 export function readMessage(
   ref: string,

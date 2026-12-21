@@ -27,6 +27,23 @@ export function isConfigChanged(data: unknown): data is ConfigChanged {
   return typeof data === 'object' && data !== null && (data as { type?: unknown }).type === CONFIG_CHANGED
 }
 
+/** The page's message to the worker once a sync has read the kept folders: every message kept but
+ * those of `refs` is dropped. */
+export const KEEP_ONLY = 'mailroom:offline-keep-only'
+
+export interface KeepOnly {
+  type: typeof KEEP_ONLY
+  refs: string[]
+}
+
+export function isKeepOnly(data: unknown): data is KeepOnly {
+  if (typeof data !== 'object' || data === null) {
+    return false
+  }
+  const { type, refs } = data as { type?: unknown; refs?: unknown }
+  return type === KEEP_ONLY && Array.isArray(refs) && refs.every((each) => typeof each === 'string')
+}
+
 /** How long kept mail lasts on a device the server has not answered as signed in. */
 export const UNSEEN_MS = 30 * 24 * 60 * 60_000
 

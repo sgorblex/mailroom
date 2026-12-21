@@ -2,24 +2,34 @@ import { useEffect } from 'react'
 
 import { useAuth } from '@/auth/auth-context.ts'
 import { useConnection } from '@/lib/connection.ts'
+import { useDark } from '@/theme/use-dark.ts'
 
-import { followSignedIn, followWorker, SEEN_EVERY_MS } from './offline-mail.ts'
+import { followSignedIn, followWorker, SEEN_EVERY_MS, useOfflineConfig } from './offline-mail.ts'
+import { runSync, stopSync, SYNC_EVERY_MS } from './sync-runner.ts'
 
-/** Keeps the mail kept on this device in step with who is signed in (`followSignedIn`). */
+/**
+ * Keeps the mail kept on this device in step with who is signed in (`followSignedIn`), and syncs
+ * it while the app is open: as it opens online, when the connection comes back, when Offline mail
+ * is turned on or its folders change, and every `SYNC_EVERY_MS`. Offline, signed out or turned
+ * off, the sync running stops.
+ */
 export function OfflineMailSync(): null {
   const auth = useAuth()
   const connection = useConnection()
-  const user = auth.status === 'signed-in' ? auth.user.username : null
+  const config = useOfflineConfig()
+  const dark = useDark()
+  const user = auth.status === 'signed-in' ? auth.user : null
+  const username = user?.username ?? null
   const signedOut = auth.status === 'signed-out'
 
   useEffect(() => followWorker(), [])
 
   useEffect(() => {
-    if (!signedOut && user === null) {
+    if (!signedOut && username === null) {
       return
     }
     const follow = (): void => {
-      void followSignedIn(user, connection === 'online').catch(() => undefined)
+      void followSignedIn(username, connection === 'online').catch(() => undefined)
     }
     follow()
     // A page left open notes it too: `followSignedIn` writes at most every `SEEN_EVERY_MS`.
@@ -27,7 +37,29 @@ export function OfflineMailSync(): null {
     return () => {
       clearInterval(every)
     }
-  }, [signedOut, user, connection])
+  }, [signedOut, username, connection])
+
+  const kept = username !== null && config?.user === username ? config : null
+  const on = kept !== null
+  const folders = kept === null ? null : JSON.stringify(kept.folders)
+  const grouped = user?.conversations ?? false
+  const included = user?.inbox_subfolders ?? false
+  useEffect(() => {
+    if (!on || connection !== 'online') {
+      stopSync()
+      return
+    }
+    const sync = (): void => {
+      void runSync({ grouped, included, dark })
+    }
+    sync()
+    const timer = setInterval(sync, SYNC_EVERY_MS)
+    return () => {
+      clearInterval(timer)
+      // A sync of other folders or choices starts over with them.
+      stopSync()
+    }
+  }, [on, connection, folders, grouped, included, dark])
 
   return null
 }

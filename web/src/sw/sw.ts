@@ -13,7 +13,7 @@
  * `/sw.js?env=staging`.
  */
 import { resolveLanguage } from '@/i18n/language.ts'
-import { isConfigChanged } from '@/offline/config.ts'
+import { isConfigChanged, isKeepOnly } from '@/offline/config.ts'
 
 import { failureNotification, mailAction, messageOf, runAction, type ActedMessage, type MailAction } from './actions.ts'
 import {
@@ -36,7 +36,7 @@ import {
   type Place,
   type PushStrings,
 } from './notifications.ts'
-import { answerRead, forgetState, takesRead } from './offline.ts'
+import { answerRead, forgetState, keepOnly, takesRead } from './offline.ts'
 import { CHOICES_CACHE, CHOICES_PATH, choicesFor, DEVICES_PATH, renewalBody } from './renewal.ts'
 import { APP_PAGE, isTakeOver, REPLACED, replacedShells, shellAnswer, shellCache, type Replaced, type Shell } from './shell.ts'
 
@@ -87,6 +87,8 @@ self.addEventListener('message', (event) => {
     void self.skipWaiting()
   } else if (isConfigChanged(event.data)) {
     event.waitUntil(forgetState())
+  } else if (isKeepOnly(event.data)) {
+    event.waitUntil(keepOnly(new Set(event.data.refs)))
   }
 })
 
