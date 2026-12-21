@@ -266,7 +266,7 @@ the index and live updates; tier 3 items arrive one at a time.
 | **1 — Read** | Accounts and folders with unread counts; message list (threaded or flat) with paging; read a message: headers, text and **sandboxed HTML** body (HTML first, or the text for a sender the user reads as text; in a dark theme adapted to it, its original colours one click away), attachments (download), print (a printable page) and the `.eml` source (download), remote content blocked with a per-message reveal, or shown at once for a sender the user chose whose DMARC passed. Search. |
 | **2 — Triage and compose** | *Triage (slice B, in):* flag/unflag (a row's star too), mark Handled or clear the mark (a row's mark too; each account keeps it as the star, a keyword or a Gmail label), read/unread, move (to another of the user's accounts too, its originals to Trash or, on request, deleted for good once copied), archive, trash (never expunge), multi-select, keyboard shortcuts for triage. *Compose (slice C, in):* compose new, reply, reply-all (quoting only the text selected in the message, when there is some), forward in plain text or rich text (HTML with inline images, sanitised on the server; the web composer's TipTap editor writes it by default, with a per-message switch to plain text), with identity (`From`) choice and each identity's signature, recipients suggested from the index as they are typed, attachments and drafts always kept in the server's `\Drafts`; a designed message built elsewhere (an .eml, or HTML and its files) imported as a draft as it was built, sanitised, previewed at a phone's and a desktop's width, light and dark, checked and sent as a test to the user's own address before it is sent. The **send mode** (mailroom-core's send gate) limits what agents may send; the user's own *Send* works unless the mode is `off`; the hourly limit and recipient cap bind both. No automatic retry delivers a send twice (only the user's *Send anyway*, after an unconfirmed delivery, can), and one whose delivery cannot be confirmed says so instead of retrying. |
 | **2+ — Index and live updates** | A **local index** of every account and folder (metadata plus rendered text) for fast cross-account search and lists; kept fresh by the worker over **IMAP IDLE** (and periodic resync), pushed to the browser (SSE or WebSocket). |
-| **3 — Later** | Contacts, offline reading, PGP/S/MIME; unified inbox views and saved searches ([views](requirements/mail-client.md#views)), [send later](requirements/mail-client.md#send-later), [snooze](requirements/mail-client.md#snooze), the [vacation reply](requirements/mail-client.md#vacation-reply) and [calendar invitations](requirements/mail-client.md#calendar-invitations) are in. |
+| **3 — Later** | Contacts, PGP/S/MIME; unified inbox views and saved searches ([views](requirements/mail-client.md#views)), [send later](requirements/mail-client.md#send-later), [snooze](requirements/mail-client.md#snooze), the [vacation reply](requirements/mail-client.md#vacation-reply) and [calendar invitations](requirements/mail-client.md#calendar-invitations) are in, and [offline reading](requirements/offline.md) is being built. |
 
 ## Tags
 
@@ -278,6 +278,15 @@ the index and live updates; tier 3 items arrive one at a time.
 - Chips on rows and in the message view; tagged from the bars, a row's menu, the palette and `l`.
 - `tag:` in search and views, filter criteria and actions, and the MCP tools `tags_list` and
   `messages_tag`.
+
+## Offline
+
+**Maturity: Current** — as specified in [`requirements/offline.md`](requirements/offline.md).
+
+- The installed app opens without a connection: the service worker keeps the app's files.
+- *Offline mail*, per device: 30 days of INBOX and chosen folders kept on the device, read when the
+  network fails, wiped on sign-out.
+- Planned: actions queued offline, an Outbox, search on the device.
 
 ## Filters UI
 

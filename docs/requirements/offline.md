@@ -1,0 +1,138 @@
+# Offline
+
+Mailroom on a phone without a connection: the installed app opens, shows the mail kept on the
+device, and catches up once the connection is back. It stays the installed web app (PWA); a
+native wrapper comes in only where a PWA cannot do something (the Android default mail app,
+TODO's *Default email app on Android*).
+
+**Maturity: Current** — specified here, being built in two steps. Step 1, *Opens offline* and
+*Offline reading*, is built first; step 2, *Offline actions*, the *Outbox* and *Search on the
+device*, is **Planned**. Agreed with the owner on 2026-12-15.
+
+## Opens offline
+
+The [service worker](mail-client.md#service-worker) keeps the app itself, so the installed app
+opens without a connection, on every browser that runs it, whether or not *Offline mail* is on.
+
+- **What it keeps**: every file of the build (`index.html`, the hashed scripts and styles, the
+  locales, icons and fonts), listed at build time into the worker, which therefore changes with
+  every build that changes a file. Installed once the worker installs; a file that fails to load
+  fails the install, and the worker that was running stays. A first worker installs anyway,
+  keeping nothing, so that its notifications work.
+- **Pages**: a navigation to a page of the app's (not `/api/`, `/mcp`, `/oauth/`,
+  `/.well-known/`) asks the network first and answers the kept `index.html` when that fails, so an
+  online page is always the server's latest. Hashed files are answered from what is kept, else the
+  network. Nothing else passes through the worker but what *Offline reading* answers.
+- **A new version**: the new worker waits while a page of the app's is open; the page shows *A new
+  version of Mailroom is ready* with *Reload*, which lets the new worker take over and loads
+  every open page again (the page pressed on at least, should the old files be gone already). The previous version's files stay kept until the new worker takes over, so
+  a page still open on it can load the parts it has not loaded yet.
+- **Offline banner**: while the browser says it is offline, or Mailroom cannot be reached (no
+  answer, or the proxy's `502` while the API is down), a line
+  above the mail screen says *Offline*, with the time of the last sync when *Offline mail* is on.
+  It goes once the server answers again.
+- **Development**: the dev server's worker keeps nothing and answers nothing, so Vite's reloads are
+  untouched.
+
+## Offline reading
+
+*Offline mail*, in *Settings › Reading*, keeps mail on the device for reading without a
+connection. Off until turned on, **per device** (the browser's storage), never by the server.
+
+### What is kept
+
+- **Folders**: INBOX of each of the user's accounts, plus the folders the user picks on this
+  device. The [views](mail-client.md#views) that read those folders (*All inboxes* first) and the
+  [conversations](mail-client.md#conversations) of their messages come with them, as the app reads
+  them online.
+- **How far back**: 30 days, by the messages' dates.
+- **Each message**: its row, its read as the message view opens it (headers, text, tags, flags, the
+  invitation card), its HTML document (`remote=0`: remote images are never kept; `cid:` images come
+  inlined, as the server serves them) in the theme the device shows, its conversation, and each
+  attachment of up to **1 MB**. Bigger attachments, the `.eml` source and the printable page need
+  the connection.
+- **What the screen needs around it**: the user (`/auth/me`, with their settings), accounts and
+  their keywords, folder lists, views, quick views, tags and sender views. Nothing else: no
+  session, token, grant, send, audit or other setting the server keeps private.
+- **At most about 200 MB**: past it, the lists no sync asked for in 30 days go first, then the
+  oldest messages, then the other reads, oldest first. The browser is asked to
+  keep the data (`navigator.storage.persist()`); the setting says how much the browser holds,
+  when it last synced, and whether the browser may clear it.
+
+### Sync
+
+The open app syncs: when *Offline mail* is turned on, as the app opens online, when the connection
+comes back, every 15 minutes while open, and on *Sync now*; one page of the app's at a time, and
+over again when the folders or the list choices change. Each sync reads each kept list's pages
+newest first down to 30 days back (at most 40 pages a list), then each message not kept yet (at
+most 10 of a conversation), one request at a time so the server's own work is not crowded out. A
+message already kept is not read again: its row's flags and tags come from the fresh list, while
+its view keeps those of when it was kept. A message the server refuses to read (gone since the
+list) is skipped for the next sync. Messages that left the kept lists, or grew older than 30 days,
+are dropped, those the user opened elsewhere too. A sync cut off (offline again, the app closed)
+takes up where it stopped. Nothing syncs with the app closed:
+a browser's background sync is not relied on (WebKit has none).
+
+### Reading offline
+
+While *Offline mail* is on, every read of the app's goes to the server as before, and the worker
+keeps what the server answers to the reads listed above (never a refusal, a partial answer or what
+is past its size): what the sync reads, and what the user opens of them online, until the next sync
+drops what is not in the kept lists. Searches are posted, so never kept. When a read fails because
+the network does, or the proxy answers `502` for an API that is down, the worker answers it from what is kept, marked `X-Mailroom-Offline: 1` (a list
+kept only by conversation, or only not, answers either way); a read that nothing kept answers (a
+folder not kept, a page past 30 days, a search) is refused `503` `not_kept`, worded *Not kept on
+this device: it needs the connection*. The worker alone writes what
+is kept, with an index of it by message, from which the oldest messages go once past about 200 MB.
+
+- **The HTML view offline**: a sandboxed frame without `allow-same-origin` is not one the worker
+  controls (its document and images would not load), so offline the message view frames the kept
+  document through `srcdoc`, with the server's CSP as a `<meta>` and the same sandbox. The height
+  script runs there by its hash, which the SPA's own CSP admits for this (`script-src 'self'
+  'sha256-…'`, nginx's `Content-Security-Policy`).
+- **Remote images** are named as not kept on this device, and shown by none of its buttons.
+- **Signed in**: offline, the kept `/auth/me` keeps the user signed in on this device; online, the
+  server's answer counts.
+
+### Wiped
+
+Everything kept is deleted from the device on sign-out, when the server ends the session (a `401`),
+when another user signs in on the device, when *Offline mail* is turned off, and when 30 days have
+passed since the server last answered this device as signed in (the worker tells the open pages
+when it wipes for that).
+
+The kept mail is protected by the phone's own storage encryption only. On iOS it should be the app
+installed on the Home Screen: Safari may clear the storage of a site not installed and unused for
+seven days, and the setting says so on an iPhone that is not.
+
+## Offline actions
+
+**Maturity: Planned** — step 2.
+
+Read and unread, flag, move, archive, junk, trash, Handled, snooze, mute and tag, done offline, show
+at once on the kept mail and wait in a queue on the device, marked *Waiting to sync* on the row;
+the queue is replayed in order once the server answers, through the same routes as online (so the
+audit, the rule sets and the filter suggestions see them as the user's). An action on a message that
+changed elsewhere meanwhile (moved, deleted) is dropped with a notice, never forced. Actions that
+need the server at once (*Unsubscribe*, *Report spam*'s filter offer, moving to another account,
+*Every matching message*) are greyed out offline. A notification button pressed offline joins the
+same queue, which the worker then replays. Without background sync (WebKit), the queue is
+replayed only while the app is open.
+
+## Outbox
+
+**Maturity: Planned** — step 2.
+
+A message sent offline (from the composer or a `mailto:` link) waits in an *Outbox* on the device,
+editable and deletable there. Once the server answers it is sent as the composer sends online: a
+[held send](mail-client.md#send-later), with the same mark in the list and the account's Undo
+window.
+
+## Search on the device
+
+**Maturity: Planned** — step 2.
+
+Offline, the search box searches the kept mail on the device, bodies included (the server never
+indexes bodies); online it searches as before. The syntax's fields that the kept mail carries
+(`from:`, `to:`, `subject:`, `tag:`, the flags, dates) are honoured; others are said not to work
+offline.
