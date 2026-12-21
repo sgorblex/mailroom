@@ -1331,13 +1331,18 @@
       "suggestions": {
         "title": "Filter suggestions",
         "keywords": "learning learn triage suggestions filters agents forget"
+      },
+      "offline-mail": {
+        "title": "Offline mail",
+        "keywords": "offline device keep sync phone without connection"
       }
     },
     "default": "Default: {{value}}",
     "on": "on",
     "off": "off",
     "accountFor": {
-      "notifications": "Account for folders that notify"
+      "notifications": "Account for folders that notify",
+      "offlineMail": "Account for folders kept offline"
     },
     "folded": {
       "more": "{{names}} and {{count}} more"
@@ -1376,5 +1381,25 @@
   "appStatus": {
     "offline": "Offline",
     "updateReady": "A new version of Mailroom is ready."
+  },
+  "offlineMail": {
+    "title": "Offline mail",
+    "intro": "Keep the last 30 days of each account's Inbox, and the folders you pick, on this device, to read them without a connection. Turning it off or signing out deletes everything kept.",
+    "keep": "Keep mail on this device",
+    "unsupported": "This browser cannot keep mail for reading offline.",
+    "homeScreen": "On an iPhone or iPad, add Mailroom to the Home Screen and open it from there: Safari may clear what a site keeps when it is not installed.",
+    "saveFailed": "Could not change what this device keeps.",
+    "foldersTitle": "Folders kept offline",
+    "foldersIntro": "Each account's Inbox is always kept. Pick other folders to keep too.",
+    "foldersButton_zero": "Pick folders",
+    "foldersButton_one": "{{count}} more folder",
+    "foldersButton_other": "{{count}} more folders",
+    "folders": "Folders of {{account}} kept offline",
+    "loading": "Loading folders…",
+    "loadFailed": "Could not load the folders.",
+    "neverSynced": "Not synced yet.",
+    "syncedAt": "Last synced {{time}}.",
+    "usage": "Mailroom takes about {{megabytes}} MB on this device.",
+    "mayClear": "The browser may clear what is kept when the device runs short of space."
   }
 }
