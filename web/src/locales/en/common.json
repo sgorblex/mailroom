@@ -1408,6 +1408,8 @@
     "syncing": "Syncing…",
     "syncFailed": "The last sync stopped early; it tries again later.",
     "syncSkipped": "Not synced: {{accounts}}. Mailroom could not read them; what was kept before stays.",
-    "syncNow": "Sync now"
+    "syncNow": "Sync now",
+    "outboxWaiting_one": "{{count}} message waits in the Outbox: turning this off deletes it.",
+    "outboxWaiting_other": "{{count}} messages wait in the Outbox: turning this off deletes them."
   }
 }

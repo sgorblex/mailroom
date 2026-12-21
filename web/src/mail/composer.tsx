@@ -17,6 +17,8 @@ import { formatDateTime } from '@/lib/format.ts'
 import { cn } from '@/lib/utils.ts'
 import { useLoad } from '@/lib/use-load.ts'
 import { useUnmountSignal } from '@/lib/use-unmount-signal.ts'
+import { useConnection } from '@/lib/connection.ts'
+import { useOfflineConfig } from '@/offline/offline-mail.ts'
 
 import { AttachmentTray } from './attachment-tray.tsx'
 import { useCompose } from './compose-context.ts'
@@ -38,6 +40,7 @@ import { DraftModel, loadStart, type ComposeStart, type DraftView, type HeldSche
 import { MAIL_NS } from './i18n.ts'
 import { IdentitySelect } from './identity-select.tsx'
 import { ImportDialog } from './import-dialog.tsx'
+import { newEntry, putOutbox, removeOutbox } from './outbox.ts'
 import { composeErrorMessage, mailCodeMessage, mailErrorMessage, scheduleErrorMessage, sentMessage } from './messages.ts'
 import { RecipientInput, type Typed } from './recipient-input.tsx'
 import type { RichEditorHandle } from './rich-editor.tsx'
@@ -54,6 +57,7 @@ import {
   signaturesOf,
   signedHtml,
 } from './signature.ts'
+import { useToast } from './toast-context.ts'
 import { loadedFolders, roleFolder, useAccountFolders } from './triage-context.ts'
 
 // TipTap is most of the composer's weight: the mail screen loads without it.
@@ -82,6 +86,7 @@ const TITLES: Record<ComposeSource['kind'], string> = {
   unsubscribe: 'compose.unsubscribe',
   draft: 'compose.draft',
   recover: 'compose.draft',
+  outbox: 'outbox.message',
 }
 
 function sendStateOf(send: ComposeStart['send']): SendState {
@@ -227,7 +232,14 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
   const { attach, announce, close, finishScheduled, finishSent, hide, holdSent, identified, mailChanged } = compose
   const undoSeconds = useUndoSendSeconds()
   const navigate = useNavigate()
-  const [model] = useState(() => new DraftModel(start, mailChanged))
+  // A version saved on the server is newer than the message in the Outbox, which it replaces.
+  const [model] = useState(
+    () =>
+      new DraftModel(start, () => {
+        mailChanged()
+        void removeOutbox(start.composeId)
+      }),
+  )
   const view = useSyncExternalStore(model.subscribe, model.getView)
   const { form } = view
   const [typed, setTyped] = useState(NOTHING_TYPED)
@@ -286,6 +298,18 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
   const readOnly = (held && view.elsewhere) || refusedBy !== null || view.schedule?.state === 'taken'
   // Read-only, not disabled, so text that exists only here stays selectable while it can't change.
   const locked = readOnly || sending || scheduling || deleting
+  // Sent while Mailroom cannot be reached, a message waits in the Outbox, with Offline mail on:
+  // not one built elsewhere, nor one a held send still holds.
+  const toast = useToast()
+  const offlineConfig = useOfflineConfig()
+  const offline = useConnection() === 'offline'
+  const outboxNow =
+    offline &&
+    offlineConfig !== null &&
+    offlineConfig !== undefined &&
+    !start.designed &&
+    !view.elsewhere &&
+    (view.schedule === null || view.schedule.state === 'cancelled')
   const maxRecipients = account?.max_recipients
   const limitWords = maxRecipients === undefined ? null : t('compose.tooManyRecipients', { count: maxRecipients })
 
@@ -531,6 +555,10 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
   }
 
   async function sendDraftNow(confirmResend: boolean): Promise<void> {
+    if (outboxNow && !confirmResend) {
+      await keepInOutbox()
+      return
+    }
     if (!sendable()) {
       return
     }
@@ -547,6 +575,35 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
     if (!signal.aborted) {
       finish(end)
     }
+  }
+
+  /** Offline: the form in the Outbox, sent once Mailroom can be reached; the composer closes. */
+  async function keepInOutbox(): Promise<void> {
+    if (!sendable()) {
+      return
+    }
+    model.setBusy(true)
+    await changing.current
+    // No save may follow: once Mailroom answers, it would leave a draft beside the message sent.
+    const ref = await model.queue.stop()
+    const { form: current, account: savedIn } = model.getView()
+    let kept = false
+    try {
+      kept = await putOutbox(
+        newEntry({ composeId: start.composeId, account: savedIn, ref, answers: start.answers, forwards: start.forwards, form: current }),
+      )
+    } catch {
+      // Not kept: said below.
+    }
+    if (!kept) {
+      model.queue.resume()
+      model.setBusy(false)
+      setProblem(t('outbox.keepFailed'))
+      return
+    }
+    model.setBusy(false)
+    toast.show({ message: t('outbox.kept') })
+    close()
   }
 
   /** Send later: the draft saved, then held for the worker to send at `at`. */
@@ -880,6 +937,7 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
           {problem}
         </p>
       )}
+      {outboxNow && <p className="rounded-lg border p-2 text-sm">{t('outbox.composerHint')}</p>}
       {start.lossy && <p className="rounded-lg border p-2 text-sm">{t('compose.lossy')}</p>}
       {attachmentsLost && <p className="rounded-lg border p-2 text-sm">{t('compose.attachmentsLost')}</p>}
       {view.schedule !== null && <ScheduleBanner schedule={view.schedule} />}

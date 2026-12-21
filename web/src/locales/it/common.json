@@ -1408,6 +1408,8 @@
     "syncing": "Sincronizzazione…",
     "syncFailed": "L'ultima sincronizzazione si è fermata prima; riprova più tardi.",
     "syncSkipped": "Non sincronizzati: {{accounts}}. Mailroom non è riuscito a leggerli; quanto già conservato resta.",
-    "syncNow": "Sincronizza ora"
+    "syncNow": "Sincronizza ora",
+    "outboxWaiting_one": "{{count}} messaggio attende nella posta in uscita: disattivando questa opzione viene eliminato.",
+    "outboxWaiting_other": "{{count}} messaggi attendono nella posta in uscita: disattivando questa opzione vengono eliminati."
   }
 }

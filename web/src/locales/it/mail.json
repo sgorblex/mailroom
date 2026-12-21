@@ -1126,5 +1126,33 @@
     "dropped_other": "{{count}} azioni fatte offline non sono state eseguite: i loro messaggi sono cambiati altrove nel frattempo.",
     "refused_one": "Un'azione fatta offline è stata rifiutata dal server di posta.",
     "refused_other": "{{count}} azioni fatte offline sono state rifiutate dal server di posta."
+  },
+  "outbox": {
+    "title": "Posta in uscita",
+    "message": "Messaggio in uscita",
+    "count_one": "{{count}} da inviare",
+    "count_other": "{{count}} da inviare",
+    "about": "Messaggi inviati mentre Mailroom non era raggiungibile. Ognuno parte appena lo è, con il solito tempo per annullare.",
+    "empty": "La posta in uscita è vuota.",
+    "to": "A {{recipients}}, da {{account}}",
+    "waiting": "In attesa di connessione",
+    "sending": "Invio in corso…",
+    "due": "In attesa di invio",
+    "notSent": "Non inviato: {{reason}} Modificalo per inviarlo di nuovo.",
+    "edit": "Modifica",
+    "editLabel": "Modifica «{{subject}}»",
+    "delete": "Elimina",
+    "deleteLabel": "Elimina «{{subject}}» dalla posta in uscita",
+    "deleteAsk": "Eliminare questo messaggio per sempre?",
+    "deleteAskDraft": "Eliminarlo dalla posta in uscita? Una versione precedente resta in Bozze.",
+    "keep": "Tieni",
+    "deleted": "Eliminato dalla posta in uscita.",
+    "close": "Chiudi",
+    "composerHint": "Mailroom ora non è raggiungibile: Invia mette il messaggio nella posta in uscita, e parte appena Mailroom è raggiungibile.",
+    "kept": "Nella posta in uscita: parte appena Mailroom è raggiungibile.",
+    "keepFailed": "Non è stato possibile metterlo nella posta in uscita, quindi non è stato inviato nulla. Riprova.",
+    "refused": "«{{subject}}» nella posta in uscita non è stato inviato: {{reason}} Apri la posta in uscita per modificarlo.",
+    "failed": "«{{subject}}» dalla posta in uscita non è stato inviato. {{reason}} È rimasto in Bozze.",
+    "unknown": "Impossibile confermare che «{{subject}}» dalla posta in uscita sia stato inviato. È rimasto in Bozze: controlla in Inviata prima di inviarlo di nuovo."
   }
 }

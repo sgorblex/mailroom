@@ -11,7 +11,10 @@ export type ComposeSource =
   /** `quote`: the text selected in the message, which a reply quotes instead of all of it. */
   | { kind: PrefillMode; account: AccountId; ref: string; quote?: string }
   | { kind: 'draft'; ref: string }
-  /** A composer open before a reload: the draft saved under its `compose_id`, if any. */
+  /** A message of the Outbox, sent while Mailroom could not be reached (`outbox.ts`). */
+  | { kind: 'outbox'; composeId: string }
+  /** A composer open before a reload: the draft saved under its `compose_id`, if any (or its
+   * message in the Outbox). */
   | { kind: 'recover'; account: AccountId; composeId: string }
 
 export interface ComposeSession {

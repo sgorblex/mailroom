@@ -12,6 +12,7 @@ import { formatDateTime } from '@/lib/format.ts'
 import { folderOption } from '@/mail/folder-options.ts'
 import { FolderSearch } from '@/mail/folder-search.tsx'
 import { ACCOUNTS_KEY, foldersQuery, READ_ON_MOUNT } from '@/mail/queries.ts'
+import { useOutbox } from '@/mail/outbox.ts'
 import { isSameFolder } from '@/mail/triage-context.ts'
 import { canKeep, type OfflineConfig } from '@/offline/config.ts'
 import { changeConfig, turnOn, useOfflineConfig, wipeKeptMail } from '@/offline/offline-mail.ts'
@@ -36,6 +37,7 @@ export function OfflineMailSettings(): ReactElement {
   const [failure, setFailure] = useState<string | null>(null)
   const user = auth.status === 'signed-in' ? auth.user.username : null
   const usable = canKeep() && serviceWorkerSupported()
+  const waiting = useOutbox().length
 
   async function toggle(on: boolean): Promise<void> {
     setBusy(true)
@@ -65,6 +67,7 @@ export function OfflineMailSettings(): ReactElement {
               <p id="offline-mail-intro">{t('offlineMail.intro')}</p>
               {!usable && <p>{t('offlineMail.unsupported')}</p>}
               {usable && needsHomeScreen() && <p>{t('offlineMail.homeScreen')}</p>}
+              {waiting > 0 && <p>{t('offlineMail.outboxWaiting', { count: waiting })}</p>}
             </>
           }
           control={
