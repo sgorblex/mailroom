@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useState, type ReactElement, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check } from 'lucide-react'
 
 import { ApiRequestError } from '@/api/http.ts'
 import { addRemoteSender, checkMessageHtml, messageHtmlUrl, type RemoteRequest } from '@/api/mail.ts'
 import { Button } from '@/components/ui/button.tsx'
+import { useConnection } from '@/lib/connection.ts'
 import { useLoad } from '@/lib/use-load.ts'
 import { cn } from '@/lib/utils.ts'
+import { keptDocument, srcdocOf, type KeptDocument } from '@/offline/kept-html.ts'
 import { useDark } from '@/theme/use-dark.ts'
 
 import { MAIL_NS } from './i18n.ts'
@@ -70,7 +72,8 @@ export type RemoteChoice = 'blocked' | 'message' | 'sender' | 'trusted'
  * framed dark document, and a check marks it pressed, which a dark theme's secondary alone hardly
  * tells from outline, on one row with the message view's own `tools` (its Text and HTML switch).
  * The frame is as tall as its document says it is, so the message scrolls with the page around it,
- * never on its own; on a narrow screen it takes the whole width.
+ * never on its own; on a narrow screen it takes the whole width. Offline, the frame shows the
+ * document this device kept (`keptDocument`), without its remote images, which are never kept.
  */
 export function HtmlBody({
   messageRef,
@@ -106,14 +109,24 @@ export function HtmlBody({
   const darkTheme = useDark()
   const [trusting, setTrusting] = useState(false)
   const [trustFailure, setTrustFailure] = useState<string | null>(null)
+  const offline = useConnection() === 'offline'
+  // A kept document is read again for the theme; a served one keeps its frame, which switches
+  // themes with its fragment.
+  const keptDark = offline && darkTheme
   const check = useCallback(
-    async (signal: AbortSignal) => {
+    async (signal: AbortSignal): Promise<{ remote: RemoteRequest; kept: KeptDocument | null }> => {
+      if (offline) {
+        return { remote: false, kept: await keptDocument(messageRef, keptDark, signal) }
+      }
       await checkMessageHtml(messageRef, request, signal)
-      return { remote: request }
+      return { remote: request, kept: null }
     },
-    [messageRef, request],
+    [messageRef, request, offline, keptDark],
   )
   const { state, retry } = useLoad(check, (error) => mailErrorMessage(t, error, t('message.htmlFailed')))
+  const kept = state.kind === 'loaded' ? state.value.kept : null
+  // The colours switch without reading it again, though the frame loads the new document.
+  const srcdoc = useMemo(() => (kept === null ? null : srcdocOf(kept, original)), [kept, original])
 
   async function trustSender(): Promise<void> {
     setTrusting(true)
@@ -137,7 +150,7 @@ export function HtmlBody({
       <div className="flex flex-wrap items-start gap-2 empty:hidden">
         {tools}
         {/* Only beside a dark document in the frame: next to an error or a light one it does nothing. */}
-        {state.kind === 'loaded' && darkTheme && (
+        {state.kind === 'loaded' && darkTheme && (state.value.kept?.dark ?? true) && (
           <Button
             variant={original ? 'secondary' : 'outline'}
             size="xs"
@@ -152,7 +165,11 @@ export function HtmlBody({
           </Button>
         )}
       </div>
-      {remoteImages > 0 && !remote && (
+      {/* Offline, none of them shows, as none is kept: even those `remote` would load. */}
+      {remoteImages > 0 && offline && (
+        <p className="text-xs text-muted-foreground">{t('message.remoteNotKept', { count: remoteImages })}</p>
+      )}
+      {remoteImages > 0 && !remote && !offline && (
         <div className="flex flex-wrap items-center gap-2 rounded-md border p-2 text-sm">
           <p className="mr-auto text-muted-foreground">{t('message.remoteBlocked', { count: remoteImages })}</p>
           {loadableRemoteImages > 0 && (
@@ -188,7 +205,7 @@ export function HtmlBody({
           )}
         </div>
       )}
-      {remote && loadableRemoteImages > 0 && (
+      {remote && loadableRemoteImages > 0 && !offline && (
         <p className="text-xs text-muted-foreground">
           {t(choice === 'message' ? 'message.remoteShown' : 'message.remoteShownSender', {
             count: loadableRemoteImages,
@@ -214,14 +231,14 @@ export function HtmlBody({
         <iframe
           ref={setFrame}
           title={t('message.htmlTitle', { subject: subject === '' ? t('message.noSubject') : subject })}
-          src={messageHtmlUrl(messageRef, state.value.remote, darkTheme, original)}
+          {...(srcdoc === null ? { src: messageHtmlUrl(messageRef, state.value.remote, darkTheme, original) } : { srcDoc: srcdoc })}
           sandbox={HTML_SANDBOX}
           referrerPolicy="no-referrer"
           style={height === null ? undefined : { height }}
           className={cn(
             'w-full rounded-md border max-lg:-mx-3 max-lg:w-[calc(100%+1.5rem)] max-lg:max-w-none max-lg:rounded-none max-lg:border-x-0',
             height === null && 'h-40',
-            darkTheme && !original ? 'bg-[#121212]' : 'bg-white',
+            (state.value.kept?.dark ?? darkTheme) && !original ? 'bg-[#121212]' : 'bg-white',
           )}
         />
       )}

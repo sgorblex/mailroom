@@ -735,7 +735,7 @@ describe('MailScreen', () => {
 
   it('words an HTML view refused without a code (a proxy page) in the reader\'s language', async () => {
     stubMailApi(
-      state({ refuse: { [`GET /api/v1/mail/messages/${html.ref}/html/check`]: { status: 502, body: '<html>Bad gateway</html>' } } }),
+      state({ refuse: { [`GET /api/v1/mail/messages/${html.ref}/html/check`]: { status: 504, body: '<html>Gateway timeout</html>' } } }),
     )
     renderMailApp(`/mail?message=${html.ref}`)
 

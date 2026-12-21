@@ -1,12 +1,15 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { requestAnswered, requestFailed, resetConnection } from '@/lib/connection.ts'
+import { writeConfig } from '@/offline/config.ts'
+import { dropFakeCaches, fakeCaches } from '@/test/fake-caches.ts'
 
 import { AppStatus } from './app-status.tsx'
 
 afterEach(() => {
   resetConnection()
+  dropFakeCaches()
 })
 
 describe('AppStatus', () => {
@@ -34,5 +37,17 @@ describe('AppStatus', () => {
       requestFailed(new DOMException('stopped', 'AbortError'))
     })
     expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('says when the mail kept on this device was last synced', async () => {
+    fakeCaches()
+    await writeConfig({ user: 'ada', folders: {}, since: 0, seenAt: 0, syncedAt: Date.parse('2026-12-18T09:30:00Z') })
+    render(<AppStatus />)
+    act(() => {
+      requestFailed(new TypeError('Failed to fetch'))
+    })
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent(/^Offline\. Mail on this device as of .*2026.*\.$/)
+    })
   })
 })

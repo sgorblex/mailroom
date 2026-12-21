@@ -1381,6 +1381,7 @@
   },
   "appStatus": {
     "offline": "Offline",
+    "offlineSynced": "Offline. Mail on this device as of {{time}}.",
     "updateReady": "A new version of Mailroom is ready."
   },
   "offlineMail": {
