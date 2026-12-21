@@ -5,7 +5,8 @@
  * whose messages were read, moved or Handled since (a `clear` push), and keeps
  * a subscription its push service renewed (`renewal.ts`), and keeps the app's own files so that it
  * opens offline (`shell.ts`): a navigation asks the network first, a kept file is answered from the
- * cache; with *Offline mail* on, the app's reads are kept and answered offline (`offline.ts`). No
+ * cache; with *Offline mail* on, the app's reads are kept and answered offline (`offline.ts`), and
+ * the mail actions done offline wait in a queue sent once back online (`queue.ts`). No
  * other request passes through it.
  *
  * Its texts are the locales' `push.json`, in the browser's language as the pages pick it
@@ -36,7 +37,8 @@ import {
   type Place,
   type PushStrings,
 } from './notifications.ts'
-import { answerRead, forgetState, keepOnly, takesRead } from './offline.ts'
+import { answerChangeRequest, answerRead, forgetState, keepOnly, takesChange, takesRead } from './offline.ts'
+import { SEND_QUEUE_TAG, sendQueue } from './queue.ts'
 import { CHOICES_CACHE, CHOICES_PATH, choicesFor, DEVICES_PATH, renewalBody } from './renewal.ts'
 import { APP_PAGE, isTakeOver, REPLACED, replacedShells, shellAnswer, shellCache, type Replaced, type Shell } from './shell.ts'
 
@@ -113,6 +115,9 @@ async function activate(): Promise<void> {
 self.addEventListener('fetch', (event) => {
   const { request } = event
   if (request.method !== 'GET') {
+    if (takesChange(request, self.location.origin)) {
+      event.respondWith(answerChangeRequest(request, (work) => { event.waitUntil(work); }))
+    }
     return
   }
   const url = new URL(request.url)
@@ -141,6 +146,19 @@ async function page(request: Request): Promise<Response> {
 async function file(request: Request): Promise<Response> {
   return (await caches.match(request, { cacheName: shellCache(shell), ignoreVary: true })) ?? fetch(request)
 }
+
+/** Background sync's `sync`, which TypeScript's library does not declare. */
+interface SyncEvent extends ExtendableEvent {
+  readonly tag: string
+}
+
+// The connection is back (where the browser has background sync): the actions done offline go.
+;(self as EventTarget).addEventListener('sync', (event) => {
+  const sync = event as SyncEvent
+  if (sync.tag === SEND_QUEUE_TAG) {
+    sync.waitUntil(sendQueue())
+  }
+})
 
 self.addEventListener('push', (event) => {
   event.waitUntil(showPush(event.data?.text() ?? null))

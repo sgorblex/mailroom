@@ -123,7 +123,7 @@ seven days, and the setting says so on an iPhone that is not.
 
 ## Offline actions
 
-**Maturity: Planned** — step 2.
+**Maturity: Current** — step 2.
 
 Read and unread, flag, move, archive, junk, trash, Handled, snooze, mute and tag, done offline, show
 at once on the kept mail and wait in a queue on the device, marked *Waiting to sync* on the row;
@@ -134,6 +134,26 @@ need the server at once (*Unsubscribe*, *Report spam*'s filter offer, moving to 
 *Every matching message*) are greyed out offline. A notification button pressed offline joins the
 same queue, which the worker then replays. Without background sync (WebKit), the queue is
 replayed only while the app is open.
+
+- **The queue**: the service worker's, kept with the mail (so wiped with it). While *Offline mail*
+  is on it takes the mail actions' changes (`POST /api/v1/mail/messages/{flag,move,archive,junk,trash,tag}`
+  and a message's `…/{ref}/snooze` and `…/{ref}/mute`): one goes to the server as it is while
+  nothing waits and the device has a connection; else, the network failing or the proxy answering
+  `502`, `503` or `504`, it is queued behind what waits and answered as done, marked `X-Mailroom-Queued: 1`: an
+  organize route's one group per account and folder its refs name (no new refs, tags not read
+  back), a snooze's and a mute's with no id of the server's (so they offer no Undo). One change
+  decides at a time, so that none passes another still on its way. Where the device says it has
+  no connection, the page sends only these to the worker, and refuses the rest at once (*Offline
+  banner*).
+- **Shown on the kept mail**: the worker lays the queue over the kept reads it answers: a list's
+  rows a queued move or snooze takes (a conversation's once every message of it) are gone, a
+  queued flag or tag is set; folder counts are not.
+- **Replayed**: in order, once the server answers a read of the app's, or background sync says the
+  connection is back; each action leaves the queue whatever the server answers of it, but one it
+  does not answer (no network, `502` to `504`, signed out) stops the replay until the next try. The
+  open pages are told how many went, and read their screens again, and which the server refused.
+  An action the server did, whose answer was lost, is sent again: a move then comes back refused
+  as gone, though it was done. Nothing is written back once the kept mail was wiped.
 
 ## Outbox
 

@@ -27,7 +27,16 @@ export function OfflineMailSync(): null {
   const username = user?.username ?? null
   const signedOut = auth.status === 'signed-out'
 
-  useEffect(() => followWorker(), [])
+  useEffect(
+    () =>
+      followWorker((changed) => {
+        // Actions done offline reached the server: what the screens show is read again from it.
+        if (changed.sent > 0) {
+          void queryClient.invalidateQueries()
+        }
+      }),
+    [queryClient],
+  )
 
   useEffect(() => {
     if (staleKept) {

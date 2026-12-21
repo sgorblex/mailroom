@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 import { requestAnswered, requestFailed, serverReached } from '@/lib/connection.ts'
 
+import { isQueueChanged, type QueueChanged } from './queue.ts'
 import { CONFIG_CHANGED, canKeep, isConfigChanged, isReached, readConfig, wipeOffline, writeConfig, type ConfigChanged, type OfflineConfig } from './config.ts'
 
 /** How often the page notes, at most, that the server answered this device as signed in. */
@@ -35,9 +36,10 @@ function serially(work: () => Promise<void>): Promise<void> {
 }
 
 /** Follows the worker's word that it changed the config (it wipes a device unseen too long): every
- * reader of it reads it again; and its word on the server, asked behind an answer kept on this
- * device (`REACHED`), which the page's connection takes as its own request's. Returns what stops it. */
-export function followWorker(): () => void {
+ * reader of it reads it again; its word on the server, asked behind an answer kept on this device
+ * (`REACHED`), which the page's connection takes as its own request's; and its word on the queue
+ * of actions done offline, for `onQueue`. Returns what stops it. */
+export function followWorker(onQueue: (changed: QueueChanged) => void = () => undefined): () => void {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
     return () => undefined
   }
@@ -47,6 +49,8 @@ export function followWorker(): () => void {
       for (const listener of listeners) {
         listener()
       }
+    } else if (isQueueChanged(event.data)) {
+      onQueue(event.data)
     } else if (isReached(event.data)) {
       if (event.data.ok) {
         requestAnswered()

@@ -3,6 +3,7 @@ import { z } from 'zod'
 
 import { current, resetConnection, serverReached } from '@/lib/connection.ts'
 import { KEPT_FIRST_HEADER, KEPT_HEADER } from '@/offline/policy.ts'
+import { QUEUED_HEADER } from '@/offline/queue.ts'
 
 import {
   ApiRequestError,
@@ -185,5 +186,24 @@ describe('a change offline', () => {
     expect(current()).toBe('offline')
     await expect(apiPostJson('/api/v1/mail/messages/move', {})).rejects.toBeInstanceOf(TypeError)
     expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+  it('goes to the worker’s queue where it is one of the organize routes, and never says the server answered', async () => {
+    vi.stubGlobal('navigator', { onLine: false, serviceWorker: { controller: {} } })
+    resetConnection(false)
+    const fetchMock = vi.fn(() => Promise.resolve(new Response('{"results":[]}', { status: 200, headers: { [QUEUED_HEADER]: '1' } })))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(apiPostJson('/api/v1/mail/messages/trash', { refs: ['r'] })).resolves.toEqual({ results: [] })
+    expect(serverReached()).toBe(false)
+    const error: unknown = await apiPostJson('/api/v1/mail/sends', {}).catch((e: unknown) => e)
+    expect((error as ApiRequestError).code).toBe(NEEDS_CONNECTION)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('is said to need a connection where no worker queued it', async () => {
+    vi.stubGlobal('navigator', { onLine: false, serviceWorker: { controller: {} } })
+    resetConnection(false)
+    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))))
+    const error: unknown = await apiPostJson('/api/v1/mail/messages/trash', { refs: ['r'] }).catch((e: unknown) => e)
+    expect((error as ApiRequestError).code).toBe(NEEDS_CONNECTION)
   })
 })
