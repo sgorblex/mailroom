@@ -71,6 +71,8 @@ export interface OfflineConfig {
   seenAt: number
   /** When the last sync of the kept mail ended (ms); null before the first. */
   syncedAt: number | null
+  /** What that sync kept (`syncKey`): other folders or list choices since make the next one due now. */
+  syncedWith?: string
 }
 
 function isStrings(value: unknown): value is string[] {
@@ -95,12 +97,14 @@ export function parseConfig(value: unknown): OfflineConfig | null {
   ) {
     return null
   }
+  const syncedWith = config['syncedWith']
   return {
     user: config['user'],
     folders: folders as Record<string, string[]>,
     since: config['since'],
     seenAt: config['seenAt'],
     syncedAt: config['syncedAt'],
+    ...(typeof syncedWith === 'string' ? { syncedWith } : {}),
   }
 }
 

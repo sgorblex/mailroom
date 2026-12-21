@@ -67,9 +67,11 @@ connection. Off until turned on, **per device** (the browser's storage), never b
 
 ### Sync
 
-The open app syncs: when *Offline mail* is turned on, once the server first answers the app as it
-opens, when the connection comes back, every 15 minutes while open, and on *Sync now*; one page of
-the app's at a time, and over again when the folders or the list choices change. Each sync reads each kept list's pages
+The open app syncs when one is due: when *Offline mail* is turned on, when the last sync ended 15
+minutes ago or more, or when the folders or the list choices changed since; it looks once the server
+first answers the app as it opens, when the connection comes back, and every minute while open. So an
+app opened again within 15 minutes of a sync opens without one. *Sync now* syncs at once. One page of
+the app's syncs at a time, and over again when the folders or the list choices change. Each sync reads each kept list's pages
 newest first down to 30 days back (at most 40 pages a list), then each message not kept yet (at
 most 10 of a conversation), one request at a time so the server's own work is not crowded out. A
 message already kept is not read again: its row's flags and tags come from the fresh list, while
