@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { OFFLINE_CACHE, readConfig, UNSEEN_MS, writeConfig } from '@/offline/config.ts'
-import { INDEX_PATH, OFFLINE_HEADER } from '@/offline/policy.ts'
+import { OFFLINE_CACHE, REACHED, readConfig, UNSEEN_MS, writeConfig } from '@/offline/config.ts'
+import { INDEX_PATH, KEPT_FIRST_HEADER, KEPT_HEADER, OFFLINE_HEADER } from '@/offline/policy.ts'
 import { dropFakeCaches, fakeCaches, type FakeCacheStorage } from '@/test/fake-caches.ts'
 
 import { answerRead, answerWithin, forgetState, keep, READ_WAIT_MS, takesRead } from './offline.ts'
@@ -200,6 +200,69 @@ describe('the worker’s reads', () => {
     expect((await cache.keys()).map((each) => each.url)).toEqual([`${ORIGIN}/api/v1/mail/messages/3%3AINBOX%3A7%3A42`])
     const index = (await (await storage.match(INDEX_PATH))?.json()) as { messages: Record<string, { date: number }> }
     expect(index.messages['3:INBOX:7:42']?.date).toBe(Date.parse('2026-12-01T10:00:00Z'))
+  })
+})
+
+describe('a read asked for what was kept first', () => {
+  const told = vi.fn<(message: unknown) => void>()
+  const keptFirst = (): Request => new Request(VIEWS, { headers: { [KEPT_FIRST_HEADER]: '1' } })
+
+  beforeEach(async () => {
+    told.mockReset()
+    vi.stubGlobal('clients', { matchAll: () => Promise.resolve([{ postMessage: told }]) })
+    await turnOn()
+    network.mockResolvedValueOnce(json([{ id: 1 }]))
+    await read(VIEWS)
+  })
+
+  it('answers what was kept at once, marked so, then keeps the network’s and says the server answered', async () => {
+    let late: (response: Response) => void = () => undefined
+    network.mockReturnValueOnce(new Promise((resolve) => (late = resolve)))
+    const behind: Promise<unknown>[] = []
+    const answer = await answerRead(keptFirst(), (work) => behind.push(work))
+    expect(answer.headers.get(KEPT_HEADER)).toBe('1')
+    expect(answer.headers.get(OFFLINE_HEADER)).toBeNull()
+    expect(await answer.json()).toEqual([{ id: 1 }])
+    expect(told).not.toHaveBeenCalled()
+    late(json([{ id: 2 }]))
+    await Promise.all(behind)
+    expect(told).toHaveBeenCalledWith({ type: REACHED, ok: true })
+    network.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    expect(await (await read(VIEWS)).json()).toEqual([{ id: 2 }])
+  })
+
+  it('says the server was not reached when the network fails, or the proxy says the API is down', async () => {
+    network.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    const behind: Promise<unknown>[] = []
+    await answerRead(keptFirst(), (work) => behind.push(work))
+    network.mockResolvedValueOnce(new Response('', { status: 502 }))
+    await answerRead(keptFirst(), (work) => behind.push(work))
+    await Promise.all(behind)
+    expect(told).toHaveBeenCalledWith({ type: REACHED, ok: false })
+    expect(told).not.toHaveBeenCalledWith({ type: REACHED, ok: true })
+  })
+
+  it('says the server was not reached once the network is silent for the wait, then that it was when it answers', async () => {
+    vi.useFakeTimers()
+    let late: (response: Response) => void = () => undefined
+    network.mockReturnValueOnce(new Promise((resolve) => (late = resolve)))
+    const behind: Promise<unknown>[] = []
+    await answerRead(keptFirst(), (work) => behind.push(work))
+    await vi.advanceTimersByTimeAsync(READ_WAIT_MS)
+    vi.useRealTimers()
+    expect(told).toHaveBeenCalledWith({ type: REACHED, ok: false })
+    late(json([{ id: 2 }]))
+    await Promise.all(behind)
+    expect(told).toHaveBeenLastCalledWith({ type: REACHED, ok: true })
+  })
+
+  it('asks the network as any read where nothing was kept', async () => {
+    network.mockResolvedValueOnce(json([{ id: 9 }]))
+    const behind: Promise<unknown>[] = []
+    const answer = await answerRead(new Request(LIST, { headers: { [KEPT_FIRST_HEADER]: '1' } }), (work) => behind.push(work))
+    await Promise.all(behind)
+    expect(answer.headers.get(KEPT_HEADER)).toBeNull()
+    expect(await answer.json()).toEqual([{ id: 9 }])
   })
 })
 

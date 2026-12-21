@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 
+import { current, resetConnection, serverReached } from '@/lib/connection.ts'
+import { KEPT_FIRST_HEADER, KEPT_HEADER } from '@/offline/policy.ts'
+
 import {
   ApiRequestError,
   ApiResponseValidationError,
@@ -8,6 +11,7 @@ import {
   apiGetJson,
   apiPatchJson,
   apiPostJson,
+  NEEDS_CONNECTION,
   onSessionEnded,
 } from './http.ts'
 
@@ -20,6 +24,7 @@ function stubFetch(status: number, body: string): void {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  resetConnection()
 })
 
 describe('apiGetJson', () => {
@@ -124,5 +129,61 @@ describe('onSessionEnded', () => {
     stubFetch(401, '{"detail":"Not authenticated"}')
     await expect(apiGetJson('/api/v1/users')).rejects.toBeInstanceOf(ApiRequestError)
     expect(listener).toHaveBeenCalledOnce()
+  })
+})
+
+describe('a page the server has not answered yet', () => {
+  const controlled = (): void => {
+    vi.stubGlobal('navigator', { onLine: true, serviceWorker: { controller: {} } })
+  }
+
+  it('asks its worker for what was kept first, until the server answers', async () => {
+    controlled()
+    const fetchMock = vi.fn(() => Promise.resolve(new Response('{}', { status: 200 })))
+    vi.stubGlobal('fetch', fetchMock)
+    await apiGetJson('/api/v1/me')
+    await apiGetJson('/api/v1/me')
+    const asked = (call: number): string | null => new Headers((fetchMock.mock.calls[call] as unknown as [string, RequestInit])[1].headers).get(KEPT_FIRST_HEADER)
+    expect(asked(0)).toBe('1')
+    expect(asked(1)).toBeNull()
+    expect(serverReached()).toBe(true)
+  })
+
+  it('takes a kept answer as saying nothing of the connection', async () => {
+    controlled()
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('{}', { status: 200, headers: { [KEPT_HEADER]: '1' } }))))
+    await apiGetJson('/api/v1/me')
+    expect(serverReached()).toBe(false)
+    expect(current() === 'offline').toBe(false)
+  })
+
+  it('asks nothing of a page no worker controls', async () => {
+    vi.stubGlobal('navigator', { onLine: true })
+    const fetchMock = vi.fn(() => Promise.resolve(new Response('{}', { status: 200 })))
+    vi.stubGlobal('fetch', fetchMock)
+    await apiGetJson('/api/v1/me')
+    expect(new Headers((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].headers).get(KEPT_FIRST_HEADER)).toBeNull()
+  })
+})
+
+describe('a change offline', () => {
+  it('is refused at once as needing a connection where the device has none, never sent', async () => {
+    const fetchMock = vi.fn(() => Promise.reject(new TypeError('Failed to fetch')))
+    vi.stubGlobal('fetch', fetchMock)
+    resetConnection(false)
+    const error: unknown = await apiPostJson('/api/v1/mail/messages/move', {}).catch((e: unknown) => e)
+    expect((error as ApiRequestError).code).toBe(NEEDS_CONNECTION)
+    expect(fetchMock).not.toHaveBeenCalled()
+    // A read still goes: the worker may answer it from what was kept.
+    await expect(apiGetJson('/api/v1/me')).rejects.toThrow()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+  it('still goes out after the server did not answer, a retry of a lost one included', async () => {
+    const fetchMock = vi.fn(() => Promise.reject(new TypeError('Failed to fetch')))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(apiPostJson('/api/v1/mail/messages/move', {})).rejects.toBeInstanceOf(TypeError)
+    expect(current()).toBe('offline')
+    await expect(apiPostJson('/api/v1/mail/messages/move', {})).rejects.toBeInstanceOf(TypeError)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 })

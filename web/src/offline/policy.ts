@@ -7,6 +7,14 @@
 /** Marks an answer the worker gave from what it kept, the network having failed. */
 export const OFFLINE_HEADER = 'X-Mailroom-Offline'
 
+/** Asks the worker for what it kept at once, before the server answers: what a page asks until the
+ * server first answered it, so that the app opens without waiting on the network. */
+export const KEPT_FIRST_HEADER = 'X-Mailroom-Kept-First'
+
+/** Marks an answer the worker gave from what it kept while it asks the network (`KEPT_FIRST_HEADER`):
+ * whether the server can be reached is not known yet. */
+export const KEPT_HEADER = 'X-Mailroom-Kept'
+
 /** The code of the refusal the worker answers a read nothing kept answers with. */
 export const NOT_KEPT = 'not_kept'
 

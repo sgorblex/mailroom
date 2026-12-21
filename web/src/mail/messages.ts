@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next'
 
 import { MAIL_CODES, accountErrorMessage, mailboxMessage, type ShownOn } from '@/accounts/messages.ts'
-import { ApiRequestError } from '@/api/http.ts'
+import { ApiRequestError, NEEDS_CONNECTION } from '@/api/http.ts'
 import { NOT_KEPT } from '@/offline/policy.ts'
 import type { MailAddress, MailFolder } from '@/api/mail.ts'
 
@@ -43,6 +43,9 @@ export function mailErrorMessage(t: TFunction, failure: unknown, fallback: strin
     }
     if (code === NOT_KEPT) {
       return t('mailErrors.notKept')
+    }
+    if (code === NEEDS_CONNECTION) {
+      return t('mailErrors.needsConnection')
     }
     if (code === 'quick_view_changed') {
       return t('quickViews.errors.changed')

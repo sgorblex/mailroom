@@ -6,7 +6,18 @@
  * kept and its index; the pages write the config and may wipe it all (`config.ts`), after which
  * they say so (`CONFIG_CHANGED`) and the worker reads both again.
  */
-import { CONFIG_CHANGED, CONFIG_PATH, OFFLINE_CACHE, OFFLINE_META, parseConfig, unseenTooLong, type ConfigChanged, type OfflineConfig } from '@/offline/config.ts'
+import {
+  CONFIG_CHANGED,
+  CONFIG_PATH,
+  OFFLINE_CACHE,
+  OFFLINE_META,
+  parseConfig,
+  REACHED,
+  unseenTooLong,
+  type ConfigChanged,
+  type OfflineConfig,
+  type Reached,
+} from '@/offline/config.ts'
 import {
   byteLimit,
   datesIn,
@@ -14,6 +25,8 @@ import {
   emptyIndex,
   INDEX_PATH,
   isListPath,
+  KEPT_FIRST_HEADER,
+  KEPT_HEADER,
   keptRead,
   NOT_KEPT,
   noteKept,
@@ -155,11 +168,21 @@ export function takesRead(request: Request, origin: string): boolean {
 }
 
 /** Answers a read of the app's: the network's answer, kept while Offline mail is on; else, offline,
- * the kept one. `later` holds the worker up while the answer is kept. */
+ * the kept one. A page that has not heard from the server yet asks for the kept one first
+ * (`KEPT_FIRST_HEADER`): it answers at once, and the network's answer is kept behind it.
+ * `later` holds the worker up while an answer is kept. */
 export async function answerRead(request: Request, later: (work: Promise<unknown>) => void): Promise<Response> {
   const on = await currentConfig()
   if (on === null) {
     return fetch(request)
+  }
+  if (request.headers.has(KEPT_FIRST_HEADER)) {
+    // The page has not heard from the server yet: what was kept answers at once, the network after.
+    const kept = await keptAnswer(request, on, KEPT_HEADER)
+    if (kept !== null) {
+      later(askBehind(request))
+      return kept
+    }
   }
   const answer = fetch(request)
   answer.then(
@@ -205,7 +228,7 @@ function keepable(response: Response): boolean {
 /** What was kept for `request`, marked so: a list kept only the other way (by conversation or
  * not) answers too. Null where nothing was, or where the device went unseen too long, which wipes
  * it all. */
-async function keptAnswer(request: Request, on: OfflineConfig): Promise<Response | null> {
+async function keptAnswer(request: Request, on: OfflineConfig, mark = OFFLINE_HEADER): Promise<Response | null> {
   if (unseenTooLong(on, Date.now())) {
     await serially(wipe)
     await tellPages()
@@ -223,7 +246,7 @@ async function keptAnswer(request: Request, on: OfflineConfig): Promise<Response
     return null
   }
   const headers = new Headers(kept.headers)
-  headers.set(OFFLINE_HEADER, '1')
+  headers.set(mark, '1')
   return new Response(kept.body, { status: kept.status, statusText: kept.statusText, headers })
 }
 
@@ -235,10 +258,36 @@ function notKept(): Response {
 }
 
 /** Tells the open pages the config changed under them: the worker wiped it. */
-async function tellPages(): Promise<void> {
+async function tellPages(message: ConfigChanged | Reached = { type: CONFIG_CHANGED }): Promise<void> {
   const pages = (globalThis as { clients?: Pages }).clients
   for (const client of (await pages?.matchAll({ type: 'window' })) ?? []) {
-    client.postMessage({ type: CONFIG_CHANGED } satisfies ConfigChanged)
+    client.postMessage(message)
+  }
+}
+
+/** Asks the network behind a kept answer: tells the pages whether the server was reached, and keeps
+ * what it answered. A network that has not answered within `READ_WAIT_MS` is told as not reached,
+ * until it does answer. */
+async function askBehind(request: Request): Promise<void> {
+  const answer = fetch(request).then(
+    (response) => response,
+    () => null,
+  )
+  const timedOut = answerWithin(answer, READ_WAIT_MS, worthWaiting()).then(async (inTime) => {
+    if (inTime === null) {
+      stalled = true
+      await tellPages({ type: REACHED, ok: false })
+    }
+  })
+  const response = await answer
+  const ok = response !== null && response.status !== BAD_GATEWAY
+  if (ok) {
+    stalled = false
+  }
+  await timedOut
+  await tellPages({ type: REACHED, ok })
+  if (response !== null && keepable(response)) {
+    await keep(request.url, response)
   }
 }
 

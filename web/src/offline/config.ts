@@ -27,6 +27,19 @@ export function isConfigChanged(data: unknown): data is ConfigChanged {
   return typeof data === 'object' && data !== null && (data as { type?: unknown }).type === CONFIG_CHANGED
 }
 
+/** The worker's message to the pages once it asked the network behind a kept answer
+ * (`KEPT_FIRST_HEADER`): `ok`, the server answered; else it was not reached. */
+export const REACHED = 'mailroom:offline-reached'
+
+export interface Reached {
+  type: typeof REACHED
+  ok: boolean
+}
+
+export function isReached(data: unknown): data is Reached {
+  return typeof data === 'object' && data !== null && (data as { type?: unknown }).type === REACHED && typeof (data as { ok?: unknown }).ok === 'boolean'
+}
+
 /** The page's message to the worker once a sync has read the kept folders: every message kept but
  * those of `refs` is dropped. */
 export const KEEP_ONLY = 'mailroom:offline-keep-only'

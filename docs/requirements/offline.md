@@ -32,7 +32,11 @@ opens without a connection, on every browser that runs it, whether or not *Offli
 - **Offline banner**: while the browser says it is offline, or Mailroom cannot be reached (no
   answer, or the proxy's `502` while the API is down), a line
   above the mail screen says *Offline*, with the time of the last sync when *Offline mail* is on.
-  It goes once the server answers again.
+  It goes once the server answers again. A page that opens on what was kept (*Reading offline*)
+  shows it only once the server is found unreachable, not while it is asked. Where the device
+  says it has no connection, a change (any request but a read) is not sent: it is refused at once,
+  worded *This needs a connection*, until *Offline actions* queue them (a server that did not
+  answer still gets the next one, so that a retry of a lost change reaches it).
 - **Development**: the dev server's worker keeps nothing and answers nothing, so Vite's reloads are
   untouched.
 
@@ -63,9 +67,9 @@ connection. Off until turned on, **per device** (the browser's storage), never b
 
 ### Sync
 
-The open app syncs: when *Offline mail* is turned on, as the app opens online, when the connection
-comes back, every 15 minutes while open, and on *Sync now*; one page of the app's at a time, and
-over again when the folders or the list choices change. Each sync reads each kept list's pages
+The open app syncs: when *Offline mail* is turned on, once the server first answers the app as it
+opens, when the connection comes back, every 15 minutes while open, and on *Sync now*; one page of
+the app's at a time, and over again when the folders or the list choices change. Each sync reads each kept list's pages
 newest first down to 30 days back (at most 40 pages a list), then each message not kept yet (at
 most 10 of a conversation), one request at a time so the server's own work is not crowded out. A
 message already kept is not read again: its row's flags and tags come from the fresh list, while
@@ -87,7 +91,12 @@ the network does, the proxy answers `502` for an API that is down, the device sa
 or no answer comes within 5 seconds (the network's answer is kept still when it comes, and the
 reads after it wait no more until the network answers one), the worker
 answers it from what is kept, marked `X-Mailroom-Offline: 1` (a list
-kept only by conversation, or only not, answers either way); a read that nothing kept answers (a
+kept only by conversation, or only not, answers either way). Until the server first answers a
+page, its reads ask for what is kept first (`X-Mailroom-Kept-First: 1`), so the app opens on the
+kept mail without waiting on the network: the worker answers what is kept at once, marked
+`X-Mailroom-Kept: 1`, asks the network behind it and keeps its answer, and tells the open pages
+whether the server answered (within the same 5 seconds); once it has, the page reads again what it
+showed of the kept mail, and the sync starts. A read that nothing kept answers (a
 folder not kept, a page past 30 days, a search) is refused `503` `not_kept`, worded *Not kept on
 this device: it needs the connection*. The worker alone writes what
 is kept, with an index of it by message, from which the oldest messages go once past about 200 MB.
