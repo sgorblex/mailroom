@@ -6,6 +6,7 @@
   "newMessages": "New messages",
   "unknownSender": "(unknown sender)",
   "noSubject": "(no subject)",
+  "summary": "{{count}} new messages",
   "summaryIn": "{{count}} new messages in {{folder}}",
   "inbox": "Inbox",
   "generic": "Something new in Mailroom",

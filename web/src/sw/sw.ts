@@ -17,6 +17,7 @@
 import { resolveLanguage } from '@/i18n/language.ts'
 import { isConfigChanged, isKeepOnly } from '@/offline/config.ts'
 
+import { accountIcon } from './account-icon.ts'
 import { failureNotification, mailAction, messageOf, runAction, type ActedMessage, type MailAction } from './actions.ts'
 import {
   afterClear,
@@ -28,6 +29,7 @@ import {
   OPEN_PAGE,
   OPENED,
   parsePayload,
+  payloadAccount,
   payloadPlace,
   pickWindow,
   PUSH_STRINGS,
@@ -198,7 +200,9 @@ async function showPush(raw: string | null): Promise<void> {
     await clear(clearedTags(payload))
     return
   }
-  const { title, options } = notificationFor(payload, { strings: strings(), icon, staging })
+  const account = payloadAccount(payload)
+  const drawn = account === null ? null : await accountIcon(account.name, account.colour)
+  const { title, options } = notificationFor(payload, { strings: strings(), icon: drawn ?? icon, staging })
   const place = payloadPlace(payload)
   const decision = suppression(place, place === null ? [] : await shownPlaces(), strictUserVisibleOnly(self.navigator.userAgent))
   if (decision === 'skip') {

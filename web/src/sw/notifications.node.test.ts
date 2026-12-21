@@ -5,6 +5,7 @@ import {
   clearedTags,
   notificationFor,
   parsePayload,
+  payloadAccount,
   payloadPlace,
   pickWindow,
   PUSH_STRINGS,
@@ -39,6 +40,17 @@ describe('what a push shows', () => {
     const blank = parsePayload(raw({ url, data: { preview: 'Hi' } }))
     expect(notificationFor(blank, look).options.body).toBe('(no subject)\nHi')
     expect(withPreview('Plans', '   ')).toBe('Plans')
+  })
+
+  it('names the account after the title, when the server tells it', () => {
+    const data = { account: 3, folder: 'INBOX', account_name: 'Work', account_colour: 'teal' }
+    const mail = parsePayload(raw({ title: 'Ann', body: 'Quarterly report', url, data }))
+    expect(payloadAccount(mail)).toEqual({ name: 'Work', colour: 'teal' })
+    expect(notificationFor(mail, look).title).toBe('Ann · Work')
+    const summary = notificationFor(parsePayload(raw({ kind: 'new_mail_summary', url, data: { ...data, count: 7 } })), look)
+    expect([summary.title, summary.options.body]).toEqual(['7 new messages · Work', 'Inbox'])
+    expect(payloadAccount(parsePayload(raw({ hidden: true, url, data })))).toBeNull()
+    expect(payloadAccount(parsePayload(raw({ url })))).toBeNull()
   })
 
   it('offers Archive and Mark read on new mail, acting on its ref where it is shown', () => {

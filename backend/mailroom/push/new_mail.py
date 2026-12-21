@@ -44,7 +44,7 @@ from __future__ import annotations
 import hashlib
 import logging
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Final
 from urllib.parse import quote, urlencode
@@ -84,6 +84,7 @@ if TYPE_CHECKING:
 
     from mailroom.filters.own import Maker
     from mailroom.worker.context import Mailboxes
+    from mailroom_core.config import AccountConfig
     from mailroom_core.mail import IndexedMessage
     from mailroom_core.render import Address
 
@@ -902,6 +903,18 @@ def payload_of(db: Session, user_id: int, push: Mapping[str, JSONValue]) -> Push
         url=_url(ref.account, folder, text_ref),
         data=data,
     )
+
+
+def naming_account(payload: PushPayload, accounts: Sequence[AccountConfig]) -> PushPayload:
+    """A new mail ``payload`` with its account's name (its login when unnamed) and colour in
+    ``data`` (``account_name``, ``account_colour``), for a user of several ``accounts``; as it is
+    with a single one, which needs no telling apart, or once the account is gone."""
+    account = next((each for each in accounts if each.id == payload.data.get("account")), None)
+    if account is None or len(accounts) < 2:
+        return payload
+    name = (account.name or account.login)[:TEXT_KEPT]
+    data = {**payload.data, "account_name": name, "account_colour": account.colour}
+    return replace(payload, data=data)
 
 
 def _kept_text(db: Session, user_id: int, candidate: JSONValue) -> tuple[str, str, str, str]:
