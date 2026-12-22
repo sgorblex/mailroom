@@ -4,6 +4,7 @@ import { Columns2, EllipsisVertical, FileUp, ListChecks, Menu as MenuIcon, Refre
 
 import type { Account, AccountId } from '@/api/accounts.ts'
 import type { ViewKey } from '@/api/mail.ts'
+import { AppPages } from '@/auth/app-pages.tsx'
 import { Button } from '@/components/ui/button.tsx'
 import { Dialog } from '@/components/ui/dialog.tsx'
 import { Menu, type MenuItem } from '@/components/ui/menu.tsx'
@@ -23,10 +24,10 @@ import { useTriage } from './triage-context.ts'
 /**
  * The Mail header but on the desktop layout (a phone, or the split view, where the folder pane is no column): ☰ opening
  * the folders drawer, the name of what the list shows, a button showing the search form
- * (`searchId`), on a phone one opening the command palette, one starting a message, and a menu of
+ * (`searchId`), one opening the command palette, one starting a message, and a menu of
  * what stood above the list (Select, Refresh, Import) and the split view's switch, leaving the room to its rows. `hidden` while a message or the composer takes the screen,
  * which closes the drawer too (Edit in its Scheduled list opens the composer, for one). It sticks
- * under the app header, which a phone hides on the mail screen: this one stands in for it there.
+ * to the top of the page, standing in for the app header, which hides while this one is there.
  */
 export function MailHeader({
   accounts,
@@ -99,8 +100,7 @@ export function MailHeader({
       >
         <Search aria-hidden="true" />
       </Button>
-      {/* From `md` up the app header, shown above, has its own. */}
-      <PaletteButton className="md:hidden" />
+      <PaletteButton />
       <ComposeButton accountId={accountId} />
       <ListMenu accountId={accountId} />
       </header>
@@ -206,7 +206,7 @@ function ComposeButton({ accountId }: { accountId: AccountId }): ReactElement {
 }
 
 /**
- * The folder pane in a drawer from the left: a modal dialog, which keeps focus within it and the
+ * The folder pane in a drawer from the left, over the app's pages where no tab bar has them (from `md` up): a modal dialog, which keeps focus within it and the
  * page behind out of reach. Escape, the scrim, its Close button or a folder or view picked (a link
  * followed) closes it; `onClose` gives the focus back.
  */
@@ -240,7 +240,7 @@ function FolderDrawer({
       onClick={onClick}
       className="fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-80 max-w-[85vw] rounded-none border-0 border-r p-0 shadow-lg transition-[translate] duration-200 starting:open:-translate-x-full motion-reduce:transition-none"
     >
-      <div className="flex h-full flex-col overflow-y-auto pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+      <div className="flex h-full flex-col overflow-y-auto pt-[env(safe-area-inset-top)] max-md:pb-[env(safe-area-inset-bottom)]">
         <div className="flex items-center gap-1 px-3 pt-2">
           <p className="min-w-0 flex-1 px-2 text-base font-semibold">{t('folders.title')}</p>
           <Button type="button" variant="ghost" size="icon" aria-label={t('mobile.closeFolders')} onClick={onClose}>
@@ -248,6 +248,7 @@ function FolderDrawer({
           </Button>
         </div>
         <MailSidebar {...sidebar} />
+        <AppPages className="max-md:hidden" onSignOut={onClose} />
       </div>
     </Dialog>
   )

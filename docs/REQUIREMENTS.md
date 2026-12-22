@@ -85,7 +85,8 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
   stays in view as the page scrolls, under the deploy banner. On a phone the header keeps the mark
   and the user menu, and a tab bar at the bottom holds Mail and Filters (as the instance has
   them), with the other pages, the Settings and Sign out under More; on Mail the phone shows the
-  Mail header in its place, and while a message or the composer takes the screen neither shows
+  Mail header in its place, as does the split view of a foldable or a tablet, whose folders drawer has the
+  pages and Sign out, and while a message or the composer takes the screen neither shows
   ([`requirements/mail-client.md`](requirements/mail-client.md)). Both menus
   work from the keyboard (the ARIA menu button pattern); on a phone they, and every other menu, are
   sheets at the foot of the screen that Back closes ([`requirements/mail-client.md`](requirements/mail-client.md)). The web app installs on a phone's home

@@ -198,9 +198,10 @@ view, or *Search results*), *Search mail*, which shows the search form and puts 
 options* menu with what stood above the list: *Select* (as a long press on a row), *Refresh*
 and *Import*. Under it only the quick views and the quick filters remain, on one row scrolled sideways when it
 does not fit, and the rows take the rest of the screen, the one thing that scrolls: the page itself
-does not. The header stays in view; below `md` it is the screen's only header, the app's giving way to it
-(the tab bar reaches the other pages), and from `md` it sticks under the app's. While a message
-or the composer takes the screen it hides too, so below `md` neither header shows then. ☰ opens
+does not. The header stays in view and is the screen's only one, the app's giving way to it: below `md`
+the tab bar reaches the other pages, and from `md`, with no tab bar, the foot of the folders drawer does
+(each page, then Sign out). While a message
+or the composer takes the screen it hides too, so neither header shows then. ☰ opens
 the **folders drawer**, the sidebar
 (account switcher, views, folder tree) sliding in from the left as a modal dialog: focus moves
 into it and stays there, the page behind out of reach; Escape, a tap on the scrim, its *Close
@@ -828,7 +829,7 @@ MCP `message_read` still never set `\Seen`.
   action registry and the screen's own keys, so it cannot drift from what the keys do. With the
   single-key shortcuts off it lists those left and says where to turn them on.
 - **The command palette** (Ctrl+K, ⌘+K on a Mac; again to close) opens on **every page**, also
-  from a button in the app header, or in the Mail header on a phone, where the app header gives way
+  from a button in the app header, or in the Mail header where the app header gives way
   to it. It is a dialog (full screen on a phone, closed by Back) with a combobox over
   a list (the ARIA combobox and listbox pattern: ↑ and ↓ move, wrapping, Page Up and Page Down go
   to the first and the last, Enter or a click chooses, Escape closes). Its entries come in groups,
