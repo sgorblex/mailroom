@@ -65,6 +65,21 @@ export function parsePayload(raw: string | null): PushPayload {
   }
 }
 
+/** The account a payload's new mail came to, as the server names it to a user of several; null for
+ * a single account's, a hidden one, or an older server's. */
+export function payloadAccount(payload: PushPayload): { name: string; colour: string | null } | null {
+  const { account_name: name, account_colour: colour } = payload.data
+  if ((payload.kind !== 'new_mail' && payload.kind !== 'new_mail_summary') || payload.hidden || typeof name !== 'string' || name === '') {
+    return null
+  }
+  return { name, colour: typeof colour === 'string' ? colour : null }
+}
+
+/** A title with the account's name after it, where there is one to tell. */
+export function withAccount(title: string, account: string | null): string {
+  return account === null ? title : `${title} · ${account}`
+}
+
 const APP_ORIGIN = 'https://mailroom.invalid'
 
 /** `url` when it is a page of the app's own (a path, never `//another.site`), as the URL parser
@@ -130,7 +145,7 @@ export const BADGE = '/badge-96.png'
 
 export interface Look {
   strings: PushStrings
-  /** The icon: production's or staging's. */
+  /** The icon: the account's own (`account-icon.ts`), else the app's, production's or staging's. */
   icon: string
   staging: boolean
 }
@@ -138,12 +153,14 @@ export interface Look {
 /**
  * The notification `payload` shows. A hidden one (a device that hides content) says only that
  * mail came; an unexpected one says something came, as every push must show something. A
- * `new_mail` that is not hidden shows the sender, and the subject above the message's preview,
+ * `new_mail` that is not hidden shows the sender (then the account, for a user of several), and
+ * the subject above the message's preview,
  * and gets the buttons the user chose (`actions.ts`), shown where the browser supports
  * notification actions (Chromium-based: Chrome and Edge on the desktop and Android); Firefox,
  * Safari and iOS show none.
  */
 export function notificationFor(payload: PushPayload, { strings, icon, staging }: Look): ShownNotification {
+  const account = payloadAccount(payload)?.name ?? null
   const app = staging ? strings.appStaging : strings.app
   const shown = (title: string, body: string): ShownNotification => ({
     title,
@@ -164,7 +181,7 @@ export function notificationFor(payload: PushPayload, { strings, icon, staging }
       }
       const preview = payload.data['preview']
       const { title, options } = shown(
-        payload.title === '' ? strings.unknownSender : payload.title,
+        withAccount(payload.title === '' ? strings.unknownSender : payload.title, account),
         withPreview(payload.body === '' ? strings.noSubject : payload.body, typeof preview === 'string' ? preview : ''),
       )
       const message = actedMessage(payload)
@@ -179,6 +196,9 @@ export function notificationFor(payload: PushPayload, { strings, icon, staging }
       const folder = payload.data['folder']
       if (payload.hidden || typeof count !== 'number' || typeof folder !== 'string') {
         return shown(payload.hidden || payload.title === '' ? strings.newMessages : payload.title, '')
+      }
+      if (account !== null) {
+        return shown(withAccount(fill(strings.summary, { count: String(count) }), account), folderName(folder, strings))
       }
       return shown(fill(strings.summaryIn, { count: String(count), folder: folderName(folder, strings) }), '')
     }

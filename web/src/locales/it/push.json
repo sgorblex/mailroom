@@ -6,6 +6,7 @@
   "newMessages": "Nuovi messaggi",
   "unknownSender": "(mittente sconosciuto)",
   "noSubject": "(nessun oggetto)",
+  "summary": "{{count}} nuovi messaggi",
   "summaryIn": "{{count}} nuovi messaggi in {{folder}}",
   "inbox": "Posta in arrivo",
   "generic": "Novità in Mailroom",

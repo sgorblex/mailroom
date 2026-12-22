@@ -2810,7 +2810,8 @@ do.
   instead of All Mail (read from All Mail, whose `new_mail` is INBOX's).
 - With the permission granted, a `new_mail` event for a chosen folder shows one notification per
   message it names (the newest 3): the sender as its title and the subject as its body, the
-  message's preview (the index's snippet) on a line below it when it has one, nothing else
+  message's preview (the index's snippet) on a line below it when it has one, the account told to
+  a user of several as a push tells it ([*Service worker*](#service-worker)), nothing else
   (*(unknown sender)*, *(no subject)* when empty), tagged with the ref so that two open tabs
   show it once; when `count` is more, one more says *N new messages*. None shows for the folder
   the focused tab shows, this tab or another: before it notifies, a tab asks the others over
@@ -2949,7 +2950,12 @@ on the device when the network fails ([`offline.md`](offline.md)).
   alone as the status bar's badge): `new_mail`, the sender as the title and the subject as the
   body (*(unknown sender)*, *(no subject)*), the payload's `data.preview` on a line below it when
   there is one;
-  `new_mail_summary`, *N new messages in <folder>* (INBOX as *Inbox*); a hidden one (a device
+  `new_mail_summary`, *N new messages in <folder>* (INBOX as *Inbox*); for a user of several
+  accounts both name the account (`data.account_name`, its login when unnamed) after the title,
+  *Ada Lovelace · Work* and *N new messages · Work* with the folder as the body, and their icon
+  is the account's initial on its colour (`data.account_colour`), drawn by the worker, instead of
+  the app's (kept where the browser cannot draw one): Chrome itself adds the site's address, and
+  Android the app's name, so the app's icon would only repeat them; a hidden one (a device
   that *hides content*) *New message* or *New messages* alone; `test`, *Mailroom* (*Mailroom
   staging*) and *Notifications reach this device.*; anything else *Mailroom* and *Something new
   in Mailroom*. Tagged as the payload says (`mailroom:<ref>`, the page's own tag), so a repeat

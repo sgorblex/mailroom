@@ -52,6 +52,7 @@ from sqlalchemy import and_, bindparam, case, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import JSONB
 
 from mailroom.accounts.handled import handled_mark
+from mailroom.accounts.store import load_accounts, user_store
 from mailroom.config.features import features_from_env
 from mailroom.filters.own import prune as prune_own
 from mailroom.filters.runs import RunCause, prune_runs
@@ -67,7 +68,7 @@ from mailroom.models import (
 )
 from mailroom.push.cleared import clear as clear_candidates
 from mailroom.push.messages import payload_for
-from mailroom.push.new_mail import imap_fetch
+from mailroom.push.new_mail import NEW_MAIL_KINDS, imap_fetch, naming_account
 from mailroom.push.new_mail import prune as prune_candidates
 from mailroom.push.new_mail import settle as settle_candidates
 from mailroom.push.sender import URGENCIES, is_topic
@@ -100,6 +101,7 @@ if TYPE_CHECKING:
     from mailroom.filters.wake import Cause, FolderChange
     from mailroom.push.messages import Push
     from mailroom.push.sender import Urgency
+    from mailroom_core.config import AccountConfig
 
 logger = logging.getLogger(__name__)
 
@@ -391,10 +393,15 @@ def send_push(
     if not features_from_env().mail:
         return
     context = worker_context()
+    accounts: Sequence[AccountConfig] = ()
+    if push.get("kind") in NEW_MAIL_KINDS:
+        # Before the session: the store reads on a connection of its own.
+        accounts = load_accounts(user_store(context.mailboxes.engine, user_id)).settings.account
     with context.sessions() as db:
         payload = payload_for(db, user_id, push)
         if payload is None:
             return
+        payload = naming_account(payload, accounts)
         outcomes = push_to_devices(
             db,
             context.push_subkey,

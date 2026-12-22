@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from sqlalchemy import delete, select, text, update
 
+from mailroom.accounts.store import load_accounts, user_store
 from mailroom.filters.changes import Changes, wake_in
 from mailroom.filters.own import message_id_hash, record
 from mailroom.filters.wake import Cause
@@ -31,7 +32,7 @@ from mailroom.models import (
 )
 from mailroom.push import endpoints, new_mail
 from mailroom.push.messages import payload_for
-from mailroom.push.new_mail import MAX_AGE, MAX_WAIT, SETTLE_FALLBACK, SHOWN, STALE
+from mailroom.push.new_mail import MAX_AGE, MAX_WAIT, SETTLE_FALLBACK, SHOWN, STALE, naming_account
 from mailroom.push.payload import encoded, for_device
 from mailroom.push.vapid import PUSH_CONTACT_ENV
 from mailroom.worker import rule_folders, tasks
@@ -57,6 +58,7 @@ if TYPE_CHECKING:
 
     from mailroom.models import User
     from mailroom.worker.context import Mailboxes
+    from mailroom_core.config import AccountConfig
     from mailroom_core.mail import IndexedMessage
 
 pytestmark = pytest.mark.integration
@@ -999,6 +1001,29 @@ def test_the_payload_is_read_from_the_index_when_the_push_goes(
         "trash",
         "handled",
     ]
+
+
+def test_new_mail_names_its_account_to_a_user_of_several(
+    db_session: Session, user_client: TestClient, mailboxes: Mailboxes, user: User, account: int
+) -> None:
+    def accounts() -> Sequence[AccountConfig]:
+        return load_accounts(user_store(mailboxes.engine, user.id)).settings.account
+
+    payload = payload_for(db_session, user.id, shown(account, "Off", 3))
+    assert payload is not None
+    # A single account needs no telling apart.
+    assert naming_account(payload, accounts()) == payload
+    add_account(user_client, "home")
+    # Unnamed, by its login.
+    named = naming_account(payload, accounts())
+    login = {"account_name": "work@example.org", "account_colour": None}
+    assert named.data == {**payload.data, **login}
+    changed = [each.model_copy(update={"name": "Work", "colour": "teal"}) for each in accounts()]
+    named = naming_account(payload, changed)
+    assert named.data == {**payload.data, "account_name": "Work", "account_colour": "teal"}
+    # Neither for a device that hides content, nor from an account that is gone.
+    assert for_device(named, hide_content=True).data == {}
+    assert naming_account(payload, [each for each in accounts() if each.id != account]) == payload
 
 
 def test_a_device_that_hides_content_gets_no_sender_or_subject(
