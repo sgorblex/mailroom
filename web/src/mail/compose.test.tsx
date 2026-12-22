@@ -1969,6 +1969,92 @@ describe('address suggestions', () => {
   })
 })
 
+describe('added recipients', () => {
+  const chip = (form: HTMLElement, name: string) => within(form).getByRole('button', { name })
+  const listed = (form: HTMLElement, label: string) =>
+    within(within(form).getByRole('list', { name: `${label} recipients` }))
+      .getAllByRole('listitem')
+      .map((item) => item.textContent)
+  const transfer = () => {
+    const types: string[] = []
+    return { types, setData: (type: string) => types.push(type), effectAllowed: 'none', dropEffect: 'none' }
+  }
+
+  it('moves one to another field from its menu by keyboard, keeping the focus on it', async () => {
+    const user = userEvent.setup()
+    const fetchMock = stubMailApi(state())
+    renderMailApp('/mail')
+    const form = await compose(user)
+    await user.type(field(form, 'To'), 'ada@example.org, Bob <bob@example.org>{Enter}')
+
+    chip(form, 'Bob <bob@example.org>').focus()
+    await user.keyboard('{Enter}')
+    const menu = await screen.findByRole('menu', { name: 'Actions for bob@example.org' })
+    expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Edit', 'Move to Cc', 'Move to Bcc'])
+    await user.keyboard('{ArrowDown}{Enter}')
+
+    expect(listed(form, 'To')).toEqual(['ada@example.org'])
+    expect(listed(form, 'Cc')).toEqual(['Bob <bob@example.org>'])
+    expect(chip(form, 'Bob <bob@example.org>')).toHaveFocus()
+    await waitFor(() => {
+      expect(savesOf(fetchMock).at(-1)?.fields.cc).toEqual([{ name: 'Bob', address: 'bob@example.org' }])
+    })
+    await expectNoAxeViolations()
+  })
+
+  it('keeps one address of a move onto a field that holds it', async () => {
+    const user = userEvent.setup()
+    stubMailApi(state())
+    renderMailApp('/mail')
+    const form = await compose(user)
+    await user.type(field(form, 'To'), 'Ada@example.org{Enter}')
+    await user.click(within(form).getByRole('button', { name: 'Cc and Bcc' }))
+    await user.type(field(form, 'Cc'), 'ada@example.org{Enter}')
+    await user.click(chip(form, 'Ada@example.org'))
+    await user.click(await screen.findByRole('menuitem', { name: 'Move to Cc' }))
+    expect(within(form).queryByRole('list', { name: 'To recipients' })).not.toBeInTheDocument()
+    expect(listed(form, 'Cc')).toEqual(['ada@example.org'])
+  })
+
+  it('edits one as text in its field, name included', async () => {
+    const user = userEvent.setup()
+    stubMailApi(state())
+    renderMailApp('/mail')
+    const form = await compose(user)
+    await user.type(field(form, 'To'), '"Lovelace, Ada" <ada@example.og>{Enter}')
+    await user.click(chip(form, 'Lovelace, Ada <ada@example.og>'))
+    await user.click(await screen.findByRole('menuitem', { name: 'Edit' }))
+    expect(field(form, 'To')).toHaveFocus()
+    expect(field(form, 'To')).toHaveValue('"Lovelace, Ada" <ada@example.og>')
+    await user.keyboard('{ArrowLeft}{Backspace}rg{Enter}')
+    expect(listed(form, 'To')).toEqual(['Lovelace, Ada <ada@example.org>'])
+  })
+
+  it('drags one to Bcc, shown for the drag and hidden again when it is dropped nowhere', async () => {
+    const user = userEvent.setup()
+    stubMailApi(state())
+    renderMailApp('/mail')
+    const form = await compose(user)
+    await user.type(field(form, 'To'), 'ada@example.org{Enter}')
+    const item = () => within(within(form).getByRole('list', { name: 'To recipients' })).getByRole('listitem')
+
+    const dataTransfer = transfer()
+    fireEvent.dragStart(item(), { dataTransfer })
+    await within(form).findByRole('combobox', { name: 'Bcc' })
+    // Its own field does not take it.
+    expect(fireEvent.dragOver(field(form, 'To'), { dataTransfer })).toBe(true)
+    fireEvent.dragEnd(item(), { dataTransfer })
+    expect(within(form).queryByRole('combobox', { name: 'Bcc' })).not.toBeInTheDocument()
+
+    fireEvent.dragStart(item(), { dataTransfer })
+    const bcc = await within(form).findByRole('combobox', { name: 'Bcc' })
+    expect(fireEvent.dragOver(bcc, { dataTransfer })).toBe(false)
+    fireEvent.drop(bcc, { dataTransfer })
+    expect(listed(form, 'Bcc')).toEqual(['ada@example.org'])
+    expect(within(form).queryByRole('list', { name: 'To recipients' })).not.toBeInTheDocument()
+  })
+})
+
 describe('sending', () => {
   async function ready(user: ReturnType<typeof userEvent.setup>): Promise<HTMLElement> {
     const form = await compose(user)

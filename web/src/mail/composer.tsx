@@ -42,9 +42,10 @@ import { IdentitySelect } from './identity-select.tsx'
 import { ImportDialog } from './import-dialog.tsx'
 import { newEntry, putOutbox, removeOutbox } from './outbox.ts'
 import { composeErrorMessage, mailCodeMessage, mailErrorMessage, scheduleErrorMessage, sentMessage } from './messages.ts'
+import type { RecipientMove } from './recipient-chip.tsx'
 import { RecipientInput, type Typed } from './recipient-input.tsx'
 import type { RichEditorHandle } from './rich-editor.tsx'
-import { commitTyped } from './recipients.ts'
+import { commitTyped, takesRecipient, withRecipients } from './recipients.ts'
 import { followSend, runSend, type SendEnd } from './send-flow.ts'
 import { SendLaterDialog } from './send-later-dialog.tsx'
 import { SendStatus, type SendState } from './send-status.tsx'
@@ -244,6 +245,10 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
   const { form } = view
   const [typed, setTyped] = useState(NOTHING_TYPED)
   const [copies, setCopies] = useState(start.form.cc.length + start.form.bcc.length > 0)
+  // The address being dragged: Cc and Bcc show meanwhile, to be dropped on.
+  const [dragged, setDragged] = useState<{ address: MailAddress; from: RecipientField } | null>(null)
+  const dragStarting = useRef<number | undefined>(undefined)
+  const fields = useRef<HTMLDivElement>(null)
   // On a phone, From, To and Subject fold into one line once there is someone to write to and a
   // subject, as in a reply: the body takes the room, and the focus.
   const startsFolded = start.form.to.length > 0 && start.form.subject !== ''
@@ -667,10 +672,50 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
 
   const sentFolder = roleFolder(loadedFolders(folders), 'sent')
   const title = t(TITLES[session.source.kind])
-  const typedRecipient = (field: RecipientField, label: string, ref?: typeof toInput): ReactElement => (
+  const recipientLabels: Record<RecipientField, string> = { to: t('message.to'), cc: t('message.cc'), bcc: t('compose.bcc') }
+
+  function moveRecipient(address: MailAddress, from: RecipientField, to: RecipientField): void {
+    const { form: current } = model.getView()
+    model.update({
+      [from]: current[from].filter((each) => each.address !== address.address),
+      [to]: withRecipients(current[to], [address]).list,
+    })
+    if (to !== 'to') {
+      setCopies(true)
+    }
+  }
+
+  /** The other fields `address` can move to from its menu, which leaves the focus on it there. */
+  const movesOf = (address: MailAddress, from: RecipientField): RecipientMove[] =>
+    RECIPIENT_FIELDS.filter((field) => field !== from).map((to) => ({
+      label: recipientLabels[to],
+      full: !takesRecipient(form[to], address),
+      onMove: () => {
+        flushSync(() => {
+          moveRecipient(address, from, to)
+        })
+        const chips = fields.current?.querySelectorAll<HTMLElement>(`[data-recipients="${to}"] [data-recipient]`) ?? []
+        ;[...chips].find((chip) => chip.dataset['recipient'] === address.address.toLowerCase())?.focus()
+      },
+    }))
+
+  function dragRecipient(address: MailAddress | null, from: RecipientField): void {
+    window.clearTimeout(dragStarting.current)
+    if (address === null) {
+      setDragged(null)
+      return
+    }
+    // A page that changes during dragstart ends the drag in Chrome.
+    dragStarting.current = window.setTimeout(() => {
+      setDragged({ address, from })
+    }, 0)
+  }
+
+  const typedRecipient = (field: RecipientField, ref?: typeof toInput): ReactElement => (
     <RecipientInput
       ref={ref}
-      label={label}
+      field={field}
+      label={recipientLabels[field]}
       value={form[field]}
       typed={typed[field]}
       onChange={(value) => {
@@ -679,6 +724,20 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
       onTyped={(value) => {
         setTyped((previous) => ({ ...previous, [field]: value }))
       }}
+      disabled={locked}
+      movesOf={(address) => movesOf(address, field)}
+      onDrag={(address) => {
+        dragRecipient(address, field)
+      }}
+      onDropped={
+        dragged === null || dragged.from === field || locked || !takesRecipient(form[field], dragged.address)
+          ? null
+          : () => {
+              // Its chip goes with the move, and its dragend with it.
+              setDragged(null)
+              moveRecipient(dragged.address, dragged.from, field)
+            }
+      }
     />
   )
 
@@ -991,7 +1050,7 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
             <span className="sr-only">{t('compose.unfoldFields')}</span>
           </button>
         )}
-        <div id={fieldsId} className={cn('flex flex-col gap-3', !fieldsShown && 'max-md:hidden')}>
+        <div ref={fields} id={fieldsId} className={cn('flex flex-col gap-3', !fieldsShown && 'max-md:hidden')}>
           <fieldset disabled={locked} className="contents">
             <IdentitySelect
               accounts={compose.accounts}
@@ -1001,11 +1060,11 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
                 changing.current = changeFrom(to, address)
               }}
             />
-            {typedRecipient('to', t('message.to'), toInput)}
-            {copies ? (
+            {typedRecipient('to', toInput)}
+            {copies || dragged !== null ? (
               <>
-                {typedRecipient('cc', t('message.cc'), ccInput)}
-                {typedRecipient('bcc', t('compose.bcc'))}
+                {typedRecipient('cc', ccInput)}
+                {typedRecipient('bcc')}
               </>
             ) : (
               <Button

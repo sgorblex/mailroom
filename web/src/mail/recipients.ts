@@ -60,6 +60,15 @@ export function parseRecipients(text: string): { addresses: MailAddress[]; inval
   return { addresses, invalid }
 }
 
+/** `address` as text the field reads back as it is: a name holding a separator goes in quotes. */
+export function recipientText({ name, address }: MailAddress): string {
+  if (name === '') {
+    return address
+  }
+  const shown = /[,;<>"\n]/.test(name) ? `"${name.replaceAll('"', "'")}"` : name
+  return `${shown} <${address}>`
+}
+
 /** `list` with `more` added, each address once; `over` is what the field's limit left out. */
 export function withRecipients(list: MailAddress[], more: MailAddress[]): { list: MailAddress[]; over: MailAddress[] } {
   const seen = new Set(list.map((each) => each.address.toLowerCase()))
@@ -73,6 +82,11 @@ export function withRecipients(list: MailAddress[], more: MailAddress[]): { list
   })
   const merged = [...list, ...added]
   return { list: merged.slice(0, MAX_PER_FIELD), over: merged.slice(MAX_PER_FIELD) }
+}
+
+/** Whether `list` can take `address`, or holds it already. */
+export function takesRecipient(list: MailAddress[], address: MailAddress): boolean {
+  return withRecipients(list, [address]).over.length === 0
 }
 
 /** The text typed in a field added to its recipients: what cannot be added stays typed. */
