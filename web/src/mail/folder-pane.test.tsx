@@ -2,7 +2,7 @@ import { act, cleanup, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { LG_QUERY } from '@/lib/media-query.ts'
+import { LG_QUERY, TOUCH_QUERY } from '@/lib/media-query.ts'
 import { HOME, messageItem, stubMailApi, WORK, type FakeMailState } from '@/test/fake-mail-api.ts'
 import { renderMailApp } from '@/test/mail-app.tsx'
 
@@ -33,7 +33,7 @@ function state(): FakeMailState {
 /** A window `lg` wide, and `xl` too when `roomy`. */
 function windowOf(roomy: boolean): void {
   vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: query === LG_QUERY || roomy,
+    matches: query === LG_QUERY || (roomy && query !== TOUCH_QUERY),
     addEventListener: () => undefined,
     removeEventListener: () => undefined,
   }))

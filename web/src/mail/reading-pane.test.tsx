@@ -67,9 +67,9 @@ describe('the reading pane', () => {
     await openMessage()
 
     expect(screen.getByRole('separator', { name: 'Resize the message list' })).toHaveAttribute('aria-orientation', 'vertical')
-    expect(listPane()).toHaveClass('lg:w-(--list-size)')
+    expect(listPane()).toHaveClass('desktop:w-(--list-size)')
     expect(listPane()).not.toHaveAttribute('inert')
-    expect(readingPane()).toHaveClass('lg:flex')
+    expect(readingPane()).toHaveClass('desktop:flex')
     expect(back()).not.toBeInTheDocument()
     await userEvent.keyboard('{Escape}')
     expect(screen.getByRole('heading', { name: 'Message 9' })).toBeInTheDocument()
@@ -82,7 +82,7 @@ describe('the reading pane', () => {
 
     const divider = screen.getByRole('separator', { name: 'Resize the message list' })
     expect(divider).toHaveAttribute('aria-orientation', 'horizontal')
-    expect(listPane()).toHaveClass('lg:h-(--list-size)')
+    expect(listPane()).toHaveClass('desktop:h-(--list-size)')
     divider.focus()
     await userEvent.keyboard('{ArrowDown}')
     // Not laid out (jsdom): the list starts with room for its five rows.
@@ -119,14 +119,14 @@ describe('the reading pane', () => {
     renderMailApp('/mail', { user: userWith('off') })
     const list = await screen.findByRole('list', { name: 'Messages' })
     expect(screen.queryByRole('separator')).not.toBeInTheDocument()
-    expect(readingPane()).toHaveClass('lg:hidden')
+    expect(readingPane()).toHaveClass('desktop:hidden')
     await openMessage()
 
     // The list stays laid out (and scrolled) under the message, out of reach.
     expect(listPane()).toHaveAttribute('inert')
     expect(listPane()).toHaveClass('invisible')
     expect(list).toBeInTheDocument()
-    expect(readingPane()).toHaveClass('lg:absolute', 'lg:inset-0')
+    expect(readingPane()).toHaveClass('desktop:absolute', 'desktop:inset-0')
     await userEvent.click(back() ?? document.body)
     await waitFor(() => {
       expect(screen.queryByRole('heading', { name: 'Message 9' })).not.toBeInTheDocument()

@@ -52,7 +52,7 @@ export function MailSidebar({
       id={id}
       aria-label={t('folders.label')}
       hidden={hidden}
-      className={cn('flex flex-col gap-4 p-3 lg:w-60 lg:shrink-0 lg:overflow-y-auto lg:border-r', className)}
+      className={cn('flex flex-col gap-4 p-3 desktop:w-60 desktop:shrink-0 desktop:overflow-y-auto desktop:border-r', className)}
     >
       {header}
       <AccountSwitcher accounts={accounts} accountId={accountId} view={view} />

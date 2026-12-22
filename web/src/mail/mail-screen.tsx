@@ -291,7 +291,8 @@ function ListRefresh({
  * set off, an open message or the composer takes the list's place with Back (the message with the
  * toolbar acting on the selection), the list scrolled where it was underneath. On a narrow screen
  * (a phone) a header with the folders drawer, search and compose tops the list, which takes the
- * width, and an open message or composer takes the screen.
+ * width, and an open message or composer takes the screen; or, in the split view, the message or
+ * the composer shows beside the list, under the same header.
  */
 function MailPanes({
   accounts,
@@ -312,9 +313,13 @@ function MailPanes({
   const search = useSearch({ from: '/mail', select: panesSearch, structuralSharing: true })
   const subfolders = useListedSubfolders(accountId, folder, requested)
   const { session, shown } = useCompose()
-  const { position, wide, fullView } = useReadingPane()
+  const { position, layout, fullView } = useReadingPane()
+  const wide = layout === 'desktop'
+  const split = layout === 'split'
   const open = search.message
   const covered = open !== undefined || shown
+  // On a phone's screen the message or the composer has it all: the list and the header are hidden.
+  const taken = covered && layout === 'single'
   const overlaid = wide && position === 'off' && covered
   // The list's toolbar on one row: above a reading pane below it.
   const compact = wide && position === 'below'
@@ -349,8 +354,11 @@ function MailPanes({
     // scrolling on its own: a flex basis of 0 px, not flex-1's 0 %, which a column only as high as
     // its content (min-h-dvh) reads as the content's height, letting the whole page scroll.
     // So does a narrow screen's list, its rows the one thing scrolling under the header; an open
-    // message there scrolls with the page, as one.
-    <main className={cn('flex flex-1 flex-col lg:min-h-0 lg:basis-0 lg:flex-row lg:border-t', !covered && 'min-h-0 basis-0')}>
+    // message there scrolls with the page, as one. The split view's two panes scroll on their own.
+    <main
+      data-mail-layout={layout}
+      className={cn('flex flex-1 flex-col desktop:min-h-0 desktop:basis-0 desktop:flex-row desktop:border-t', !taken && 'min-h-0 basis-0')}
+    >
       <h1 className="sr-only">{t('mail.title')}</h1>
       {wide ? (
         <FolderPane
@@ -379,10 +387,10 @@ function MailPanes({
             focusSearch.current = !searchShown
             setSearchOpen(!searchShown)
           }}
-          hidden={covered}
+          hidden={taken}
         />
       )}
-      <div className={cn('relative flex min-w-0 flex-1 flex-col lg:min-h-0', position !== 'below' && 'lg:flex-row', !covered && 'min-h-0')}>
+      <div className={cn('relative flex min-w-0 flex-1 flex-col desktop:min-h-0', position !== 'below' && 'desktop:flex-row split:flex-row', !taken && 'min-h-0')}>
         {/* On a phone the open message hides the list, but not the toolbar acting on the selection. */}
         <ListPane
           id={LIST_PANE_ID}
@@ -392,9 +400,9 @@ function MailPanes({
           overlaid={overlaid}
           // A narrow screen's rows take its whole width: what stands above them has its own margins.
           className={cn(
-            'min-w-0 flex-col lg:flex lg:gap-3 lg:overflow-y-auto lg:p-3',
-            shown ? 'hidden' : 'flex',
-            !covered && 'max-lg:min-h-0 max-lg:flex-1',
+            'min-w-0 flex-col desktop:flex desktop:gap-3 desktop:overflow-y-auto desktop:p-3',
+            shown && !split ? 'hidden' : 'flex',
+            !taken && 'not-desktop:min-h-0 not-desktop:flex-1',
           )}
         >
           {/* With the reading pane below, its height is short: Compose, the search and the shortcut
@@ -433,7 +441,7 @@ function MailPanes({
               {/* The header has Compose, and its menu Import: here only Back to the draft and the sent
                   notices, which stay above a message taking the screen. */}
               <ComposeBar accountId={accountId} starts="none" className="px-3 pt-2 empty:hidden" />
-              <div id={searchId} className={cn('px-3 pt-2', (covered || !searchShown) && 'hidden')}>
+              <div id={searchId} className={cn('px-3 pt-2', (taken || !searchShown) && 'hidden')}>
                 <SearchForm
                   key={JSON.stringify([search.q ?? null, scope?.line ?? null])}
                   accounts={accounts}
@@ -448,16 +456,16 @@ function MailPanes({
             </>
           )}
           {/* Over the list, the message carries the toolbar acting on the selection. */}
-          {!overlaid && <Toolbar className="max-lg:px-3 max-lg:pt-2" />}
-          <div className="max-lg:px-3 max-lg:pt-2 empty:hidden">
+          {!overlaid && <Toolbar className="not-desktop:px-3 not-desktop:pt-2" />}
+          <div className="not-desktop:px-3 not-desktop:pt-2 empty:hidden">
             <SpamFilterOffer />
           </div>
           {/* Takes what height the pane has left, the list scrolling within it. */}
           <div
             className={cn(
-              'flex flex-col gap-2 max-lg:min-h-0 max-lg:flex-1 max-lg:px-3 max-lg:pt-2 lg:flex-1 lg:gap-3',
-              position === 'below' ? 'lg:min-h-32' : 'lg:min-h-64',
-              covered && 'hidden lg:flex',
+              'flex flex-col gap-2 not-desktop:min-h-0 not-desktop:flex-1 not-desktop:px-3 not-desktop:pt-2 desktop:flex-1 desktop:gap-3',
+              position === 'below' ? 'desktop:min-h-32' : 'desktop:min-h-64',
+              taken && 'hidden',
             )}
           >
             {view === undefined ? (
@@ -467,35 +475,40 @@ function MailPanes({
             )}
           </div>
         </ListPane>
-        <section
-          ref={readingPane}
-          aria-label={t('message.label')}
-          data-skip-part={covered ? '' : undefined}
-          className={cn(
-            'min-w-0 flex-1 flex-col px-3 pt-2 lg:min-h-0 lg:overflow-y-auto lg:p-3',
-            covered ? 'flex' : 'hidden',
-            // Room for the message's action bar, fixed at the foot of a narrow screen.
-            !wide && 'pb-[calc(var(--action-bar,0px)+1rem)]',
-            position === 'off' ? 'lg:absolute lg:inset-0 lg:bg-background' : 'lg:flex',
-            position === 'off' && !covered && 'lg:hidden',
-          )}
-        >
-          {overlaid && !shown && <Toolbar className="mb-4" />}
-          {/* Stays mounted behind an open message: what is being written lives in it. */}
-          {session !== null && (
-            <div hidden={!shown} className={shown ? 'flex flex-1 flex-col' : undefined}>
-              <Composer key={session.id} session={session} />
-            </div>
-          )}
-          {!shown &&
-            (open === undefined ? (
-              <p className="m-auto text-sm text-muted-foreground">{t('message.none')}</p>
-            ) : (
-              <ReadingBack value={fullView ? <BackToList /> : null}>
-                <ReadingView message={open} thread={search.thread} />
-              </ReadingBack>
-            ))}
-        </section>
+        {/* In the split view the message's action bar, fixed, is at the foot of this box (`contain`
+            makes it what fixed things hang on), which ends over the tab bar already. */}
+        <div className="contents split:flex split:min-h-0 split:min-w-0 split:flex-1 split:contain-layout split:[--tab-bar:0px]">
+          <section
+            ref={readingPane}
+            aria-label={t('message.label')}
+            data-skip-part={covered ? '' : undefined}
+            className={cn(
+              'min-w-0 flex-1 flex-col px-3 pt-2 desktop:min-h-0 desktop:overflow-y-auto desktop:p-3',
+              covered || split ? 'flex' : 'hidden',
+              'split:min-h-0 split:scroll-pb-(--action-bar) split:overflow-y-auto',
+              // Room for the message's action bar, fixed at its foot.
+              !wide && 'pb-[calc(var(--action-bar,0px)+1rem)]',
+              position === 'off' ? 'desktop:absolute desktop:inset-0 desktop:bg-background' : 'desktop:flex',
+              position === 'off' && !covered && 'desktop:hidden',
+            )}
+          >
+            {overlaid && !shown && <Toolbar className="mb-4" />}
+            {/* Stays mounted behind an open message: what is being written lives in it. */}
+            {session !== null && (
+              <div hidden={!shown} className={shown ? 'flex flex-1 flex-col' : undefined}>
+                <Composer key={session.id} session={session} />
+              </div>
+            )}
+            {!shown &&
+              (open === undefined ? (
+                <p className="m-auto text-sm text-muted-foreground">{t('message.none')}</p>
+              ) : (
+                <ReadingBack value={fullView ? <BackToList /> : null}>
+                  <ReadingView message={open} thread={search.thread} />
+                </ReadingBack>
+              ))}
+          </section>
+        </div>
       </div>
       <OutcomeAnnouncer />
       <ComposeAnnouncer />
@@ -1011,7 +1024,7 @@ function ListBar({ place, quickView, only }: { place: Place | null; quickView: Q
   return (
     <>
       <div className="flex min-w-0 items-start gap-2">
-        <div className="flex min-w-0 flex-1 items-center gap-2 max-lg:overflow-x-auto max-lg:[scrollbar-width:none] lg:flex-wrap">
+        <div className="flex min-w-0 flex-1 items-center gap-2 not-desktop:overflow-x-auto not-desktop:[scrollbar-width:none] desktop:flex-wrap">
           <QuickViewsBar place={place} shown={quickView} />
           <span aria-hidden="true" className="h-4 w-px shrink-0 bg-border" />
           <QuickFilters only={only} />

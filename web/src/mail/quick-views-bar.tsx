@@ -10,10 +10,10 @@ import type { MessagePage, SearchQuery } from '@/api/mail.ts'
 import { reorderQuickViews, setDefaultQuickView, type Place, type QuickView } from '@/api/quick-views.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Menu, type MenuItem } from '@/components/ui/menu.tsx'
-import { LG_QUERY, useMediaQuery } from '@/lib/media-query.ts'
 
 import { MAIL_NS } from './i18n.ts'
 import { useLongPress } from './long-press.ts'
+import { useMailLayout } from './mail-layout.ts'
 import { DeleteQuickViewDialog, QuickViewDialog } from './quick-view-dialogs.tsx'
 import { defaultOf, filterLabel, isSamePlace, offeredIn, quickPlace, quickViewError, shownQuickView } from './quick-views.ts'
 import { firstPageQuery, QUICK_VIEWS_KEY, quickViewsQuery } from './queries.ts'
@@ -43,7 +43,7 @@ function useChooseQuickView(place: Place | null): (quickView: QuickView | null) 
 
 /**
  * The quick views offered above `place`'s list as buttons, one at a time on (`shown`): *All*, the
- * list whole, then the user's in their order, then one to add another. On a wide screen those past
+ * list whole, then the user's in their order, then one to add another. On the desktop layout those past
  * the first few are in a *More* menu, but the one on. Each one's menu edits it, makes it
  * the list's default, moves or deletes it: under the ⋯ of the one on, a right click or a long press.
  */
@@ -52,7 +52,7 @@ export function QuickViewsBar({ place, shown }: { place: Place | null; shown: Qu
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { show } = useToast()
-  const wide = useMediaQuery(LG_QUERY, true)
+  const wide = useMailLayout() === 'desktop'
   const all = useQuery(quickViewsQuery()).data
   const choose = useChooseQuickView(place)
   const press = useLongPress()
@@ -146,7 +146,7 @@ export function QuickViewsBar({ place, shown }: { place: Place | null; shown: Qu
   }
 
   return (
-    <div role="group" aria-label={t('quickViews.label')} className="flex min-w-0 shrink-0 gap-1 lg:shrink lg:flex-wrap">
+    <div role="group" aria-label={t('quickViews.label')} className="flex min-w-0 shrink-0 gap-1 desktop:shrink desktop:flex-wrap">
       <Button
         type="button"
         variant={shown === null ? 'secondary' : 'outline'}

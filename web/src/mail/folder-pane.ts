@@ -1,7 +1,9 @@
 import { useCallback } from 'react'
 
 import { readDevicePref, useDevicePref, writeDevicePref } from '@/lib/device-prefs.ts'
-import { LG_QUERY, matchesMedia, useMediaQuery, XL_QUERY } from '@/lib/media-query.ts'
+import { matchesMedia, useMediaQuery, XL_QUERY } from '@/lib/media-query.ts'
+
+import { currentMailLayout, useMailLayout } from './mail-layout.ts'
 
 /**
  * Whether the folder pane is folded to its rail, this device's choice: `auto` folds it below `xl`
@@ -15,7 +17,7 @@ const AUTO: FolderPaneChoice = 'auto'
 const isChoice = (value: unknown): value is FolderPaneChoice =>
   value === 'auto' || value === 'collapsed' || value === 'expanded'
 
-/** Whether the pane is a rail: only on a wide screen (`lg`), where it sits beside the list. */
+/** Whether the pane is a rail: only on the desktop layout (`wide`), where it sits beside the list. */
 export function isCollapsed(choice: FolderPaneChoice, wide: boolean, roomy: boolean): boolean {
   return wide && (choice === 'collapsed' || (choice === 'auto' && !roomy))
 }
@@ -29,9 +31,9 @@ export function toggled(collapsed: boolean, roomy: boolean): FolderPaneChoice {
   return folding ? 'collapsed' : 'expanded'
 }
 
-/** Folds or opens the folder pane, as `[` does; `false` on a narrow screen, where it is no rail. */
+/** Folds or opens the folder pane, as `[` does; `false` on the other layouts, where it is no rail. */
 export function toggleFolderPane(): boolean {
-  const wide = matchesMedia(LG_QUERY, true)
+  const wide = currentMailLayout() === 'desktop'
   if (!wide) {
     return false
   }
@@ -41,10 +43,10 @@ export function toggleFolderPane(): boolean {
   return true
 }
 
-/** Whether the folder pane is folded now, whether the screen is wide (`lg`), and the toggle. */
+/** Whether the folder pane is folded now, whether the layout is the desktop's, and the toggle. */
 export function useFolderPane(): { collapsed: boolean; wide: boolean; toggle: () => void } {
   const [choice, setChoice] = useDevicePref(PANE_PREF, AUTO, isChoice)
-  const wide = useMediaQuery(LG_QUERY, true)
+  const wide = useMailLayout() === 'desktop'
   const roomy = useMediaQuery(XL_QUERY, true)
   const collapsed = isCollapsed(choice, wide, roomy)
   const toggle = useCallback(() => {

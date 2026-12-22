@@ -159,7 +159,7 @@ notifications](#desktop-notifications).
   interstitial page. The text body marks such a link `[text](url) (⚠ host)`, MCP's too.
 
 The screens live under `/mail`: account and folder sidebar with counts, message list, message view
-(three panes on desktop, one at a time on a phone; on desktop each pane scrolls on its own). On desktop
+(three panes on desktop, one at a time on a phone, the list and the message side by side in the [split view](#split-view) of a foldable or a tablet; on desktop each pane scrolls on its own). On desktop
 the **reading pane** sits where the user put it in the *Settings* (the same on every device): on
 the right of the list (the default), below it, or off. With it on the right, a divider between the
 list and the message view sets the list's width (30rem, 480 px, by default, from 320 to 960 px and
@@ -175,11 +175,23 @@ composer) takes the list's place, as wide as the list and the pane together, wit
 list* and, above the message, the toolbar acting on the selection; Escape, or `u` with nothing
 selected, goes back too (*Mark unread* then shows no shortcut). The list stays underneath, out of
 reach of the keyboard and screen readers (`inert`) and scrolled where it was, and going back puts
-the focus on the message's row (closing the composer, on *Compose*). A narrow screen (a phone, or
-a window under 1,024 px, `lg`) always opens a message in place of the list, with Back, Escape and
-`u`, whatever the choice.
+the focus on the message's row (closing the composer, on *Compose*). A phone, or
+a window under 1,024 px (`lg`), always opens a message in place of the list, with Back, Escape and
+`u`, whatever the choice, unless it shows the split view.
 
-**On a phone** (any window below `lg`, 1024 px, where the sidebar is no column) the list takes the
+<a id="split-view"></a>**On a foldable or a tablet** the **split view** shows the list and the message (or the composer) side
+by side under the phone's Mail header (below), whatever the reading pane's choice: the folders stay in their drawer, each pane
+scrolls on its own, and the message's action bar is at the foot of its pane. It shows by itself on a
+window at least 700 px wide and 480 px high, up to `lg`, or of any width where the main pointer is a
+finger (so a tablet on its side has it too, and a phone on its side does not); a wide screen with a mouse
+keeps the desktop layout. *Split view* in the header's *More options* menu, and *Turn on* or *Turn off the
+split view* in the command palette, change that where the window is at least 600 px wide, and this device
+keeps the choice; off, one pane shows at a time, as on a phone, whatever the width. The divider sets the
+list's share of the width (40 % until this device chooses one, the list keeping at least 260 px and the
+message 320 px), so it holds as the device turns. Folding the device leaves the open message on the
+screen, with Back; unfolding it brings the list back beside it.
+
+**On a phone** (any window below `lg`, 1024 px, that shows no split view) the list takes the
 whole width, edge to edge, under a **Mail header**: ☰ (*Folders*), the name of what the list shows (the folder, the
 view, or *Search results*), *Search mail*, which shows the search form and puts the cursor in it
 (shown anyway while a search is, when it only puts the cursor there), *Compose*, and a *More

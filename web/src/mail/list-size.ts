@@ -43,6 +43,12 @@ export const LIST_HEIGHT_SHARE = 0.4
  * gaps between: 96 px with *Select all* alone, 12 more for the button. */
 export const LIST_CHROME_HEIGHT = 108
 
+/** In the split view: the list's narrowest, what the message keeps, and the list's share of the room
+ * until this device chooses one. */
+export const SPLIT_LIST_MIN = 260
+export const SPLIT_READING_MIN = 320
+export const SPLIT_LIST_SHARE = 0.4
+
 /** A size's bounds and where it starts until this device chooses one. */
 export interface PaneBounds { min: number; max: number; initial: number }
 
@@ -50,6 +56,15 @@ export interface PaneBounds { min: number; max: number; initial: number }
 export function listWidthBounds(room: number | null): PaneBounds {
   const max = room === null ? LIST_MAX : clamp(room - READING_MIN, LIST_MIN, LIST_MAX)
   return { min: LIST_MIN, max, initial: LIST_WIDTH }
+}
+
+/** The list's width in the split view, sharing `room` pixels (`null` before it is laid out). */
+export function splitWidthBounds(room: number | null): PaneBounds {
+  if (room === null) {
+    return { min: SPLIT_LIST_MIN, max: LIST_MAX, initial: LIST_MIN }
+  }
+  const max = clamp(room - SPLIT_READING_MIN, SPLIT_LIST_MIN, LIST_MAX)
+  return { min: SPLIT_LIST_MIN, max, initial: clamp(Math.round(room * SPLIT_LIST_SHARE), SPLIT_LIST_MIN, max) }
 }
 
 /**

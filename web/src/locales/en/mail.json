@@ -37,7 +37,8 @@
     "folders": "Folders",
     "closeFolders": "Close the folders",
     "search": "Search mail",
-    "more": "More options"
+    "more": "More options",
+    "split": "Split view"
   },
   "folderActions": {
     "menu": "Actions for {{name}}",
@@ -876,6 +877,9 @@
     "listLargest": "It is as large as this window lets it be.",
     "listSmallest": "It is as small as it gets.",
     "listSizeKeywords": "resize width height divider pane wider narrower taller shorter",
+    "splitOn": "Turn on the split view",
+    "splitOff": "Turn off the split view",
+    "splitKeywords": "tablet foldable two panes side by side list message layout",
     "folderKeywords": "folder",
     "viewKeywords": "view"
   },

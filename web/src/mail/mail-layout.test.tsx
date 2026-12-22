@@ -9,7 +9,7 @@ afterEach(() => {
 })
 
 // jsdom lays nothing out: these pin the classes the browser's layout depends on.
-describe('the mail screen on a wide screen', () => {
+describe('the mail screen on the desktop layout', () => {
   it('takes the height left under the header, not its content’s, so each pane scrolls on its own', async () => {
     stubMailApi({
       accounts: [WORK],
@@ -22,10 +22,10 @@ describe('the mail screen on a wide screen', () => {
     await screen.findByText('Hello')
     const main = screen.getByRole('main')
     // A 0 px basis: flex-1's 0 % in a column as high as its content is read as the content's height.
-    expect(main).toHaveClass('flex-1', 'lg:basis-0', 'lg:min-h-0')
-    expect(main).not.toHaveClass('lg:h-0')
+    expect(main).toHaveClass('flex-1', 'desktop:basis-0', 'desktop:min-h-0')
+    expect(main).not.toHaveClass('desktop:h-0')
     for (const name of ['Messages', 'Message']) {
-      expect(screen.getByRole('region', { name })).toHaveClass('lg:overflow-y-auto')
+      expect(screen.getByRole('region', { name })).toHaveClass('desktop:overflow-y-auto')
     }
   })
 })

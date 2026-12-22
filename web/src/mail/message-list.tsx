@@ -375,7 +375,7 @@ export const MessageList = memo(function MessageList({
               title={titleWithKey(t('triage.selectMode'), keyName(SELECT_MODE_KEY))}
               aria-keyshortcuts={keyName(SELECT_MODE_KEY)}
               // On a narrow screen the header's menu has it, and a finger held on a row starts it.
-              className="self-start max-lg:hidden pointer-coarse:min-h-11"
+              className="self-start not-desktop:hidden pointer-coarse:min-h-11"
               onClick={() => {
                 triage.setSelectMode(true)
               }}
@@ -401,7 +401,7 @@ export const MessageList = memo(function MessageList({
               screen the rows take the whole width. */}
           <div
             ref={scroller}
-            className="@container min-h-0 flex-1 overflow-y-auto rounded-lg border max-lg:-mx-3 max-lg:rounded-none max-lg:border-x-0 max-lg:border-b-0"
+            className="@container min-h-0 flex-1 overflow-y-auto rounded-lg border not-desktop:-mx-3 not-desktop:rounded-none not-desktop:border-x-0 not-desktop:border-b-0"
           >
             <ul
               id={TOAST_RETURN_ID}

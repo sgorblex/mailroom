@@ -236,7 +236,7 @@ export function HtmlBody({
           referrerPolicy="no-referrer"
           style={height === null ? undefined : { height }}
           className={cn(
-            'w-full rounded-md border max-lg:-mx-3 max-lg:w-[calc(100%+1.5rem)] max-lg:max-w-none max-lg:rounded-none max-lg:border-x-0',
+            'w-full rounded-md border not-desktop:-mx-3 not-desktop:w-[calc(100%+1.5rem)] not-desktop:max-w-none not-desktop:rounded-none not-desktop:border-x-0',
             height === null && 'h-40',
             (state.value.kept?.dark ?? darkTheme) && !original ? 'bg-[#121212]' : 'bg-white',
           )}
