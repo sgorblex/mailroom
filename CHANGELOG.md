@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.23.0](https://github.com/sgorblex/mailroom/compare/v0.22.0...v0.23.0) (2026-12-22)
+
+
+### Features
+
+* **mail:** show the list beside the message on foldables and tablets ([#419](https://github.com/sgorblex/mailroom/issues/419)) ([10efa2a](https://github.com/sgorblex/mailroom/commit/10efa2a862b3be28530025d373f7a8f090fec2c7))
+* **offline:** keep mail sent offline in an Outbox and send it once Mailroom answers ([#415](https://github.com/sgorblex/mailroom/issues/415)) ([0f3ed81](https://github.com/sgorblex/mailroom/commit/0f3ed814431852ee952ba508ea0b6fb6b0769524))
+* **offline:** queue a notification's button pressed offline ([#414](https://github.com/sgorblex/mailroom/issues/414)) ([2c52ea8](https://github.com/sgorblex/mailroom/commit/2c52ea812d1597cc118c158d5df2d40fd1d06feb))
+* **offline:** search the mail kept on the device when Mailroom cannot be reached ([#416](https://github.com/sgorblex/mailroom/issues/416)) ([d5fad8d](https://github.com/sgorblex/mailroom/commit/d5fad8d5e29cb0f0acfadf18f5500566873659d9))
+* **push:** name the account in new-mail notifications ([#418](https://github.com/sgorblex/mailroom/issues/418)) ([d9a3b70](https://github.com/sgorblex/mailroom/commit/d9a3b7083d75155f462bd15091be932aefa6e80d))
+* **web:** keep 30 days of Inbox and chosen folders on the device ([#406](https://github.com/sgorblex/mailroom/issues/406)) ([af4bdb9](https://github.com/sgorblex/mailroom/commit/af4bdb9ef4911f02d2d83c624bb777f44c2262e1))
+* **web:** keep the app's reads on the device and answer them offline ([#405](https://github.com/sgorblex/mailroom/issues/405)) ([b2e7b5f](https://github.com/sgorblex/mailroom/commit/b2e7b5fca43142cce7b077bde31326cf854b668f))
+* **web:** mark what waits to sync and grey out what needs the server ([#413](https://github.com/sgorblex/mailroom/issues/413)) ([3211edb](https://github.com/sgorblex/mailroom/commit/3211edb4867cf3e43072ffb4178a1135c10abdf3))
+* **web:** open on the kept mail at once and refuse changes offline ([#411](https://github.com/sgorblex/mailroom/issues/411)) ([8aa8791](https://github.com/sgorblex/mailroom/commit/8aa87910f664d4f2b08dd5a7e0d5f5e7e0737cdd))
+* **web:** open the installed app offline from the files the service worker keeps ([#403](https://github.com/sgorblex/mailroom/issues/403)) ([7d7b8a1](https://github.com/sgorblex/mailroom/commit/7d7b8a1f1d788aece50bb5f4f78d8ea7b58e267f))
+* **web:** queue actions done offline and send them once back online ([#412](https://github.com/sgorblex/mailroom/issues/412)) ([460b26e](https://github.com/sgorblex/mailroom/commit/460b26ef805cbf83d6b8fc28ea275393dcfc32af))
+* **web:** show a kept message's HTML offline ([#407](https://github.com/sgorblex/mailroom/issues/407)) ([31b7eb2](https://github.com/sgorblex/mailroom/commit/31b7eb284c1021232be759d6d45018c0d15904f5))
+* **web:** turn Offline mail on for this device in Settings › Reading ([#404](https://github.com/sgorblex/mailroom/issues/404)) ([75b7321](https://github.com/sgorblex/mailroom/commit/75b732186a37b410784b90afc32b642d760cb006))
+
+
+### Bug Fixes
+
+* **web:** line up the phone tab bar's icons and labels ([#409](https://github.com/sgorblex/mailroom/issues/409)) ([9130c17](https://github.com/sgorblex/mailroom/commit/9130c173e5138473f8a8884acbe8fe021f0d3743))
+
+
+### Performance Improvements
+
+* **offline:** sync the kept mail only when a sync is due ([#417](https://github.com/sgorblex/mailroom/issues/417)) ([2b30b6b](https://github.com/sgorblex/mailroom/commit/2b30b6bb7f53849b2ed8a15b140e7d437b1042d5))
+
 ## [0.22.0](https://github.com/sgorblex/mailroom/compare/v0.21.0...v0.22.0) (2026-12-18)
 
 
