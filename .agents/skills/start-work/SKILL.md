@@ -15,7 +15,7 @@ git branch --show-current
 ```
 
 - **Inside `.claude/worktrees/<something>`** — the harness placed you there; that worktree is yours. Continue below. Do **not** `git worktree remove` it when you finish, and do not `cd` out to the main checkout.
-- **In the shared main checkout** — feature-sized work belongs in its own worktree, but creating one is the user's call: **ask** before `git worktree add .claude/worktrees/<short_name>`. A small self-contained edit can stay where it is; that is the exception, not the default.
+- **In the shared main checkout** — feature-sized work belongs in its own worktree, and so does any work while another session uses this checkout: create one with `git worktree add .claude/worktrees/<short_name>`, no need to ask. A small self-contained edit can stay where it is; that is the exception, not the default.
 
 ## 2. Pick the parent
 
