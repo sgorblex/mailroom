@@ -606,7 +606,7 @@
       "below": "Below the list",
       "off": "Off: a message opens in place of the list"
     },
-    "readingPanePhones": "On a narrow screen (a phone, or a window under 1,024 px) a message always opens in place of the list.",
+    "readingPanePhones": "A phone, a tablet or a window under 1,024 px opens a message in place of the list instead, or beside it in the split view.",
     "swipe": "Swipe actions",
     "swipeLeft": "Swipe left",
     "swipeRight": "Swipe right",

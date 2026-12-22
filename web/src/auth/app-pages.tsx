@@ -4,6 +4,7 @@ import { Link } from '@tanstack/react-router'
 import { Ellipsis } from 'lucide-react'
 
 import { AppNavContext, type AppNav } from '@/auth/app-nav-context.ts'
+import { useMenuButton } from '@/auth/menu-button.ts'
 import { usePageMenuItems } from '@/auth/page-menu-items.ts'
 import { SuggestionBadge } from '@/auth/suggestion-badge.tsx'
 import { Menu } from '@/components/ui/menu.tsx'
@@ -47,8 +48,8 @@ function useRowsThatFit(nav: RefObject<HTMLElement | null>, list: RefObject<HTML
 /**
  * The app's pages and Sign out as a list, in view at the foot of a drawer: what the app header has,
  * where a screen's own header stands in for it. They take a quarter of the drawer's height at most,
- * those a phone has as tabs first and what does not fit under *More*, as there. `onSignOut` as Sign
- * out is chosen, whose failure the app shell shows.
+ * those a phone has as tabs first and what does not fit under *More*, as there, which then has the
+ * count of Filters under it. `onSignOut` as Sign out is chosen, whose failure the app shell shows.
  */
 export function AppPages({ className, onSignOut }: { className?: string; onSignOut: () => void }): ReactElement | null {
   const nav = useContext(AppNavContext)
@@ -60,11 +61,12 @@ function PageList({ pages, signOut, suggestions, className, onSignOut }: AppNav 
   const nav = useRef<HTMLElement>(null)
   const list = useRef<HTMLUListElement>(null)
   const rows = useRowsThatFit(nav, list)
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const { anchor, close, buttonProps } = useMenuButton()
   const ordered = [...pages.filter((page) => page.place === 'tab'), ...pages.filter((page) => page.place !== 'tab')]
   // Sign out is a row too; one of those shown is More's.
   const all = ordered.length + 1 <= rows
   const shown = all ? ordered : ordered.slice(0, rows - 1)
+  const under = ordered.slice(shown.length)
   const leave = {
     ...signOut,
     onSelect: () => {
@@ -72,7 +74,7 @@ function PageList({ pages, signOut, suggestions, className, onSignOut }: AppNav 
       signOut.onSelect()
     },
   }
-  const more = usePageMenuItems(ordered.slice(shown.length), leave)
+  const more = usePageMenuItems(under, leave)
   const refused = signOut.disabledReason ?? null
   return (
     <nav
@@ -116,15 +118,12 @@ function PageList({ pages, signOut, suggestions, className, onSignOut }: AppNav 
           ) : (
             <button
               type="button"
-              aria-haspopup="menu"
-              aria-expanded={anchor !== null}
+              {...buttonProps}
               className={cn(ENTRY, IDLE)}
-              onClick={(event) => {
-                setAnchor(anchor === null ? event.currentTarget : null)
-              }}
             >
               <Ellipsis aria-hidden="true" />
               {t('nav.more')}
+              {under.some((page) => page.to === '/filters') && <SuggestionBadge count={suggestions} className="ml-auto" />}
             </button>
           )}
         </li>
@@ -134,9 +133,7 @@ function PageList({ pages, signOut, suggestions, className, onSignOut }: AppNav 
           label={t('nav.more')}
           anchor={anchor}
           items={more}
-          onClose={() => {
-            setAnchor(null)
-          }}
+          onClose={close}
         />
       )}
     </nav>

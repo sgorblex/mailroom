@@ -175,9 +175,9 @@ composer) takes the list's place, as wide as the list and the pane together, wit
 list* and, above the message, the toolbar acting on the selection; Escape, or `u` with nothing
 selected, goes back too (*Mark unread* then shows no shortcut). The list stays underneath, out of
 reach of the keyboard and screen readers (`inert`) and scrolled where it was, and going back puts
-the focus on the message's row (closing the composer, on *Compose*). A phone, or
-a window under 1,024 px (`lg`), always opens a message in place of the list, with Back, Escape and
-`u`, whatever the choice, unless it shows the split view.
+the focus on the message's row (closing the composer, on *Compose*). A phone, a
+tablet or a window under 1,024 px (`lg`) opens a message in place of the list, with Back, Escape and
+`u`, whatever the choice, or beside it in the split view.
 
 <a id="split-view"></a>**On a foldable or a tablet** the **split view** shows the list and the message (or the composer) side
 by side under the phone's Mail header (below), whatever the reading pane's choice: the folders stay in their drawer, each pane
@@ -191,7 +191,7 @@ list's share of the width (40 % until this device chooses one, the list keeping 
 message 320 px), so it holds as the device turns. Folding the device leaves the open message on the
 screen, with Back; unfolding it brings the list back beside it.
 
-**On a phone** (any window below `lg`, 1024 px, that shows no split view) the list takes the
+**On a phone** (or any window below `lg`, 1024 px, or a wider tablet, with no split view) the list takes the
 whole width, edge to edge, under a **Mail header**: ☰ (*Folders*), the name of what the list shows (the folder, the
 view, or *Search results*), *Search mail*, which shows the search form and puts the cursor in it
 (shown anyway while a search is, when it only puts the cursor there), *Compose*, and a *More

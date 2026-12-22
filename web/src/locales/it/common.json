@@ -606,7 +606,7 @@
       "below": "Sotto l'elenco",
       "off": "Spento: un messaggio si apre al posto dell'elenco"
     },
-    "readingPanePhones": "Su uno schermo stretto (un telefono, o una finestra sotto i 1.024 px) un messaggio si apre sempre al posto dell'elenco.",
+    "readingPanePhones": "Un telefono, un tablet o una finestra sotto i 1.024 px apre invece un messaggio al posto dell'elenco, o accanto a esso nella vista affiancata.",
     "swipe": "Azioni di scorrimento",
     "swipeLeft": "Scorri a sinistra",
     "swipeRight": "Scorri a destra",

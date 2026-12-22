@@ -44,9 +44,9 @@ type Picker = 'move' | 'account'
  * screen's (`v` opens the move picker here); with a selection those are the list toolbar's, and
  * this bar keeps its own.
  *
- * But on the desktop layout the bar is fixed at the foot of the screen, or of its pane in the split
- * view, above the phone's tab bar and the home indicator, Reply, Reply all and Forward as icons. Its height is then
- * `--action-bar`, which the toasts and the reading pane leave free.
+ * Off the desktop layout the bar is fixed at the foot of the screen, or of its pane in the split
+ * view, above the phone's tab bar and the home indicator, Reply, Reply all and Forward as icons.
+ * Its height is then `--action-bar`, which the toasts and the reading pane leave free.
  */
 export function MessageActions({ view }: { view: MessageView }): ReactElement {
   const { account_id: account, ref: messageRef } = view

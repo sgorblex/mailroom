@@ -90,8 +90,9 @@ const LIST_PANE_ID = 'mail-list'
 
 /**
  * The mail client: accounts and folders, the message list (a folder or a search) and the open
- * message — three panes on a wide screen (the message right of the list, below it, or over it, as
- * the user chose), one after the other on a phone, where an open message takes the screen.
+ * message — laid out as `MailLayout` says: three panes on the desktop (the message right of the list,
+ * below it, or over it, as the user chose), the message beside the list in the split view, or one
+ * after the other, as on a phone, where an open message takes the screen.
  */
 export function MailScreen(): ReactElement {
   const { t } = useTranslation(MAIL_NS)
@@ -289,8 +290,8 @@ function ListRefresh({
 /**
  * The three panes. The reading pane sits where the user put it, right of the list or below it; or,
  * set off, an open message or the composer takes the list's place with Back (the message with the
- * toolbar acting on the selection), the list scrolled where it was underneath. On a narrow screen
- * (a phone) a header with the folders drawer, search and compose tops the list, which takes the
+ * toolbar acting on the selection), the list scrolled where it was underneath. Off the desktop
+ * layout a header with the folders drawer, search and compose tops the list, which takes the
  * width, and an open message or composer takes the screen; or, in the split view, the message or
  * the composer shows beside the list, under the same header.
  */
@@ -332,7 +333,7 @@ function MailPanes({
   useFocusClosedRow(overlaid, search.thread ?? open)
   const searchId = useId()
   const [searchOpen, setSearchOpen] = useState(false)
-  // On a narrow screen the search form shows on request, and while a search is shown.
+  // Off the desktop layout the search form shows on request, and while a search is shown.
   const searchShown = wide || searchOpen || search.q !== undefined
   const shownFolder = showsFolder ? folder : null
   const shownTitle = useShownTitle(accountId, shownFolder, view ?? null, search.q !== undefined)
@@ -350,10 +351,10 @@ function MailPanes({
     }
   }, [searchShown, focusSearchField])
   return (
-    // On a wide screen it takes the window's height left under the header and no more, each pane
+    // On the desktop layout it takes the window's height left under the header and no more, each pane
     // scrolling on its own: a flex basis of 0 px, not flex-1's 0 %, which a column only as high as
     // its content (min-h-dvh) reads as the content's height, letting the whole page scroll.
-    // So does a narrow screen's list, its rows the one thing scrolling under the header; an open
+    // So does the single layout's list, its rows the one thing scrolling under the header; an open
     // message there scrolls with the page, as one. The split view's two panes scroll on their own.
     <main
       data-mail-layout={layout}
@@ -398,7 +399,7 @@ function MailPanes({
           pane={readingPane}
           position={position}
           overlaid={overlaid}
-          // A narrow screen's rows take its whole width: what stands above them has its own margins.
+          // Off the desktop layout the rows take the whole width: what stands above them has its own margins.
           className={cn(
             'min-w-0 flex-col desktop:flex desktop:gap-3 desktop:overflow-y-auto desktop:p-3',
             shown && !split ? 'hidden' : 'flex',
@@ -1017,7 +1018,7 @@ const ViewListing = memo(function ViewListing({ accounts, view }: { accounts: Ac
 
 /**
  * Above a list: the quick views offered there, then the toggles that narrow it further, and
- * Refresh. On a narrow screen one row, scrolled sideways when it does not fit.
+ * Refresh. Off the desktop layout one row, scrolled sideways when it does not fit.
  */
 function ListBar({ place, quickView, only }: { place: Place | null; quickView: QuickView | null; only: readonly QuickFilter[] | undefined }): ReactElement {
   const quickViews = useQuery(quickViewsQuery())

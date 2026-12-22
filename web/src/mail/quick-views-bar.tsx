@@ -23,7 +23,7 @@ import { useToast } from './toast-context.ts'
 import { useTriage } from './triage-context.ts'
 import { savableLine } from './views.ts'
 
-/** On a wide screen, how many quick views have their own button; the others are in *More*. */
+/** On the desktop layout, how many quick views have their own button; the others are in *More*. */
 const SHOWN = 4
 /** How long a count of hidden messages is shown before it is read again, the list opened anew. */
 const LEFT_OUT_STALE_MS = 60_000

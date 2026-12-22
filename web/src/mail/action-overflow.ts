@@ -55,7 +55,7 @@ function sameSet(one: ReadonlySet<string>, other: ReadonlySet<string>): boolean 
  * The actions of the bar `row` that go to its More menu for the rest to fit on one row (see
  * `overflowingActions`), measured again as the row changes width and as `listed` (its actions, by
  * id) changes. A hidden button counts at the width it had when last shown. None until laid out.
- * Docked (at the foot of a narrow screen) or not, its buttons take other widths: on changing, all
+ * Docked (at the foot of the screen or its pane) or not, its buttons take other widths: on changing, all
  * show again to be measured anew. They go in `order`, which keeps its identity while it is the same.
  */
 export function useOverflow(

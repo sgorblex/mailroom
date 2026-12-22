@@ -43,10 +43,10 @@ const ALERT_ID = 'triage-outcome-alert'
  * in the user's order of the quick actions (`appearance.quick_actions`, which the open message's
  * bar, `MessageActions`, follows too), with what the last action did when it did not
  * go through in full (shown here, announced by `OutcomeAnnouncer`; one that did is the toast's).
- * Each button names its keyboard shortcut. On a phone (or the split view's list, as narrow), where an icon says too little and a title
- * never shows, a labelled More button opens every action by name in the bottom-sheet menu, then
- * Edit actions… (`EditActions`), and the icons that do not fit beside it are left out, the last of
- * that order first.
+ * Each button names its keyboard shortcut. On a phone (or in the split view, whose list is as
+ * narrow), where an icon says too little and a title never shows, a labelled More button opens
+ * every action by name in a menu, then Edit actions… (`EditActions`), and the icons that do not fit
+ * beside it are left out, the last of that order first.
  */
 export function Toolbar({ className }: { className?: string }): ReactElement | null {
   const { t } = useTranslation(MAIL_NS)

@@ -44,7 +44,8 @@ export function ConversationView({
   const { visibleRows, subscribeVisible } = useTriage()
   const queryClient = useQueryClient()
   const thread = useQuery(threadQuery(threadRef))
-  // Its messages listed, until hidden; but on the desktop layout hidden until asked for, leaving the room to the message.
+  // Its messages listed, until hidden; off the desktop layout hidden until asked for, leaving the
+  // room to the message.
   const { layout } = useReadingPane()
   const [listShown, setListShown] = useState(layout === 'desktop')
   const listId = useId()

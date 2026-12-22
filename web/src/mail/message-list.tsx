@@ -374,7 +374,7 @@ export const MessageList = memo(function MessageList({
               size="sm"
               title={titleWithKey(t('triage.selectMode'), keyName(SELECT_MODE_KEY))}
               aria-keyshortcuts={keyName(SELECT_MODE_KEY)}
-              // On a narrow screen the header's menu has it, and a finger held on a row starts it.
+              // Off the desktop layout the header's menu has it, and a finger held on a row starts it.
               className="self-start not-desktop:hidden pointer-coarse:min-h-11"
               onClick={() => {
                 triage.setSelectMode(true)
@@ -397,8 +397,8 @@ export const MessageList = memo(function MessageList({
               </span>
             </>
           )}
-          {/* Its own scroll, taking the height left: the page around it does not scroll. On a narrow
-              screen the rows take the whole width. */}
+          {/* Its own scroll, taking the height left: the page around it does not scroll. Off the
+              desktop layout the rows take the whole width. */}
           <div
             ref={scroller}
             className="@container min-h-0 flex-1 overflow-y-auto rounded-lg border not-desktop:-mx-3 not-desktop:rounded-none not-desktop:border-x-0 not-desktop:border-b-0"

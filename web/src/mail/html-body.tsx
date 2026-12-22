@@ -72,7 +72,7 @@ export type RemoteChoice = 'blocked' | 'message' | 'sender' | 'trusted'
  * framed dark document, and a check marks it pressed, which a dark theme's secondary alone hardly
  * tells from outline, on one row with the message view's own `tools` (its Text and HTML switch).
  * The frame is as tall as its document says it is, so the message scrolls with the page around it,
- * never on its own; on a narrow screen it takes the whole width. Offline, the frame shows the
+ * never on its own; off the desktop layout it takes the whole width. Offline, the frame shows the
  * document this device kept (`keptDocument`), without its remote images, which are never kept.
  */
 export function HtmlBody({

@@ -22,11 +22,11 @@ import { useShownTitle } from './shown-title.ts'
 import { useTriage } from './triage-context.ts'
 
 /**
- * The Mail header but on the desktop layout (a phone, or the split view, where the folder pane is no column): ☰ opening
- * the folders drawer, the name of what the list shows, a button showing the search form
- * (`searchId`), one opening the command palette, one starting a message, and a menu of
- * what stood above the list (Select, Refresh, Import) and the split view's switch, leaving the room to its rows. `hidden` while a message or the composer takes the screen,
- * which closes the drawer too (Edit in its Scheduled list opens the composer, for one). It sticks
+ * The Mail header off the desktop layout (a phone, or the split view, where the folder pane is no
+ * column): ☰ opening the folders drawer, the name of what the list shows, a button showing the
+ * search form (`searchId`), one opening the command palette, one starting a message, and a menu of
+ * what stood above the list (Select, Refresh, Import) and the split view's switch, leaving the room
+ * to its rows. `hidden` while a message or the composer takes the screen, which closes the drawer too (Edit in its Scheduled list opens the composer, for one). It sticks
  * to the top of the page, standing in for the app header, which hides while this one is there.
  */
 export function MailHeader({
@@ -118,7 +118,8 @@ export function MailHeader({
   )
 }
 
-/** The list's own actions, in a menu: Select, Refresh, Import, which takes a built message in as a draft, and Split view. */
+/** The list's own actions, in a menu: Select, Refresh, Import, which takes a built message in as a
+ * draft, and Split view. */
 function ListMenu({ accountId }: { accountId: AccountId }): ReactElement {
   const { t } = useTranslation(MAIL_NS)
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
@@ -206,8 +207,8 @@ function ComposeButton({ accountId }: { accountId: AccountId }): ReactElement {
 }
 
 /**
- * The folder pane in a drawer from the left, over the app's pages where no tab bar has them (from `md` up): a modal dialog, which keeps focus within it and the
- * page behind out of reach. Escape, the scrim, its Close button or a folder or view picked (a link
+ * The folder pane in a drawer from the left, over the app's pages where no tab bar has them (from
+ * `md` up): a modal dialog, which keeps focus within it and the page behind out of reach. Escape, the scrim, its Close button or a folder or view picked (a link
  * followed) closes it; `onClose` gives the focus back.
  */
 function FolderDrawer({

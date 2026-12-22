@@ -107,12 +107,12 @@ describe('AppearanceSettings', () => {
     expect(within(density).getByRole('radio', { name: /^Compact/ })).toBeChecked()
   })
 
-  it('saves where a message opens, and says a narrow screen always opens it in full', async () => {
+  it('saves where a message opens, and says where a phone or a tablet opens it', async () => {
     const fetchMock = stubApi(200)
     renderSignedIn(<AppearanceSettings />, ALICE)
     const pane = screen.getByRole('group', { name: 'Reading pane' })
     expect(pane).toHaveAccessibleDescription(
-      'On a narrow screen (a phone, or a window under 1,024 px) a message always opens in place of the list. Default: On the right of the list',
+      'A phone, a tablet or a window under 1,024 px opens a message in place of the list instead, or beside it in the split view. Default: On the right of the list',
     )
     expect(screen.getByRole('radio', { name: 'On the right of the list' })).toBeChecked()
     await userEvent.click(screen.getByRole('radio', { name: 'Below the list' }))

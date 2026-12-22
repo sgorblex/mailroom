@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type MouseEvent, type ReactElement } from 'react'
+import { useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Outlet, useMatchRoute } from '@tanstack/react-router'
 import { Ellipsis, LogOut } from 'lucide-react'
@@ -6,6 +6,7 @@ import { Ellipsis, LogOut } from 'lucide-react'
 import type { Feature } from '@/api/auth.ts'
 import { AppNavContext } from '@/auth/app-nav-context.ts'
 import { useAuth } from '@/auth/auth-context.ts'
+import { useMenuButton } from '@/auth/menu-button.ts'
 import { navPages, type NavPage } from '@/auth/nav-pages.ts'
 import { usePageMenuItems } from '@/auth/page-menu-items.ts'
 import { usePreloadScreens } from '@/auth/preload-screens.ts'
@@ -19,8 +20,8 @@ import { useSuggestionCount } from '@/filters/queries.ts'
 import { LiveUpdatesProvider } from '@/mail/live-provider.tsx'
 import { PaletteButton, PaletteHost } from '@/palette/palette-host.tsx'
 
-// Measured, as the deploy banner is: the nav wraps on a narrow window, and the header hides on a
-// phone's mail.
+// Measured, as the deploy banner is: the nav wraps on a narrow window, and the header hides where
+// Mail has its own.
 const measureHeader = heightVariable('--app-header')
 
 /**
@@ -29,9 +30,9 @@ const measureHeader = heightVariable('--app-header')
  * fixed at the bottom instead of the nav, its height left free by `--tab-bar`. On a phone's mail the
  * header gives way to the mail screen's own, the tab bar reaching the rest (the Settings and
  * Sign out under More), so one header tops the screen; from `md` up it gives way too where Mail shows
- * that header (any layout but the desktop's), whose folders drawer then has the pages (`AppPages`). The command palette (`PaletteHost`) opens
- * on every page, from the header's button (the mail screen's own on a phone) or Ctrl/⌘+K. The page
- * draws under the notch (`viewport-fit=cover`), so the shell and the tab bar keep clear of the
+ * that header (any layout but the desktop's), whose folders drawer then has the pages (`AppPages`).
+ * The command palette (`PaletteHost`) opens on every page, from the header's button (or the Mail
+ * header's, in its place) or Ctrl/⌘+K. The page draws under the notch (`viewport-fit=cover`), so the shell and the tab bar keep clear of the
  * left and right safe areas themselves. Mounted only while signed in, so a sign-out failure shown
  * here goes away with it; once signed in, the screens not opened yet are preloaded
  * (`usePreloadScreens`).
@@ -194,39 +195,6 @@ function HeaderLink({ page, count }: { page: NavPage; count: number }): ReactEle
       <SuggestionBadge count={count} />
     </Link>
   )
-}
-
-/** The menu button pattern: Enter, Space, ↓ or ↑ open it; `Menu` moves, closes and gives focus back. */
-function useMenuButton(): {
-  anchor: HTMLElement | null
-  close: () => void
-  buttonProps: {
-    'aria-haspopup': 'menu'
-    'aria-expanded': boolean
-    onClick: (event: MouseEvent<HTMLButtonElement>) => void
-    onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void
-  }
-} {
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
-  return {
-    anchor,
-    close: () => {
-      setAnchor(null)
-    },
-    buttonProps: {
-      'aria-haspopup': 'menu',
-      'aria-expanded': anchor !== null,
-      onClick: (event) => {
-        setAnchor(anchor === null ? event.currentTarget : null)
-      },
-      onKeyDown: (event) => {
-        if (anchor === null && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
-          event.preventDefault()
-          setAnchor(event.currentTarget)
-        }
-      },
-    },
-  }
 }
 
 function UserMenu({ username, pages, signOut }: { username: string; pages: NavPage[]; signOut: MenuItem }): ReactElement {

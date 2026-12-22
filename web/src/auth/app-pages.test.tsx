@@ -82,7 +82,9 @@ describe('the pages at the foot of a drawer', () => {
     const { list, order } = await renderPages('/mail')
     expect(rowsOf(list)).toEqual(['Mail', expect.stringMatching(/^Filters/), 'More'])
 
-    await userEvent.click(within(list).getByRole('button', { name: 'More' }))
+    // From the keyboard too, as the app's other menu buttons.
+    within(list).getByRole('button', { name: 'More' }).focus()
+    await userEvent.keyboard('{ArrowDown}')
     const menu = screen.getByRole('menu', { name: 'More' })
     expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Accounts', 'Activity', 'Settings', 'API status', 'Sign out'])
     await userEvent.click(within(menu).getByRole('menuitem', { name: 'Sign out' }))
@@ -92,7 +94,8 @@ describe('the pages at the foot of a drawer', () => {
   it('keeps a page and More on a low window, and shows them all where they fit', async () => {
     layOut(300)
     const low = await renderPages('/mail')
-    expect(rowsOf(low.list)).toEqual(['Mail', 'More'])
+    // With the count of the Filters under it.
+    expect(rowsOf(low.list)).toEqual(['Mail', expect.stringMatching(/^More2/)])
     cleanup()
 
     layOut(1300)

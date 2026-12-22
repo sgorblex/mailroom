@@ -16,7 +16,7 @@ import { ScheduledNotice, SentNotice } from './send-status.tsx'
 /**
  * Starts a message on the account shown, or imports one built elsewhere, or goes back to the draft
  * a message is in front of, with the notices of what was sent or scheduled. `starts` narrows the
- * buttons starting one: `none` on a narrow screen, whose header has Compose and Import.
+ * buttons starting one: `none` off the desktop layout, where the Mail header has Compose and Import.
  */
 export function ComposeBar({
   accountId,
