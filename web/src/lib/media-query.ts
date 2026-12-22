@@ -4,6 +4,10 @@ import { useCallback, useState, useSyncExternalStore } from 'react'
 export const MD_QUERY = '(min-width: 48rem)'
 export const LG_QUERY = '(min-width: 64rem)'
 export const XL_QUERY = '(min-width: 80rem)'
+/** Room for the mail's split view at all, and enough for it unasked: an unfolded foldable or a
+ * tablet, but not a phone on its side. */
+export const SPLIT_QUERY = '(min-width: 37.5rem)'
+export const SPLIT_ROOM_QUERY = '(min-width: 43.75rem) and (min-height: 30rem)'
 /** The main pointer is a finger: a touch screen, whatever its width (Tailwind's `pointer-coarse`). */
 export const TOUCH_QUERY = '(pointer: coarse)'
 /** The OS asks for dark mode. */

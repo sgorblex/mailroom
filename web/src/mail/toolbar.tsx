@@ -25,6 +25,7 @@ import { folderOption } from './folder-options.ts'
 import { FolderSearch } from './folder-search.tsx'
 import { systemContainers } from './folder-tree.ts'
 import { MAIL_NS } from './i18n.ts'
+import { useMailLayout } from './mail-layout.ts'
 import { useUGoesBack } from './reading-pane.ts'
 import { inOrder, quickActionIds } from './quick-action-order.ts'
 import { folderName, mailCodeMessage, mailErrorMessage } from './messages.ts'
@@ -42,10 +43,10 @@ const ALERT_ID = 'triage-outcome-alert'
  * in the user's order of the quick actions (`appearance.quick_actions`, which the open message's
  * bar, `MessageActions`, follows too), with what the last action did when it did not
  * go through in full (shown here, announced by `OutcomeAnnouncer`; one that did is the toast's).
- * Each button names its keyboard shortcut. On a phone, where an icon says too little and a title
- * never shows, a labelled More button opens every action by name in the bottom-sheet menu, then
- * Edit actions… (`EditActions`), and the icons that do not fit beside it are left out, the last of
- * that order first.
+ * Each button names its keyboard shortcut. On a phone (or in the split view, whose list is as
+ * narrow), where an icon says too little and a title never shows, a labelled More button opens
+ * every action by name in a menu, then Edit actions… (`EditActions`), and the icons that do not fit
+ * beside it are left out, the last of that order first.
  */
 export function Toolbar({ className }: { className?: string }): ReactElement | null {
   const { t } = useTranslation(MAIL_NS)
@@ -59,7 +60,8 @@ export function Toolbar({ className }: { className?: string }): ReactElement | n
   const selecting = triage.selection.size > 0 && actions.targets.length > 0
   const picker = selecting && triage.picker
   const accountPicker = selecting && triage.accountPicker
-  const phone = !useMediaQuery(MD_QUERY, true)
+  const split = useMailLayout() === 'split'
+  const phone = !useMediaQuery(MD_QUERY, true) || split
   const row = useRef<HTMLDivElement>(null)
   const moreButton = useRef<HTMLButtonElement>(null)
   // The More button the menu is open under.

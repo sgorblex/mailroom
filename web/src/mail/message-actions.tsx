@@ -7,7 +7,6 @@ import type { MessageView } from '@/api/mail.ts'
 import { useAppearance } from '@/auth/auth-context.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Menu, type MenuItem } from '@/components/ui/menu.tsx'
-import { LG_QUERY, useMediaQuery } from '@/lib/media-query.ts'
 import { titleWithKey, useKeyName, useSingleKeys } from '@/lib/single-keys.ts'
 import { cn } from '@/lib/utils.ts'
 
@@ -18,6 +17,7 @@ import { EditActions } from './edit-actions.tsx'
 import { editActionsItem } from './edit-actions-item.ts'
 import { useDraftFilter } from './filter-draft.ts'
 import { MAIL_NS } from './i18n.ts'
+import { useMailLayout } from './mail-layout.ts'
 import { useMuting } from './mute-context.ts'
 import { unsubscribeWay } from './list-unsubscribe.ts'
 import { UnsubscribeDialog } from './mailing-list.tsx'
@@ -44,9 +44,9 @@ type Picker = 'move' | 'account'
  * screen's (`v` opens the move picker here); with a selection those are the list toolbar's, and
  * this bar keeps its own.
  *
- * On a narrow screen the bar is fixed at its foot, above the phone's tab bar and the home
- * indicator, Reply, Reply all and Forward as icons. Its height is then
- * `--action-bar`, which the toasts and the reading pane leave free.
+ * Off the desktop layout the bar is fixed at the foot of the screen, or of its pane in the split
+ * view, above the phone's tab bar and the home indicator, Reply, Reply all and Forward as icons.
+ * Its height is then `--action-bar`, which the toasts and the reading pane leave free.
  */
 export function MessageActions({ view }: { view: MessageView }): ReactElement {
   const { account_id: account, ref: messageRef } = view
@@ -59,7 +59,7 @@ export function MessageActions({ view }: { view: MessageView }): ReactElement {
   const snoozing = useSnoozing()
   const accountName = useAccountName()
   const hintId = useId()
-  const docked = !useMediaQuery(LG_QUERY, true)
+  const docked = useMailLayout() !== 'desktop'
   const bar = useRef<HTMLDivElement>(null)
   useDockedHeight(bar, docked)
   // The triage actions wait for the view to have set the open message (its flags, its row).

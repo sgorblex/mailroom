@@ -301,6 +301,8 @@ First, fixes carried over from 0.14.0 testing:
   - [x] **Installable** — a web app manifest and icons; offline came with milestone L.
   - [x] **Phone layout** — a Mail header (☰ folders drawer, search, compose), the list full
         width, a message in full view with its action bar at the foot.
+  - [x] **Split view** — the list beside the message under the phone's header on foldables and
+        tablets, turned on or off per device.
   - [x] **Default email app on desktop** — `mailto:` links open a new message: the manifest's
         `protocol_handlers` and a Settings button (*Email links* in
         [`mail-client.md`](requirements/mail-client.md#email-links)).

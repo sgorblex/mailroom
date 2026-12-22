@@ -67,7 +67,8 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
   size (small, default, large), the page the web opens on (All inboxes, or Mail on the account last shown, Filters,
   Accounts or Activity), the density of the message lists (comfortable, compact rows
   without each message's opening, or one line each where the list is wide enough) and where an open message shows on a wide screen (right of the
-  list, below it, or off: in the list's place), and what swiping a message row left or right does on
+  list, below it, or off: in the list's place; a foldable or a tablet has the
+  [split view](requirements/mail-client.md#split-view) instead), and what swiping a message row left or right does on
   a touch screen (trash and archive by default; mark read, star, Handled, the row's actions or nothing) and which
   actions, up to three, a row shows on hover (star and Handled by default) —
   [`requirements/mail-client.md`](requirements/mail-client.md); a choice shows at once and is the same on every device they sign in
@@ -84,7 +85,8 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
   stays in view as the page scrolls, under the deploy banner. On a phone the header keeps the mark
   and the user menu, and a tab bar at the bottom holds Mail and Filters (as the instance has
   them), with the other pages, the Settings and Sign out under More; on Mail the phone shows the
-  Mail header in its place, and while a message or the composer takes the screen neither shows
+  Mail header in its place, as does a foldable or a tablet, whose folders drawer has the
+  pages and Sign out, and while a message or the composer takes the screen neither shows
   ([`requirements/mail-client.md`](requirements/mail-client.md)). Both menus
   work from the keyboard (the ARIA menu button pattern); on a phone they, and every other menu, are
   sheets at the foot of the screen that Back closes ([`requirements/mail-client.md`](requirements/mail-client.md)). The web app installs on a phone's home

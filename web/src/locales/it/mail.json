@@ -37,7 +37,8 @@
     "folders": "Cartelle",
     "closeFolders": "Chiudi le cartelle",
     "search": "Cerca nella posta",
-    "more": "Altre opzioni"
+    "more": "Altre opzioni",
+    "split": "Vista affiancata"
   },
   "folderActions": {
     "menu": "Azioni per {{name}}",
@@ -876,6 +877,9 @@
     "listLargest": "È già grande quanto la finestra permette.",
     "listSmallest": "È già alla dimensione minima.",
     "listSizeKeywords": "ridimensiona larghezza altezza divisore riquadro allarga restringi",
+    "splitOn": "Attiva la vista affiancata",
+    "splitOff": "Disattiva la vista affiancata",
+    "splitKeywords": "tablet pieghevole due riquadri fianco a fianco elenco messaggio disposizione",
     "folderKeywords": "cartella",
     "viewKeywords": "vista"
   },

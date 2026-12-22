@@ -124,11 +124,11 @@ export function Splitter({
       onPointerCancel={onPointerEnd}
       onDoubleClick={onReset}
       className={cn(
-        // A thin line with a wider grip around it; the ring shows where focus is.
+        // A thin line with a wider grip around it, wider still for a finger; the ring shows where focus is.
         'relative z-10 shrink-0 touch-none bg-border outline-none select-none before:absolute before:content-[""]',
         vertical
-          ? 'w-px cursor-col-resize before:inset-y-0 before:-right-1.5 before:-left-1.5'
-          : 'h-px cursor-row-resize before:inset-x-0 before:-top-1.5 before:-bottom-1.5',
+          ? 'w-px cursor-col-resize before:inset-y-0 before:-right-1.5 before:-left-1.5 pointer-coarse:before:-right-3 pointer-coarse:before:-left-3'
+          : 'h-px cursor-row-resize before:inset-x-0 before:-top-1.5 before:-bottom-1.5 pointer-coarse:before:-top-3 pointer-coarse:before:-bottom-3',
         'hover:bg-primary/60 focus-visible:bg-primary focus-visible:ring-[3px] focus-visible:ring-ring',
         className,
       )}

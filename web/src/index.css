@@ -4,6 +4,11 @@
 /* Class-based: `src/theme/look.ts` sets `.dark` on <html> from the user's theme (or the OS's). */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* The mail screen's layout (`src/mail/mail-layout.ts`), which this device's choice sets as well
+   as the window. */
+@custom-variant desktop (&:where([data-mail-layout='desktop'], [data-mail-layout='desktop'] *));
+@custom-variant split (&:where([data-mail-layout='split'], [data-mail-layout='split'] *));
+
 @theme inline {
   --font-sans: 'Figtree Variable', ui-sans-serif, system-ui, sans-serif;
   --color-background: var(--background);

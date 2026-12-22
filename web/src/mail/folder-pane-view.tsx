@@ -24,7 +24,7 @@ import { viewUnread } from './views.ts'
 const RAIL_ROLES: readonly FolderRole[] = ['inbox', 'flagged', 'drafts', 'sent', 'archive', 'junk', 'trash']
 
 /**
- * The folder pane (`MailSidebar`), which a button or `[` folds to a rail of icons on a wide screen,
+ * The folder pane (`MailSidebar`), which a button or `[` folds to a rail of icons on the desktop layout,
  * this device's choice; folded, hovering or focusing the rail peeks the whole pane over the list,
  * taking no room, until the pointer or the focus leaves it, Escape, or a folder is picked.
  */

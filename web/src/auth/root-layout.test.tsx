@@ -338,6 +338,8 @@ describe('RootLayout', () => {
     expect(await screen.findByText('Mail page')).toBeInTheDocument()
     // `max-md:hidden`: below `md` only, where the tab bar holds Mail and More the user menu's pages.
     expect(screen.getByRole('banner')).toHaveClass('sticky', 'max-md:hidden')
+    // And from `md` up only while the mail screen has a header of its own, so its empty states keep the nav.
+    expect(screen.getByRole('banner')).toHaveClass('group-has-[[data-mail-layout]:not([data-mail-layout=desktop])]/shell:hidden')
     expect(within(navs().tabs).getByRole('link', { name: 'Mail' })).toHaveAttribute('aria-current', 'page')
   })
 

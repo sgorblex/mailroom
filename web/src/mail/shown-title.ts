@@ -14,7 +14,7 @@ import { builtInViewName } from './views.ts'
 export function useShownTitle(accountId: AccountId, folder: string | null, view: ViewKey | null, searching: boolean): string {
   const { t } = useTranslation(MAIL_NS)
   const saved = useQuery(viewsQuery()).data
-  // Read here too: on a narrow screen the folder pane is mounted only in its drawer.
+  // Read here too: off the desktop layout the folder pane is mounted only in its drawer.
   const { state } = useAccountFolders(accountId)
   const folders = state.kind === 'loaded' ? state.value : undefined
   if (searching) {

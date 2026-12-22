@@ -20,6 +20,7 @@ import { folderMenuItems, useFolderActions, type Notice } from './folder-actions
 import type { FolderDialog } from './folder-dialogs.tsx'
 import { accountDelimiter, findNode, folderTree } from './folder-tree.ts'
 import { MAIL_NS } from './i18n.ts'
+import { useSplitView } from './mail-layout.ts'
 import { folderName } from './messages.ts'
 import { useMuting } from './mute-context.ts'
 import { viewsQuery } from './queries.ts'
@@ -150,6 +151,7 @@ function MailPaletteItems({
 }): null {
   const { t } = useTranslation(MAIL_NS)
   const triage = useTriage()
+  const split = useSplitView()
   const actions = useTriageActions()
   const open = useOpenMessage()
   const compose = useCompose()
@@ -348,6 +350,18 @@ function MailPaletteItems({
       }
     })
 
+  const splitItems: PaletteItem[] = split.offered
+    ? [
+        {
+          id: 'splitView',
+          group: 'settings',
+          label: t(split.layout === 'split' ? 'palette.splitOff' : 'palette.splitOn'),
+          keywords: t('palette.splitKeywords'),
+          run: split.toggle,
+        },
+      ]
+    : []
+
   usePaletteItems('mail', [
     ...actionItems,
     ...refreshItems,
@@ -359,6 +373,7 @@ function MailPaletteItems({
     ...goToFolders,
     ...accountItems,
     ...rowActionItems,
+    ...splitItems,
   ])
   return null
 }

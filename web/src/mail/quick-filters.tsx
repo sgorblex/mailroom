@@ -28,7 +28,7 @@ export function QuickFilters({ only }: { only: readonly QuickFilter[] | undefine
     <div
       role="group"
       aria-label={t('quick.label')}
-      className="flex min-w-0 shrink-0 gap-1 lg:shrink lg:flex-wrap"
+      className="flex min-w-0 shrink-0 gap-1 desktop:shrink desktop:flex-wrap"
     >
       {QUICK_FILTERS.map((filter) => {
         const Icon = ICONS[filter]

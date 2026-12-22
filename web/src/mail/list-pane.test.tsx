@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { useRef, type ReactElement } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { SPLIT_QUERY, SPLIT_ROOM_QUERY, TOUCH_QUERY } from '@/lib/media-query.ts'
 import type { PaletteItem } from '@/palette/palette.ts'
 import { PaletteContext, paletteEntries } from '@/palette/palette-context.ts'
 
@@ -94,6 +95,28 @@ describe('the message list pane', () => {
     expect(splitter).toHaveAttribute('aria-valuenow', String(LIST_WIDTH + 32))
     fireEvent.doubleClick(splitter)
     expect(splitter).toHaveAttribute('aria-valuenow', String(LIST_WIDTH))
+  })
+
+  it('in the split view, keeps a share of the room, which a turned device applies to its new width', async () => {
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver)
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: [SPLIT_QUERY, SPLIT_ROOM_QUERY, TOUCH_QUERY].includes(query),
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }))
+    render(<Panes />)
+    const splitter = screen.getByRole('separator')
+    layOut(800)
+    expect(splitter).toHaveAttribute('aria-valuenow', '320')
+    splitter.focus()
+    await userEvent.keyboard('{Shift>}{ArrowRight}{/Shift}{ArrowRight}')
+    expect(splitter).toHaveAttribute('aria-valuenow', '400')
+    layOut(1200)
+    expect(splitter).toHaveAttribute('aria-valuenow', '600')
+    // The desktop's width is its own.
+    expect(window.localStorage.getItem('mailroom.ui.mail.listWidth')).toBeNull()
+    fireEvent.doubleClick(splitter)
+    expect(splitter).toHaveAttribute('aria-valuenow', '480')
   })
 
   it('is sized from the command palette, without dragging, up to its bounds', () => {

@@ -2,23 +2,24 @@ import { useSearch } from '@tanstack/react-router'
 
 import { useAppearance } from '@/auth/auth-context.ts'
 import type { Appearance } from '@/api/auth.ts'
-import { LG_QUERY, useMediaQuery } from '@/lib/media-query.ts'
 
 import { useCompose } from './compose-context.ts'
+import { useMailLayout, type MailLayout } from './mail-layout.ts'
 import { useTriage } from './triage-context.ts'
 
 export type ReadingPanePosition = Appearance['reading_pane']
 
 /**
  * Where the open message shows: the user's choice (`appearance.reading_pane`), on the right of the
- * list, below it or `off` (over the list, in its place); `wide` whether the screen is (`lg`), and
- * `fullView` whether a message opens in place of the list, with Back: when off, and always on a
- * narrow screen whatever the choice.
+ * list, below it or `off` (over the list, in its place), on the desktop `layout`; always on the
+ * right in the split one. `fullView` is whether a message opens in place of the list, with Back:
+ * when off, and always in the single layout whatever the choice.
  */
-export function useReadingPane(): { position: ReadingPanePosition; wide: boolean; fullView: boolean } {
-  const position = useAppearance().appearance.reading_pane
-  const wide = useMediaQuery(LG_QUERY, true)
-  return { position, wide, fullView: !wide || position === 'off' }
+export function useReadingPane(): { position: ReadingPanePosition; layout: MailLayout; fullView: boolean } {
+  const { reading_pane } = useAppearance().appearance
+  const layout = useMailLayout()
+  const position = layout === 'split' ? 'right' : reading_pane
+  return { position, layout, fullView: layout === 'single' || position === 'off' }
 }
 
 /**

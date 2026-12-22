@@ -1,12 +1,16 @@
-import { createElement, useState, type KeyboardEvent, type MouseEvent, type ReactElement } from 'react'
+import { useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, Outlet, useMatchRoute, useNavigate } from '@tanstack/react-router'
+import { Link, Outlet, useMatchRoute } from '@tanstack/react-router'
 import { Ellipsis, LogOut } from 'lucide-react'
 
 import type { Feature } from '@/api/auth.ts'
+import { AppNavContext } from '@/auth/app-nav-context.ts'
 import { useAuth } from '@/auth/auth-context.ts'
+import { useMenuButton } from '@/auth/menu-button.ts'
 import { navPages, type NavPage } from '@/auth/nav-pages.ts'
+import { usePageMenuItems } from '@/auth/page-menu-items.ts'
 import { usePreloadScreens } from '@/auth/preload-screens.ts'
+import { SuggestionBadge } from '@/auth/suggestion-badge.tsx'
 import { Button } from '@/components/ui/button.tsx'
 import { Menu, type MenuItem } from '@/components/ui/menu.tsx'
 import { heightVariable } from '@/lib/height-variable.ts'
@@ -16,8 +20,8 @@ import { useSuggestionCount } from '@/filters/queries.ts'
 import { LiveUpdatesProvider } from '@/mail/live-provider.tsx'
 import { PaletteButton, PaletteHost } from '@/palette/palette-host.tsx'
 
-// Measured, as the deploy banner is: the nav wraps on a narrow window, and the header hides on a
-// phone's mail.
+// Measured, as the deploy banner is: the nav wraps on a narrow window, and the header hides where
+// Mail has its own.
 const measureHeader = heightVariable('--app-header')
 
 /**
@@ -25,9 +29,10 @@ const measureHeader = heightVariable('--app-header')
  * view under the deploy banner as the page scrolls, its height `--app-header`; on phones a tab bar
  * fixed at the bottom instead of the nav, its height left free by `--tab-bar`. On a phone's mail the
  * header gives way to the mail screen's own, the tab bar reaching the rest (the Settings and
- * Sign out under More), so one header tops the screen. The command palette (`PaletteHost`) opens
- * on every page, from the header's button (the mail screen's own on a phone) or Ctrl/⌘+K. The page
- * draws under the notch (`viewport-fit=cover`), so the shell and the tab bar keep clear of the
+ * Sign out under More), so one header tops the screen; from `md` up it gives way too where Mail shows
+ * that header (any layout but the desktop's), whose folders drawer then has the pages (`AppPages`).
+ * The command palette (`PaletteHost`) opens on every page, from the header's button (or the Mail
+ * header's, in its place) or Ctrl/⌘+K. The page draws under the notch (`viewport-fit=cover`), so the shell and the tab bar keep clear of the
  * left and right safe areas themselves. Mounted only while signed in, so a sign-out failure shown
  * here goes away with it; once signed in, the screens not opened yet are preloaded
  * (`usePreloadScreens`).
@@ -77,14 +82,14 @@ export function AppShell({
       signOut={{ run: onSignOut, disabledReason: signOutItem.disabledReason ?? null }}
       onFailure={setPaletteFailure}
     >
-      <div className="flex flex-1 flex-col pr-[env(safe-area-inset-right)] pb-(--tab-bar) pl-[env(safe-area-inset-left)]">
+      <div className="group/shell flex flex-1 flex-col pr-[env(safe-area-inset-right)] pb-(--tab-bar) pl-[env(safe-area-inset-left)]">
         <SkipButton />
         {/* Over the page (the mail screen's header z-20), under the deploy banner (z-40). */}
         <header
           ref={measureHeader}
           className={cn(
             'sticky top-[calc(var(--deploy-banner)+var(--app-status))] z-30 flex items-center gap-3 border-b bg-card px-3 py-2 md:gap-6 md:px-4',
-            onMail && 'max-md:hidden',
+            onMail && 'max-md:hidden group-has-[[data-mail-layout]:not([data-mail-layout=desktop])]/shell:hidden',
           )}
         >
           <Link to="/" className="flex items-center gap-2 rounded-md font-semibold tracking-tight">
@@ -131,13 +136,15 @@ export function AppShell({
           </div>
         )}
         {/* Its stream closes with the signed-in layout. */}
-        {features.has('mail') ? (
-          <LiveUpdatesProvider>
+        <AppNavContext value={{ pages, signOut: signOutItem, suggestions }}>
+          {features.has('mail') ? (
+            <LiveUpdatesProvider>
+              <Outlet />
+            </LiveUpdatesProvider>
+          ) : (
             <Outlet />
-          </LiveUpdatesProvider>
-        ) : (
-          <Outlet />
-        )}
+          )}
+        </AppNavContext>
         <TabBar pages={pages} signOut={signOutItem} suggestions={suggestions} />
       </div>
     </PaletteHost>
@@ -173,20 +180,6 @@ function SkipButton(): ReactElement {
   )
 }
 
-/** Beside Filters: how many filter suggestions are open, said in full to a screen reader. */
-function SuggestionBadge({ count, className }: { count: number; className?: string }): ReactElement | null {
-  const { t } = useTranslation()
-  if (count === 0) {
-    return null
-  }
-  return (
-    <span className={cn('rounded-full bg-primary px-1.5 text-xs leading-5 font-medium text-primary-foreground tabular-nums', className)}>
-      <span aria-hidden="true">{count}</span>
-      <span className="sr-only">{t('nav.suggestions', { count })}</span>
-    </span>
-  )
-}
-
 function HeaderLink({ page, count }: { page: NavPage; count: number }): ReactElement {
   const { t } = useTranslation()
   const Icon = page.icon
@@ -204,58 +197,9 @@ function HeaderLink({ page, count }: { page: NavPage; count: number }): ReactEle
   )
 }
 
-/** The menu button pattern: Enter, Space, ↓ or ↑ open it; `Menu` moves, closes and gives focus back. */
-function useMenuButton(): {
-  anchor: HTMLElement | null
-  close: () => void
-  buttonProps: {
-    'aria-haspopup': 'menu'
-    'aria-expanded': boolean
-    onClick: (event: MouseEvent<HTMLButtonElement>) => void
-    onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void
-  }
-} {
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
-  return {
-    anchor,
-    close: () => {
-      setAnchor(null)
-    },
-    buttonProps: {
-      'aria-haspopup': 'menu',
-      'aria-expanded': anchor !== null,
-      onClick: (event) => {
-        setAnchor(anchor === null ? event.currentTarget : null)
-      },
-      onKeyDown: (event) => {
-        if (anchor === null && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
-          event.preventDefault()
-          setAnchor(event.currentTarget)
-        }
-      },
-    },
-  }
-}
-
-/** The menu items for `pages`, then Sign out. */
-function useMenuItems(pages: NavPage[], signOut: MenuItem): MenuItem[] {
-  const { t } = useTranslation()
-  const navigate = useNavigate()
-  return [
-    ...pages.map((page) => ({
-      label: t(page.label),
-      icon: createElement(page.icon, { 'aria-hidden': true }),
-      onSelect: () => {
-        void navigate({ to: page.to })
-      },
-    })),
-    signOut,
-  ]
-}
-
 function UserMenu({ username, pages, signOut }: { username: string; pages: NavPage[]; signOut: MenuItem }): ReactElement {
   const { t } = useTranslation()
-  const items = useMenuItems(pages, signOut)
+  const items = usePageMenuItems(pages, signOut)
   const { anchor, close, buttonProps } = useMenuButton()
   const signedInAs = t('auth.signedInAs', { username })
   return (
@@ -304,7 +248,7 @@ function TabBar({ pages, signOut, suggestions }: { pages: NavPage[]; signOut: Me
   const { anchor, close, buttonProps } = useMenuButton()
   const tabs = pages.filter((page) => page.place === 'tab')
   const more = pages.filter((page) => page.place !== 'tab')
-  const items = useMenuItems(more, signOut)
+  const items = usePageMenuItems(more, signOut)
   // As the links match: a page's subpaths count (a rule set's, /filters/…, under Filters).
   const onMorePage = more.some((page) => matchRoute({ to: page.to, fuzzy: true }) !== false)
   return (
