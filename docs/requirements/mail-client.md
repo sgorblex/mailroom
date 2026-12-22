@@ -198,10 +198,9 @@ view, or *Search results*), *Search mail*, which shows the search form and puts 
 options* menu with what stood above the list: *Select* (as a long press on a row), *Refresh*
 and *Import*. Under it only the quick views and the quick filters remain, on one row scrolled sideways when it
 does not fit, and the rows take the rest of the screen, the one thing that scrolls: the page itself
-does not. The header stays in view and is the screen's only one, the app's giving way to it: below `md`
-the tab bar reaches the other pages, and from `md`, with no tab bar, the foot of the folders drawer does
-(the pages, then Sign out, in a quarter of the drawer's height at most: those a phone has as tabs come
-first, and what does not fit is under *More*). While a message
+does not. The header stays in view and is the screen's only one, the app's giving way to it: the foot of the
+folders drawer reaches the other pages (the pages, then Sign out, in a quarter of the drawer's height at
+most: Mail and Filters come first, and what does not fit is under *More*). While a message
 or the composer takes the screen it hides too, so neither header shows then. ☰ opens
 the **folders drawer**, the sidebar
 (account switcher, views, folder tree) sliding in from the left as a modal dialog: focus moves
@@ -211,8 +210,8 @@ so does the composer taking the screen (*Edit* in its *Scheduled* list). A menu 
 (the account switcher's, a folder's) opens inside the dialog, and Escape in a dialog opened from
 it closes that dialog alone. An open
 message takes the screen with Back (an arrow beside its subject), its HTML the screen's whole
-width, and scrolls with the page as one, the HTML frame as tall as its document; its action bar fixed at the foot of the screen, above the
-tab bar and the home indicator, with Reply, Reply all and Forward as icons (their names kept
+width, and scrolls with the page as one, the HTML frame as tall as its document; its action bar fixed at the foot of the screen, clear of the
+home indicator, with Reply, Reply all and Forward as icons (their names kept
 for screen readers) and what does not fit in *More actions*, as on desktop, the toasts showing above it; *Back to draft* and the
 sent or scheduled notice stay above the message. The composer takes the screen likewise, its body
 the height the rest leaves. On every screen its actions are one row at its top, beside its title,
@@ -223,8 +222,8 @@ subject) once there is someone to write to and a subject, as in a reply, the bod
 a tap opens them, as does a send they stop. The phone has no
 rail and no shortcut button; the desktop layout is unchanged.
 
-Below `md` (768 px, where the tab bar shows) **every menu is a sheet** at the foot of the screen,
-the app's seven alike (the tab bar's *More*, the user menu, *More actions*, a row's, the account
+Below `md` (768 px) **every menu is a sheet** at the foot of the screen,
+the app's seven alike (the drawer's *More*, the user menu, *More actions*, a row's, the account
 switcher, a folder's and a view's): the menu's name on top, an icon and a 44 px target for each
 entry, the destructive ones marked as on desktop, scrolling inside the sheet when long, clear of the home
 indicator. Back, a tap on the scrim or Escape closes it, and the keys work as in the desktop's
@@ -1558,7 +1557,7 @@ user next sends, so a direct send's `GET /sends/{id}` is `not_found` after a day
   while the draft is held for later than that. With the delay at 0, or once a send of the draft
   began or the draft is gone, it is the plain Send above. The web closes the composer and shows
   *Sending to … in 7 s* with **Undo** for `remaining_ms` in a toast centred at the foot of the
-  screen (above a phone's tab bar), larger than the others and with no timer of its own, each held
+  screen, larger than the others and with no timer of its own, each held
   send its own: the seconds left count down on screen while its live region says once whom it
   goes to and for how long Undo lasts. Undo cancels it (`DELETE /scheduled/{id}`) and opens the draft again in
   the composer; past that, or refused `send_started` (*Too late to undo*), the web follows it

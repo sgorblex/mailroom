@@ -83,10 +83,11 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
   pages with an icon each (Mail, Filters and Activity only where it runs them, Admin only to an
   admin), the current one marked, and a user menu with the Settings, the API status and Sign out. It
   stays in view as the page scrolls, under the deploy banner. On a phone the header keeps the mark
-  and the user menu, and a tab bar at the bottom holds Mail and Filters (as the instance has
-  them), with the other pages, the Settings and Sign out under More; on Mail the phone shows the
-  Mail header in its place, as does a foldable or a tablet, whose folders drawer has the
-  pages and Sign out, and while a message or the composer takes the screen neither shows
+  and the user menu, and ☰ (*Menu*) beside the mark opens a drawer from the left with every page
+  and Sign out at its foot; on Mail a phone, a foldable or a tablet shows the Mail header in its
+  place, whose folders drawer has the pages and Sign out at its foot too. A dot on either ☰ says
+  that filter suggestions are open, their count beside Filters in the drawer. While a message or
+  the composer takes the screen neither shows
   ([`requirements/mail-client.md`](requirements/mail-client.md)). Both menus
   work from the keyboard (the ARIA menu button pattern); on a phone they, and every other menu, are
   sheets at the foot of the screen that Back closes ([`requirements/mail-client.md`](requirements/mail-client.md)). The web app installs on a phone's home

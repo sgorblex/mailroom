@@ -11,18 +11,18 @@ export interface NavPage {
   label: string
   icon: LucideIcon
   /**
-   * Where the app shell offers it: `tab` in the header's nav and as a tab on phones, `nav` in the
-   * header's nav and under More on phones, `user` in the user menu.
+   * Where the app shell offers it: `main` and `nav` in the header's nav, `user` in the user menu;
+   * all of them in the drawers' list (`AppPages`), `main` first.
    */
-  place: 'tab' | 'nav' | 'user'
+  place: 'main' | 'nav' | 'user'
 }
 
 /** The pages the app shell and its command palette offer: only the instance's features, Admin only to an admin. */
 export function navPages(features: ReadonlySet<Feature>, isAdmin: boolean): NavPage[] {
   const pages: (NavPage | false)[] = [
-    features.has('mail') && { to: '/mail', label: 'nav.mail', icon: Mail, place: 'tab' },
+    features.has('mail') && { to: '/mail', label: 'nav.mail', icon: Mail, place: 'main' },
     { to: '/settings/accounts', label: 'nav.accounts', icon: AtSign, place: 'nav' },
-    features.has('filters') && { to: '/filters', label: 'nav.filters', icon: ListFilter, place: 'tab' },
+    features.has('filters') && { to: '/filters', label: 'nav.filters', icon: ListFilter, place: 'main' },
     WRITES_MAIL.some((feature) => features.has(feature)) && { to: '/activity', label: 'nav.activity', icon: Activity, place: 'nav' },
     isAdmin && { to: '/admin', label: 'nav.admin', icon: ServerCog, place: 'nav' },
     { to: '/settings', label: 'nav.settings', icon: Settings, place: 'user' },

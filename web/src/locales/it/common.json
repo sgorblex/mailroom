@@ -180,6 +180,8 @@
   "nav": {
     "skip": "Vai al contenuto",
     "label": "Principale",
+    "menu": "Menu",
+    "closeMenu": "Chiudi il menu",
     "userMenu": "Menu utente",
     "more": "Altro",
     "mail": "Posta",

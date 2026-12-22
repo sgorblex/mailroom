@@ -1,12 +1,13 @@
-import { createElement, useEffect, useRef, useState, type MouseEvent, type ReactElement } from 'react'
+import { createElement, useEffect, useRef, useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Columns2, EllipsisVertical, FileUp, ListChecks, Menu as MenuIcon, RefreshCw, Search, X } from 'lucide-react'
+import { Columns2, EllipsisVertical, FileUp, ListChecks, RefreshCw, Search } from 'lucide-react'
 
 import type { Account, AccountId } from '@/api/accounts.ts'
 import type { ViewKey } from '@/api/mail.ts'
 import { AppPages } from '@/auth/app-pages.tsx'
+import { DrawerButton } from '@/auth/drawer-button.tsx'
 import { Button } from '@/components/ui/button.tsx'
-import { Dialog } from '@/components/ui/dialog.tsx'
+import { Drawer } from '@/components/ui/drawer.tsx'
 import { Menu, type MenuItem } from '@/components/ui/menu.tsx'
 import { titleWithKey, useKeyName } from '@/lib/single-keys.ts'
 import { PaletteButton } from '@/palette/palette-host.tsx'
@@ -74,20 +75,14 @@ export function MailHeader({
   return (
     <>
       <header hidden={hidden} className="sticky top-(--sticky-top) z-20 flex items-center gap-1 border-b bg-background px-2 py-1.5">
-      <Button
+      <DrawerButton
         ref={menuButton}
-        type="button"
-        variant="ghost"
-        size="icon"
-        aria-label={t('mobile.folders')}
-        aria-haspopup="dialog"
-        aria-expanded={drawer}
-        onClick={() => {
+        label={t('mobile.folders')}
+        open={drawer}
+        onOpen={() => {
           setDrawer(true)
         }}
-      >
-        <MenuIcon aria-hidden="true" />
-      </Button>
+      />
       <h2 className="min-w-0 flex-1 truncate px-1 text-base font-semibold">{title}</h2>
       <Button
         type="button"
@@ -206,11 +201,7 @@ function ComposeButton({ accountId }: { accountId: AccountId }): ReactElement {
   )
 }
 
-/**
- * The folder pane in a drawer from the left, over the app's pages where no tab bar has them (from
- * `md` up): a modal dialog, which keeps focus within it and the page behind out of reach. Escape, the scrim, its Close button or a folder or view picked (a link
- * followed) closes it; `onClose` gives the focus back.
- */
+/** The folder pane in a drawer, over the app's pages; a folder, a view or a page picked closes it, and `onClose` gives the focus back. */
 function FolderDrawer({
   sidebar,
   onClose,
@@ -219,38 +210,10 @@ function FolderDrawer({
   onClose: () => void
 }): ReactElement {
   const { t } = useTranslation(MAIL_NS)
-
-  function onClick(event: MouseEvent<HTMLDialogElement>): void {
-    const drawer = event.currentTarget
-    // The scrim is the dialog itself, which its content fills.
-    if (event.target === drawer) {
-      onClose()
-      return
-    }
-    const link = event.target instanceof Element ? event.target.closest('a[href]') : null
-    // A link of the pane, not one in a dialog opened from it.
-    if (link !== null && link.closest('dialog') === drawer) {
-      onClose()
-    }
-  }
-
   return (
-    <Dialog
-      label={t('mobile.folders')}
-      onCancel={onClose}
-      onClick={onClick}
-      className="fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-80 max-w-[85vw] rounded-none border-0 border-r p-0 shadow-lg transition-[translate] duration-200 starting:open:-translate-x-full motion-reduce:transition-none"
-    >
-      <div className="flex h-full flex-col overflow-y-auto pt-[env(safe-area-inset-top)] max-md:pb-[env(safe-area-inset-bottom)]">
-        <div className="flex items-center gap-1 px-3 pt-2">
-          <p className="min-w-0 flex-1 px-2 text-base font-semibold">{t('folders.title')}</p>
-          <Button type="button" variant="ghost" size="icon" aria-label={t('mobile.closeFolders')} onClick={onClose}>
-            <X aria-hidden="true" />
-          </Button>
-        </div>
-        <MailSidebar {...sidebar} />
-        <AppPages className="max-md:hidden" onSignOut={onClose} />
-      </div>
-    </Dialog>
+    <Drawer label={t('mobile.folders')} title={t('folders.title')} closeLabel={t('mobile.closeFolders')} onClose={onClose}>
+      <MailSidebar {...sidebar} />
+      <AppPages onSignOut={onClose} />
+    </Drawer>
   )
 }
