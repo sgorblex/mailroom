@@ -1,12 +1,13 @@
-import { createElement, useState, type KeyboardEvent, type MouseEvent, type ReactElement } from 'react'
+import { useState, type KeyboardEvent, type MouseEvent, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, Outlet, useMatchRoute, useNavigate } from '@tanstack/react-router'
+import { Link, Outlet, useMatchRoute } from '@tanstack/react-router'
 import { Ellipsis, LogOut } from 'lucide-react'
 
 import type { Feature } from '@/api/auth.ts'
 import { AppNavContext } from '@/auth/app-nav-context.ts'
 import { useAuth } from '@/auth/auth-context.ts'
 import { navPages, type NavPage } from '@/auth/nav-pages.ts'
+import { usePageMenuItems } from '@/auth/page-menu-items.ts'
 import { usePreloadScreens } from '@/auth/preload-screens.ts'
 import { SuggestionBadge } from '@/auth/suggestion-badge.tsx'
 import { Button } from '@/components/ui/button.tsx'
@@ -228,25 +229,9 @@ function useMenuButton(): {
   }
 }
 
-/** The menu items for `pages`, then Sign out. */
-function useMenuItems(pages: NavPage[], signOut: MenuItem): MenuItem[] {
-  const { t } = useTranslation()
-  const navigate = useNavigate()
-  return [
-    ...pages.map((page) => ({
-      label: t(page.label),
-      icon: createElement(page.icon, { 'aria-hidden': true }),
-      onSelect: () => {
-        void navigate({ to: page.to })
-      },
-    })),
-    signOut,
-  ]
-}
-
 function UserMenu({ username, pages, signOut }: { username: string; pages: NavPage[]; signOut: MenuItem }): ReactElement {
   const { t } = useTranslation()
-  const items = useMenuItems(pages, signOut)
+  const items = usePageMenuItems(pages, signOut)
   const { anchor, close, buttonProps } = useMenuButton()
   const signedInAs = t('auth.signedInAs', { username })
   return (
@@ -295,7 +280,7 @@ function TabBar({ pages, signOut, suggestions }: { pages: NavPage[]; signOut: Me
   const { anchor, close, buttonProps } = useMenuButton()
   const tabs = pages.filter((page) => page.place === 'tab')
   const more = pages.filter((page) => page.place !== 'tab')
-  const items = useMenuItems(more, signOut)
+  const items = usePageMenuItems(more, signOut)
   // As the links match: a page's subpaths count (a rule set's, /filters/…, under Filters).
   const onMorePage = more.some((page) => matchRoute({ to: page.to, fuzzy: true }) !== false)
   return (

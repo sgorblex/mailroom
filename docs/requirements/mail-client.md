@@ -200,7 +200,8 @@ and *Import*. Under it only the quick views and the quick filters remain, on one
 does not fit, and the rows take the rest of the screen, the one thing that scrolls: the page itself
 does not. The header stays in view and is the screen's only one, the app's giving way to it: below `md`
 the tab bar reaches the other pages, and from `md`, with no tab bar, the foot of the folders drawer does
-(each page, then Sign out). While a message
+(the pages, then Sign out, in a quarter of the drawer's height at most: those a phone has as tabs come
+first, and what does not fit is under *More*). While a message
 or the composer takes the screen it hides too, so neither header shows then. ☰ opens
 the **folders drawer**, the sidebar
 (account switcher, views, folder tree) sliding in from the left as a modal dialog: focus moves

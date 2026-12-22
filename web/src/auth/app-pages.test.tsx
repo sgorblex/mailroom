@@ -1,7 +1,7 @@
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { Feature } from '@/api/auth.ts'
 
@@ -29,6 +29,28 @@ async function renderPages(path: string, nav: Partial<AppNav['signOut']> = {}): 
   return { list: await screen.findByRole('navigation', { name: 'Main' }), order }
 }
 
+/** Lays the drawer out `height` high, a row each 42 px and 25 px around them. */
+function layOut(height: number): void {
+  vi.stubGlobal('ResizeObserver', class {
+    observe = vi.fn()
+    disconnect = vi.fn()
+  })
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(height)
+  vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
+    return [...(this.parentElement?.children ?? [])].indexOf(this) * 42
+  })
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+    return this.tagName === 'NAV' ? 25 : 0
+  })
+}
+
+const rowsOf = (list: HTMLElement): (string | null)[] => within(list).getAllByRole('listitem').map((row) => row.textContent)
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
 describe('the pages at the foot of a drawer', () => {
   it('has every page the header and the user menu do, and marks the one shown', async () => {
     const { list } = await renderPages('/mail')
@@ -52,5 +74,30 @@ describe('the pages at the foot of a drawer', () => {
     expect(button).toHaveAttribute('aria-disabled', 'true')
     await userEvent.click(button)
     expect(order).toEqual([])
+  })
+
+  it('takes a quarter of the drawer at most, the rest under More', async () => {
+    // 175 px, 150 of them for rows.
+    layOut(700)
+    const { list, order } = await renderPages('/mail')
+    expect(rowsOf(list)).toEqual(['Mail', expect.stringMatching(/^Filters/), 'More'])
+
+    await userEvent.click(within(list).getByRole('button', { name: 'More' }))
+    const menu = screen.getByRole('menu', { name: 'More' })
+    expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Accounts', 'Activity', 'Settings', 'API status', 'Sign out'])
+    await userEvent.click(within(menu).getByRole('menuitem', { name: 'Sign out' }))
+    expect(order).toEqual(['close', 'sign out'])
+  })
+
+  it('keeps a page and More on a low window, and shows them all where they fit', async () => {
+    layOut(300)
+    const low = await renderPages('/mail')
+    expect(rowsOf(low.list)).toEqual(['Mail', 'More'])
+    cleanup()
+
+    layOut(1300)
+    const high = await renderPages('/mail')
+    expect(within(high.list).getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
+    expect(within(high.list).queryByRole('button', { name: 'More' })).not.toBeInTheDocument()
   })
 })
