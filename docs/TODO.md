@@ -466,6 +466,8 @@ After this milestone, to design first (to place in a later milestone):
       defaulting to the one the replied message was sent to, else the selected account's.
 - [x] **Rename an attachment** — in the composer, without uploading it again.
 - [x] **Several signatures per address** — by name, one the default, picked in the composer.
+- [x] **Move and edit recipients** — an added address dragged between To, Cc and Bcc, or moved and
+      edited from its own menu.
 - [x] **Draft from the Drafts folder** — reported not opening in the composer on a desktop;
       opening a draft there should open the composer: check on staging, fix if it still fails.
       Gmail's drafts listed by their All Mail copy opened read-only; they open in the composer now.

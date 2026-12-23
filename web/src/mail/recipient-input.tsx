@@ -1,17 +1,16 @@
-import { useId, type ClipboardEvent, type KeyboardEvent, type ReactElement, type Ref } from 'react'
+import { useId, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactElement, type Ref } from 'react'
 import { useCombobox } from 'downshift'
+import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { X } from 'lucide-react'
 
 import type { MailAddress, SuggestedAddress } from '@/api/mail.ts'
-import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
 import { cn } from '@/lib/utils.ts'
 
 import { useAddressSuggestions } from './address-suggestions.ts'
-import { addressFull } from './format.ts'
 import { MAIL_NS } from './i18n.ts'
-import { commitTyped, parseRecipients, withRecipients } from './recipients.ts'
+import { RECIPIENT_TYPE, RecipientChip, type RecipientMove } from './recipient-chip.tsx'
+import { commitTyped, parseRecipients, recipientText, withRecipients } from './recipients.ts'
 
 function assignRef<T>(ref: Ref<T> | undefined, node: T | null): void {
   if (typeof ref === 'function') {
@@ -32,26 +31,43 @@ export interface Typed {
  * stays apart until it is committed, by a separator, Enter or leaving the field, so an address
  * half typed cannot fail an autosave. As the user types, a combobox suggests addresses from the
  * mail index (arrows to move, Enter or Tab to pick one as a chip, Escape to close the list).
+ * A chip moves to another field from its menu or by a drag, which this field takes while `onDropped`
+ * is given; edited, it is typed text again.
  */
 export function RecipientInput({
+  field,
   label,
   value,
   typed,
   onChange,
   onTyped,
+  disabled,
+  movesOf,
+  onDrag,
+  onDropped,
   ref,
 }: {
+  /** Names its list for the composer, which finds a moved chip in it. */
+  field: string
   label: string
   value: MailAddress[]
   typed: Typed
   onChange: (value: MailAddress[]) => void
   onTyped: (typed: Typed) => void
+  disabled: boolean
+  movesOf: (address: MailAddress) => RecipientMove[]
+  /** One of its chips is being dragged, or none any more. */
+  onDrag: (address: MailAddress | null) => void
+  /** Takes the chip being dragged; `null` while there is none it can take. */
+  onDropped: (() => void) | null
   ref?: Ref<HTMLInputElement>
 }): ReactElement {
   const { t } = useTranslation(MAIL_NS)
   const id = useId()
   const labelId = useId()
   const errorId = useId()
+  const input = useRef<HTMLInputElement>(null)
+  const [over, setOver] = useState(false)
   const suggestions = useAddressSuggestions(typed.text, value)
 
   function commit(text: string): void {
@@ -60,6 +76,25 @@ export function RecipientInput({
       onChange(result.list)
     }
     onTyped({ text: result.text, invalid: result.invalid })
+  }
+
+  /** `address` back into the field as text, after whatever is typed there that is no address yet. */
+  function edit(address: MailAddress): void {
+    const rest = commitTyped(value.filter((each) => each !== address), typed.text)
+    flushSync(() => {
+      onChange(rest.list)
+      onTyped({ text: [rest.text, recipientText(address)].filter((text) => text !== '').join(', '), invalid: false })
+    })
+    input.current?.focus()
+    input.current?.setSelectionRange(input.current.value.length, input.current.value.length)
+  }
+
+  function onDragOver(event: DragEvent): void {
+    if (onDropped !== null && event.dataTransfer.types.includes(RECIPIENT_TYPE)) {
+      event.preventDefault()
+      event.dataTransfer.dropEffect = 'move'
+      setOver(true)
+    }
   }
 
   function pick(item: SuggestedAddress): void {
@@ -135,27 +170,48 @@ export function RecipientInput({
   })
 
   return (
-    <div className="flex flex-col gap-1">
+    <div
+      onDragEnter={onDragOver}
+      onDragOver={onDragOver}
+      onDragLeave={(event) => {
+        if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) {
+          setOver(false)
+        }
+      }}
+      onDrop={(event) => {
+        setOver(false)
+        if (onDropped !== null && event.dataTransfer.types.includes(RECIPIENT_TYPE)) {
+          event.preventDefault()
+          onDropped()
+        }
+      }}
+      className={cn(
+        'flex flex-col gap-1 rounded-md',
+        onDropped !== null && 'outline-2 outline-offset-4 outline-dashed outline-border',
+        onDropped !== null && over && 'bg-accent outline-ring',
+      )}
+    >
       <label id={labelId} htmlFor={id} className="text-sm text-muted-foreground">
         {label}
       </label>
       {value.length > 0 && (
-        <ul aria-label={t('compose.recipientsOf', { field: label })} className="flex flex-wrap gap-1">
+        <ul data-recipients={field} aria-label={t('compose.recipientsOf', { field: label })} className="flex flex-wrap gap-1">
           {value.map((address) => (
-            <li key={address.address} className="flex max-w-full items-center gap-1 rounded-md border py-0.5 pr-0.5 pl-2 text-sm">
-              <span className="min-w-0 truncate">{addressFull(address)}</span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                aria-label={t('compose.removeRecipient', { address: address.address })}
-                onClick={() => {
-                  onChange(value.filter((each) => each !== address))
-                }}
-              >
-                <X aria-hidden="true" />
-              </Button>
-            </li>
+            <RecipientChip
+              key={address.address}
+              address={address}
+              moves={movesOf(address)}
+              disabled={disabled}
+              onEdit={() => {
+                edit(address)
+              }}
+              onRemove={() => {
+                onChange(value.filter((each) => each !== address))
+              }}
+              onDrag={(dragging) => {
+                onDrag(dragging ? address : null)
+              }}
+            />
           ))}
         </ul>
       )}
@@ -164,6 +220,7 @@ export function RecipientInput({
           {...inputProps}
           ref={(node) => {
             assignRef(comboboxRef, node)
+            input.current = node
             assignRef(ref, node)
           }}
           type="text"

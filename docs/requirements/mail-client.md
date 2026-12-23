@@ -1258,7 +1258,11 @@ images, and the web composer writes either ([Web editor](#web-editor)).
   `max_recipients` (mailroom-core settings, default 10). An address must be deliverable: one `@`,
   an ASCII local part, a domain that is ASCII or punycode. Anything else is 422
   `recipient_refused` before a connection is made. Autosave saves only the recipients the user
-  has committed (a chip), so an address half typed cannot fail a save.
+  has committed (a chip), so an address half typed cannot fail a save. A chip can be dragged to
+  another of the three fields (Cc and Bcc, when hidden, show during the drag). Pressed, by click,
+  tap or key, it opens a menu that does the same (*Move to Cc*…) or edits it: *Edit* puts its
+  name and address back in the field as text, committed again as any typed address. An address the
+  other field already holds stays there once, and a field with 50 takes no more.
 - **Address suggestions:** <a id="address-suggestions"></a>a recipient field is a combobox: once
   typing pauses (200 ms) it asks `POST /addresses` for what was typed and lists up to 10
   addresses, each with its name, those already in the field left out; arrows move, Enter or Tab

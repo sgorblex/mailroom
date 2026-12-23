@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { isBlank, reconcileTray, trayPart, type ComposeForm, type TrayItem } from './compose-form.ts'
-import { commitTyped, isDeliverable, parseRecipients, withRecipients } from './recipients.ts'
+import { commitTyped, isDeliverable, parseRecipients, recipientText, takesRecipient, withRecipients } from './recipients.ts'
 
 describe('recipients', () => {
   it('tells a deliverable address the way the server does', () => {
@@ -21,6 +21,23 @@ describe('recipients', () => {
       { name: 'Bob', address: 'bob@x.org' },
       { name: '', address: 'carol@x.org' },
     ])
+  })
+
+  it('writes an address as text it reads back the same', () => {
+    for (const name of ['', 'Ada', 'Lovelace, Ada', 'A; B <c>', "O'Hara"]) {
+      const address = { name, address: 'ada@x.org' }
+      expect(parseRecipients(recipientText(address))).toEqual({ addresses: [address], invalid: [] })
+    }
+    // Quotes inside a name have no escape in the field: single ones take their place.
+    expect(parseRecipients(recipientText({ name: 'Ada "C" L, x', address: 'ada@x.org' })).addresses).toEqual([
+      { name: "Ada 'C' L, x", address: 'ada@x.org' },
+    ])
+  })
+
+  it('says a full field takes only an address it holds', () => {
+    const full = Array.from({ length: 50 }, (_, index) => ({ name: '', address: `a${String(index)}@x.org` }))
+    expect(takesRecipient(full, { name: '', address: 'more@x.org' })).toBe(false)
+    expect(takesRecipient(full, { name: '', address: 'A1@x.org' })).toBe(true)
   })
 
   it('keeps what is not an address apart', () => {
