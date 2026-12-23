@@ -337,6 +337,8 @@ ANNOTATIONS = {
     "folder_rename": (False, False, False, True),
     "folder_delete": (False, True, False, True),
     "signatures_list": (True, False, True, False),
+    "signature_create": (False, False, False, False),
+    "signature_update": (False, True, True, False),
     "draft_create": (False, False, False, True),
     "draft_update": (False, True, False, True),
     "draft_import": (False, False, False, True),
@@ -2639,7 +2641,11 @@ def test_an_agent_lists_the_signatures_and_picks_one_by_name(
         signatures.add_signature(
             db_session, user.id, 1, address, name=name, html=html, default=default
         )
-    assert mcp.call(token, "signatures_list") == {
+    listed = mcp.call(token, "signatures_list")
+    for identity in listed["identities"]:
+        for each in identity["signatures"]:
+            assert each.pop("id") > 0
+    assert listed == {
         "account_id": 1,
         "identities": [
             {
@@ -2675,6 +2681,75 @@ def test_an_agent_lists_the_signatures_and_picks_one_by_name(
     created = mcp.text(token, "draft_create", to=[to], text="Sure", signature="Short")
     draft = mail_service.read_draft(ctx, user.id, draft_ref(created)).draft
     assert _lf(draft.text).rstrip() == "Sure\n\n-- \nA."
+
+
+def test_an_agent_creates_and_changes_signatures(
+    mcp: Mcp, token: str, account: int, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    [identity] = mcp.call(token, "signatures_list")["identities"]
+    address = identity["address"]
+    created = mcp.call(
+        token,
+        "signature_create",
+        address=address.upper(),
+        name=" Work ",
+        html='<p onclick="x()">Ada <b>L</b><img src="https://t.example/p.gif"></p>',
+    )
+    signature = created["signature"]
+    # Never the default from the start: that takes the call clients ask about.
+    assert signature == {
+        "id": signature["id"],
+        "name": "Work",
+        "default": False,
+        "text": "Ada L",
+        "html": "<p>Ada <b>L</b></p>",
+    }
+    chosen = mcp.call(token, "signature_update", id=signature["id"], default=True)
+    assert chosen == {"account_id": account, "signature": signature | {"default": True}}
+    renamed = mcp.call(token, "signature_update", id=signature["id"], name="Job")
+    assert renamed["signature"] == signature | {"default": True, "name": "Job"}
+    changed = mcp.call(token, "signature_update", id=signature["id"], html="<p>A.</p>")
+    [now] = mcp.call(token, "signatures_list", html=True)["identities"][0]["signatures"]
+    assert now == changed["signature"]
+    assert (now["name"], now["default"], now["text"]) == ("Job", True, "A.")
+
+    logged = [vars(r) for r in caplog.records if r.message == "signature_changed"]
+    assert [(line["outcome"], line["via"]) for line in logged] == [
+        ("added", "mcp"),
+        *[("changed", "mcp")] * 3,
+    ]
+    assert "Ada" not in str(logged)
+
+    refused: list[tuple[str, str, dict[str, Any]]] = [
+        ("No such identity", "signature_create", {"address": "x@y.example", "name": "a"}),
+        ("of this name", "signature_create", {"address": address, "name": "JOB"}),
+        ("Invalid arguments", "signature_create", {"address": address, "name": "a\nb"}),
+        ("No such signature", "signature_update", {"id": signature["id"] + 1}),
+    ]
+    for message, tool, arguments in refused:
+        assert message in mcp.error(token, tool, html="<p>B</p>", **arguments)
+    assert "no text" in mcp.error(token, "signature_update", id=signature["id"], html="<p></p>")
+    nothing = mcp.error(token, "signature_update", id=signature["id"])
+    assert "Give a name, html or default" in nothing
+
+
+def test_another_users_signatures_are_out_of_reach(
+    mcp: Mcp, token: str, account: int, db_session: Session, user: User
+) -> None:
+    [identity] = mcp.call(token, "signatures_list")["identities"]
+    address = identity["address"]
+    kept = signatures.add_signature(
+        db_session, user.id, account, address, name="Mine", html="Ada", default=True
+    )
+    bob = mcp.verifier.issue(create_user(db_session, "bob", "a long password").id)
+    calls: list[tuple[str, dict[str, Any]]] = [
+        ("signatures_list", {}),
+        ("signature_create", {"address": address, "name": "x", "html": "x"}),
+        ("signature_update", {"id": kept.id, "html": "x"}),
+    ]
+    for tool, arguments in calls:
+        assert "No such account" in mcp.error(bob, tool, account_id=account, **arguments)
 
 
 def test_a_signature_the_identity_does_not_have_writes_nothing(

@@ -7,6 +7,7 @@ swap it when the From changes or the user picks another."""
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
@@ -24,11 +25,15 @@ if TYPE_CHECKING:
     from sqlalchemy import Select
     from sqlalchemy.orm import Session
 
+    from mailroom.accounts.service import Via
     from mailroom_core.config import AccountConfig
+
+logger = logging.getLogger(__name__)
 
 MAX_SIGNATURE_CHARS: Final = 20_000
 """Of a signature's HTML as written."""
 MAX_SIGNATURE_NAME: Final = 60
+SIGNATURE_NAME_PATTERN: Final = r"^[^\x00-\x1f\x7f]+$"
 MAX_SIGNATURES: Final = 20
 """Of an identity."""
 TEXT_MARK: Final = "-- \n"
@@ -101,6 +106,13 @@ def kept_signatures(
     return [(each.address, kept.get(each.address.lower(), [])) for each in account.identities]
 
 
+def check_identity(account: AccountConfig, address: str) -> None:
+    """Refuses an ``address`` that is none of the account's identities (``identity_not_found``)."""
+    if all(identity.address.lower() != address.lower() for identity in account.identities):
+        msg = "No such identity on this account."
+        raise Refusal("not_found", "identity_not_found", msg, coded=True)
+
+
 def add_signature(
     db: Session,
     user_id: int,
@@ -110,10 +122,11 @@ def add_signature(
     name: str,
     html: str,
     default: bool,
+    via: Via = "web",
 ) -> KeptSignature:
     """A new signature of the identity, sanitised; refused as ``change_signature`` refuses, and
     with ``too_many_signatures`` past ``MAX_SIGNATURES``. The caller checked the identity is the
-    account's and the account the user's."""
+    account's (``check_identity``) and the account the user's."""
     _lock(db, user_id)
     row = IdentitySignature(user_id=user_id, account_id=account_id, address=address.lower())
     others = _of_address(db, row)
@@ -123,6 +136,7 @@ def add_signature(
     _write(db, row, others, name=name, html=html, default=default)
     db.add(row)
     _commit(db)
+    _log(user_id, account_id, "added", via)
     return _kept(row)
 
 
@@ -132,19 +146,28 @@ def change_signature(
     account_id: int,
     signature_id: int,
     *,
-    name: str,
-    html: str,
-    default: bool,
+    name: str | None = None,
+    html: str | None = None,
+    default: bool | None = None,
+    via: Via = "web",
 ) -> KeptSignature:
     """The signature's name, HTML (sanitised) and whether it is its identity's default, in place
-    of the one that was. ``signature_not_found`` for none of the account's,
-    ``signature_name_taken`` for a name another of the identity's has, ``signature_empty`` for one
-    without text."""
+    of the one that was; what is None stays as it is. ``signature_not_found`` for none of the
+    account's, ``signature_name_taken`` for a name another of the identity's has,
+    ``signature_empty`` for one without text."""
     _lock(db, user_id)
     row = _row(db, user_id, account_id, signature_id)
     others = [each for each in _of_address(db, row) if each.id != row.id]
-    _write(db, row, others, name=name, html=html, default=default)
+    _write(
+        db,
+        row,
+        others,
+        name=row.name if name is None else name,
+        html=html,
+        default=row.is_default if default is None else default,
+    )
     _commit(db)
+    _log(user_id, account_id, "changed", via)
     return _kept(row)
 
 
@@ -154,6 +177,7 @@ def remove_signature(db: Session, user_id: int, account_id: int, signature_id: i
     _lock(db, user_id)
     db.delete(_row(db, user_id, account_id, signature_id))
     db.commit()
+    _log(user_id, account_id, "removed", "web")
 
 
 def _of_account(user_id: int, account_id: int) -> Select[IdentitySignature]:
@@ -191,12 +215,16 @@ def _write(
     others: Sequence[IdentitySignature],
     *,
     name: str,
-    html: str,
+    html: str | None,
     default: bool,
 ) -> None:
-    """Images and marks dropped from ``html``; ``others``: the rest of the identity's."""
-    cleaned = render.outgoing_html(html, data_images=False, signature_mark=False).html.strip()
-    text = core.html_text(cleaned).strip()
+    """Images and marks dropped from ``html``, None to keep the row's; ``others``: the rest of the
+    identity's."""
+    if html is None:
+        cleaned, text = row.html, row.text
+    else:
+        cleaned = render.outgoing_html(html, data_images=False, signature_mark=False).html.strip()
+        text = core.html_text(cleaned).strip()
     if not text:
         raise Refusal("invalid", "signature_empty", "The signature has no text.")
     if any(other.name.lower() == name.lower() for other in others):
@@ -212,6 +240,19 @@ def _write(
 def _name_taken() -> Refusal:
     msg = "The address has a signature of this name."
     return Refusal("conflict", "signature_name_taken", msg)
+
+
+def _log(user_id: int, account_id: int, outcome: str, via: Via) -> None:
+    logger.info(
+        "signature_changed",
+        extra={
+            "event": "signature_changed",
+            "user_id": user_id,
+            "account_id": account_id,
+            "outcome": outcome,
+            "via": via,
+        },
+    )
 
 
 def _commit(db: Session) -> None:

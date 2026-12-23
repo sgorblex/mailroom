@@ -181,6 +181,8 @@ def test_accounts_list_has_only_its_accounts_and_the_send_mode_it_gets(
 
 BY_ACCOUNT: list[tuple[str, dict[str, Any]]] = [
     ("signatures_list", {}),
+    ("signature_create", {"address": "a@example.org", "name": "n", "html": "h"}),
+    ("signature_update", {"id": 1, "html": "h"}),
     ("folders_list", {}),
     ("account_run_filters", {"on": True}),
     ("rule_sets_list", {}),

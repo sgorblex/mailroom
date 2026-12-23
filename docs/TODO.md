@@ -631,7 +631,7 @@ In this order, after *One IMAP stack* (*Family roadmap*): each builds on the one
         for the user's approval under Connected apps, where an app's groups can be changed.
         Grants approved before count as approving the groups that were `stable`.
   - [x] **Signatures for agents** — agents list each identity's signatures and sign a message with
-        one by name.
+        one by name; `mail_signatures`, off until approved, creates and changes them.
 - [x] **Suggestions** — learn from the user's triage, propose filters with evidence (milestone K).
 
 ## Engineering and operations

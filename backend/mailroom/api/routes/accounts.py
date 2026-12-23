@@ -176,7 +176,9 @@ class SignatureChange(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     name: str = Field(
-        min_length=1, max_length=signatures.MAX_SIGNATURE_NAME, pattern=r"^[^\x00-\x1f\x7f]+$"
+        min_length=1,
+        max_length=signatures.MAX_SIGNATURE_NAME,
+        pattern=signatures.SIGNATURE_NAME_PATTERN,
     )
     html: str = Field(max_length=signatures.MAX_SIGNATURE_CHARS)
     default: bool
@@ -511,7 +513,7 @@ def change_account_handled(
 
 
 @accounts_router.get("/{account_id}/signatures")
-@open_to_tokens("mail_draft", "mail_send")
+@open_to_tokens("mail_draft", "mail_send", "mail_signatures")
 def account_signatures(
     account_id: AccountId, ctx: Context, db: DbSession, user: CurrentUser
 ) -> list[IdentitySignatures]:
@@ -524,6 +526,7 @@ def account_signatures(
 
 
 @accounts_router.post("/{account_id}/signatures", status_code=201)
+@open_to_tokens("mail_signatures")
 def add_signature(
     account_id: AccountId, body: NewSignature, ctx: Context, db: DbSession, user: CurrentUser
 ) -> Signature:
@@ -531,9 +534,7 @@ def add_signature(
     (404) for an address that is none of the account's identities, ``signature_name_taken`` and
     ``too_many_signatures`` (409), ``signature_empty`` (400)."""
     account = service.require_account(ctx, user.id, account_id)
-    if all(i.address.lower() != body.address.lower() for i in account.identities):
-        msg = "No such identity on this account."
-        raise Refusal("not_found", "identity_not_found", msg, coded=True)
+    signatures.check_identity(account, body.address)
     added = signatures.add_signature(
         db,
         user.id,
@@ -542,12 +543,13 @@ def add_signature(
         name=body.name,
         html=body.html,
         default=body.default,
+        via=ctx.origin.via,
     )
-    _log_signature(user.id, account_id, "added")
     return _signature(added)
 
 
 @accounts_router.put("/{account_id}/signatures/{signature_id}")
+@open_to_tokens("mail_signatures")
 def change_signature(
     account_id: AccountId,
     signature_id: SignatureId,
@@ -566,8 +568,8 @@ def change_signature(
         name=body.name,
         html=body.html,
         default=body.default,
+        via=ctx.origin.via,
     )
-    _log_signature(user.id, account_id, "changed")
     return _signature(changed)
 
 
@@ -582,7 +584,6 @@ def remove_signature(
     """``signature_not_found`` (404). A default one leaves its identity without a default."""
     service.require_account(ctx, user.id, account_id)
     signatures.remove_signature(db, user.id, account_id, signature_id)
-    _log_signature(user.id, account_id, "removed")
 
 
 def _signature(kept: signatures.KeptSignature) -> Signature:
@@ -592,18 +593,6 @@ def _signature(kept: signatures.KeptSignature) -> Signature:
         html=kept.signature.html,
         text=kept.signature.text,
         default=kept.default,
-    )
-
-
-def _log_signature(user_id: int, account_id: int, outcome: str) -> None:
-    logger.info(
-        "signature_changed",
-        extra={
-            "event": "signature_changed",
-            "user_id": user_id,
-            "account_id": account_id,
-            "outcome": outcome,
-        },
     )
 
 

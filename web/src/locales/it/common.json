@@ -1130,6 +1130,10 @@
       "label": "Inviare posta",
       "description": "Inviare posta, nei limiti dell'impostazione Invio di ciascun account."
     },
+    "mail_signatures": {
+      "label": "Modificare le firme",
+      "description": "Creare e modificare le tue firme: compaiono anche nei messaggi che scriverai tu."
+    },
     "audit_read": {
       "label": "Leggere l'attività",
       "description": "Il registro di ciò che è stato fatto alla tua posta."

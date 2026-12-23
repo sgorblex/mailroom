@@ -1245,7 +1245,8 @@ images, and the web composer writes either ([Web editor](#web-editor)).
   and with no block goes at the end of a new message, otherwise below the cursor's paragraph or, in
   plain text, above the quote or the forwarded message. A draft opened again shows the one its
   body holds (*Edited* for none of them). An agent's draft or send ([MCP](#mcp-1)) gets the default
-  too, unless it names another (`signature`) or `include_signature` is false. Routes, none under `/api/v1/mail`:
+  too, unless it names another (`signature`) or `include_signature` is false; an app approved for
+  `mail_signatures` can create and change them ([`mcp.md`](mcp.md#tools)). Routes, none under `/api/v1/mail`:
   `GET /api/v1/accounts/{id}/signatures` lists each of the account's identities, in its order, as
   `{address, signatures: [{id, name, html, text, default}]}`, oldest first; `POST` the same path
   with `{address, name, html, default}` adds one, `PUT …/signatures/{signature_id}` with `{name,

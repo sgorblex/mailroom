@@ -128,7 +128,7 @@ name inside the envelope; `draft_update` refuses such a draft (import it again).
 from below the text and above a quote, in text and in HTML; `signature` names another of that
 identity's instead (any case; one it does not have is refused as `signature_not_found`, and nothing
 is written or sent), and `include_signature: false` leaves it out. `signatures_list` gives each
-identity's: name, text and which is the default. A draft or a reply takes its recipients and
+identity's: id, name, text (with `html`, its HTML) and which is the default. A draft or a reply takes its recipients and
 quoted text from a message the agent read, so the server instructions name `message_read` as
 where refs come from. `invite_answer` answers the [calendar invitation](mail-client.md#calendar-invitations) of a
 message (`accepted`, `tentative` or `declined`, with an optional `comment` of at most 2000
@@ -136,6 +136,14 @@ characters) to its organizer alone, only as the user said to. The hourly send li
 `accounts_list` also lists each account's `identities` (the addresses it can send as, and the
 default), and both it and `folders_list` are served with these groups. An agent never gets the
 human's override of the send mode: only the web *Send* does.
+
+The `mail_signatures` tools write the user's [signatures](mail-client.md#signatures), sanitised and
+bounded as on the web. They are a group of their own, unchecked at consent, because a signature
+goes out on the user's own later messages too, long after the call that changed it.
+`signature_create` adds one to an identity (`address`), never as its default;
+`signature_update(id, name?, html?, default?)` changes what is given, and making one the default is
+its doing, so that a client asks the user first. Both answer the signature as kept, for the agent
+to show. No tool deletes one: the user does, in their *Settings*.
 
 ### Files from agents
 
@@ -272,10 +280,12 @@ service sees only what is in it:
 | | `messages_tag(refs, add?, remove?)`: the user's [tags](tags.md#mcp), by name, 10 at most together; the answer names each message's tags | idempotent, openWorld |
 | | `messages_snooze(ref, until, source_folder?)`: the message waits in its account's Snoozed folder until `until` (ISO 8601 with its offset, to come, a year ahead at most), when the worker brings it back unread ([snooze](mail-client.md#snooze)); the answer says until when, in the user's zone, and where it comes back | openWorld |
 | `mail_transfer` (preview, off) | `messages_move_to_account(refs, account_id, folder)`, `messages_move_to_account_for_good(refs, account_id, folder)` | destructive, openWorld |
-| `mail_draft` or `mail_send` | `signatures_list(account_id?)`: the [signatures](mail-client.md#signatures) of each of the account's identities | readOnly, idempotent |
+| `mail_draft`, `mail_send` or `mail_signatures` | `signatures_list(account_id?, html?)`: the [signatures](mail-client.md#signatures) of each of the account's identities | readOnly, idempotent |
 | `mail_draft` (stable, on) | `draft_create`, `draft_import` | openWorld |
 | | `draft_update`, `draft_delete` | destructive, openWorld |
 | `mail_send` (stable, on) | `message_send`, `message_reply`, `message_forward`, `invite_answer(ref, answer, comment?)`, `draft_send` | destructive, openWorld |
+| `mail_signatures` (stable, on) | `signature_create(account_id?, address, name, html)` | none |
+| | `signature_update(account_id?, id, name?, html?, default?)` | destructive, idempotent |
 | `mail_folders` (stable, on) | `folder_create(account_id, parent, name)`, `folder_rename(account_id, folder, parent, name)` | openWorld |
 | | `folder_delete(account_id, folder, messages)` | destructive, openWorld |
 | `audit_read` (stable, on) | `audit_list(cursor?, limit?, account_id?, action?, actor?, result?, client_id?, grant_id?, token_id?)`: the user's audit trail, newest first, the addresses and `Message-ID` in the envelope | readOnly, idempotent |
@@ -288,7 +298,8 @@ client asks before each one. `draft_update` and `draft_delete` are too: an edite
 message and the old version is removed (the [own-draft exception](mail-client.md#the-own-draft-exception)),
 while `draft_create` and `draft_import` only add one. `folder_delete` is destructive and its description says the
 loss is permanent and that it is called only on the user's explicit request; `folder_rename`
-loses nothing, so it is not. Both `mail_transfer` tools are destructive: one trashes the
+loses nothing, so it is not. `signature_update` is destructive (the old signature is gone, and the
+new one goes out on later messages), `signature_create` is not. Both `mail_transfer` tools are destructive: one trashes the
 originals, the other deletes them for good, and says so as `folder_delete` does.
 
 ### Safety rules
@@ -395,14 +406,16 @@ interface, not on the app's routes), so it can move to a shared package later.
 - **Consent** is a web app screen. `/oauth/authorize` stores the request (10 minutes) and
   redirects to `/connect?request=<id>`; the screen signs the user in if needed (password or SSO)
   and shows the client and the tool groups the instance serves, each with a checkbox, in English
-  and Italian, to approve the ones checked or deny. The groups that send mail or delete it for
-  good (`mail_send`, `mail_folders`, `mail_transfer`) start unchecked; a group that requires
+  and Italian, to approve the ones checked or deny. The groups that send mail, delete it for
+  good or change signatures (`mail_send`, `mail_folders`, `mail_transfer`, `mail_signatures`) start
+  unchecked; a group that requires
   another is approved only with it. **The grant records the groups approved, and the client sees
   and calls only those** (of the ones served): `tools/list` leaves the others out, and a call to
   one is refused with `not_approved`, naming where to approve it. A group served after the
   approval is not the client's until the user approves it on the connected app, or approves the
   client again. Grants approved before groups were recorded count as approving the groups that
-  were `stable` then: `mail_transfer`, `preview`, waits for approval. With an external issuer
+  were `stable` then: `mail_transfer`, `preview`, and `mail_signatures`, added later, wait for
+  approval. With an external issuer
   there are no grants: every served group is the client's, and the identity provider decides who
   connects. (The session cookie is `SameSite=Strict`, so it does not arrive
   on the cross-site navigation from the client; the screen's same-origin requests do carry it.
@@ -551,7 +564,7 @@ workers; expired rows are swept on writes.
 | `MAILROOM_FEATURES` | The instance's features ([`../REQUIREMENTS.md`](../REQUIREMENTS.md) — *Editions*). Without `mcp`, the MCP server and its authorization server are not served, whatever the `MAILROOM_MCP_*` and `MAILROOM_OAUTH_*` variables say; web SSO still follows its own. |
 | `MAILROOM_PUBLIC_URL` | The instance's public origin. Required for SSO and the MCP server; unset, both are off. |
 | `MAILROOM_MCP_AUTH` | `builtin` (default), `oidc`, `external` or `off`. |
-| `MAILROOM_MCP_TOOL_GROUPS` | Registered tool groups; default `filters_read,filters_write,filters_run,mail_read,mail_organize,mail_folders,mail_draft,mail_send,audit_read`; `mail_transfer` (preview) only when named. The `filters_*` groups need `filters` in `MAILROOM_FEATURES`; the mail groups do not need `mail`. |
+| `MAILROOM_MCP_TOOL_GROUPS` | Registered tool groups; default `filters_read,filters_write,filters_run,mail_read,mail_organize,mail_folders,mail_draft,mail_send,mail_signatures,audit_read`; `mail_transfer` (preview) only when named. The `filters_*` groups need `filters` in `MAILROOM_FEATURES`; the mail groups do not need `mail`. |
 | `MAILROOM_OAUTH_EXTRA_REDIRECT_URIS` | Redirect URIs allowed beyond the built-in list. |
 | `MAILROOM_OAUTH_CIMD_HOSTS` | Hosts whose client ID metadata documents are fetched; default `claude.ai,claude.com,chatgpt.com`. |
 | `MAILROOM_OIDC_ISSUER`, `MAILROOM_OIDC_CLIENT_ID`, `MAILROOM_OIDC_CLIENT_SECRET` | Web SSO's provider and confidential client; SSO is off without them. |
