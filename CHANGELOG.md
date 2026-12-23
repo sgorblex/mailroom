@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.24.0](https://github.com/sgorblex/mailroom/compare/v0.23.0...v0.24.0) (2026-12-23)
+
+
+### Features
+
+* **mail:** keep a signature the editor cannot hold as it is ([#428](https://github.com/sgorblex/mailroom/issues/428)) ([dcfeb27](https://github.com/sgorblex/mailroom/commit/dcfeb2738b134fe107e5e3d9381b13541fcd62e0))
+* **mail:** let a signature hold a small embedded logo ([#429](https://github.com/sgorblex/mailroom/issues/429)) ([80d7df3](https://github.com/sgorblex/mailroom/commit/80d7df389b3a8a9749a6171f65b6fb597fef6a56))
+* **mail:** move and edit added recipients in the composer ([#422](https://github.com/sgorblex/mailroom/issues/422)) ([9ce14e1](https://github.com/sgorblex/mailroom/commit/9ce14e1619696e827451f9c6884f6abd7281c82d))
+* **mcp:** let agents create and edit signatures, once the user allows it ([#426](https://github.com/sgorblex/mailroom/issues/426)) ([c858c4c](https://github.com/sgorblex/mailroom/commit/c858c4cb6d5bfb35f0cf97d13843f9b746c42344))
+* **mcp:** let agents list the signatures and pick one by name ([#425](https://github.com/sgorblex/mailroom/issues/425)) ([83683da](https://github.com/sgorblex/mailroom/commit/83683dacb61b7d459b83cf39bc5c579c72a54413))
+* **web:** put the phone's pages in the side menu, with no bottom bar ([#420](https://github.com/sgorblex/mailroom/issues/420)) ([4accd42](https://github.com/sgorblex/mailroom/commit/4accd42cc9cfbe3d02aef58fbac1f440df0a5fdd))
+
 ## [0.23.0](https://github.com/sgorblex/mailroom/compare/v0.22.0...v0.23.0) (2026-12-22)
 
 
