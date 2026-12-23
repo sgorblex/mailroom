@@ -1245,7 +1245,7 @@ images, and the web composer writes either ([Web editor](#web-editor)).
   and with no block goes at the end of a new message, otherwise below the cursor's paragraph or, in
   plain text, above the quote or the forwarded message. A draft opened again shows the one its
   body holds (*Edited* for none of them). An agent's draft or send ([MCP](#mcp-1)) gets the default
-  too, unless `include_signature` is false. Routes, none under `/api/v1/mail`:
+  too, unless it names another (`signature`) or `include_signature` is false. Routes, none under `/api/v1/mail`:
   `GET /api/v1/accounts/{id}/signatures` lists each of the account's identities, in its order, as
   `{address, signatures: [{id, name, html, text, default}]}`, oldest first; `POST` the same path
   with `{address, name, html, default}` adds one, `PUT …/signatures/{signature_id}` with `{name,
@@ -1912,8 +1912,8 @@ Attachments are parts of existing messages by `ref` and `part`, or new files in 
 types checked against their content ([`mcp.md`](mcp.md#files-from-agents)). A body is
 `text` or `html`, sanitised as the web's is, its text part made from it. `draft_create`,
 `message_send`, `message_reply` and `message_forward` add the identity's default
-[signature](#signatures) below the text and above a quote (in text and in HTML), unless
-`include_signature` is false; `draft_update` and `draft_send` leave the body as it is.
+[signature](#signatures), or the one `signature` names, below the text and above a quote (in text
+and in HTML), unless `include_signature` is false; `draft_update` and `draft_send` leave the body as it is.
 
 ## REST contract
 

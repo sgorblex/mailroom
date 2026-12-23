@@ -125,8 +125,10 @@ inline image; To, Cc and subject default to the .eml's, From to the default iden
 is the draft's ref and the checks to show the user before it is sent, each Content-ID or file
 name inside the envelope; `draft_update` refuses such a draft (import it again). `draft_create`, `message_send`, `message_reply` and
 `message_forward` add the default [signature](mail-client.md#signatures) of the identity the message goes
-from below the text and above a quote, in text and in HTML; `include_signature: false` leaves it
-out. A draft or a reply takes its recipients and
+from below the text and above a quote, in text and in HTML; `signature` names another of that
+identity's instead (any case; one it does not have is refused as `signature_not_found`, and nothing
+is written or sent), and `include_signature: false` leaves it out. `signatures_list` gives each
+identity's: name, text and which is the default. A draft or a reply takes its recipients and
 quoted text from a message the agent read, so the server instructions name `message_read` as
 where refs come from. `invite_answer` answers the [calendar invitation](mail-client.md#calendar-invitations) of a
 message (`accepted`, `tentative` or `declined`, with an optional `comment` of at most 2000
@@ -270,6 +272,7 @@ service sees only what is in it:
 | | `messages_tag(refs, add?, remove?)`: the user's [tags](tags.md#mcp), by name, 10 at most together; the answer names each message's tags | idempotent, openWorld |
 | | `messages_snooze(ref, until, source_folder?)`: the message waits in its account's Snoozed folder until `until` (ISO 8601 with its offset, to come, a year ahead at most), when the worker brings it back unread ([snooze](mail-client.md#snooze)); the answer says until when, in the user's zone, and where it comes back | openWorld |
 | `mail_transfer` (preview, off) | `messages_move_to_account(refs, account_id, folder)`, `messages_move_to_account_for_good(refs, account_id, folder)` | destructive, openWorld |
+| `mail_draft` or `mail_send` | `signatures_list(account_id?)`: the [signatures](mail-client.md#signatures) of each of the account's identities | readOnly, idempotent |
 | `mail_draft` (stable, on) | `draft_create`, `draft_import` | openWorld |
 | | `draft_update`, `draft_delete` | destructive, openWorld |
 | `mail_send` (stable, on) | `message_send`, `message_reply`, `message_forward`, `invite_answer(ref, answer, comment?)`, `draft_send` | destructive, openWorld |

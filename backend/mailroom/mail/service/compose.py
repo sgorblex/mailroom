@@ -36,7 +36,7 @@ if TYPE_CHECKING:
 
     from mailroom.accounts.service import Via
     from mailroom.context import AppContext
-    from mailroom.mail.signatures import Signature
+    from mailroom.mail.signatures import Choice, Signature
     from mailroom_core.config import AccountConfig
     from mailroom_core.mail import (
         Addressed,
@@ -350,24 +350,28 @@ def _arrived_at(
     )
 
 
-def _signature(ctx: AppContext, user_id: int, account_id: int, address: str) -> Signature | None:
+def _signature(
+    ctx: AppContext, user_id: int, account_id: int, address: str, choice: Choice = True
+) -> Signature | None:
     with ctx.session_maker() as db:
-        return signatures.default_signatures(db, user_id, account_id).get(address.lower())
+        chosen = signatures.signatures_chosen(db, user_id, account_id, choice)
+    return signatures.chosen_for(chosen, address, choice)
 
 
 def identity_signature(
-    ctx: AppContext, user_id: int, account_id: int, sender: str | None
+    ctx: AppContext, user_id: int, account_id: int, sender: str | None, choice: Choice
 ) -> Signature | None:
-    """The default signature of the identity a message from the user's account goes from:
+    """The signature ``choice`` gives the identity a message from the user's account goes from:
     ``sender``, else the default one; None without one, or for a ``sender`` that is no identity,
-    which the message's save or send then refuses."""
+    which the message's save or send then refuses. ``signature_not_found`` for a name the
+    identity's signatures do not have."""
     accounts = _accounts(ctx, user_id)
     _usable(ctx, user_id, accounts, account_id)
     try:
         address = core.from_identity(accounts.config(account_id), sender).address
     except MailError:
         return None
-    return _signature(ctx, user_id, account_id, address)
+    return _signature(ctx, user_id, account_id, address, choice)
 
 
 def _quoted_part(quote: str | None) -> str | None:

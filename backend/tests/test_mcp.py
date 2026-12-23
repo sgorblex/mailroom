@@ -336,6 +336,7 @@ ANNOTATIONS = {
     "folder_create": (False, False, False, True),
     "folder_rename": (False, False, False, True),
     "folder_delete": (False, True, False, True),
+    "signatures_list": (True, False, True, False),
     "draft_create": (False, False, False, True),
     "draft_update": (False, True, False, True),
     "draft_import": (False, False, False, True),
@@ -2095,7 +2096,10 @@ def test_the_write_groups_follow_the_server_settings() -> None:
     both = instructions(selected_groups(None))
     assert "It also reads, organizes, drafts and sends the user's mail" in both
     assert "Never send the same message twice" in both
-    assert tools_for(selected_groups("mail_send"))[2].name == "message_send"
+    sending = [tool.name for tool in tools_for(selected_groups("mail_send"))]
+    assert sending[2:4] == ["signatures_list", "message_send"]
+    assert "signatures_list" not in {tool.name for tool in tools_for(selected_groups("mail_read"))}
+    assert "signatures_list" not in instructions(selected_groups("mail_read"))
 
 
 def test_accounts_list_shows_the_identities(mcp: Mcp, token: str, writer: Writer) -> None:
@@ -2616,6 +2620,89 @@ def test_drafts_and_sends_carry_the_identitys_signature_unless_told_not_to(
         include_signature=False,
     )
     assert mail_service.read_draft(ctx, user.id, draft_ref(unsigned)).draft.text.strip() == ("Sure")
+
+
+def test_an_agent_lists_the_signatures_and_picks_one_by_name(
+    mcp: Mcp,
+    token: str,
+    writer: Writer,
+    db_session: Session,
+    ctx: AppContext,
+    user: User,
+    smtp_server: Any,
+) -> None:
+    for address, name, html, default in (
+        (writer.me, "Full", "<p>Ada <b>L</b></p>", True),
+        (writer.me, "Short", "<p>A.</p>", False),
+        (writer.alias, "short", "<p>Alias A.</p>", False),
+    ):
+        signatures.add_signature(
+            db_session, user.id, 1, address, name=name, html=html, default=default
+        )
+    assert mcp.call(token, "signatures_list") == {
+        "account_id": 1,
+        "identities": [
+            {
+                "address": writer.me,
+                "signatures": [
+                    {"name": "Full", "default": True, "text": "Ada L"},
+                    {"name": "Short", "default": False, "text": "A."},
+                ],
+            },
+            {
+                "address": writer.alias,
+                "signatures": [{"name": "short", "default": False, "text": "Alias A."}],
+            },
+        ],
+    }
+
+    to, bo, ana = stranger(), stranger(), stranger()
+    mcp.text(token, "message_send", to=[to], subject="Rich", html="<p>Hi</p>", signature="SHORT")
+    assert html_part(smtp_server.delivered_to(to)[0].raw).startswith(
+        '<p>Hi</p><div data-mailroom-signature=""><p>A.</p></div>'
+    )
+    # The name is looked up at the identity the message goes from: here the one it came to.
+    writer.mail.seed(
+        writer.login, mime("Dinner", sender=f"Ana <{ana}>", to=writer.alias, text="Friday?")
+    )
+    ref = inbox_ref(mcp, token)
+    mcp.text(token, "message_reply", ref=ref, text="Yes", signature="Short")
+    assert _lf(text_part(smtp_server.delivered_to(ana)[0].raw)).startswith(
+        "Yes\n\n-- \nAlias A.\n\nOn "
+    )
+    mcp.text(token, "message_forward", ref=ref, to=[bo], signature="Short")
+    assert _lf(text_part(smtp_server.delivered_to(bo)[0].raw)).startswith("-- \nAlias A.\n\n---")
+    created = mcp.text(token, "draft_create", to=[to], text="Sure", signature="Short")
+    draft = mail_service.read_draft(ctx, user.id, draft_ref(created)).draft
+    assert _lf(draft.text).rstrip() == "Sure\n\n-- \nA."
+
+
+def test_a_signature_the_identity_does_not_have_writes_nothing(
+    mcp: Mcp, token: str, writer: Writer, db_session: Session, user: User, smtp_server: Any
+) -> None:
+    signatures.add_signature(
+        db_session, user.id, 1, writer.me, name="Full", html="<p>Ada</p>", default=True
+    )
+    ana = stranger()
+    writer.mail.seed(
+        writer.login, mime("Dinner", sender=f"Ana <{ana}>", to=writer.alias, text="Friday?")
+    )
+    ref = inbox_ref(mcp, token)
+    for tool, arguments in (
+        ("message_send", {"to": [ana], "subject": "x", "sender": writer.alias}),
+        ("message_reply", {"ref": ref}),
+        ("message_forward", {"ref": ref, "to": [ana]}),
+        ("draft_create", {"reply_to": ref}),
+    ):
+        named = {("from" if key == "sender" else key): value for key, value in arguments.items()}
+        refused = mcp.error(token, tool, text="Yes", signature="Full", **named)
+        assert f"{writer.alias} has no signature of that name" in refused
+        both = mcp.error(
+            token, tool, text="Yes", signature="Full", include_signature=False, **named
+        )
+        assert "not both" in both
+    assert smtp_server.delivered_to(ana) == []
+    assert writer.contents("Drafts") == []
 
 
 def test_an_html_draft_keeps_its_html_until_text_replaces_it(

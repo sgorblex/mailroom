@@ -33,11 +33,13 @@ from mailroom.mcp.tools.outgoing import (
     Attachments,
     Html,
     Sender,
+    SignatureName,
     Subject,
     Text,
     check_body,
     keep_of,
     recipients,
+    signature_choice,
     who,
 )
 from mailroom_core.mail import MAX_HTML_BYTES, MAX_UPLOADS, format_ref
@@ -81,6 +83,7 @@ class DraftCreateArguments(Arguments):
         default=True, description="With reply_to: quote the original under the text."
     )
     include_signature: StrictBool = INCLUDE_SIGNATURE
+    signature: SignatureName | None = None
 
 
 class DraftUpdateArguments(Arguments):
@@ -174,17 +177,18 @@ async def _saved(call: ToolCall, saved: SavedDraft) -> str:
 
 
 async def _signature(
-    call: ToolCall, args: DraftCreateArguments, account: int, sender: str | None
+    call: ToolCall, choice: signatures.Choice, account: int, sender: str | None
 ) -> signatures.Signature | None:
-    if not args.include_signature:
+    if choice is False:
         return None
     return await call.thread(
-        lambda: service.identity_signature(call.ctx, call.user_id, account, sender)
+        lambda: service.identity_signature(call.ctx, call.user_id, account, sender, choice)
     )
 
 
 async def _draft_create(args: DraftCreateArguments, call: ToolCall) -> types.CallToolResult:
     check_body(args.text, args.html)
+    choice = signature_choice(args.signature, include=args.include_signature)
     text = args.text or ""
     to, cc, bcc = recipients(args.to), recipients(args.cc), recipients(args.bcc)
     keep = keep_of(args.attachments)
@@ -192,7 +196,7 @@ async def _draft_create(args: DraftCreateArguments, call: ToolCall) -> types.Cal
     check_count(uploads, len(keep))
     if args.reply_to is None:
         account = await named_account(args.account_id, call)
-        signed = await _signature(call, args, account, args.sender)
+        signed = await _signature(call, choice, account, args.sender)
         fields = DraftFields(
             account=account,
             compose_id=_compose_id(),
@@ -220,7 +224,7 @@ async def _draft_create(args: DraftCreateArguments, call: ToolCall) -> types.Cal
         if args.account_id is not None and args.account_id != prefilled.account:
             raise Refusal("invalid", "invalid_argument", "reply_to belongs to another account.")
         sender = args.sender or prefilled.sender
-        signed = await _signature(call, args, prefilled.account, sender)
+        signed = await _signature(call, choice, prefilled.account, sender)
         body = signatures.signed_text(text, signed)
         html = signatures.signed_html(args.html, signed)
         fields = DraftFields(
