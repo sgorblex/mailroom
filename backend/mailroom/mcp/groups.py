@@ -28,6 +28,7 @@ GroupName = Literal[
     "mail_folders",
     "mail_draft",
     "mail_send",
+    "mail_signatures",
     "audit_read",
 ]
 
@@ -42,7 +43,8 @@ class ToolGroup:
     needs: Feature | None = None
     """The feature without which the group is not served."""
     asks_first: bool = False
-    """Its tools send mail or delete it for good: the consent screen offers it unchecked."""
+    """Its tools send mail, change what every later message says or delete mail for good: the
+    consent screen offers it unchecked."""
     requires: tuple[GroupName, ...] = ()
     """The groups whose tools give the refs this one's take: approved only with them."""
 
@@ -80,6 +82,7 @@ GROUPS: Final[tuple[ToolGroup, ...]] = (
     ToolGroup("mail_folders", "stable", "create, rename and delete folders", asks_first=True),
     ToolGroup("mail_draft", "stable", "write drafts", requires=_READ),
     ToolGroup("mail_send", "stable", "send mail", asks_first=True, requires=_READ),
+    ToolGroup("mail_signatures", "stable", "create and edit signatures", asks_first=True),
     ToolGroup("audit_read", "stable", "the audit trail of what was done to mail"),
 )
 _BY_NAME: Final[dict[str, ToolGroup]] = {group.name: group for group in GROUPS}

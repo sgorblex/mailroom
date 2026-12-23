@@ -1130,6 +1130,10 @@
       "label": "Send mail",
       "description": "Send mail, as far as each account's Sending setting lets it."
     },
+    "mail_signatures": {
+      "label": "Edit signatures",
+      "description": "Create and change your signatures: your own later messages carry them too."
+    },
     "audit_read": {
       "label": "Read the activity",
       "description": "The record of what was done to your mail."

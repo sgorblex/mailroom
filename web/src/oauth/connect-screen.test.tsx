@@ -203,6 +203,7 @@ describe('ConnectScreen', () => {
         'mail_organize',
         'mail_read',
         'mail_send',
+        'mail_signatures',
         'mail_transfer',
       ].sort(),
     )

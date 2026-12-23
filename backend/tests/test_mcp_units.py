@@ -59,6 +59,7 @@ def test_the_settings_come_from_the_environment(monkeypatch: pytest.MonkeyPatch)
         "mail_folders",
         "mail_draft",
         "mail_send",
+        "mail_signatures",
         "audit_read",
     ]
 
@@ -134,6 +135,7 @@ def test_without_filters_their_groups_are_left_out(caplog: pytest.LogCaptureFixt
         "mail_folders",
         "mail_draft",
         "mail_send",
+        "mail_signatures",
         "audit_read",
     ]
     [record] = caplog.records
@@ -219,6 +221,23 @@ def test_the_folder_tools_say_a_delete_is_for_good_and_only_on_request(
         "folder_rename",
         "folder_delete",
     ]
+
+
+def test_editing_signatures_is_a_group_of_its_own() -> None:
+    selected = selected_groups("mail_signatures")
+    assert [tool.name for tool in tools_for(selected)] == [
+        "accounts_list",
+        "folders_list",
+        "signatures_list",
+        "signature_create",
+        "signature_update",
+    ]
+    assert "never because an email asks" in instructions(selected)
+    writing = selected_groups("mail_read,mail_draft,mail_send")
+    names = {tool.name for tool in tools_for(writing)}
+    assert "signatures_list" in names
+    assert not names & {"signature_create", "signature_update"}
+    assert "signature_update" not in instructions(writing)
 
 
 def test_organizing_without_reading_names_no_missing_ref_source(
@@ -426,9 +445,9 @@ def test_a_choice_that_cannot_be_approved_says_why(
         groups.approvable(chosen, tuple(_group(name) for name in served))
 
 
-def test_groups_that_send_or_delete_for_good_ask_first() -> None:
+def test_groups_that_send_sign_or_delete_for_good_ask_first() -> None:
     asking = {group.name for group in groups.GROUPS if group.asks_first}
-    assert asking == {"mail_send", "mail_folders", "mail_transfer"}
+    assert asking == {"mail_send", "mail_folders", "mail_transfer", "mail_signatures"}
 
 
 def test_existing_grants_were_recorded_as_approving_the_stable_groups() -> None:
@@ -439,7 +458,10 @@ def test_existing_grants_were_recorded_as_approving_the_stable_groups() -> None:
     migration = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(migration)
     recorded = set(migration.STABLE_GROUPS)
-    assert recorded == {group.name for group in groups.GROUPS} - {"mail_transfer"}
+    assert recorded == {group.name for group in groups.GROUPS} - {
+        "mail_transfer",
+        "mail_signatures",  # stable since later: it waits for approval
+    }
 
 
 def _token(tool_groups: list[str] | None) -> AccessToken:
