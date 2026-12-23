@@ -324,6 +324,7 @@ ACCOUNTS_OF = "|".join(sorted(ACCOUNT_GROUPS))
 OPEN: dict[tuple[str, str], str] = {
     ("GET", "/accounts"): ACCOUNTS_OF,
     ("GET", "/accounts/keywords"): ACCOUNTS_OF,
+    ("GET", "/accounts/{account_id}/signatures"): "mail_draft|mail_send",
     ("GET", "/filters/schema"): "filters_read",
     ("GET", "/accounts/{account_id}/folders"): ACCOUNTS_OF,
     ("GET", "/accounts/{account_id}/filter-settings"): "filters_read",

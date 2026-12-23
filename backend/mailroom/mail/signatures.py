@@ -1,9 +1,9 @@
 """Each identity's signatures (``app.identity_signature``), written by the user in the web client's
 rich editor and kept as sanitised HTML with their text, by name. A message Mailroom starts for the
 user (a reply's or a forward's prefill, an agent's draft or send) carries the default one of the
-identity it goes from in a marked block: in text below a ``-- `` line, in HTML in a ``div`` with
-``render.SIGNATURE_MARK``, which the web client finds again to swap it when the From changes or
-the user picks another."""
+identity it goes from, or another an agent names, in a marked block: in text below a ``-- ``
+line, in HTML in a ``div`` with ``render.SIGNATURE_MARK``, which the web client finds again to
+swap it when the From changes or the user picks another."""
 
 from __future__ import annotations
 
@@ -19,10 +19,12 @@ from mailroom_core import mail as core
 from mailroom_core import render
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
     from sqlalchemy import Select
     from sqlalchemy.orm import Session
+
+    from mailroom_core.config import AccountConfig
 
 MAX_SIGNATURE_CHARS: Final = 20_000
 """Of a signature's HTML as written."""
@@ -31,6 +33,11 @@ MAX_SIGNATURES: Final = 20
 """Of an identity."""
 TEXT_MARK: Final = "-- \n"
 """What a signature follows in text: the usual delimiter line."""
+
+
+Choice = bool | str
+"""Which signature a message carries: its identity's default one (True), none (False), or the
+identity's of that name, whatever the case."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,13 +62,43 @@ def default_signatures(db: Session, user_id: int, account_id: int) -> dict[str, 
     return {row.address: Signature(row.html, row.text) for row in rows}
 
 
-def kept_signatures(db: Session, user_id: int, account_id: int) -> dict[str, list[KeptSignature]]:
-    """All the signatures of the account's identities, by lowercase address, oldest first; the
-    caller checked the account is the user's."""
+def signatures_chosen(
+    db: Session, user_id: int, account_id: int, choice: Choice
+) -> dict[str, Signature]:
+    """What ``choice`` gives each of the account's identities, by lowercase address, for
+    ``chosen_for``; the caller checked the account is the user's."""
+    if choice is False:
+        return {}
+    if choice is True:
+        return default_signatures(db, user_id, account_id)
+    name = choice.strip().lower()
+    return {
+        row.address: Signature(row.html, row.text)
+        for row in db.scalars(_of_account(user_id, account_id))
+        if row.name.lower() == name
+    }
+
+
+def chosen_for(chosen: Mapping[str, Signature], address: str, choice: Choice) -> Signature | None:
+    """The signature of a message from ``address``, among ``signatures_chosen``;
+    ``signature_not_found`` when ``choice`` names one the identity does not have, so that the
+    message never goes out signed otherwise than asked."""
+    signature = chosen.get(address.lower())
+    if signature is None and isinstance(choice, str):
+        msg = f"{address} has no signature of that name. Nothing was written or sent."
+        raise Refusal("not_found", "signature_not_found", msg, coded=True)
+    return signature
+
+
+def kept_signatures(
+    db: Session, user_id: int, account: AccountConfig
+) -> list[tuple[str, list[KeptSignature]]]:
+    """Each identity of the user's ``account``, in its order, by address with its signatures,
+    oldest first."""
     kept: dict[str, list[KeptSignature]] = {}
-    for row in db.scalars(_of_account(user_id, account_id).order_by(IdentitySignature.id)):
+    for row in db.scalars(_of_account(user_id, account.id).order_by(IdentitySignature.id)):
         kept.setdefault(row.address, []).append(_kept(row))
-    return kept
+    return [(each.address, kept.get(each.address.lower(), [])) for each in account.identities]
 
 
 def add_signature(

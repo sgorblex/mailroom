@@ -75,6 +75,7 @@ if TYPE_CHECKING:
     from mailroom.context import AppContext
     from mailroom.mail.sends import SendRunner
     from mailroom.mail.service.scheduled import ScheduledView
+    from mailroom.mail.signatures import Choice
     from mailroom_core.config import AccountConfig
     from mailroom_core.crypto import SecretsSubkey
     from mailroom_core.mail import (
@@ -674,13 +675,11 @@ def _plain(
 
 
 def _signatures(
-    ctx: AppContext, user_id: int, account_id: int, *, signature: bool
+    ctx: AppContext, user_id: int, account_id: int, choice: Choice
 ) -> dict[str, signatures.Signature]:
-    """The account's default signatures by lowercase address, none when ``signature`` is false."""
-    if not signature:
-        return {}
+    """``signatures.signatures_chosen`` in a session of its own."""
     with ctx.session_maker() as db:
-        return signatures.default_signatures(db, user_id, account_id)
+        return signatures.signatures_chosen(db, user_id, account_id, choice)
 
 
 def _above(html: str | None, original: str | None) -> str | None:
@@ -722,13 +721,13 @@ def send_message(
     html: str | None = None,
     attachments: Sequence[KeptPart] = (),
     uploads: Sequence[OutgoingAttachment] = (),
-    signature: bool = True,
+    signature: Choice = True,
     origin: Origin,
     send_at: datetime | None = None,
 ) -> Dispatched:
     """A new message from an agent, as far as the account's send mode lets it. ``attachments``
     are parts of existing messages, ``uploads`` new files; with ``html``, ``text`` is derived from
-    it. The identity's signature goes below the text unless ``signature`` is false."""
+    it. The identity's signature goes below the text, as ``signature`` chooses it."""
     accounts = _accounts(ctx, user_id)
     account, used = _written(ctx, user_id, accounts, account_id, [kept.ref for kept in attachments])
     with _as_refusals():
@@ -738,7 +737,9 @@ def send_message(
     sources = _attachment_sources(attachments)
     with _as_refusals():
         from_ = core.from_identity(account, sender)
-    signed = _signatures(ctx, user_id, account.id, signature=signature).get(from_.address.lower())
+    signed = signatures.chosen_for(
+        _signatures(ctx, user_id, account.id, signature), from_.address, signature
+    )
 
     def message(connections: MailConnections) -> MessageInput:
         files = _files(connections, sources, uploads, core.attachment_cap(limits))
@@ -772,13 +773,13 @@ def send_reply(
     attachments: Sequence[KeptPart] = (),
     uploads: Sequence[OutgoingAttachment] = (),
     quote: bool = True,
-    signature: bool = True,
+    signature: Choice = True,
     origin: Origin,
     send_at: datetime | None = None,
 ) -> Dispatched:
     """A reply from an agent: threaded, to the original's Reply-To or sender (everyone with
-    ``reply_all``) and ``cc``, from the identity it was sent to, with its default signature unless
-    ``signature`` is false, quoting it (in HTML with ``html``). It marks the original
+    ``reply_all``) and ``cc``, from the identity it was sent to, with the signature of it that
+    ``signature`` chooses, quoting it (in HTML with ``html``). It marks the original
     ``\\Answered`` once delivered."""
     accounts = _accounts(ctx, user_id)
     original_ref = _message_ref(ctx, user_id, accounts, ref)
@@ -791,7 +792,7 @@ def send_reply(
     limits = accounts.write_limits
     sources = _attachment_sources(attachments)
     zone = ctx.time_zone(user_id)
-    by_address = _signatures(ctx, user_id, account.id, signature=signature)
+    chosen = _signatures(ctx, user_id, account.id, signature)
 
     def build(connections: MailConnections) -> _Outgoing:
         original = core.original_message(
@@ -801,7 +802,7 @@ def send_reply(
         thread = core.threading(original)
         files = _files(connections, sources, uploads, core.attachment_cap(limits))
         from_ = core.from_identity(account, sender, original.addressed)
-        signed = by_address.get(from_.address.lower())
+        signed = signatures.chosen_for(chosen, from_.address, signature)
         body = signatures.signed_text(text, signed)
         message = core.MessageInput(
             sender=from_,
@@ -916,13 +917,13 @@ def send_forward(
     include_attachments: bool = True,
     attachments: Sequence[KeptPart] = (),
     uploads: Sequence[OutgoingAttachment] = (),
-    signature: bool = True,
+    signature: Choice = True,
     origin: Origin,
     send_at: datetime | None = None,
 ) -> Dispatched:
     """A forward from an agent: the original inline, its attachments too by default, then
     ``attachments`` and ``uploads`` as ``send_message`` takes them, an optional note above it, and
-    the identity's signature above it unless ``signature`` is false. With ``html`` the note is
+    the identity's signature above it, as ``signature`` chooses it. With ``html`` the note is
     HTML and so is the original, its inline images carried. It marks the original ``$Forwarded``
     once delivered, where keywords are kept."""
     accounts = _accounts(ctx, user_id)
@@ -935,13 +936,13 @@ def send_forward(
     recipients = _deliverable(to), _deliverable(cc), _deliverable(bcc)
     limits = accounts.write_limits
     zone = ctx.time_zone(user_id)
-    by_address = _signatures(ctx, user_id, account.id, signature=signature)
+    chosen = _signatures(ctx, user_id, account.id, signature)
 
     def build(connections: MailConnections) -> _Outgoing:
         original = core.original_message(connections, original_ref, with_html=html is not None)
         forwarded = core.forwarded_original(original, zone)
         from_ = core.from_identity(account, sender, original.addressed)
-        signed = by_address.get(from_.address.lower())
+        signed = signatures.chosen_for(chosen, from_.address, signature)
         note = signatures.signed_text(text or "", signed)
         sources = (
             [core.AttachmentSource(original_ref, part.part) for part in original.attachments]

@@ -713,7 +713,8 @@ Code: `mailroom.auth.api_tokens`, `mailroom.api.deps`, `mailroom.api.token_acces
   cancelling and moving a held send among them (audited as `send_cancel` and `send_reschedule`,
   refused ones too once the worker has taken it). Closed, so the
   cookie's only: password, profile settings, sessions, push devices, linked sign-ins, users,
-  instance settings, grants and consent, tokens; an account's settings, test, quota, signatures and vacation reply, and
+  instance settings, grants and consent, tokens; an account's settings, test, quota, signatures (but listing
+  them, for a token that writes mail) and vacation reply, and
   the user's limits (a token could widen itself through them); the test send, one-click
   unsubscribe, live updates, and what only serves the web's screens. A test lists the open routes,
   so a new one is a decision.

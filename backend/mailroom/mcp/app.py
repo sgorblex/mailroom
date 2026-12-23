@@ -185,6 +185,11 @@ def instructions(groups: Sequence[ToolGroup]) -> str:
             "instead: scheduled_list lists what is scheduled, by the user or an agent, and "
             "scheduled_reschedule and scheduled_cancel change it, only when the user asks."
         )
+    if drafts or sends:
+        parts.append(
+            "A message gets the default signature of the identity it goes from by itself: do not "
+            "write one into it. signatures_list gives them, and signature picks another by name."
+        )
     if (drafts or sends) and reads:
         parts.append(
             "A reply, a forward or a draft's attachments name a message by the ref message_read "

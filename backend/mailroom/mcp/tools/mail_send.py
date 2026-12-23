@@ -43,11 +43,13 @@ from mailroom.mcp.tools.outgoing import (
     Attachments,
     Html,
     Sender,
+    SignatureName,
     Subject,
     Text,
     check_body,
     keep_of,
     recipients,
+    signature_choice,
     who,
 )
 from mailroom_core.mail import MAX_COMMENT_CHARS, MESSAGES, format_ref
@@ -104,6 +106,7 @@ class MessageSendArguments(Arguments):
     attachments: Attachments | None = None
     files: Files | None = None
     include_signature: StrictBool = INCLUDE_SIGNATURE
+    signature: SignatureName | None = None
     send_at: AwareDatetime | None = SEND_AT
 
 
@@ -121,6 +124,7 @@ class MessageReplyArguments(Arguments):
     files: Files | None = None
     quote: StrictBool = Field(default=True, description="Quote the original under the text.")
     include_signature: StrictBool = INCLUDE_SIGNATURE
+    signature: SignatureName | None = None
     send_at: AwareDatetime | None = SEND_AT
 
 
@@ -144,6 +148,7 @@ class MessageForwardArguments(Arguments):
     attachments: Attachments | None = None
     files: Files | None = None
     include_signature: StrictBool = INCLUDE_SIGNATURE
+    signature: SignatureName | None = None
     send_at: AwareDatetime | None = SEND_AT
 
 
@@ -263,6 +268,7 @@ async def _message_send(args: MessageSendArguments, call: ToolCall) -> types.Cal
     account = await named_account(args.account_id, call)
     to, cc, bcc = recipients(args.to), recipients(args.cc), recipients(args.bcc)
     keep = keep_of(args.attachments)
+    choice = signature_choice(args.signature, include=args.include_signature)
     uploads = await uploads_of(call, args.files)
     return await _send(
         call,
@@ -279,7 +285,7 @@ async def _message_send(args: MessageSendArguments, call: ToolCall) -> types.Cal
             html=args.html,
             attachments=keep,
             uploads=uploads,
-            signature=args.include_signature,
+            signature=choice,
             origin=call.origin,
             send_at=args.send_at,
         ),
@@ -290,6 +296,7 @@ async def _message_reply(args: MessageReplyArguments, call: ToolCall) -> types.C
     check_body(args.text, args.html)
     cc, bcc = recipients(args.cc), recipients(args.bcc)
     keep = keep_of(args.attachments)
+    choice = signature_choice(args.signature, include=args.include_signature)
     uploads = await uploads_of(call, args.files)
     return await _send(
         call,
@@ -306,7 +313,7 @@ async def _message_reply(args: MessageReplyArguments, call: ToolCall) -> types.C
             attachments=keep,
             uploads=uploads,
             quote=args.quote,
-            signature=args.include_signature,
+            signature=choice,
             origin=call.origin,
             send_at=args.send_at,
         ),
@@ -317,6 +324,7 @@ async def _message_forward(args: MessageForwardArguments, call: ToolCall) -> typ
     check_body(args.text, args.html, required=False)
     to, cc, bcc = recipients(args.to), recipients(args.cc), recipients(args.bcc)
     keep = keep_of(args.attachments)
+    choice = signature_choice(args.signature, include=args.include_signature)
     uploads = await uploads_of(call, args.files)
     return await _send(
         call,
@@ -333,7 +341,7 @@ async def _message_forward(args: MessageForwardArguments, call: ToolCall) -> typ
             include_attachments=args.include_attachments,
             attachments=keep,
             uploads=uploads,
-            signature=args.include_signature,
+            signature=choice,
             origin=call.origin,
             send_at=args.send_at,
         ),

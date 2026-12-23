@@ -15,6 +15,7 @@ from pydantic import Field
 
 from mailroom.errors import mail_refusal
 from mailroom.mail.service import KeptPart
+from mailroom.mail.signatures import MAX_SIGNATURE_NAME
 from mailroom.mcp.tool import AccountId as BareAccountId
 from mailroom.mcp.tool import Arguments
 from mailroom.mcp.tools.files import FileName  # noqa: TC001 -- Pydantic reads it at runtime
@@ -34,6 +35,7 @@ from mailroom_core.render import untrusted
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from mailroom.mail.signatures import Choice
     from mailroom_core.mail import Mailbox
 
 AccountId = Annotated[
@@ -86,6 +88,17 @@ INCLUDE_SIGNATURE: Final = Field(
         "text and above any quote (in HTML too); false leaves it out."
     ),
 )
+SignatureName = Annotated[
+    str,
+    Field(
+        min_length=1,
+        max_length=MAX_SIGNATURE_NAME,
+        description=(
+            "Add this signature instead of the default one: the name of one the identity it goes "
+            "from has (signatures_list gives them; any case)."
+        ),
+    ),
+]
 
 
 class AttachmentRef(Arguments):
@@ -117,6 +130,18 @@ def check_body(text: str | None, html: str | None, *, required: bool = True) -> 
         )
     if required and text is None and html is None:
         raise mail_refusal("invalid_argument", "Give the message as text or as html.")
+
+
+def signature_choice(name: str | None, *, include: bool) -> Choice:
+    """What ``signature`` and ``include_signature`` ask for together; refuses a signature named
+    and left out at once."""
+    if name is None:
+        return include
+    if not include:
+        raise mail_refusal(
+            "invalid_argument", "Give signature, or include_signature false, not both."
+        )
+    return name
 
 
 def keep_of(attachments: Sequence[AttachmentRef] | None) -> list[KeptPart]:

@@ -511,18 +511,15 @@ def change_account_handled(
 
 
 @accounts_router.get("/{account_id}/signatures")
+@open_to_tokens("mail_draft", "mail_send")
 def account_signatures(
     account_id: AccountId, ctx: Context, db: DbSession, user: CurrentUser
 ) -> list[IdentitySignatures]:
     """Each of the account's identities, in its order, with its signatures, oldest first."""
     account = service.require_account(ctx, user.id, account_id)
-    kept = signatures.kept_signatures(db, user.id, account_id)
     return [
-        IdentitySignatures(
-            address=identity.address,
-            signatures=[_signature(each) for each in kept.get(identity.address.lower(), [])],
-        )
-        for identity in account.identities
+        IdentitySignatures(address=address, signatures=[_signature(each) for each in kept])
+        for address, kept in signatures.kept_signatures(db, user.id, account)
     ]
 
 
