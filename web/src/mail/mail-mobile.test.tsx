@@ -191,7 +191,7 @@ describe('Mail on a phone', () => {
 
     expect(top).not.toBeVisible()
     const bar = screen.getByRole('group', { name: 'Message actions' })
-    expect(bar.parentElement).toHaveClass('fixed', 'bottom-(--tab-bar)')
+    expect(bar.parentElement).toHaveClass('fixed', 'bottom-0')
     // Icons on a phone, their names kept.
     expect(within(bar).getByRole('button', { name: 'Reply' })).toBeInTheDocument()
 

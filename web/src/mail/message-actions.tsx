@@ -45,7 +45,7 @@ type Picker = 'move' | 'account'
  * this bar keeps its own.
  *
  * Off the desktop layout the bar is fixed at the foot of the screen, or of its pane in the split
- * view, above the phone's tab bar and the home indicator, Reply, Reply all and Forward as icons.
+ * view, clear of the home indicator, Reply, Reply all and Forward as icons.
  * Its height is then `--action-bar`, which the toasts and the reading pane leave free.
  */
 export function MessageActions({ view }: { view: MessageView }): ReactElement {
@@ -179,7 +179,7 @@ export function MessageActions({ view }: { view: MessageView }): ReactElement {
       className={cn(
         'flex flex-col gap-2',
         docked &&
-          'fixed inset-x-0 bottom-(--tab-bar) z-30 max-h-[60dvh] overflow-y-auto border-t bg-background px-3 pt-2 pb-2 md:pb-[calc(0.5rem+env(safe-area-inset-bottom))]',
+          'fixed inset-x-0 bottom-0 z-30 max-h-[60dvh] overflow-y-auto border-t bg-background px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]',
       )}
     >
       <div

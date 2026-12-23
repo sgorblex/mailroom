@@ -1,21 +1,23 @@
 import { useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, Outlet, useMatchRoute } from '@tanstack/react-router'
-import { Ellipsis, LogOut } from 'lucide-react'
+import { Link, Outlet } from '@tanstack/react-router'
+import { LogOut } from 'lucide-react'
 
 import type { Feature } from '@/api/auth.ts'
 import { AppNavContext } from '@/auth/app-nav-context.ts'
+import { AppPages } from '@/auth/app-pages.tsx'
 import { useAuth } from '@/auth/auth-context.ts'
+import { DrawerButton } from '@/auth/drawer-button.tsx'
 import { useMenuButton } from '@/auth/menu-button.ts'
 import { navPages, type NavPage } from '@/auth/nav-pages.ts'
 import { usePageMenuItems } from '@/auth/page-menu-items.ts'
 import { usePreloadScreens } from '@/auth/preload-screens.ts'
 import { SuggestionBadge } from '@/auth/suggestion-badge.tsx'
 import { Button } from '@/components/ui/button.tsx'
+import { Drawer } from '@/components/ui/drawer.tsx'
 import { Menu, type MenuItem } from '@/components/ui/menu.tsx'
 import { heightVariable } from '@/lib/height-variable.ts'
 import { useKeptFocus } from '@/lib/keep-focus.ts'
-import { cn } from '@/lib/utils.ts'
 import { useSuggestionCount } from '@/filters/queries.ts'
 import { LiveUpdatesProvider } from '@/mail/live-provider.tsx'
 import { PaletteButton, PaletteHost } from '@/palette/palette-host.tsx'
@@ -26,16 +28,15 @@ const measureHeader = heightVariable('--app-header')
 
 /**
  * The signed-in frame: a header with the mark, the nav (from `md` up) and the user menu, staying in
- * view under the deploy banner as the page scrolls, its height `--app-header`; on phones a tab bar
- * fixed at the bottom instead of the nav, its height left free by `--tab-bar`. On a phone's mail the
- * header gives way to the mail screen's own, the tab bar reaching the rest (the Settings and
- * Sign out under More), so one header tops the screen; from `md` up it gives way too where Mail shows
- * that header (any layout but the desktop's), whose folders drawer then has the pages (`AppPages`).
- * The command palette (`PaletteHost`) opens on every page, from the header's button (or the Mail
- * header's, in its place) or Ctrl/⌘+K. The page draws under the notch (`viewport-fit=cover`), so the shell and the tab bar keep clear of the
- * left and right safe areas themselves. Mounted only while signed in, so a sign-out failure shown
- * here goes away with it; once signed in, the screens not opened yet are preloaded
- * (`usePreloadScreens`).
+ * view under the deploy banner as the page scrolls, its height `--app-header`; on phones ☰ opens the
+ * pages in a drawer instead of the nav. It gives way to the mail screen's own header where that shows
+ * (any layout but the desktop's), so one tops the screen, whose folders drawer has the pages too
+ * (`AppPages`). The command palette (`PaletteHost`) opens on every page, from the header's button
+ * (or the Mail header's, in its place) or Ctrl/⌘+K. The page draws under the notch
+ * (`viewport-fit=cover`), so the shell keeps clear of the safe areas itself, but for the bottom one
+ * from `md` up and on Mail, whose list scrolls to the edge. Mounted only while signed in, so a
+ * sign-out failure shown here goes away with it; once signed in, the screens not opened yet are
+ * preloaded (`usePreloadScreens`).
  */
 export function AppShell({
   features,
@@ -57,7 +58,6 @@ export function AppShell({
   // The screens not opened yet, fetched while the app is idle.
   usePreloadScreens(features, isAdmin, username)
   useKeptFocus()
-  const onMail = useMatchRoute()({ to: '/mail', fuzzy: true }) !== false
 
   function onSignOut(): void {
     if (signingOut) {
@@ -82,61 +82,59 @@ export function AppShell({
       signOut={{ run: onSignOut, disabledReason: signOutItem.disabledReason ?? null }}
       onFailure={setPaletteFailure}
     >
-      <div className="group/shell flex flex-1 flex-col pr-[env(safe-area-inset-right)] pb-(--tab-bar) pl-[env(safe-area-inset-left)]">
-        <SkipButton />
-        {/* Over the page (the mail screen's header z-20), under the deploy banner (z-40). */}
-        <header
-          ref={measureHeader}
-          className={cn(
-            'sticky top-[calc(var(--deploy-banner)+var(--app-status))] z-30 flex items-center gap-3 border-b bg-card px-3 py-2 md:gap-6 md:px-4',
-            onMail && 'max-md:hidden group-has-[[data-mail-layout]:not([data-mail-layout=desktop])]/shell:hidden',
+      <AppNavContext value={{ pages, signOut: signOutItem, suggestions }}>
+        <div className="group/shell flex flex-1 flex-col pr-[env(safe-area-inset-right)] max-md:not-has-[[data-mail-layout]]:pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]">
+          <SkipButton />
+          {/* Over the page (the mail screen's header z-20), under the deploy banner (z-40). */}
+          <header
+            ref={measureHeader}
+            className="sticky top-[calc(var(--deploy-banner)+var(--app-status))] z-30 flex items-center gap-3 border-b bg-card px-3 py-2 group-has-[[data-mail-layout]:not([data-mail-layout=desktop])]/shell:hidden md:gap-6 md:px-4"
+          >
+            <PagesMenu />
+            <Link to="/" className="flex items-center gap-2 rounded-md font-semibold tracking-tight">
+              <span aria-hidden="true" className="grid size-7 place-items-center rounded-lg bg-primary text-sm font-bold text-primary-foreground">
+                M
+              </span>
+              Mailroom
+            </Link>
+            <nav aria-label={t('nav.label')} className="hidden md:block">
+              <ul className="flex items-center gap-1 text-sm">
+                {pages
+                  .filter((page) => page.place !== 'user')
+                  .map((page) => (
+                    <li key={page.to}>
+                      <HeaderLink page={page} count={page.to === '/filters' ? suggestions : 0} />
+                    </li>
+                  ))}
+              </ul>
+            </nav>
+            <div className="ml-auto flex items-center gap-1">
+              <PaletteButton />
+              <UserMenu username={username} pages={pages.filter((page) => page.place === 'user')} signOut={signOutItem} />
+            </div>
+          </header>
+          {/* Under the header, not in it: a full nav leaves the row no width for it. */}
+          {signOutFailed && (
+            <p role="alert" className="border-b bg-card px-3 py-1.5 text-sm text-destructive md:px-4">
+              {t('auth.signOutFailed')}
+            </p>
           )}
-        >
-          <Link to="/" className="flex items-center gap-2 rounded-md font-semibold tracking-tight">
-            <span aria-hidden="true" className="grid size-7 place-items-center rounded-lg bg-primary text-sm font-bold text-primary-foreground">
-              M
-            </span>
-            Mailroom
-          </Link>
-          <nav aria-label={t('nav.label')} className="hidden md:block">
-            <ul className="flex items-center gap-1 text-sm">
-              {pages
-                .filter((page) => page.place !== 'user')
-                .map((page) => (
-                  <li key={page.to}>
-                    <HeaderLink page={page} count={page.to === '/filters' ? suggestions : 0} />
-                  </li>
-                ))}
-            </ul>
-          </nav>
-          <div className="ml-auto flex items-center gap-1">
-            <PaletteButton />
-            <UserMenu username={username} pages={pages.filter((page) => page.place === 'user')} signOut={signOutItem} />
-          </div>
-        </header>
-        {/* Under the header, not in it: a full nav leaves the row no width for it. */}
-        {signOutFailed && (
-          <p role="alert" className="border-b bg-card px-3 py-1.5 text-sm text-destructive md:px-4">
-            {t('auth.signOutFailed')}
-          </p>
-        )}
-        {/* What the palette could not do (load, save a setting), until dismissed or it opens again. */}
-        {paletteFailure !== null && (
-          <div role="alert" className="flex items-center gap-2 border-b bg-card px-3 py-1.5 text-sm text-destructive md:px-4">
-            <p className="min-w-0 flex-1">{paletteFailure}</p>
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={() => {
-                setPaletteFailure(null)
-              }}
-            >
-              {t('palette.dismissFailure')}
-            </Button>
-          </div>
-        )}
-        {/* Its stream closes with the signed-in layout. */}
-        <AppNavContext value={{ pages, signOut: signOutItem, suggestions }}>
+          {/* What the palette could not do (load, save a setting), until dismissed or it opens again. */}
+          {paletteFailure !== null && (
+            <div role="alert" className="flex items-center gap-2 border-b bg-card px-3 py-1.5 text-sm text-destructive md:px-4">
+              <p className="min-w-0 flex-1">{paletteFailure}</p>
+              <Button
+                variant="ghost"
+                size="xs"
+                onClick={() => {
+                  setPaletteFailure(null)
+                }}
+              >
+                {t('palette.dismissFailure')}
+              </Button>
+            </div>
+          )}
+          {/* Its stream closes with the signed-in layout. */}
           {features.has('mail') ? (
             <LiveUpdatesProvider>
               <Outlet />
@@ -144,9 +142,8 @@ export function AppShell({
           ) : (
             <Outlet />
           )}
-        </AppNavContext>
-        <TabBar pages={pages} signOut={signOutItem} suggestions={suggestions} />
-      </div>
+        </div>
+      </AppNavContext>
     </PaletteHost>
   )
 }
@@ -226,72 +223,28 @@ function UserMenu({ username, pages, signOut }: { username: string; pages: NavPa
   )
 }
 
-const TAB = 'flex flex-1 flex-col items-center gap-0.5 py-1.5 text-[0.6875rem] font-medium'
-
-function TabIcon({ icon: Icon, active }: { icon: NavPage['icon']; active: boolean }): ReactElement {
-  return (
-    <span
-      className={cn('flex rounded-full px-4 py-1', active ? 'bg-accent-soft text-accent-soft-foreground' : 'text-muted-foreground')}
-    >
-      <Icon aria-hidden="true" className="size-5" />
-    </span>
-  )
-}
-
-/**
- * Phones only (below `md`): Mail and Filters as the instance has them, then More with the
- * other pages, Profile and Sign out. Over the home indicator's and the side safe areas.
- */
-function TabBar({ pages, signOut, suggestions }: { pages: NavPage[]; signOut: MenuItem; suggestions: number }): ReactElement {
+/** Phones only (below `md`): ☰ in the header, opening every page and Sign out at the foot of a drawer, where Mail's has them. */
+function PagesMenu(): ReactElement {
   const { t } = useTranslation()
-  const matchRoute = useMatchRoute()
-  const { anchor, close, buttonProps } = useMenuButton()
-  const tabs = pages.filter((page) => page.place === 'tab')
-  const more = pages.filter((page) => page.place !== 'tab')
-  const items = usePageMenuItems(more, signOut)
-  // As the links match: a page's subpaths count (a rule set's, /filters/…, under Filters).
-  const onMorePage = more.some((page) => matchRoute({ to: page.to, fuzzy: true }) !== false)
+  const [open, setOpen] = useState(false)
+  const close = (): void => {
+    setOpen(false)
+  }
   return (
-    <nav
-      aria-label={t('nav.label')}
-      className="fixed inset-x-0 bottom-0 z-40 border-t bg-card pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] md:hidden"
-    >
-      <ul className="flex">
-        {tabs.map((page) => (
-          <li key={page.to} className="flex flex-1">
-            <Link
-              to={page.to}
-              className={TAB}
-              activeProps={{ className: 'text-foreground', 'aria-current': 'page' }}
-              inactiveProps={{ className: 'text-muted-foreground' }}
-            >
-              {({ isActive }) => (
-                <>
-                  <span className="relative flex">
-                    <TabIcon icon={page.icon} active={isActive} />
-                    {page.to === '/filters' && <SuggestionBadge count={suggestions} className="absolute -top-1 right-1" />}
-                  </span>
-                  {t(page.label)}
-                </>
-              )}
-            </Link>
-          </li>
-        ))}
-        <li className="flex flex-1">
-          <button type="button" {...buttonProps} className={cn(TAB, onMorePage ? 'text-foreground' : 'text-muted-foreground')}>
-            <TabIcon icon={Ellipsis} active={onMorePage} />
-            {t('nav.more')}
-          </button>
-          {anchor !== null && (
-            <Menu
-              label={t('nav.more')}
-              anchor={anchor}
-              items={items}
-              onClose={close}
-            />
-          )}
-        </li>
-      </ul>
-    </nav>
+    <>
+      <DrawerButton
+        label={t('nav.menu')}
+        open={open}
+        onOpen={() => {
+          setOpen(true)
+        }}
+        className="-mx-1 md:hidden"
+      />
+      {open && (
+        <Drawer label={t('nav.menu')} title="Mailroom" closeLabel={t('nav.closeMenu')} onClose={close}>
+          <AppPages whole onSignOut={close} />
+        </Drawer>
+      )}
+    </>
   )
 }

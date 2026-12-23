@@ -1,6 +1,6 @@
 import { useCallback, useState, useSyncExternalStore } from 'react'
 
-/** Tailwind's `md`, `lg` and `xl` breakpoints, as media queries; below `md` is a phone (the tab bar's). */
+/** Tailwind's `md`, `lg` and `xl` breakpoints, as media queries; below `md` is a phone (its menus are sheets). */
 export const MD_QUERY = '(min-width: 48rem)'
 export const LG_QUERY = '(min-width: 64rem)'
 export const XL_QUERY = '(min-width: 80rem)'

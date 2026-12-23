@@ -477,8 +477,8 @@ function MailPanes({
           </div>
         </ListPane>
         {/* In the split view the message's action bar, fixed, is at the foot of this box (`contain`
-            makes it what fixed things hang on), which ends over the tab bar already. */}
-        <div className="contents split:flex split:min-h-0 split:min-w-0 split:flex-1 split:contain-layout split:[--tab-bar:0px]">
+            makes it what fixed things hang on), which reaches the screen's edge. */}
+        <div className="contents split:flex split:min-h-0 split:min-w-0 split:flex-1 split:contain-layout">
           <section
             ref={readingPane}
             aria-label={t('message.label')}
@@ -487,8 +487,8 @@ function MailPanes({
               'min-w-0 flex-1 flex-col px-3 pt-2 desktop:min-h-0 desktop:overflow-y-auto desktop:p-3',
               covered || split ? 'flex' : 'hidden',
               'split:min-h-0 split:scroll-pb-(--action-bar) split:overflow-y-auto',
-              // Room for the message's action bar, fixed at its foot.
-              !wide && 'pb-[calc(var(--action-bar,0px)+1rem)]',
+              // Room for the message's action bar, fixed at its foot, or for the home indicator alone.
+              !wide && 'pb-[calc(max(env(safe-area-inset-bottom),var(--action-bar,0px))+1rem)]',
               position === 'off' ? 'desktop:absolute desktop:inset-0 desktop:bg-background' : 'desktop:flex',
               position === 'off' && !covered && 'desktop:hidden',
             )}

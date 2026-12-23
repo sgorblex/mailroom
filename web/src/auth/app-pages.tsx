@@ -46,25 +46,26 @@ function useRowsThatFit(nav: RefObject<HTMLElement | null>, list: RefObject<HTML
 }
 
 /**
- * The app's pages and Sign out as a list, in view at the foot of a drawer: what the app header has,
- * where a screen's own header stands in for it. They take a quarter of the drawer's height at most,
- * those a phone has as tabs first and what does not fit under *More*, as there, which then has the
- * count of Filters under it. `onSignOut` as Sign out is chosen, whose failure the app shell shows.
+ * The app's pages and Sign out as a list, at the foot of a drawer: what the app header has. Under
+ * other content they stay in view and take a quarter of the drawer's height at most, the main ones
+ * first and what does not fit under *More*, which then has the count of Filters under it; `whole`,
+ * for a drawer with nothing else, lists them all. `onSignOut` as Sign out is chosen, whose failure
+ * the app shell shows.
  */
-export function AppPages({ className, onSignOut }: { className?: string; onSignOut: () => void }): ReactElement | null {
+export function AppPages({ whole = false, onSignOut }: { whole?: boolean; onSignOut: () => void }): ReactElement | null {
   const nav = useContext(AppNavContext)
-  return nav === null ? null : <PageList {...nav} className={className} onSignOut={onSignOut} />
+  return nav === null ? null : <PageList {...nav} whole={whole} onSignOut={onSignOut} />
 }
 
-function PageList({ pages, signOut, suggestions, className, onSignOut }: AppNav & { className: string | undefined; onSignOut: () => void }): ReactElement {
+function PageList({ pages, signOut, suggestions, whole, onSignOut }: AppNav & { whole: boolean; onSignOut: () => void }): ReactElement {
   const { t } = useTranslation()
   const nav = useRef<HTMLElement>(null)
   const list = useRef<HTMLUListElement>(null)
   const rows = useRowsThatFit(nav, list)
   const { anchor, close, buttonProps } = useMenuButton()
-  const ordered = [...pages.filter((page) => page.place === 'tab'), ...pages.filter((page) => page.place !== 'tab')]
+  const ordered = [...pages.filter((page) => page.place === 'main'), ...pages.filter((page) => page.place !== 'main')]
   // Sign out is a row too; one of those shown is More's.
-  const all = ordered.length + 1 <= rows
+  const all = whole || ordered.length + 1 <= rows
   const shown = all ? ordered : ordered.slice(0, rows - 1)
   const under = ordered.slice(shown.length)
   const leave = {
@@ -80,7 +81,7 @@ function PageList({ pages, signOut, suggestions, className, onSignOut }: AppNav 
     <nav
       ref={nav}
       aria-label={t('nav.label')}
-      className={cn('sticky bottom-0 mt-auto shrink-0 border-t bg-background p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]', className)}
+      className={cn('mt-auto shrink-0 border-t bg-background p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]', !whole && 'sticky bottom-0')}
     >
       <ul ref={list} className="flex flex-col gap-0.5">
         {shown.map((page) => (

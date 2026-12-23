@@ -401,7 +401,7 @@ export const MessageList = memo(function MessageList({
               desktop layout the rows take the whole width. */}
           <div
             ref={scroller}
-            className="@container min-h-0 flex-1 overflow-y-auto rounded-lg border not-desktop:-mx-3 not-desktop:rounded-none not-desktop:border-x-0 not-desktop:border-b-0"
+            className="@container min-h-0 flex-1 overflow-y-auto rounded-lg border not-desktop:-mx-3 not-desktop:rounded-none not-desktop:border-x-0 not-desktop:border-b-0 not-desktop:pb-[env(safe-area-inset-bottom)]"
           >
             <ul
               id={TOAST_RETURN_ID}

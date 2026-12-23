@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -54,11 +54,15 @@ function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status })
 }
 
-/** The header's nav and the phone tab bar: both are rendered, CSS shows one (`md:block`, `md:hidden`). */
-function navs(): { header: HTMLElement; tabs: HTMLElement } {
-  const [header, tabs] = screen.getAllByRole('navigation', { name: 'Main' })
-  if (header === undefined || tabs === undefined) throw new Error('Two navs expected')
-  return { header, tabs }
+/** The header's nav. Phones have ☰ instead: both are rendered, CSS shows one (`md:block`, `md:hidden`). */
+const headerNav = (): HTMLElement => screen.getByRole('navigation', { name: 'Main' })
+
+const drawer = (): HTMLElement | null => screen.queryByRole('dialog', { name: 'Menu' })
+
+/** Opens the phone's menu; the pages in it. */
+async function openPages(): Promise<HTMLElement> {
+  await userEvent.click(await screen.findByRole('button', { name: 'Menu' }))
+  return within(screen.getByRole('dialog', { name: 'Menu' })).getByRole('navigation', { name: 'Main' })
 }
 
 const linkNames = (nav: HTMLElement): string[] => within(nav).queryAllByRole('link').map((link) => link.textContent)
@@ -157,7 +161,7 @@ describe('RootLayout', () => {
     renderApp()
 
     expect(await screen.findByText('Home page')).toBeInTheDocument()
-    expect(linkNames(navs().header)).toEqual(['Mail', 'Accounts', 'Filters', 'Activity'])
+    expect(linkNames(headerNav())).toEqual(['Mail', 'Accounts', 'Filters', 'Activity'])
     const menu = await openUserMenu()
     expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Settings', 'API status', 'Sign out'])
     await userEvent.click(within(menu).getByRole('menuitem', { name: 'Sign out' }))
@@ -174,16 +178,15 @@ describe('RootLayout', () => {
     await userEvent.type(screen.getByLabelText('Password'), 'hunter2hunter2')
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
     await screen.findByText('Home page')
-    // jsdom has no stylesheet: hide the nav CSS hides at each width, as `md:hidden` and `hidden md:block` do.
-    for (const shown of ['header', 'tabs'] as const) {
-      const all = navs()
-      const hidden = shown === 'header' ? all.tabs : all.header
-      hidden.style.display = 'none'
-      await expectNoAxeViolations(document.body, { page: true })
-      hidden.style.display = ''
-    }
+    await expectNoAxeViolations(document.body, { page: true })
+    // jsdom has no stylesheet: hide the nav a phone does not show, as `hidden md:block` does.
+    const nav = headerNav()
+    nav.style.display = 'none'
+    await openPages()
+    await expectNoAxeViolations()
+    await userEvent.click(screen.getByRole('button', { name: 'Close the menu' }))
+    nav.style.display = ''
     // The menu sits over the page, outside its landmarks.
-    navs().tabs.style.display = 'none'
     await openUserMenu()
     await expectNoAxeViolations()
   })
@@ -221,14 +224,20 @@ describe('RootLayout', () => {
     renderApp()
 
     expect(await screen.findByRole('link', { name: 'Accounts' })).toBeInTheDocument()
-    const { header, tabs } = navs()
+    const header = headerNav()
     expect(linkNames(header).includes('Mail')).toBe(mail)
     expect(linkNames(header).includes('Filters')).toBe(filters)
     expect(linkNames(header).includes('Activity')).toBe(activity)
     expect(linkNames(header)).not.toContain('Settings')
-    // On phones: a tab for each of Mail and Filters the instance has, then More.
-    expect(linkNames(tabs)).toEqual([...(mail ? ['Mail'] : []), ...(filters ? ['Filters'] : [])])
-    expect(within(tabs).getByRole('button', { name: 'More' })).toHaveAttribute('aria-haspopup', 'menu')
+    // On phones, under ☰: the same, Mail and Filters first, and the user menu's.
+    expect(linkNames(await openPages())).toEqual([
+      ...(mail ? ['Mail'] : []),
+      ...(filters ? ['Filters'] : []),
+      'Accounts',
+      ...(activity ? ['Activity'] : []),
+      'Settings',
+      'API status',
+    ])
   })
 
   it('keeps the features it learned while signed out once signed in', async () => {
@@ -238,7 +247,7 @@ describe('RootLayout', () => {
     await userEvent.type(await screen.findByLabelText('Username'), 'alice')
     await userEvent.type(screen.getByLabelText('Password'), 'hunter2hunter2')
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
-    expect(await screen.findAllByRole('link', { name: 'Filters' })).toHaveLength(2)
+    expect(await screen.findByRole('link', { name: 'Filters' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Mail' })).not.toBeInTheDocument()
   })
 
@@ -308,12 +317,12 @@ describe('RootLayout', () => {
     renderApp('/filters/7')
 
     expect(await screen.findByText('Rule set page')).toBeInTheDocument()
-    const { header, tabs } = navs()
+    const header = headerNav()
     const current = within(header).getByRole('link', { name: 'Filters' })
     expect(current).toHaveAttribute('aria-current', 'page')
     expect(current).toHaveClass('bg-accent-soft', 'text-accent-soft-foreground')
     expect(within(header).getByRole('link', { name: 'Accounts' })).not.toHaveAttribute('aria-current')
-    expect(within(tabs).getByRole('link', { name: 'Filters' })).toHaveAttribute('aria-current', 'page')
+    expect(within(await openPages()).getByRole('link', { name: 'Filters' })).toHaveAttribute('aria-current', 'page')
   })
 
   it('keeps the header in view under the deploy banner, its measured height in --app-header', async () => {
@@ -325,22 +334,19 @@ describe('RootLayout', () => {
     // jsdom lays nothing out: the classes are what keep it there.
     const header = screen.getByRole('banner')
     expect(header).toHaveClass('sticky', 'top-[calc(var(--deploy-banner)+var(--app-status))]', 'z-30')
-    expect(header).not.toHaveClass('max-md:hidden')
     expect(document.documentElement.style.getPropertyValue('--app-header')).toBe('57px')
     unmount()
     expect(document.documentElement.style.getPropertyValue('--app-header')).toBe('')
   })
 
-  it("gives way to the mail screen's own header on a phone, the tab bar still there", async () => {
+  it("gives way to the mail screen's own header, at any width, only while that shows", async () => {
     stubApi(true, ['mail'])
     renderApp('/mail')
 
     expect(await screen.findByText('Mail page')).toBeInTheDocument()
-    // `max-md:hidden`: below `md` only, where the tab bar holds Mail and More the user menu's pages.
-    expect(screen.getByRole('banner')).toHaveClass('sticky', 'max-md:hidden')
-    // And from `md` up only while the mail screen has a header of its own, so its empty states keep the nav.
-    expect(screen.getByRole('banner')).toHaveClass('group-has-[[data-mail-layout]:not([data-mail-layout=desktop])]/shell:hidden')
-    expect(within(navs().tabs).getByRole('link', { name: 'Mail' })).toHaveAttribute('aria-current', 'page')
+    // Mail's empty states have no header of their own: they keep this one, and with it the way to the other pages.
+    expect(screen.getByRole('banner')).toHaveClass('sticky', 'group-has-[[data-mail-layout]:not([data-mail-layout=desktop])]/shell:hidden')
+    expect(screen.getByRole('banner')).not.toHaveClass('max-md:hidden')
   })
 
   it('opens the user menu from the keyboard, goes to the Settings, and gives focus back on Escape', async () => {
@@ -399,16 +405,17 @@ describe('RootLayout', () => {
     expect(screen.getByRole('menuitem', { name: 'Sign out' })).not.toHaveAttribute('aria-disabled')
   })
 
-  it("lists the phone's other pages under More, Admin to an admin, and marks More on one of them", async () => {
+  it('lists every page and Sign out under ☰ on a phone, Admin to an admin, with nothing under More', async () => {
     stubApi(true, ['mail'], null, false, { admin: true })
     renderApp('/settings/accounts')
 
     expect(await screen.findByText('Accounts page')).toBeInTheDocument()
-    const more = within(navs().tabs).getByRole('button', { name: 'More' })
-    expect(more).toHaveClass('text-foreground')
-    await userEvent.click(more)
-    const menu = screen.getByRole('menu', { name: 'More' })
-    expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+    const button = screen.getByRole('button', { name: 'Menu' })
+    expect(button).toHaveClass('md:hidden')
+    const pages = await openPages()
+    expect(button).toHaveAttribute('aria-expanded', 'true')
+    expect(within(pages).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'Mail',
       'Accounts',
       'Activity',
       'Admin',
@@ -416,12 +423,25 @@ describe('RootLayout', () => {
       'API status',
       'Sign out',
     ])
-    await userEvent.click(within(menu).getByRole('menuitem', { name: 'Settings' }))
+    // At the foot of the drawer, where Mail's has them.
+    expect(pages).toHaveClass('mt-auto')
+    expect(within(pages).getByRole('link', { name: 'Accounts' })).toHaveAttribute('aria-current', 'page')
+    await userEvent.click(within(pages).getByRole('link', { name: 'Settings' }))
     expect(await screen.findByText('Settings page')).toBeInTheDocument()
-    expect(more).toHaveClass('text-foreground')
-    await userEvent.click(within(navs().tabs).getByRole('link', { name: 'Mail' }))
-    expect(await screen.findByText('Mail page')).toBeInTheDocument()
-    expect(more).toHaveClass('text-muted-foreground')
+    expect(drawer()).not.toBeInTheDocument()
+  })
+
+  it('closes the phone menu on Escape, focus going back to ☰, and on Sign out', async () => {
+    stubApi(true)
+    renderApp()
+
+    await openPages()
+    fireEvent(drawer() ?? document.body, new Event('cancel', { cancelable: true }))
+    expect(drawer()).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Menu' })).toHaveFocus()
+
+    await userEvent.click(within(await openPages()).getByRole('button', { name: 'Sign out' }))
+    expect(await screen.findByLabelText('Password')).toBeInTheDocument()
   })
 
   it('offers to try again when the API cannot be reached', async () => {

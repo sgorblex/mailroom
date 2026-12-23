@@ -7,9 +7,10 @@ import type { Feature } from '@/api/auth.ts'
 
 import { AppNavContext, type AppNav } from './app-nav-context.ts'
 import { AppPages } from './app-pages.tsx'
+import { DrawerButton } from './drawer-button.tsx'
 import { navPages } from './nav-pages.ts'
 
-async function renderPages(path: string, nav: Partial<AppNav['signOut']> = {}): Promise<{ list: HTMLElement; order: string[] }> {
+async function renderPages(path: string, nav: Partial<AppNav['signOut']> = {}, whole = false): Promise<{ list: HTMLElement; order: string[] }> {
   const order: string[] = []
   const value: AppNav = {
     pages: navPages(new Set<Feature>(['mail', 'filters']), false),
@@ -19,7 +20,7 @@ async function renderPages(path: string, nav: Partial<AppNav['signOut']> = {}): 
   const rootRoute = createRootRoute({
     component: () => (
       <AppNavContext value={value}>
-        <AppPages onSignOut={() => order.push('close')} />
+        <AppPages whole={whole} onSignOut={() => order.push('close')} />
       </AppNavContext>
     ),
     notFoundComponent: () => null,
@@ -102,5 +103,30 @@ describe('the pages at the foot of a drawer', () => {
     const high = await renderPages('/mail')
     expect(within(high.list).getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
     expect(within(high.list).queryByRole('button', { name: 'More' })).not.toBeInTheDocument()
+  })
+
+  it('lists them all where the drawer has nothing else, however low', async () => {
+    layOut(300)
+    const { list } = await renderPages('/filters', {}, true)
+    expect(rowsOf(list)).toEqual(['Mail', expect.stringMatching(/^Filters/), 'Accounts', 'Activity', 'Settings', 'API status', 'Sign out'])
+  })
+})
+
+describe('☰', () => {
+  const button = (suggestions: number): HTMLElement => {
+    render(
+      <AppNavContext value={{ pages: [], signOut: { label: 'Sign out', icon: null, onSelect: vi.fn() }, suggestions }}>
+        <DrawerButton label="Menu" open={false} onOpen={vi.fn()} />
+      </AppNavContext>,
+    )
+    return screen.getByRole('button', { name: 'Menu' })
+  }
+
+  it('says that filter suggestions are open, whose count is in the drawer', () => {
+    expect(button(2)).toHaveAccessibleDescription('2 filter suggestions')
+  })
+
+  it('says nothing with none', () => {
+    expect(button(0)).not.toHaveAccessibleDescription()
   })
 })
