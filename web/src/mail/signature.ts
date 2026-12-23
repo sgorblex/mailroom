@@ -62,13 +62,17 @@ const EDITABLE = new Map<string, string[]>([
   ['A', ['href', 'target', 'rel']],
 ])
 
+/** As *Settings* writes one: an image embedded in it. */
+const EMBEDDED_IMAGE = ['src', 'alt', 'width']
+
 /**
- * Whether the rich editor can hold the signature `html` without losing any of it. Another (a
- * table, colours, an image) is kept and shown as it is, never opened for editing.
+ * Whether the rich editor can hold the signature `html` without losing any of it; with `images`,
+ * as in *Settings*, embedded ones too. Another (a table, colours) is kept and shown as it is,
+ * never opened for editing.
  */
-export function isEditable(html: string): boolean {
+export function isEditable(html: string, images = false): boolean {
   return Array.from(parsed(html).querySelectorAll('*')).every((element) => {
-    const kept = EDITABLE.get(element.tagName)
+    const kept = images && element.tagName === 'IMG' ? EMBEDDED_IMAGE : EDITABLE.get(element.tagName)
     return kept !== undefined && element.getAttributeNames().every((name) => kept.includes(name))
   })
 }

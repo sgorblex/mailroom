@@ -29,6 +29,8 @@ import { useUnsaved } from '@/settings/unsaved.ts'
 const RichEditor = lazy(() => import('@/mail/rich-editor.tsx').then((module) => ({ default: module.RichEditor })))
 
 const MAX_NAME = 60
+/** Of a signature's images together, as the server counts them. */
+const MAX_IMAGE_KB = 100
 
 function signatureErrorMessage(t: TFunction, failure: unknown, fallback: string): string {
   if (failure instanceof ApiRequestError) {
@@ -37,6 +39,10 @@ function signatureErrorMessage(t: TFunction, failure: unknown, fallback: string)
         return t('signatures.nameTaken')
       case 'signature_empty':
         return t('signatures.empty')
+      case 'signature_too_long':
+        return t('signatures.tooLong')
+      case 'signature_images_too_large':
+        return t('signatures.imagesTooLarge', { limit: MAX_IMAGE_KB })
       case 'too_many_signatures':
         return t('signatures.tooMany')
       case 'signature_not_found':
@@ -48,8 +54,9 @@ function signatureErrorMessage(t: TFunction, failure: unknown, fallback: string)
 
 /**
  * An account's signatures, a row of its page: each identity's by name, one edited at a time in the
- * composer's rich editor (no images); one that editor cannot hold is shown as it is, and kept so.
- * Messages from the identity start with its default, below where the text goes and above a quote.
+ * composer's rich editor, small images in it embedded; one that editor cannot hold is shown as it is,
+ * and kept so. Messages from the identity start with its default, below where the text goes and above
+ * a quote.
  */
 export function AccountSignatures({ account }: { account: Account }): ReactElement {
   const { t } = useTranslation()
@@ -264,7 +271,7 @@ function SignatureEditor({
   const [edited, setEdited] = useState(false)
   useUnsaved(edited)
   /** Shown as it is; writing it again starts from nothing, and replaces it only once saved. */
-  const [asIs, setAsIs] = useState(() => !isEditable(start.html))
+  const [asIs, setAsIs] = useState(() => !isEditable(start.html, true))
   const nameInput = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -337,15 +344,24 @@ function SignatureEditor({
             <RichEditor
               focusStart={false}
               labelId={bodyLabelId}
-              html={isEditable(start.html) ? start.html : ''}
+              html={isEditable(start.html, true) ? start.html : ''}
               inline={[]}
               locked={saving}
               onChange={(next) => {
                 setHtml(next)
                 changed()
               }}
-              onImages={() => null}
-              onFiles={() => undefined}
+              embedImages
+              onImages={(files) => {
+                if (files.reduce((total, file) => total + file.size, 0) > MAX_IMAGE_KB * 1024) {
+                  setFailure(t('signatures.imagesTooLarge', { limit: MAX_IMAGE_KB }))
+                  return null
+                }
+                return files.map(() => '')
+              }}
+              onFiles={() => {
+                setFailure(t('signatures.onlyImages'))
+              }}
               placeholder={t('signatures.placeholder')}
             />
           </Suspense>

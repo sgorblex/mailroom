@@ -126,4 +126,32 @@ describe("An account's signatures", () => {
       expect(bodiesTo(fetchMock, `${PATH}/1`).at(-1)).toEqual({ name: 'Full card', html: '<p>Me</p>', default: true })
     })
   })
+
+  it('embed a small image, and refuse a big one or another file', async () => {
+    const user = userEvent.setup({ applyAccept: false })
+    const fetchMock = stub()
+    const mine = await open('me@work.example')
+    await user.click(within(mine).getByRole('button', { name: 'Edit the signature Full' }))
+    await text(mine)
+    const input = within(mine).getByLabelText('Add an image', { selector: 'input' })
+    await user.upload(input, new File([new Uint8Array(100 * 1024 + 1)], 'big.png', { type: 'image/png' }))
+    expect(within(mine).getByRole('alert')).toHaveTextContent('100 KB')
+    await user.upload(input, new File(['x'], 'logo.svg', { type: 'image/svg+xml' }))
+    expect(within(mine).getByRole('alert')).toHaveTextContent('only PNG')
+    await user.upload(input, new File(['logo'], 'logo.png', { type: 'image/png' }))
+    await waitFor(() => {
+      expect(within(mine).queryByRole('alert')).not.toBeInTheDocument()
+    })
+    await user.click(within(mine).getByRole('button', { name: 'Save signature' }))
+    const html = await waitFor(() => {
+      const [saved] = bodiesTo(fetchMock, `${PATH}/1`) as { html: string }[]
+      expect(saved?.html).toContain('<img src="data:image/png;base64,bG9nbw==" alt="">')
+      return saved?.html ?? ''
+    })
+    expect(html).toContain('Me, <strong>at work</strong>')
+
+    // Opened again, it is still the editor's to change.
+    await user.click(await within(mine).findByRole('button', { name: 'Edit the signature Full' }))
+    expect((await text(mine)).querySelector('img[src]')).toHaveAttribute('src', 'data:image/png;base64,bG9nbw==')
+  })
 })

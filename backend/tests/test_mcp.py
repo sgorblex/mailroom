@@ -2734,6 +2734,33 @@ def test_an_agent_creates_and_changes_signatures(
     assert "Give a name, html or default" in nothing
 
 
+def test_a_signatures_logo_is_named_to_an_agent_and_sent_as_a_part(
+    mcp: Mcp, token: str, writer: Writer, smtp_server: Any
+) -> None:
+    logos = [base64.b64encode(f"logo {each}".encode()).decode() for each in "ab"]
+    shown = "".join(f'<img src="data:image/png;base64,{logo}">' for logo in logos)
+    created = mcp.call(
+        token, "signature_create", address=writer.me, name="Logo", html=f"<p>Ada</p>{shown}"
+    )["signature"]
+    assert created["html"] == '<p>Ada</p><img src="cid:image-1"><img src="cid:image-2">'
+    changed = mcp.call(
+        token,
+        "signature_update",
+        id=created["id"],
+        html='<h3>Ada L</h3><img src="cid:image-2"><img src="cid:image-3">',
+    )["signature"]
+    assert changed["html"] == '<h3>Ada L</h3><img src="cid:image-1">'
+
+    to = stranger()
+    mcp.text(token, "message_send", to=[to], subject="Hi", html="<p>Hi</p>", signature="Logo")
+    raw = smtp_server.delivered_to(to)[0].raw
+    message = message_from_bytes(raw, policy=policy.default)
+    [image] = [part for part in message.walk() if part.get_content_type() == "image/png"]
+    assert image.get_content() == b"logo b"
+    assert f'<img src="cid:{image["Content-ID"].strip("<>")}">' in html_part(raw)
+    assert "data:" not in html_part(raw)
+
+
 def test_another_users_signatures_are_out_of_reach(
     mcp: Mcp, token: str, account: int, db_session: Session, user: User
 ) -> None:

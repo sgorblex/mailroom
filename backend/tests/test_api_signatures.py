@@ -4,6 +4,7 @@ account and the user."""
 
 from __future__ import annotations
 
+import base64
 import logging
 from typing import TYPE_CHECKING, Any
 
@@ -149,8 +150,9 @@ def test_a_signature_needs_text_and_a_name_of_its_own(user_client: TestClient) -
 
     assert _code(new(name="FULL"), 409) == "signature_name_taken"
     assert _code(new(html="<p> </p>"), 400) == "signature_empty"
-    for wrong in ({"name": " "}, {"name": "x" * 61}, {"name": "a\x00b"}, {"html": "x" * 20_001}):
+    for wrong in ({"name": " "}, {"name": "x" * 61}, {"name": "a\x00b"}, {"html": "x" * 200_000}):
         assert new(**wrong).status_code == 422
+    assert _code(new(html="x" * 20_001), 400) == "signature_too_long"
 
     def change(name: str, html: str) -> Any:
         return user_client.put(
@@ -165,6 +167,33 @@ def test_a_signature_needs_text_and_a_name_of_its_own(user_client: TestClient) -
     for each in range(signatures.MAX_SIGNATURES - 2):
         assert new(name=f"More {each}").status_code == 201
     assert _code(new(), 409) == "too_many_signatures"
+
+
+def _image(size: int, kind: str = "png") -> str:
+    return f'<img src="data:image/{kind};base64,{base64.b64encode(b"x" * size).decode()}" alt="">'
+
+
+def test_a_signature_carries_small_images_in_itself(user_client: TestClient) -> None:
+    work = _two_identities(user_client)
+    limit = signatures.MAX_SIGNATURE_IMAGE_BYTES
+
+    def new(html: str) -> Any:
+        fields = {"address": "me@example.org", "name": "Logo", "html": html, "default": False}
+        return user_client.post(_url(work), json=fields)
+
+    # The size counts each time an image shows, and nothing is kept of one refused.
+    for html in (_image(limit + 1), _image(limit // 2 + 1) * 2):
+        assert _code(new(f"<p>Ada</p>{html}"), 400) == "signature_images_too_large"
+    assert _code(new(_image(8)), 400) == "signature_empty"
+    remote = '<img src="https://x.example/logo.png"><img src="cid:image-1">'
+    kept = new(f"<p>Ada</p>{_image(limit)}{_image(8, 'svg+xml')}{remote}")
+    assert kept.status_code == 201, kept.text
+    signature = kept.json()
+    assert (signature["html"], signature["text"]) == (f"<p>Ada</p>{_image(limit)}", "Ada")
+    # Saved again as it is, it stays as it is.
+    fields = {"name": "Logo", "html": signature["html"], "default": False}
+    again = user_client.put(f"{_url(work)}/{signature['id']}", json=fields)
+    assert again.json() == signature
 
 
 def test_only_the_accounts_identities_of_the_users_own_accounts(

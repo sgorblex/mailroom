@@ -933,7 +933,7 @@
   },
   "signatures": {
     "title": "Firme",
-    "intro": "Le firme di ogni indirizzo da cui scrivi. Un nuovo messaggio, una risposta o un inoltro comincia con quella predefinita dell'indirizzo, sotto il punto in cui scrivi e sopra l'eventuale citazione, e così anche i messaggi scritti da un agente. Mentre scrivi puoi sceglierne un'altra, o nessuna. Le immagini non vengono conservate.",
+    "intro": "Le firme di ogni indirizzo da cui scrivi. Un nuovo messaggio, una risposta o un inoltro comincia con quella predefinita dell'indirizzo, sotto il punto in cui scrivi e sopra l'eventuale citazione, e così anche i messaggi scritti da un agente. Mentre scrivi puoi sceglierne un'altra, o nessuna. Una firma può contenere una piccola immagine, come un logo.",
     "default": "Predefinita",
     "add": "Aggiungi una firma",
     "addTo": "Aggiungi una firma a {{address}}",
@@ -959,6 +959,9 @@
     "nameMissing": "Dai un nome alla firma.",
     "nameTaken": "Questo indirizzo ha già una firma con questo nome.",
     "empty": "Scrivi prima il testo della firma.",
+    "tooLong": "La firma è troppo lunga.",
+    "imagesTooLarge": "Le sue immagini possono arrivare a {{limit}} KB in tutto: usane una più piccola.",
+    "onlyImages": "Una firma può contenere solo immagini PNG, JPEG, GIF o WebP.",
     "tooMany": "Questo indirizzo ha il numero massimo di firme: rimuovine una.",
     "gone": "Questa firma non c'è più. Ricarica la pagina.",
     "editOf": "Modifica le firme di {{account}}"

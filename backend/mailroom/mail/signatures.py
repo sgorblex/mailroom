@@ -7,7 +7,10 @@ swap it when the From changes or the user picks another."""
 
 from __future__ import annotations
 
+import base64
+import itertools
 import logging
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
@@ -31,13 +34,21 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 MAX_SIGNATURE_CHARS: Final = 20_000
-"""Of a signature's HTML as written."""
+"""Of a signature's HTML as written, its images aside."""
+MAX_SIGNATURE_IMAGE_BYTES: Final = 100 * 1024
+"""Of a signature's images together: a small logo, which every message signed with it carries."""
+MAX_SIGNATURE_INPUT: Final = MAX_SIGNATURE_CHARS + MAX_SIGNATURE_IMAGE_BYTES * 3 // 2
+"""Of its HTML with its images in it as base64, which makes them a third longer: enough for any
+within the two limits, for the routes to refuse the rest before it is read."""
 MAX_SIGNATURE_NAME: Final = 60
 SIGNATURE_NAME_PATTERN: Final = r"^[^\x00-\x1f\x7f]+$"
 MAX_SIGNATURES: Final = 20
 """Of an identity."""
 TEXT_MARK: Final = "-- \n"
 """What a signature follows in text: the usual delimiter line."""
+_DATA_URL: Final = re.compile(r"data:image/[a-z]+;base64,[a-z0-9+/=\s]*", re.IGNORECASE)
+_KEPT_IMAGE: Final = re.compile(r'(?<= src=")data:image/[a-z]+;base64,[A-Za-z0-9+/=]*(?=")')
+"""An image in a signature's HTML as kept."""
 
 
 Choice = bool | str
@@ -48,6 +59,7 @@ identity's of that name, whatever the case."""
 @dataclass(frozen=True, slots=True)
 class Signature:
     html: str
+    """Its images as ``data:`` URLs, which a message's composing turns into inline parts."""
     text: str
 
 
@@ -154,7 +166,9 @@ def change_signature(
     """The signature's name, HTML (sanitised) and whether it is its identity's default, in place
     of the one that was; what is None stays as it is. ``signature_not_found`` for none of the
     account's, ``signature_name_taken`` for a name another of the identity's has,
-    ``signature_empty`` for one without text."""
+    ``signature_empty`` for one without text, ``signature_too_long`` past ``MAX_SIGNATURE_CHARS``
+    and ``signature_images_too_large`` past ``MAX_SIGNATURE_IMAGE_BYTES``. ``html`` may name the
+    images the signature has as ``images_named`` does, to keep them."""
     _lock(db, user_id)
     row = _row(db, user_id, account_id, signature_id)
     others = [each for each in _of_address(db, row) if each.id != row.id]
@@ -218,12 +232,11 @@ def _write(
     html: str | None,
     default: bool,
 ) -> None:
-    """Images and marks dropped from ``html``, None to keep the row's; ``others``: the rest of the
-    identity's."""
+    """``html`` sanitised, None to keep the row's; ``others``: the rest of the identity's."""
     if html is None:
         cleaned, text = row.html, row.text
     else:
-        cleaned = render.outgoing_html(html, data_images=False, signature_mark=False).html.strip()
+        cleaned = _sanitised(html, _KEPT_IMAGE.findall(row.html or ""))
         text = core.html_text(cleaned).strip()
     if not text:
         raise Refusal("invalid", "signature_empty", "The signature has no text.")
@@ -235,6 +248,46 @@ def _write(
         # Before the new one: the index allows one default at a time.
         db.flush()
     row.name, row.html, row.text, row.is_default = name, cleaned, text, default
+
+
+def _sanitised(html: str, images: Sequence[str]) -> str:
+    """``html`` as a message's is, without marks, its raster ``data:`` images kept in it and those
+    of ``images`` it names (``images_named``) put back."""
+    if len(_DATA_URL.sub("", html)) > MAX_SIGNATURE_CHARS:
+        msg = f"A signature is at most {MAX_SIGNATURE_CHARS} characters of HTML, its images aside."
+        raise Refusal("invalid", "signature_too_long", msg)
+    named = {f"image-{number}": url for number, url in enumerate(images, 1)}
+    out = render.outgoing_html(html, content_ids=named, signature_mark=False)
+    urls = named | {
+        image.content_id: (
+            f"data:{image.content_type};base64,{base64.b64encode(image.content).decode()}"
+        )
+        for image in out.images
+    }
+    size = 0
+
+    def embedded(match: re.Match[str]) -> str:
+        nonlocal size
+        url = urls[match[1]]
+        # Each time it shows, since each is kept: before the text with them all is made.
+        size += (len(url) - url.index(",") - 1) * 3 // 4 - url[-2:].count("=")
+        if size > MAX_SIGNATURE_IMAGE_BYTES:
+            limit = render.format_size(MAX_SIGNATURE_IMAGE_BYTES)
+            msg = f"A signature's images are at most {limit} together."
+            raise Refusal("invalid", "signature_images_too_large", msg)
+        return url
+
+    shown = "|".join(re.escape(content_id) for content_id in out.content_ids)
+    if not shown:
+        return out.html.strip()
+    return re.sub(rf'(?<= src=")cid:({shown})(?=")', embedded, out.html).strip()
+
+
+def images_named(html: str) -> str:
+    """A signature's HTML for an agent, whose context its images would fill: each named in turn,
+    ``cid:image-1`` on, which ``change_signature`` takes for the image it stands for."""
+    numbers = itertools.count(1)
+    return _KEPT_IMAGE.sub(lambda _: f"cid:image-{next(numbers)}", html)
 
 
 def _name_taken() -> Refusal:

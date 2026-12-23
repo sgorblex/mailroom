@@ -1226,39 +1226,45 @@ images, and the web composer writes either ([Web editor](#web-editor)).
   `attachment_max_mb` (the user's limit, at most 25) and `max_recipients`, so the composer can say
   early what is not possible.
 - **Signatures:** <a id="signatures"></a>each identity can have up to 20, each with a name of its
-  own (at most 60 characters, case aside), at most one of them the **default**. They are written
-  on their account's *Settings* page (*Signatures*, its *Edit* listing them per address) in the
-  same rich editor (no images: they are dropped) and kept per user, account and address
-  (`app.identity_signature`) as HTML sanitised as a send is, with its text part. Removing the
-  default, or unticking it, leaves the identity without one. They are forgotten with the account
-  and with the user. A message starts with the default signature of the identity it goes from, in
-  a marked block: in HTML a `<div data-mailroom-signature>` (the one attribute
-  `render.outgoing_html` keeps for it, dropped from a quoted or forwarded original), in text below
-  a `-- ` line. A new message in the web composer has it at its end, below an empty paragraph; a
+  own (at most 60 characters, case aside), at most one of them the **default**. They are written on
+  their account's *Settings* page (*Signatures*, its *Edit* listing them per address) in the same
+  rich editor and kept per user, account and address (`app.identity_signature`) as HTML sanitised as
+  a send is, with its text part. A signature can hold small images, such as a logo (PNG, JPEG, GIF
+  or WebP, 100 KB together, each counted as often as it shows): kept in its HTML as `data:` URLs,
+  and sent as inline parts as a message's own are, so nothing is fetched; one from the web is
+  dropped. *Settings* adds one by a button, a paste or a drop, shown at most 240 pixels wide.
+  Removing the default, or unticking it, leaves the identity without one. They are forgotten with
+  the account and with the user. A message starts with the default signature of the identity it goes
+  from, in a marked block: in HTML a `<div data-mailroom-signature>` (the one attribute
+  `render.outgoing_html` keeps for it, dropped from a quoted or forwarded original), in text below a
+  `-- ` line. A new message in the web composer has it at its end, below an empty paragraph; a
   prefill has it below the empty paragraph and above the quote or the forwarded message (its HTML
   has the block even without a signature, empty, so one can go there; an unsubscribe by mail has
   none). Changing `From` swaps it for the new identity's default while the block holds the old one
   as it was put there; one the user edited stays. In plain text the block is what follows the `-- `
-  line up to a blank line, above a forwarded message, and a switch between rich and plain text
-  keeps it one. Beside the body, *Signature* picks another of the identity's, or *None*, which a
-  change of `From` then keeps. A signature the editor could not hold whole (a table, colours, any
+  line up to a blank line, above a forwarded message, and a switch between rich and plain text keeps
+  it one. Beside the body, *Signature* picks another of the identity's, or *None*, which a change of
+  `From` then keeps. A signature the editor could not hold whole (a table, colours, an image, any
   tag or attribute it does not write itself, as an agent's may have) is one piece in the composer,
   shown as it will arrive, on white, in a frame where no script runs: it can be removed or swapped,
-  not edited, and its HTML is saved and sent as it is. In *Settings* it is shown the same way, its
-  name and default still changeable, until the user chooses *Write it again*. A pick
-  takes the place of whatever the block holds, edited or not, and with no block goes at the end of a new message, otherwise below the cursor's paragraph or, in
-  plain text, above the quote or the forwarded message. A draft opened again shows the one its
-  body holds (*Edited* for none of them). An agent's draft or send ([MCP](#mcp-1)) gets the default
-  too, unless it names another (`signature`) or `include_signature` is false; an app approved for
-  `mail_signatures` can create and change them ([`mcp.md`](mcp.md#tools)). Routes, none under `/api/v1/mail`:
-  `GET /api/v1/accounts/{id}/signatures` lists each of the account's identities, in its order, as
-  `{address, signatures: [{id, name, html, text, default}]}`, oldest first; `POST` the same path
-  with `{address, name, html, default}` adds one, `PUT …/signatures/{signature_id}` with `{name,
-  html, default}` changes it, each answering the signature as kept, and `DELETE` removes it.
-  `default: true` takes the place of the one there was. 404 `identity_not_found` for an address
-  that is none of the account's identities, `signature_not_found` for none of the account's
-  signatures; 409 `signature_name_taken` and `too_many_signatures`; 400 `signature_empty` for one
-  without text; 422 beyond 20,000 characters or for a control character in the name.
+  not edited, and its HTML is saved and sent as it is. In *Settings*, whose editor takes embedded
+  images too, it is shown the same way, its name and default still changeable, until the user
+  chooses *Write it again*. A pick takes the place of whatever the block holds, edited or not, and
+  with no block goes at the end of a new message, otherwise below the cursor's paragraph or, in
+  plain text, above the quote or the forwarded message. A draft opened again shows the one its body
+  holds (*Edited* for none of them). An agent's draft or send ([MCP](#mcp-1)) gets the default too,
+  unless it names another (`signature`) or `include_signature` is false; an app approved for
+  `mail_signatures` can create and change them ([`mcp.md`](mcp.md#tools)). Routes, none under
+  `/api/v1/mail`: `GET /api/v1/accounts/{id}/signatures` lists each of the account's identities, in
+  its order, as `{address, signatures: [{id, name, html, text, default}]}`, oldest first; `POST` the
+  same path with `{address, name, html, default}` adds one, `PUT …/signatures/{signature_id}` with
+  `{name, html, default}` changes it, each answering the signature as kept, and `DELETE` removes it.
+  `default: true` takes the place of the one there was. 404 `identity_not_found` for an address that
+  is none of the account's identities, `signature_not_found` for none of the account's signatures;
+  409 `signature_name_taken` and `too_many_signatures`; 400 `signature_empty` for one without text,
+  `signature_too_long` beyond 20,000 characters of HTML, its images aside, and
+  `signature_images_too_large`; 422 for a control character in the name or HTML longer than any
+  within both limits.
 - **Recipients** are To, Cc and Bcc: each at most 50 addresses, together at most the user's
   `max_recipients` (mailroom-core settings, default 10). An address must be deliverable: one `@`,
   an ASCII local part, a domain that is ASCII or punycode. Anything else is 422

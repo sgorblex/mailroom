@@ -143,7 +143,9 @@ goes out on the user's own later messages too, long after the call that changed 
 `signature_create` adds one to an identity (`address`), never as its default;
 `signature_update(id, name?, html?, default?)` changes what is given, and making one the default is
 its doing, so that a client asks the user first. Both answer the signature as kept, for the agent
-to show. No tool deletes one: the user does, in their *Settings*.
+to show. An image goes in the HTML as a `data:` URL; what a tool answers names those a signature has
+`cid:image-1` on, in order, so that they do not fill the agent's context, and an update's HTML that
+names one keeps it. No tool deletes one: the user does, in their *Settings*.
 
 ### Files from agents
 

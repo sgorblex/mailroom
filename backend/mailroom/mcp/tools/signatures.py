@@ -34,10 +34,13 @@ NewName = Annotated[
 SignatureHtml = Annotated[
     str,
     Field(
-        max_length=signatures.MAX_SIGNATURE_CHARS,
+        max_length=signatures.MAX_SIGNATURE_INPUT,
         description=(
             "The signature as HTML, without a delimiter line: its text is made from it. It is "
-            "sanitised as a message is, and images are dropped; the answer gives it as kept."
+            "sanitised as a message is; the answer gives it as kept. An image, such as a small "
+            "logo, goes in it as a data: URL (PNG, JPEG, GIF or WebP, 100 KB together); one linked "
+            "from the web is dropped. A cid:image-1 in the HTML of a signature stands for an image "
+            "it has: leave it there to keep the image."
         ),
     ),
 ]
@@ -87,7 +90,7 @@ def _shown(kept: signatures.KeptSignature, *, html: bool) -> JsonObject:
         "text": kept.signature.text,
     }
     if html:
-        shown["html"] = kept.signature.html
+        shown["html"] = signatures.images_named(kept.signature.html)
     return shown
 
 

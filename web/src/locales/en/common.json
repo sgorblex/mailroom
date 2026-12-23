@@ -933,7 +933,7 @@
   },
   "signatures": {
     "title": "Signatures",
-    "intro": "The signatures of each address you send from. A new message, a reply or a forward starts with the address's default one, below where you write and above any quote, and so do the messages an agent writes. While writing you can pick another, or none. Images are not kept.",
+    "intro": "The signatures of each address you send from. A new message, a reply or a forward starts with the address's default one, below where you write and above any quote, and so do the messages an agent writes. While writing you can pick another, or none. A signature can hold a small image, such as a logo.",
     "default": "Default",
     "add": "Add a signature",
     "addTo": "Add a signature to {{address}}",
@@ -959,6 +959,9 @@
     "nameMissing": "Give the signature a name.",
     "nameTaken": "This address already has a signature with this name.",
     "empty": "Write the signature's text first.",
+    "tooLong": "The signature is too long.",
+    "imagesTooLarge": "Its images can be {{limit}} KB together: use a smaller one.",
+    "onlyImages": "A signature can hold only PNG, JPEG, GIF or WebP images.",
     "tooMany": "This address has as many signatures as it can have: remove one first.",
     "gone": "This signature is no longer there. Reload the page.",
     "editOf": "Edit the signatures of {{account}}"

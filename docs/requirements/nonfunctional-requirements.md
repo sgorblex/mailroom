@@ -100,16 +100,16 @@ and may try to run script, track the reader, phish, or — through the MCP — i
 - **HTML the user sends** is sanitised on the server by mailroom-core (`render.outgoing_html`,
   [`../core.md`](../core.md) — *Compose*): the same allowlists, no script, event handlers, forms,
   frames, objects or style sheets, links only `http(s)` and `mailto`, images only the message's own
-  `cid:` parts (`data:` images become such parts), styles without `url()` or `expression()`;
-  the one attribute it adds is `data-mailroom-signature` on a `div`, the signature's mark,
-  dropped from a quoted or forwarded original. A signature is sanitised the same way, without
-  images.
-  The web composer's editor (TipTap) parses only `cid:` images, so a paste fetches nothing; it
-  never renders mail HTML as HTML in the SPA's document, only the nodes of its own schema. A
-  signature its schema cannot hold is shown in an `<iframe sandbox="allow-same-origin">` (no
-  scripts; the same origin only lets the page read its height), and its HTML, the server's own
-  sanitised one, goes back in the body as it is; a pasted block the schema
-  cannot hold loses its mark, so no other HTML can come in that way.
+  `cid:` parts (`data:` images become such parts), styles without `url()` or `expression()`; the one
+  attribute it adds is `data-mailroom-signature` on a `div`, the signature's mark, dropped from a
+  quoted or forwarded original. A signature is sanitised the same way, its raster `data:` images
+  kept in it (100 KB together) until a message carries them as parts. The web composer's editor
+  (TipTap) parses only `cid:` images (in *Settings*, for a signature, only `data:` ones), so a paste
+  fetches nothing; it never renders mail HTML as HTML in the SPA's document, only the nodes of its
+  own schema. A signature its schema cannot hold is shown in an `<iframe
+  sandbox="allow-same-origin">` (no scripts; the same origin only lets the page read its height),
+  and its HTML, the server's own sanitised one, goes back in the body as it is; a pasted block
+  the schema cannot hold loses its mark, so no other HTML can come in that way.
 - **Imported HTML** (designed mail, [`../core.md`](../core.md#designed-mail)) is mail content too,
   whoever built it: its HTML goes through the same `outgoing_html` (`data:` images left out, its
   `cid:` references kept for the checks), and only Content-Type and Content-Transfer-Encoding of
