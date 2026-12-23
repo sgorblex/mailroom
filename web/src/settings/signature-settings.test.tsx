@@ -20,8 +20,8 @@ const IDENTITIES = {
   [HOME]: [{ address: 'me@home.example', name: 'Me' }],
 }
 
-function stub(): ReturnType<typeof stubMailApi> {
-  const full = { id: 1, name: 'Full', html: '<p>Me, <strong>at work</strong></p>', text: 'Me, at work', default: true }
+function stub(html = '<p>Me, <strong>at work</strong></p>'): ReturnType<typeof stubMailApi> {
+  const full = { id: 1, name: 'Full', html, text: 'Me, at work', default: true }
   return stubMailApi({
     accounts: [WORK, HOME],
     folders: {},
@@ -101,5 +101,29 @@ describe("An account's signatures", () => {
       expect(within(mine).getByRole('status')).toHaveTextContent('Signature removed.')
     })
     expect(within(mine).getByRole('listitem')).toHaveTextContent('Short · Default')
+  })
+
+  it('are kept as they are when the editor cannot hold them, until written again', async () => {
+    const user = userEvent.setup()
+    const card = '<table><tbody><tr><td style="color:#c00">Me</td></tr></tbody></table>'
+    const fetchMock = stub(card)
+    const mine = await open('me@work.example')
+    await user.click(await within(mine).findByRole('button', { name: 'Edit the signature Full' }))
+    expect(within(mine).getByRole('img', { name: 'Me' })).toBeInTheDocument()
+    expect(within(mine).queryByRole('textbox', { name: 'Text' })).not.toBeInTheDocument()
+    await user.type(within(mine).getByRole('textbox', { name: 'Name' }), ' card')
+    await user.click(within(mine).getByRole('button', { name: 'Save signature' }))
+    await waitFor(() => {
+      expect(bodiesTo(fetchMock, `${PATH}/1`)).toEqual([{ name: 'Full card', html: card, default: true }])
+    })
+
+    await user.click(await within(mine).findByRole('button', { name: 'Edit the signature Full card' }))
+    await user.click(within(mine).getByRole('button', { name: 'Write it again' }))
+    await user.click(await text(mine))
+    await user.keyboard('Me')
+    await user.click(within(mine).getByRole('button', { name: 'Save signature' }))
+    await waitFor(() => {
+      expect(bodiesTo(fetchMock, `${PATH}/1`).at(-1)).toEqual({ name: 'Full card', html: '<p>Me</p>', default: true })
+    })
   })
 })

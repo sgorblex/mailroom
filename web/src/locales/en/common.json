@@ -948,6 +948,8 @@
     "firstName": "Signature",
     "body": "Text",
     "placeholder": "Your name, role, phone…",
+    "asIs": "This signature has formatting the editor cannot change, such as a table or colours. It is kept exactly as it is.",
+    "writeAgain": "Write it again",
     "useAsDefault": "Start messages from this address with it",
     "save": "Save signature",
     "saved": "Signature saved.",

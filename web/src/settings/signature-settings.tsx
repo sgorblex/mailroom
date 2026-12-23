@@ -20,6 +20,8 @@ import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
 import { ACCOUNT_NOT_FOUND, mailErrorMessage } from '@/mail/messages.ts'
 import { READ_ON_MOUNT, signaturesKey } from '@/mail/queries.ts'
+import { signatureFrame, signatureWords } from '@/mail/signature-frame.ts'
+import { isEditable } from '@/mail/signature.ts'
 import { EditorRow, ROW_BUTTON } from '@/settings/setting-row.tsx'
 import { useUnsaved } from '@/settings/unsaved.ts'
 
@@ -46,8 +48,8 @@ function signatureErrorMessage(t: TFunction, failure: unknown, fallback: string)
 
 /**
  * An account's signatures, a row of its page: each identity's by name, one edited at a time in the
- * composer's rich editor (no images). Messages from the identity start with its default, below
- * where the text goes and above a quote.
+ * composer's rich editor (no images); one that editor cannot hold is shown as it is, and kept so.
+ * Messages from the identity start with its default, below where the text goes and above a quote.
  */
 export function AccountSignatures({ account }: { account: Account }): ReactElement {
   const { t } = useTranslation()
@@ -261,6 +263,8 @@ function SignatureEditor({
   /** Changed since it opened: leaving the settings asks first. */
   const [edited, setEdited] = useState(false)
   useUnsaved(edited)
+  /** Shown as it is; writing it again starts from nothing, and replaces it only once saved. */
+  const [asIs, setAsIs] = useState(() => !isEditable(start.html))
   const nameInput = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -309,22 +313,43 @@ function SignatureEditor({
         <span id={bodyLabelId} className="text-sm">
           {t('signatures.body')}
         </span>
-        <Suspense fallback={<p className="text-sm text-muted-foreground">{t('signatures.loading')}</p>}>
-          <RichEditor
-            focusStart={false}
-            labelId={bodyLabelId}
-            html={start.html}
-            inline={[]}
-            locked={saving}
-            onChange={(next) => {
-              setHtml(next)
-              changed()
-            }}
-            onImages={() => null}
-            onFiles={() => undefined}
-            placeholder={t('signatures.placeholder')}
-          />
-        </Suspense>
+        {asIs ? (
+          <>
+            <SignaturePreview html={start.html} />
+            <p className="text-sm text-muted-foreground">{t('signatures.asIs')}</p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className={`self-start ${ROW_BUTTON}`}
+              disabled={saving}
+              onClick={() => {
+                setAsIs(false)
+                setHtml('')
+                changed()
+              }}
+            >
+              {t('signatures.writeAgain')}
+            </Button>
+          </>
+        ) : (
+          <Suspense fallback={<p className="text-sm text-muted-foreground">{t('signatures.loading')}</p>}>
+            <RichEditor
+              focusStart={false}
+              labelId={bodyLabelId}
+              html={isEditable(start.html) ? start.html : ''}
+              inline={[]}
+              locked={saving}
+              onChange={(next) => {
+                setHtml(next)
+                changed()
+              }}
+              onImages={() => null}
+              onFiles={() => undefined}
+              placeholder={t('signatures.placeholder')}
+            />
+          </Suspense>
+        )}
       </div>
       <label className="flex items-start gap-2 text-sm">
         <input
@@ -354,4 +379,15 @@ function SignatureEditor({
       </div>
     </form>
   )
+}
+
+/** A signature the editor cannot hold, as it will arrive. */
+function SignaturePreview({ html }: { html: string }): ReactElement {
+  const holder = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const { frame, stop } = signatureFrame(html, () => undefined)
+    holder.current?.replaceChildren(frame)
+    return stop
+  }, [html])
+  return <div ref={holder} role="img" aria-label={signatureWords(html)} className="rounded-md border p-1" />
 }

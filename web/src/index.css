@@ -376,6 +376,9 @@
   .rich-body img.ProseMirror-selectednode {
     @apply outline-2 outline-ring;
   }
+  .rich-body div.ProseMirror-selectednode {
+    @apply rounded-sm outline-2 outline-ring;
+  }
   .rich-body p.is-editor-empty:first-child::before {
     @apply pointer-events-none float-left h-0 text-muted-foreground;
     content: attr(data-placeholder);

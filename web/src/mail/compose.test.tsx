@@ -795,6 +795,43 @@ describe('signatures', () => {
     })
   })
 
+  it('stay whole when the editor cannot hold them, shown in a frame without scripts and saved as they are', async () => {
+    const user = userEvent.setup()
+    const card = '<table><tbody><tr><td style="color:#c00">Me</td><td>Acme</td></tr></tbody></table>'
+    const rich = { id: 4, name: 'Card', html: card, text: 'Me Acme', default: true }
+    const kept = `<div data-mailroom-signature="">${card}</div>`
+    const all = { [WORK]: { ...signatures[WORK], 'me@work.example': [rich] } }
+    const fetchMock = stubMailApi(state({ identities, signatures: all }))
+    renderMailApp('/mail')
+    const form = await compose(user)
+    const editor = await body(form)
+    const shown = within(editor).getByRole('img', { name: 'Me Acme' })
+    expect(shown.querySelector('iframe')).toHaveAttribute('sandbox', 'allow-same-origin')
+    expect(within(form).getByRole('combobox', { name: 'Signature' })).toHaveDisplayValue('Card')
+    await user.type(field(form, 'Subject'), 'Signed')
+    await user.click(within(form).getByRole('button', { name: 'Close' }))
+    await waitFor(() => {
+      expect(savesOf(fetchMock).at(-1)?.fields.html).toBe(`<p></p>${kept}`)
+    })
+  })
+
+  it('opened again in a draft stay whole, and are swapped with From', async () => {
+    const user = userEvent.setup()
+    const card = '<h3>Me <img src="cid:logo@mailroom" alt=""></h3>'
+    const rich = { id: 4, name: 'Card', html: '<h3>Me</h3>', text: 'Me', default: true }
+    const draft = fakeDraft(WORK, 42, { html: `<p>Hi</p><div data-mailroom-signature="">${card}</div>`, compose_id: 'd'.repeat(32) })
+    stubMailApi(state({ identities, signatures: { [WORK]: { ...signatures[WORK], 'me@work.example': [rich] } }, drafts: [draft] }))
+    renderMailApp(`/mail?compose=${draft.ref}`)
+    const again = await composer('Draft')
+    const reopened = await body(again)
+    expect(within(reopened).getByRole('img', { name: 'Me' })).toBeInTheDocument()
+    await user.selectOptions(within(again).getByRole('combobox', { name: 'From' }), 'alias@work.example')
+    await waitFor(() => {
+      expect(reopened.querySelector('[data-mailroom-signature]')).toHaveTextContent('The alias')
+    })
+    expect(within(reopened).queryByRole('img')).not.toBeInTheDocument()
+  })
+
   it('leave no draft of a new message holding only its signature, swapped by From', async () => {
     const user = userEvent.setup()
     const fake = state({ identities, signatures })

@@ -16,6 +16,7 @@ import { Input } from '@/components/ui/input.tsx'
 
 import { isPart, type InlineItem } from './compose-form.ts'
 import { MAIL_NS } from './i18n.ts'
+import { KeptSignature, pastedHtml } from './kept-signature.ts'
 import { linkTarget, SAFE_LINK, SHOWN_IMAGES } from './rich-text.ts'
 import { SIGNATURE_MARK } from './signature.ts'
 
@@ -34,7 +35,10 @@ export interface RichEditorHandle {
   pickSignature: (after: string | null, append: boolean) => void
 }
 
-/** The block the signature goes in, marked so the server keeps it; empty for none. */
+/**
+ * The block the signature goes in, marked so the server keeps it; empty for none. One the editor
+ * cannot hold is a `KeptSignature`.
+ */
 const SignatureBlock = Node.create({
   name: 'signature',
   group: 'block',
@@ -44,11 +48,15 @@ const SignatureBlock = Node.create({
   renderHTML: () => ['div', { [SIGNATURE_MARK]: '' }, 0],
 })
 
+function isSignature(node: DocNode): boolean {
+  return node.type.name === 'signature' || node.type.name === 'keptSignature'
+}
+
 /** The signature's HTML as a block of the editor's: parsed in an inert document, so nothing in it loads. */
 function signatureNode(editor: Editor, html: string | null): DocNode | null {
   const parsed = new window.DOMParser().parseFromString(`<div ${SIGNATURE_MARK}="">${html ?? ''}</div>`, 'text/html')
   const node = SchemaParser.fromSchema(editor.schema).parse(parsed.body).firstChild
-  return node?.type.name === 'signature' ? node : null
+  return node !== null && isSignature(node) ? node : null
 }
 
 function swapSignature(editor: Editor, before: string | null, after: string | null, append: boolean): void {
@@ -60,7 +68,12 @@ function swapSignature(editor: Editor, before: string | null, after: string | nu
     return
   }
   const previous = signatureNode(editor, before)
-  if (previous !== null && block.node.content.eq(previous.content)) {
+  // A kept one cannot have been edited: the caller found it to be `before`, whose images a draft holds as parts.
+  const untouched =
+    block.node.type.name === 'keptSignature'
+      ? before !== null
+      : previous?.type === block.node.type && block.node.content.eq(previous.content)
+  if (untouched) {
     replaceSignature(editor, block, after)
   }
 }
@@ -81,7 +94,7 @@ function signatureIn(editor: Editor): Block | null {
   const { doc } = editor.state
   for (let index = 0, at = 0; index < doc.childCount; index += 1) {
     const node = doc.child(index)
-    if (node.type.name === 'signature') {
+    if (isSignature(node)) {
       return { node, at }
     }
     at += node.nodeSize
@@ -322,6 +335,7 @@ export function RichEditor({
       }),
       InlineImage.configure({ inline: true, resolve: (contentId) => shown.get(contentId) }),
       SignatureBlock,
+      KeptSignature.configure({ resolve: (contentId) => shown.get(contentId) }),
       Placeholder.configure({ placeholder: placeholder ?? t('compose.bodyPlaceholder') }),
       // A reply's quote stays a cite, as mail clients mark one.
       Extension.create({
@@ -356,6 +370,7 @@ export function RichEditor({
         'aria-labelledby': labelId,
         class: 'rich-body min-h-40 flex-1 px-3 py-2 text-base outline-none md:text-sm',
       },
+      transformPastedHTML: pastedHtml,
       handlePaste: (_view, event) => {
         // A word processor puts a picture of the copied text next to it: the text is what was meant.
         if (event.clipboardData?.types.includes('text/html') === true) {
@@ -375,7 +390,7 @@ export function RichEditor({
     onUpdate: ({ editor: changed }) => {
       // The text only says whether anything was written: the server derives the text part from
       // the HTML. A signature alone is nothing written, so a message left with only it is discarded.
-      const text = changed.getText({ blockSeparator: '\n', textSerializers: { signature: () => '' } })
+      const text = changed.getText({ blockSeparator: '\n', textSerializers: { signature: () => '', keptSignature: () => '' } })
       latest.current.onChange(changed.getHTML(), text.trim() === '' ? '' : text)
     },
   })

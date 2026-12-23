@@ -42,7 +42,35 @@ export function heldSignature(signatures: Signature[], { html, text }: Pick<Comp
   }
   // The editor and the server may write the same markup differently.
   const same = signatures.filter((signature) => words(parsed(signature.html)) === words(block))
-  return same.find((signature) => parsed(signature.html).innerHTML === block.innerHTML) ?? same[0] ?? 'edited'
+  return same.find((signature) => shape(parsed(signature.html)) === shape(block)) ?? same[0] ?? 'edited'
+}
+
+/** Its markup but for where its images are: a draft keeps them as parts of its own. */
+function shape(element: Element): string {
+  const copy = element.cloneNode(true) as Element
+  for (const image of copy.querySelectorAll('img')) {
+    image.removeAttribute('src')
+  }
+  return copy.innerHTML
+}
+
+/** What the rich editor holds as it is, with the attributes it keeps of each; it would drop the rest. */
+const EDITABLE = new Map<string, string[]>([
+  ...['P', 'BR', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'DEL', 'STRIKE', 'UL', 'LI', 'HR', 'SPAN'].map((tag): [string, string[]] => [tag, []]),
+  ['OL', ['start', 'type']],
+  ['BLOCKQUOTE', ['type']],
+  ['A', ['href', 'target', 'rel']],
+])
+
+/**
+ * Whether the rich editor can hold the signature `html` without losing any of it. Another (a
+ * table, colours, an image) is kept and shown as it is, never opened for editing.
+ */
+export function isEditable(html: string): boolean {
+  return Array.from(parsed(html).querySelectorAll('*')).every((element) => {
+    const kept = EDITABLE.get(element.tagName)
+    return kept !== undefined && element.getAttributeNames().every((name) => kept.includes(name))
+  })
 }
 
 function parsed(html: string): Element {
