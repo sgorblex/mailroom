@@ -1241,8 +1241,12 @@ images, and the web composer writes either ([Web editor](#web-editor)).
   as it was put there; one the user edited stays. In plain text the block is what follows the `-- `
   line up to a blank line, above a forwarded message, and a switch between rich and plain text
   keeps it one. Beside the body, *Signature* picks another of the identity's, or *None*, which a
-  change of `From` then keeps: a pick takes the place of whatever the block holds, edited or not,
-  and with no block goes at the end of a new message, otherwise below the cursor's paragraph or, in
+  change of `From` then keeps. A signature the editor could not hold whole (a table, colours, any
+  tag or attribute it does not write itself, as an agent's may have) is one piece in the composer,
+  shown as it will arrive, on white, in a frame where no script runs: it can be removed or swapped,
+  not edited, and its HTML is saved and sent as it is. In *Settings* it is shown the same way, its
+  name and default still changeable, until the user chooses *Write it again*. A pick
+  takes the place of whatever the block holds, edited or not, and with no block goes at the end of a new message, otherwise below the cursor's paragraph or, in
   plain text, above the quote or the forwarded message. A draft opened again shows the one its
   body holds (*Edited* for none of them). An agent's draft or send ([MCP](#mcp-1)) gets the default
   too, unless it names another (`signature`) or `include_signature` is false; an app approved for
@@ -1306,7 +1310,7 @@ images, and the web composer writes either ([Web editor](#web-editor)).
   itself (a `data:` URL), a kept part from its download. A reply or forward opens on the prefill's
   `html` (its quote, a forward's block with its inline images), a draft on its saved HTML; the
   editor holds only what its schema has, so formatting outside it (tables, colours, fonts) is
-  flattened. A save carries `html` (and an empty `text`). A per-message switch goes to plain
+  flattened, but in the user's own [signature](#signatures). A save carries `html` (and an empty `text`). A per-message switch goes to plain
   text, after a warning that the formatting, links and images go: the text is the server's
   conversion of the HTML (`POST /drafts?convert=text`, `render.html_to_text` over the sanitised
   HTML, the text part the message would be sent with; refused, and the composer stays in rich
