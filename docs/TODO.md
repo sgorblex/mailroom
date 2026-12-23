@@ -633,7 +633,7 @@ In this order, after *One IMAP stack* (*Family roadmap*): each builds on the one
   - [x] **Signatures for agents** — agents list each identity's signatures and sign a message with
         one by name; `mail_signatures`, off until approved, creates and changes them.
   - [x] **Rich signatures** — one the editor cannot hold (a table, colours) stays as it is in the
-        composer and in *Settings*.
+        composer and in *Settings*; any can hold a small logo.
 - [x] **Suggestions** — learn from the user's triage, propose filters with evidence (milestone K).
 
 ## Engineering and operations

@@ -160,7 +160,7 @@ class Signature(BaseModel):
     id: int
     name: str
     html: str
-    """Sanitised as an outgoing message's HTML is, without images."""
+    """Sanitised as an outgoing message's HTML is, its images in it as ``data:`` URLs."""
     text: str
     """``html`` as a message's text part has it."""
     default: bool
@@ -180,7 +180,7 @@ class SignatureChange(BaseModel):
         max_length=signatures.MAX_SIGNATURE_NAME,
         pattern=signatures.SIGNATURE_NAME_PATTERN,
     )
-    html: str = Field(max_length=signatures.MAX_SIGNATURE_CHARS)
+    html: str = Field(max_length=signatures.MAX_SIGNATURE_INPUT)
     default: bool
     """True takes the place of the identity's default; false leaves it without one, if this was."""
 
@@ -532,7 +532,8 @@ def add_signature(
 ) -> Signature:
     """A signature of the identity, sanitised. ``identity_not_found``
     (404) for an address that is none of the account's identities, ``signature_name_taken`` and
-    ``too_many_signatures`` (409), ``signature_empty`` (400)."""
+    ``too_many_signatures`` (409), ``signature_empty``, ``signature_too_long`` and
+    ``signature_images_too_large`` (400)."""
     account = service.require_account(ctx, user.id, account_id)
     signatures.check_identity(account, body.address)
     added = signatures.add_signature(

@@ -7,7 +7,7 @@ import Image, { type ImageOptions } from '@tiptap/extension-image'
 import Link from '@tiptap/extension-link'
 import Underline from '@tiptap/extension-underline'
 import Placeholder from '@tiptap/extension-placeholder'
-import { Bold, Italic, Link as LinkIcon, List, ListOrdered, TextQuote, Type, Underline as UnderlineIcon } from 'lucide-react'
+import { Bold, ImagePlus, Italic, Link as LinkIcon, List, ListOrdered, TextQuote, Type, Underline as UnderlineIcon } from 'lucide-react'
 
 import { messagePartUrl } from '@/api/mail.ts'
 import { Button } from '@/components/ui/button.tsx'
@@ -131,26 +131,46 @@ function dataUrl(file: File): Promise<string> {
   })
 }
 
-type InlineImageOptions = ImageOptions & { resolve: (contentId: string) => string | undefined }
+/** The width, in pixels, an embedded image is shown at when it has more: a logo's, not a photo's. */
+const EMBEDDED_WIDTH = 240
+
+/** The width to give an image embedded from `file`; `null` to leave it its own. */
+async function embeddedWidth(file: File): Promise<number | null> {
+  try {
+    const bitmap = await createImageBitmap(file)
+    const { width } = bitmap
+    bitmap.close()
+    return width > EMBEDDED_WIDTH ? EMBEDDED_WIDTH : null
+  } catch {
+    return null
+  }
+}
+
+type InlineImageOptions = ImageOptions & { resolve: (contentId: string) => string | undefined; embedded: boolean }
 
 /**
- * An image the message shows in place: only `cid:` ones parse, so nothing pasted reaches out. Its
- * HTML keeps the `cid:`; what the editor shows is the upload or the part it names.
+ * An image the message shows in place: only `cid:` ones parse, and with `embedded` `data:` ones, so
+ * nothing pasted reaches out. Its HTML keeps the `cid:`; what the editor shows is the upload or the
+ * part it names.
  */
 const InlineImage = Image.extend<InlineImageOptions>({
   addOptions() {
-    return { ...(this.parent?.() as ImageOptions), resolve: () => undefined }
+    return { ...(this.parent?.() as ImageOptions), resolve: () => undefined, embedded: false }
   },
   parseHTML() {
-    return [{ tag: 'img[src^="cid:"]' }]
+    return [{ tag: this.options.embedded ? 'img[src^="data:image/"]' : 'img[src^="cid:"]' }]
   },
   addNodeView() {
     const { resolve } = this.options
     return ({ node }) => {
       const dom = document.createElement('img')
-      const url = resolve(String(node.attrs['src']).slice('cid:'.length))
+      const source = String(node.attrs['src'])
+      const url = source.startsWith('cid:') ? resolve(source.slice('cid:'.length)) : source
       if (url !== undefined) {
         dom.src = url
+      }
+      if (node.attrs['width'] !== null) {
+        dom.setAttribute('width', String(node.attrs['width']))
       }
       dom.alt = typeof node.attrs['alt'] === 'string' ? node.attrs['alt'] : ''
       return { dom }
@@ -279,6 +299,7 @@ export function RichEditor({
   onFiles,
   onPlainText,
   placeholder,
+  embedImages = false,
 }: {
   ref?: Ref<RichEditorHandle>
   /** Focused at its start once created, as a reply is. */
@@ -298,10 +319,13 @@ export function RichEditor({
   onPlainText?: () => void
   /** What the empty editor shows; the message body's by default. */
   placeholder?: string
+  /** Images go in the HTML itself, as `data:` URLs, and a button adds one: `onImages` only allows them. */
+  embedImages?: boolean
 }): ReactElement {
   const { t } = useTranslation(MAIL_NS)
   const bodyId = useId()
   const [linking, setLinking] = useState(false)
+  const imageInput = useRef<HTMLInputElement>(null)
   /** What each `cid:` shows: a part's download, or a file read as a `data:` URL (the CSP allows no `blob:`). */
   const [shown] = useState(() => new Map(inline.filter(isPart).map((item) => [item.contentId, messagePartUrl(item.ref, item.part)])))
   const latest = useRef({ onChange, onImages, onFiles })
@@ -333,7 +357,7 @@ export function RichEditor({
         defaultProtocol: 'https',
         isAllowedUri: (url, { defaultValidate }) => defaultValidate(url) && SAFE_LINK.test(url),
       }),
-      InlineImage.configure({ inline: true, resolve: (contentId) => shown.get(contentId) }),
+      InlineImage.configure({ inline: true, resolve: (contentId) => shown.get(contentId), embedded: embedImages }),
       SignatureBlock,
       KeptSignature.configure({ resolve: (contentId) => shown.get(contentId) }),
       Placeholder.configure({ placeholder: placeholder ?? t('compose.bodyPlaceholder') }),
@@ -412,6 +436,9 @@ export function RichEditor({
   async function place(images: File[], contentIds: string[], at: number | null): Promise<void> {
     const placed = await Promise.all(
       images.map(async (file, index) => {
+        if (embedImages) {
+          return { type: 'image', attrs: { src: await dataUrl(file), alt: '', width: await embeddedWidth(file) } }
+        }
         const contentId = contentIds[index] ?? ''
         shown.set(contentId, await dataUrl(file))
         return { type: 'image', attrs: { src: `cid:${contentId}`, alt: file.name } }
@@ -502,6 +529,24 @@ export function RichEditor({
         <ToolButton label={t('compose.quote')} pressed={active.blockquote} disabled={locked} onClick={run((chain) => chain.toggleBlockquote())}>
           <TextQuote aria-hidden="true" />
         </ToolButton>
+        {embedImages && (
+          <>
+            <ToolButton label={t('compose.addImage')} disabled={locked} onClick={() => imageInput.current?.click()}>
+              <ImagePlus aria-hidden="true" />
+            </ToolButton>
+            <input
+              ref={imageInput}
+              type="file"
+              accept={[...SHOWN_IMAGES].join(',')}
+              hidden
+              aria-label={t('compose.addImage')}
+              onChange={(event) => {
+                take([...(event.target.files ?? [])], null)
+                event.target.value = ''
+              }}
+            />
+          </>
+        )}
         {onPlainText !== undefined && (
           <Button type="button" variant="ghost" size="xs" className="ml-auto" disabled={locked} onClick={onPlainText}>
             <Type aria-hidden="true" />

@@ -44,7 +44,7 @@ class IdentitySignature(Base):
     is_default: Mapped[bool]
     """Messages from the identity start with it; at most one of an identity's, perhaps none."""
     html: Mapped[str] = mapped_column(Text)
-    """Sanitised as an outgoing message's HTML is, without images."""
+    """Sanitised as an outgoing message's HTML is, its images in it as ``data:`` URLs."""
     text: Mapped[str] = mapped_column(Text)
     """``html`` as a message's text part has it."""
     updated_at: Mapped[datetime] = mapped_column(

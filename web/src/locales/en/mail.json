@@ -738,6 +738,7 @@
     "bulletList": "Bulleted list",
     "orderedList": "Numbered list",
     "quote": "Quote",
+    "addImage": "Add an image",
     "plainText": "Plain text",
     "plainTextQuestion": "Switch this message to plain text? Its formatting, links and images in the text are lost.",
     "toPlainText": "Switch to plain text",
