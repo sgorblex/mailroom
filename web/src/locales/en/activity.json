@@ -58,6 +58,7 @@
     "bulk_tag": "Tags changed (all matching)",
     "mute": "Thread muted",
     "unmute": "Thread unmuted",
+    "receipt_decline": "Read receipt declined",
     "snooze": "Snoozed",
     "wake": "Back from snooze",
     "vacation_reply": "Vacation reply",

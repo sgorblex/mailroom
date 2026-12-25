@@ -31,6 +31,7 @@ from mailroom_core.mail.compose import (
     compose,
     crlf_lines,
     dated,
+    envelope_of,
     field_count,
     new_message_id,
     readdressed,
@@ -283,8 +284,7 @@ def admit(
         raise refuse(error) from None
     if composed is None:
         return _draft(deps.connections, account, checked, item, note)
-    envelope = Envelope(message.sender.address, tuple(m.address for m in recipients))
-    composed = replace(composed, envelope=envelope)
+    composed = replace(composed, envelope=envelope_of(checked, recipients))
     item = replace(item, message_id=composed.message_id)
 
     try:

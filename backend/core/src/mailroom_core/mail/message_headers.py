@@ -1,15 +1,19 @@
 """The header fields a read shows beside the envelope, parsed from one capped fetch: mailing-list
 links (RFC 2369, 2919, 8058), Authentication-Results (an RFC 8601 subset), DKIM-Signature tags
-(RFC 6376), the From field count and the delivery addresses. Pure: no IMAP. Every value is the
+(RFC 6376), the From field count, the delivery addresses and where a read receipt is asked for
+(RFC 8098). Pure: no IMAP. Every value is the
 sender's, or a relay's the sender may have forged: nothing here is trusted until a host compares
 an `AuthResults.authserv_id` with the account's own (`trusted_results`)."""
 
 import re
 from dataclasses import dataclass
+from email.utils import getaddresses
 from typing import Final, Literal
 from urllib.parse import unquote, urlsplit
 
 from mailroom_core.mail._mime import header_fields, header_text
+from mailroom_core.mail.errors import MailError
+from mailroom_core.mail.recipients import deliverable_address
 from mailroom_core.render.hosts import ascii_host
 
 FIELDS: Final = (
@@ -24,6 +28,8 @@ FIELDS: Final = (
     "DKIM-SIGNATURE",
     "DELIVERED-TO",
     "X-ORIGINAL-TO",
+    "DISPOSITION-NOTIFICATION-TO",
+    "DISPOSITION-NOTIFICATION-OPTIONS",
 )
 MAX_BYTES: Final = 64 * 1024
 """Of the fields above, together: a block this long counts as cut (`truncated`)."""
@@ -50,6 +56,8 @@ MAX_DELIVERED: Final = 16
 _MAX_URLS: Final = 8
 """`<…>` entries read from one list field."""
 _MAX_COMMENT_DEPTH: Final = 8
+_MAX_RECEIPT_FIELD: Final = 1024
+_REQUIRED_OPTION: Final = re.compile(r"=\s*required\b", re.IGNORECASE)
 
 Method = Literal["spf", "dkim", "dmarc"]
 _METHODS: Final = frozenset({"spf", "dkim", "dmarc"})
@@ -128,6 +136,8 @@ class MessageHeaders:
     from_fields: int = 0
     delivered_to: tuple[str, ...] = ()
     """X-Original-To's addresses, then Delivered-To's, each topmost first."""
+    receipt_to: str | None = None
+    """Where a read receipt is asked for (`receipt_address`)."""
     truncated: bool = False
     """The block reached `MAX_BYTES`: its last field was left out, and counts may be short."""
 
@@ -158,6 +168,7 @@ def parse_headers(block: bytes, *, cap: int = MAX_BYTES) -> MessageHeaders:
         ),
         from_fields=len(fields.get("from", ())),
         delivered_to=delivery_addresses(fields),
+        receipt_to=None if truncated else receipt_address(fields),
         truncated=truncated,
     )
 
@@ -173,6 +184,25 @@ def delivery_addresses(fields: dict[str, list[str]]) -> tuple[str, ...]:
         if len(address) <= 254
     )
     return tuple(address for _, address in zip(range(MAX_DELIVERED), found, strict=False))
+
+
+def receipt_address(fields: dict[str, list[str]]) -> str | None:
+    """The one deliverable address of the one Disposition-Notification-To (`header_fields`). None
+    for several, which would make one click mail many, and when Disposition-Notification-Options
+    requires something: none of its options is known here (RFC 8098, 2.2)."""
+    asked = fields.get("disposition-notification-to", [])
+    options = fields.get("disposition-notification-options", [])
+    if len(asked) != 1 or len(asked[0]) > _MAX_RECEIPT_FIELD:
+        return None
+    if any(_REQUIRED_OPTION.search(value) for value in options):
+        return None
+    found = getaddresses(asked)
+    if len(found) != 1:
+        return None
+    try:
+        return deliverable_address(found[0][1])
+    except MailError:
+        return None
 
 
 def trusted_results(headers: MessageHeaders, authserv_id: str | None) -> AuthResults | None:

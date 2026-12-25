@@ -116,6 +116,7 @@ from mailroom.mail.service.read import (
     thread,
     thread_key,
 )
+from mailroom.mail.service.receipts import decline_receipt, receipt_to_answer, send_receipt
 from mailroom.mail.service.refresh import (
     REFRESHES_PER_MINUTE,
     admit_refresh,
@@ -227,6 +228,7 @@ __all__ = [
     "checked_sender",
     "count_matching",
     "create_folder",
+    "decline_receipt",
     "delete_draft",
     "delete_folder",
     "draft_findings",
@@ -264,6 +266,7 @@ __all__ = [
     "read_message",
     "read_scheduled",
     "read_send",
+    "receipt_to_answer",
     "refresh",
     "refresh_limit",
     "refresh_running",
@@ -283,6 +286,7 @@ __all__ = [
     "send_holds",
     "send_invite_answer",
     "send_message",
+    "send_receipt",
     "send_reply",
     "send_test",
     "snooze",

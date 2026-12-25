@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any, cast
 from zoneinfo import ZoneInfo
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import select, text
 from starlette.datastructures import UploadFile
 
 from mailroom.accounts.store import load_accounts, user_store
@@ -30,6 +30,7 @@ from mailroom.context import app_context
 from mailroom.mail import service
 from mailroom.mail.pool import USER_UPLOADS
 from mailroom.mail.sends import SendRunner
+from mailroom.models import ReceiptAnswered
 from mailroom.reach import Reach
 from mailroom_core import send as gate
 from mailroom_core.mail import MAX_HTML_BYTES, MailError, MessageRef, format_ref
@@ -233,6 +234,8 @@ def test_signed_out_browsers_are_refused_uncached(api_client: TestClient) -> Non
         api_client.delete(f"{MAIL}/drafts/x"),
         api_client.post(f"{MAIL}/drafts/x/send", json={}),
         api_client.post(f"{MAIL}/messages/x/invite/answer", json={}),
+        api_client.post(f"{MAIL}/messages/x/receipt"),
+        api_client.post(f"{MAIL}/messages/x/receipt/decline"),
         api_client.get(f"{MAIL}/sends/1"),
     ]
     for response in refused:
@@ -251,6 +254,8 @@ def test_cross_site_writes_are_refused(composer: Composer) -> None:
         composer.client.delete(f"{MAIL}/drafts/{ref}", headers=cross_site),
         composer.client.post(f"{MAIL}/drafts/{ref}/send", json={}, headers=cross_site),
         composer.client.post(f"{MAIL}/messages/{ref}/invite/answer", json={}, headers=cross_site),
+        composer.client.post(f"{MAIL}/messages/{ref}/receipt", headers=cross_site),
+        composer.client.post(f"{MAIL}/messages/{ref}/receipt/decline", headers=cross_site),
     ]
     for response in refused:
         assert response.status_code == 403
@@ -2438,3 +2443,141 @@ def test_what_takes_no_answer_is_refused_and_sends_nothing(composer: Composer) -
     smtp = SmtpTestServer.from_env()
     assert smtp is not None
     assert smtp.delivered_to(organizer) == []
+
+
+def asking(to: str, *, subject: str = "Contract") -> str:
+    """A mail to ``ALIAS`` that asks for a read receipt at ``to``."""
+    return (
+        f"From: Ana <{to}>\r\nTo: {ALIAS}\r\nSubject: {subject}\r\n"
+        f"Message-ID: <{uuid.uuid4()}@example.org>\r\nDisposition-Notification-To: Ana <{to}>\r\n"
+        "Content-Type: text/plain\r\n\r\nPlease read.\r\n"
+    )
+
+
+def receipt_asked(composer: Composer, ref: str) -> Any:
+    return composer.client.get(f"{MAIL}/messages/{ref}").json()["receipt"]
+
+
+def test_a_read_receipt_goes_only_when_the_user_sends_it_and_once(
+    composer: Composer, audited: Callable[[int], list[AuditRecord]], user: User
+) -> None:
+    sender = stranger()
+    source = asking(sender)
+    asking_id = parsed(source.encode())["Message-ID"]
+    ref = composer.seed(source)
+    smtp = SmtpTestServer.from_env()
+    assert smtp is not None
+
+    # Reading it, as often as one likes, sends nothing.
+    assert receipt_asked(composer, ref) == {"to": sender, "answers_as": ALIAS}
+    assert receipt_asked(composer, ref) == {"to": sender, "answers_as": ALIAS}
+    composer.settled()
+    assert smtp.delivered_to(sender) == []
+
+    response = composer.client.post(f"{MAIL}/messages/{ref}/receipt")
+    assert response.status_code == 202, response.text
+    composer.settled()
+    assert composer.follow(response.json()["send_id"])["state"] == "sent"
+    [delivered] = smtp.delivered_to(sender)
+    wire = parsed(delivered.raw)
+    assert (wire["From"], wire["Subject"]) == (f"Alias <{ALIAS}>", "Read: Contract")
+    assert wire.get_content_type() == "multipart/report"
+    assert wire["Disposition-Notification-To"] is None
+    assert f"Original-Message-ID: {asking_id}".encode() in delivered.raw
+    assert "$MDNSent" in composer.contents("INBOX")[0].flags
+    assert len(composer.contents("Sent")) == 1
+    [record] = [r for r in audited(user.id) if r.detail.get("delivery") == "sent"]
+    assert (record.actor, record.action, record.detail["to"]) == ("user", "send", [sender])
+
+    # Answered: not asked again, and the button pressed again (a lost answer) is the same send.
+    assert receipt_asked(composer, ref) is None
+    again = composer.client.post(f"{MAIL}/messages/{ref}/receipt")
+    assert again.json()["send_id"] == response.json()["send_id"]
+    composer.settled()
+    assert len(smtp.delivered_to(sender)) == 1
+
+
+def test_a_declined_receipt_is_never_sent_nor_asked_again(
+    composer: Composer,
+    audited: Callable[[int], list[AuditRecord]],
+    db_session: Session,
+    user: User,
+) -> None:
+    sender = stranger()
+    source = asking(sender)
+    ref = composer.seed(source)
+    assert composer.client.post(f"{MAIL}/messages/{ref}/receipt/decline").status_code == 204
+    assert "$MDNSent" in composer.contents("INBOX")[0].flags
+    assert receipt_asked(composer, ref) is None
+    [record] = [r for r in audited(user.id) if r.action == "receipt_decline"]
+    assert (record.actor, record.result) == ("user", "ok")
+    assert detail(composer.client.post(f"{MAIL}/messages/{ref}/receipt")) == (
+        400,
+        "invalid_argument",
+    )
+
+    # The app remembers it by itself too, as on a server that keeps no keywords.
+    copy = composer.seed(source)
+    assert receipt_asked(composer, copy) is None
+    assert detail(composer.client.post(f"{MAIL}/messages/{copy}/receipt"))[0] == 400
+    composer.settled()
+    smtp = SmtpTestServer.from_env()
+    assert smtp is not None
+    assert smtp.delivered_to(sender) == []
+
+    # Answered in another mail client.
+    elsewhere = composer.seed(asking(sender), flags=("$MDNSent",))
+    assert receipt_asked(composer, elsewhere) is None
+
+    assert composer.client.delete("/api/v1/accounts/1").status_code == 204
+    assert db_session.scalars(select(ReceiptAnswered)).all() == []
+
+
+@pytest.mark.usefixtures("audited")
+def test_a_failed_receipt_may_be_sent_again(stubbed: Composer) -> None:
+    sender = stranger()
+    ref = stubbed.seed(asking(sender))
+    with SmtpStub(refuse=[sender]) as stub:
+        point_at(stubbed, stub)
+        first = stubbed.client.post(f"{MAIL}/messages/{ref}/receipt").json()["send_id"]
+        stubbed.settled()
+        assert stubbed.follow(first)["state"] == "failed"
+    assert receipt_asked(stubbed, ref) == {"to": sender, "answers_as": ALIAS}
+    with SmtpStub() as stub:
+        point_at(stubbed, stub)
+        second = stubbed.client.post(f"{MAIL}/messages/{ref}/receipt").json()["send_id"]
+        stubbed.settled()
+        assert stubbed.follow(second)["state"] == "sent"
+        assert any(command.startswith("mail from:<>") for command in stub.commands)
+    assert receipt_asked(stubbed, ref) is None
+    # It went: too late to decline.
+    assert detail(stubbed.client.post(f"{MAIL}/messages/{ref}/receipt/decline"))[0] == 400
+
+
+@pytest.mark.usefixtures("audited")
+def test_a_receipt_declined_after_it_failed_is_not_sent(stubbed: Composer) -> None:
+    sender = stranger()
+    ref = stubbed.seed(asking(sender))
+    with SmtpStub(refuse=[sender]) as stub:
+        point_at(stubbed, stub)
+        stubbed.client.post(f"{MAIL}/messages/{ref}/receipt")
+        stubbed.settled()
+    assert stubbed.client.post(f"{MAIL}/messages/{ref}/receipt/decline").status_code == 204
+    # Another tab still shows the question.
+    with SmtpStub() as stub:
+        point_at(stubbed, stub)
+        assert detail(stubbed.client.post(f"{MAIL}/messages/{ref}/receipt"))[0] == 400
+        assert stub.commands == []
+
+
+def test_a_message_that_asks_for_no_receipt_gets_none(composer: Composer) -> None:
+    sender = stranger()
+    plain = composer.seed(mime("Hello", sender=f"Ana <{sender}>", to=ME))
+    own = composer.seed(asking(ME))
+    for ref in (plain, own):
+        assert receipt_asked(composer, ref) is None
+        for path in ("receipt", "receipt/decline"):
+            refused = composer.client.post(f"{MAIL}/messages/{ref}/{path}")
+            assert detail(refused) == (400, "invalid_argument")
+    composer.settled()
+    assert composer.contents("Sent") == []

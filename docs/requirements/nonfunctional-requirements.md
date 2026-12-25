@@ -294,6 +294,9 @@ and may try to run script, track the reader, phish, or — through the MCP — i
   its subject and sender (for the Snoozed list) and when it comes back, never logged but by id;
   read only scoped to their user, they go with their account and their user, their jobs with
   them (the messages stay in Snoozed).
+- **Read receipts answered** (`app.receipt_answered`): the user, the account, the SHA-256 of the
+  message's `Message-ID` and when, so that a message is not asked about twice; never the sender or
+  what was answered. They go with the account or the user.
 - **Vacation replies** (`app.vacation`, `app.vacation_replied`,
   [`mail-client.md`](mail-client.md#vacation-reply)): per user and account, the settings (days,
   subject, sanitised HTML, identity) and each sender answered with when, kept to answer a sender
@@ -326,6 +329,9 @@ and may try to run script, track the reader, phish, or — through the MCP — i
   once; so does a vacation reply, keyed by the message it answers, its sender claimed before SMTP,
   and decided by the message's header fields only, never its text. Header values built from user
   input or mail have CR and LF stripped, and Bcc never goes in a transmitted header.
+- **No read receipt by itself.** A message that asks for one ([`mail-client.md`](mail-client.md),
+  *Read receipts*) has the user asked, and only the signed-in user's press sends it: no setting, job,
+  agent or API token does.
 - **Learning never acts** ([`../REQUIREMENTS.md`](../REQUIREMENTS.md) — *Filter suggestions*).
 - **Outbound HTTP to a host from input** (an email address's domain, a URL a document names, a
   client ID metadata document's URL, a one-click unsubscribe URL, a push endpoint, a remote image
@@ -1049,7 +1055,8 @@ What it does and the routes: [`mail-client.md`](mail-client.md). How:
     `mail_draft_read`, `mail_draft_found`, `mail_draft_deleted`, `mail_send_requested` and
     `mail_send_finished`, each with `user_id`, `account_id`, `via` (`web` or `mcp`), `outcome`
     (`ok`, the state or the code) and `duration_ms`, and a finished send's `send_id`, `state`, `filed`, `recipient_count` and
-    `rejected_count`; `mail_send_not_filed` and `mail_send_not_settled` with their `code`. Never an
+    `rejected_count`; `mail_send_not_filed` and `mail_send_not_settled` with their `code`;
+    `mail_receipt_declined` like a read, and `receipt_not_marked` (with `error_type`). Never an
     address, a subject, a body, a filename, a `Message-ID`, a ref or the server's wording.
     mailroom-core produces an audit item for each draft and send (recipients, and a `removed` tag
     on a draft's removal), which goes to the audit trail (below), never to these logs.
@@ -1071,6 +1078,7 @@ What it does and the routes: [`mail-client.md`](mail-client.md). How:
   Snoozed) and `wake` (marked unread and the move back, or `not_found` with the `snooze_id` for a
   message gone from Snoozed), `vacation_reply` (the reply's send, or why the message got none,
   with its folder, UID and From address),
+  `receipt_decline` (the message whose read receipt the user declined; one sent is a `send`),
   or the filter's action as its report names it) and the result. A move to another account is
   recorded in both: the original's record names the `destination_account`, the copy's (in the
   target account) its `source_account` and `source_folder`. A run records each message its report

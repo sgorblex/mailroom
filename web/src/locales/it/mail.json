@@ -555,6 +555,21 @@
     "notSent": "La risposta non è stata inviata.",
     "unknown": "Non è possibile confermare l'invio della risposta. Controlla in Inviati prima di rispondere di nuovo."
   },
+  "receipt": {
+    "label": "Conferma di lettura",
+    "asks": "{{name}} chiede di sapere che hai aperto questo messaggio.",
+    "asksNobody": "Il mittente chiede di sapere che hai aperto questo messaggio.",
+    "goes": "Andrebbe a {{to}}, da {{from}}.",
+    "goesElsewhere": "Andrebbe a {{to}}, che non è l'indirizzo del mittente, da {{from}}.",
+    "send": "Invia conferma",
+    "decline": "Non inviare",
+    "sending": "Invio della conferma di lettura…",
+    "sent": "Conferma di lettura inviata.",
+    "declined": "Nessuna conferma di lettura inviata.",
+    "notSent": "La conferma di lettura non è stata inviata.",
+    "notDeclined": "La risposta non è stata salvata.",
+    "unknown": "Non è possibile confermare l'invio della conferma di lettura. Controlla in Inviati."
+  },
   "attachments": {
     "label": "Allegati",
     "unnamed": "Allegato senza nome",

@@ -88,6 +88,14 @@ class OutgoingCalendar:
     content: str
 
 
+@dataclass(frozen=True, slots=True)
+class OutgoingReceipt:
+    """What makes a message a read receipt (RFC 8098): a `multipart/report` of its text and the
+    notification that the message named was shown to its sender identity."""
+
+    original_message_id: str
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class MessageInput:
     """What a message is composed from: identity, recipients, subject, text or HTML, and
@@ -117,6 +125,8 @@ class MessageInput:
     responder answers."""
     calendar: OutgoingCalendar | None = None
     """Beside a plain-text body only."""
+    receipt: OutgoingReceipt | None = None
+    """With a plain-text body and no attachments only."""
     designed: tuple[tuple[str, int], ...] | None = None
     """On a draft imported as built (`mail.designed`): what its import changed, by kind and
     count, which its marker keeps for the checks."""
@@ -127,7 +137,10 @@ class Envelope:
     """SMTP envelope: the identity, and every recipient Bcc included."""
 
     sender: str
+    """Empty, the null path `<>`, on a read receipt, so that nothing bounces or answers back."""
     recipients: tuple[str, ...]
+    sender_if_refused: str | None = None
+    """The identity, tried when the server refuses the null path: some take none from a login."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -282,6 +295,8 @@ def _body(message: MessageInput) -> bytes:
     """The MIME headers and the body: the text as UTF-8 quoted-printable, or with `html` the
     alternatives and their inline parts (`_html_body`), then the attachments in base64, whatever
     they hold, so they arrive byte for byte. Inline parts go only with HTML that shows them."""
+    if message.receipt is not None:
+        return _receipt_body(message, message.receipt)
     body = EmailMessage(policy=_POLICY)
     if message.html is None:
         body.set_content(well_formed(message.text), charset="utf-8", cte="quoted-printable")
@@ -310,6 +325,27 @@ def _body(message: MessageInput) -> bytes:
     return body.as_bytes()
 
 
+def _receipt_body(message: MessageInput, receipt: OutgoingReceipt) -> bytes:
+    report = EmailMessage(policy=_POLICY)
+    report["MIME-Version"] = "1.0"
+    report["Content-Type"] = "multipart/report; report-type=disposition-notification"
+    said = EmailMessage(policy=_POLICY)
+    said.set_content(well_formed(message.text), charset="utf-8", cte="quoted-printable")
+    notification = EmailMessage(policy=_POLICY)
+    notification["Content-Type"] = "message/disposition-notification"
+    original = receipt.original_message_id
+    fields = [
+        "Reporting-UA: Mailroom",
+        f"Final-Recipient: rfc822;{message.sender.address}",
+        *([f"Original-Message-ID: {original}"] if _is_id(original) else []),
+        "Disposition: manual-action/MDN-sent-manually; displayed",
+    ]
+    notification.set_payload("".join(f"{field}\r\n" for field in fields))
+    report.attach(said)
+    report.attach(notification)
+    return report.as_bytes()
+
+
 def _draft_mark(message: MessageInput) -> bytes:
     if not message.draft:
         return b""
@@ -322,6 +358,12 @@ def _draft_mark(message: MessageInput) -> bytes:
         if ref is not None:
             return _words(DRAFT_HEADER, ["1;", f"{kind}={format_ref(parse_ref(ref))}"])
     return _words(DRAFT_HEADER, ["1"])
+
+
+def envelope_of(message: MessageInput, recipients: Iterable[Mailbox]) -> Envelope:
+    """The envelope of `message` to `recipients`, already deliverable."""
+    me, addresses = message.sender.address, tuple(m.address for m in recipients)
+    return Envelope(me, addresses) if message.receipt is None else Envelope("", addresses, me)
 
 
 def compose(
@@ -361,7 +403,7 @@ def compose(
         stored=b"".join((addressed, _addresses("Bcc", bcc), rest, _draft_mark(message), body)),
         wire=b"".join((addressed, rest, body)),
         message_id=chosen,
-        envelope=Envelope(message.sender.address, tuple(m.address for m in (*to, *cc, *bcc))),
+        envelope=envelope_of(message, (*to, *cc, *bcc)),
     )
 
 

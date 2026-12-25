@@ -231,6 +231,11 @@ const messageViewSchema = z.object({
   attachments: z.array(partSchema),
   calendar: partSchema.nullable(),
   invite: inviteSchema.nullable(),
+  /**
+   * The read receipt it asks for, until the user sent or declined it: where it would go, the
+   * sender's choice, and the identity it would go from.
+   */
+  receipt: z.object({ to: z.string(), answers_as: z.string() }).nullable().default(null),
   headers: headerInfoSchema,
   /** The From display name names another address or domain than `from.address`. */
   sender_mismatch: z.boolean(),
@@ -1388,6 +1393,19 @@ export function answerInvite(ref: string, answer: InviteAnswer, answerId: string
     { answer, answer_id: answerId },
     { schema: z.object({ send_id: z.string() }) },
   )
+}
+
+/**
+ * Mails the read receipt the message `ref` asks for, on the user's word only. A message has one:
+ * asked again, the server answers the send it made.
+ */
+export function sendReceipt(ref: string): Promise<{ send_id: string }> {
+  return apiPostJson(`${messagePath(ref)}/receipt`, {}, { schema: z.object({ send_id: z.string() }) })
+}
+
+/** Sends no read receipt for the message `ref`, and has it ask no more. */
+export function declineReceipt(ref: string): Promise<null> {
+  return apiPostJson(`${messagePath(ref)}/receipt/decline`, {})
 }
 
 /** Send later: the draft `ref` held for the worker to send at `sendAt`, which must still be to come. */

@@ -22,6 +22,7 @@ import { MessageActions } from './message-actions.tsx'
 import { mailErrorMessage } from './messages.ts'
 import { fetchPage, messageKey, messageQuery, senderChanged } from './queries.ts'
 import { useReadingBack } from './reading-back.ts'
+import { ReceiptRequest } from './receipt-request.tsx'
 import { authenticationState, recipientSummary, resultText } from './sender-checks.ts'
 import { TagChips } from './tag-chips.tsx'
 import { tagsNamed } from './tags.ts'
@@ -65,12 +66,11 @@ export function MessageView({
   const view = state === 'success' ? query.data.view : null
   const accountFolders = view === null ? undefined : folders[view.account_id]
   // The user's own mail: no server checked who sent it on the way in.
-  const own =
-    view !== null &&
-    (['sent', 'drafts'] as const).some((role) => {
-      const folder = roleFolder(loadedFolders(accountFolders), role)
-      return folder !== undefined && isSameFolder(folder.path, view.folder)
-    })
+  const inRole = (role: 'sent' | 'drafts' | 'junk'): boolean => {
+    const folder = roleFolder(loadedFolders(accountFolders), role)
+    return view !== null && folder !== undefined && isSameFolder(folder.path, view.folder)
+  }
+  const own = inRole('sent') || inRole('drafts')
 
   // The action bar and the keys act on the open message; opening an unread one marks it read, once, and a
   // failure leaves it unread without a word. A draft stays as it is, and opens in the composer
@@ -168,6 +168,7 @@ export function MessageView({
         <LoadedMessage
           view={query.data.view}
           own={own}
+          junk={inRole('junk')}
           includeQuoted={query.data.includeQuoted}
           pending={pending}
           onToggleQuoted={() => {
@@ -193,6 +194,7 @@ export function MessageView({
 function LoadedMessage({
   view,
   own,
+  junk,
   includeQuoted,
   pending,
   onToggleQuoted,
@@ -204,6 +206,8 @@ function LoadedMessage({
   view: MessageData
   /** It is in the account's Sent or Drafts folder: it has no authentication to show. */
   own: boolean
+  /** It is in Junk: a receipt would tell a spammer that the address is read. */
+  junk: boolean
   /** What `view` was read with. */
   includeQuoted: boolean
   /** A reload with the other choice is on its way. */
@@ -320,6 +324,7 @@ function LoadedMessage({
     <>
       <MessageActions view={view} />
       <MessageHeader view={view} own={own} />
+      {!junk && !own && <ReceiptRequest key={view.ref} view={view} />}
       <InviteCard view={view} />
       {html ? (
         <HtmlBody

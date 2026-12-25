@@ -38,7 +38,7 @@ the tools answer with, and the app's MCP writes thin tools over it. The filter e
 | `crypto` | Sealed secrets |
 | `store` | `AccountStore` and core's migrations, in schema `core` |
 | `render` | Bodies to text, quotes, the untrusted-content envelope, `safe_html`, `outgoing_html`, what designed mail's checks read in HTML (`render.html_checks`) |
-| `mail` | Connections (`mail.imap`), operations on a selected folder (`mail.selected`), a folder's UIDs and flag changes (`mail.changes`), what an index keeps per message (`mail.index`), IDLE (`mail.idle`), refs, read, organize, snooze (`mail.snooze`), the vacation reply's checks (`mail.vacation`), calendar invitations (`mail.invites`), folders (`mail.folders`), messages parsed for the filters (`mail.parsed`), compose, drafts, designed mail (`mail.designed`), the tools' text, audit items |
+| `mail` | Connections (`mail.imap`), operations on a selected folder (`mail.selected`), a folder's UIDs and flag changes (`mail.changes`), what an index keeps per message (`mail.index`), IDLE (`mail.idle`), refs, read, organize, snooze (`mail.snooze`), the vacation reply's checks (`mail.vacation`), calendar invitations (`mail.invites`), read receipts (`mail.receipts`), folders (`mail.folders`), messages parsed for the filters (`mail.parsed`), compose, drafts, designed mail (`mail.designed`), the tools' text, audit items |
 | `send` | SMTP and the send gate |
 | `filters` | The filter engine: criteria, actions, rules as data (specs), runs, the runner and IDLE monitor, reports |
 | `testing` | A pytest plugin (no-network guard, store and mail fixtures) the app's tests load too |
@@ -305,6 +305,18 @@ in, the IANA name or else the offset the VTIMEZONE gives then.
 `answering_identity` with an `OutgoingCalendar`, the iCalendar REPLY a `MessageInput` carries beside
 its plain text, which the host sends through the gate as any other. `MessageView.answers_invite` is
 that identity, None when the invitation takes no answer.
+
+### Read receipts
+
+`read_message` gives the receipt a message asks for (`MessageView.receipt`, `mail.receipts`): the one
+deliverable address of its one `Disposition-Notification-To` field, the identity it would go from
+and whether the message carries `MDN_SENT` (`$MDNSent`, RFC 3503). It is None for several addresses
+or fields, a `required` option in `Disposition-Notification-Options` (RFC 8098: none may be sent
+then), headers cut at their cap, no Message-ID, a draft, the account's own mail and a message that
+is a disposition notification itself. Core never sends one by itself: `read_receipt` composes it as a
+`MessageInput` with an `OutgoingReceipt` (a `multipart/report`, `manual-action/MDN-sent-manually`),
+which the host sends through the gate once the user says so, and `mark_receipt_answered` sets the
+keyword where the folder keeps keywords.
 
 ### Folder changes
 
@@ -756,6 +768,9 @@ checks again, as any draft's, when it goes.
 - **One login attempt,** PLAIN when offered, else LOGIN, in UTF-8. smtplib's `login` tries every
   mechanism on a refusal, each counting against the server's limit, and speaks only ASCII. EHLO
   gives `[127.0.0.1]`, which keeps the machine's name to itself and costs no DNS lookup.
+- **A read receipt's envelope sender is the null path** (`Envelope.sender` empty, RFC 8098), so
+  nothing bounces or answers it. A server that refuses it, at MAIL or at RCPT, gets the identity
+  (`sender_if_refused`) in the same connection, once: no message data has gone by then.
 - The SMTP log line has the error's type and reply code, not its text.
 - A prepared message goes to the recipients of the `MessageInput` `admit` checked, not to whatever
   envelope it came with, and each recipient is named once. Every line goes out ending in CRLF,

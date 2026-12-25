@@ -9,7 +9,7 @@ import socket
 import ssl
 import threading
 import time
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 import pytest
 
@@ -90,6 +90,33 @@ def test_implicit_tls_with_a_verified_certificate() -> None:
     assert verbs(stub) == ["EHLO", "AUTH", "MAIL", "RCPT", "RCPT", "DATA", "QUIT"]
     assert stub.commands[2].startswith("mail from:<me@example.org>")
     assert stub.messages == [RAW]
+
+
+def test_a_null_sender_goes_as_it_is_where_the_server_takes_it() -> None:
+    with SmtpStub() as stub:
+        sender_for(stub).send(1, Envelope("", ("ana@example.org",), ME), RAW)
+    assert [c for c in stub.commands if c.startswith("mail")] == [f"mail from:<> size={len(RAW)}"]
+    assert stub.messages == [RAW]
+
+
+@pytest.mark.parametrize("command", ["MAIL", "RCPT"])
+def test_a_refused_null_sender_gives_way_once_to_the_identity(
+    command: Literal["MAIL", "RCPT"],
+) -> None:
+    envelope = Envelope("", ("ana@example.org",), ME)
+    with SmtpStub(refuse_null=command) as stub:
+        assert sender_for(stub).send(1, envelope, RAW) == Delivery(())
+    assert [c.split(" ")[1] for c in stub.commands if c.startswith("mail")] == [
+        "from:<>",
+        f"from:<{ME}>",
+    ]
+    assert stub.messages == [RAW]
+    with SmtpStub(refuse=["ana@example.org"]) as stub:
+        with pytest.raises(MailError) as refused:
+            sender_for(stub).send(1, envelope, RAW)
+        assert refused.value.code == "recipient_refused"
+    assert verbs(stub).count("RCPT") == 2
+    assert stub.messages == []
 
 
 def test_starttls_logs_in_only_inside_tls() -> None:
