@@ -3,6 +3,7 @@ one); skipped without it."""
 
 from __future__ import annotations
 
+import threading
 from datetime import UTC, datetime, timedelta
 from email.message import EmailMessage
 from email.utils import format_datetime
@@ -13,7 +14,7 @@ import pytest
 from imapclient import IMAPClient
 
 from mailroom.filters import runs
-from mailroom_core.filters import get_match_timeout, load_filter, set_match_timeout
+from mailroom_core.filters import Folder, get_match_timeout, load_filter, set_match_timeout
 from mailroom_core.mail import MESSAGES
 from tests.support.mail import mail_servers_ssl_context
 from tests.test_api_accounts import added, new_account
@@ -271,15 +272,34 @@ def test_a_dry_run_looks_at_the_newest_messages_only(
 def test_a_dry_run_out_of_time_is_stopped(
     user_client: TestClient, mailbox: Mailbox, account: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The pool's deadline: the call is abandoned and the account's connection in use cut."""
+    """The pool's deadline: the call is abandoned, whatever its work still does."""
     mailbox.append("INBOX", (SHOP, "Sale", False))
     rule_set_id = user_client.post(f"/api/v1/accounts/{account}/rule-sets", json=rule_set()).json()[
         "id"
     ]
     add_filter(user_client, rule_set_id, "Shop", SHOP_SPEC)
+    # The run given up on goes on once the request has ended: its session on the pool's thread would
+    # else seem a second connection of the request.
+    answered, begun, ended = threading.Event(), threading.Event(), threading.Event()
+    real_run = Folder.run
+
+    def slow_run(*args: Any, **kwargs: Any) -> Any:
+        begun.set()
+        try:
+            answered.wait(30)
+            return real_run(*args, **kwargs)
+        finally:
+            ended.set()
+
+    monkeypatch.setattr(Folder, "run", slow_run)
     monkeypatch.setattr(runs, "DRY_RUN_SECONDS", 0)
-    response = user_client.post(f"/api/v1/rule-sets/{rule_set_id}/dry-run")
+    try:
+        response = user_client.post(f"/api/v1/rule-sets/{rule_set_id}/dry-run")
+    finally:
+        answered.set()
     assert (response.status_code, response.json()["detail"]["code"]) == (504, "dry_run_timeout")
+    # Never begun where the pool could still cancel it.
+    assert not begun.is_set() or ended.wait(30)
 
 
 def test_older_than_days_counts_from_the_users_today(
