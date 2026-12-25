@@ -1,8 +1,9 @@
-"""Users: who signs in, with which password, and the time zone their dates are shown in."""
+"""Users: who signs in, with which password, and their time zones."""
 
 from __future__ import annotations
 
 import re
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Final, Literal, get_args
 
 from sqlalchemy import delete, func, select
@@ -13,7 +14,7 @@ from mailroom.auth.app_access import revoke_app_access
 from mailroom.auth.appearance import valid_choices
 from mailroom.auth.password import MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, hash_password
 from mailroom.auth.sessions import end_user_sessions
-from mailroom.models import BlockedSignIn, ExternalIdentity, User
+from mailroom.models import BlockedSignIn, ExternalIdentity, User, UserSession
 from mailroom_core.config import ConfigError, TimeZoneName, time_zone_name
 
 if TYPE_CHECKING:
@@ -111,19 +112,41 @@ def set_password(
         log_revoked()
 
 
-def time_zone_of(db: Session, user_id: int) -> TimeZoneName:
-    """The user's time zone, ``DEFAULT_TIME_ZONE`` while unset (or no longer known here)."""
-    zone = db.scalar(select(User.time_zone).where(User.id == user_id))
+def known_time_zone(zone: str | None) -> TimeZoneName | None:
+    """``zone`` as kept, checked again; None when unset or no longer known here."""
     if zone is None:
-        return DEFAULT_TIME_ZONE
+        return None
     try:
         return time_zone_name(zone)
     except ConfigError:
-        return DEFAULT_TIME_ZONE
+        return None
+
+
+def time_zone_of(db: Session, user_id: int) -> TimeZoneName:
+    """The user's home time zone, that of what runs without them (vacation replies, filters, the
+    index's age limit): ``DEFAULT_TIME_ZONE`` while unset (or no longer known here)."""
+    zone = db.scalar(select(User.time_zone).where(User.id == user_id))
+    return known_time_zone(zone) or DEFAULT_TIME_ZONE
+
+
+def reader_time_zone(db: Session, user_id: int) -> TimeZoneName:
+    """The zone the user is likely in now: that of the device that told its zone last, as each does
+    when the user comes back to it (its session still live), else their home zone."""
+    zone = db.scalar(
+        select(UserSession.time_zone)
+        .where(
+            UserSession.user_id == user_id,
+            UserSession.expires_at > datetime.now(UTC),
+            UserSession.time_zone.is_not(None),
+        )
+        .order_by(UserSession.time_zone_at.desc().nulls_last(), UserSession.id.desc())
+        .limit(1)
+    )
+    return known_time_zone(zone) or time_zone_of(db, user_id)
 
 
 def set_time_zone(db: Session, user: User, zone: TimeZoneName | None) -> None:
-    """Keep ``zone`` as ``user``'s time zone; None unsets it."""
+    """Keep ``zone`` as ``user``'s home time zone; None unsets it."""
     user.time_zone = zone
     db.commit()
 

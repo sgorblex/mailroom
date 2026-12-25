@@ -14,7 +14,6 @@ from fastapi.responses import StreamingResponse
 from mailroom.api.deps import Context, CurrentCaller, DbSession
 from mailroom.api.token_access import open_to_tokens
 from mailroom.audit.export import day_bounds, trail_csv
-from mailroom.auth.users import time_zone_of
 from mailroom.filters.export import RuleSetsExport, rule_sets_export
 
 if TYPE_CHECKING:
@@ -63,7 +62,7 @@ def export_rule_sets(ctx: Context, db: DbSession, caller: CurrentCaller) -> Resp
     return Response(
         exported.model_dump_json(indent=2),
         media_type="application/json",
-        headers=_headers("rule-sets.json", time_zone_of(db, user_id)),
+        headers=_headers("rule-sets.json", ctx.time_zone_in(db, user_id)),
     )
 
 
@@ -80,7 +79,7 @@ def export_audit(
     included. 400 ``invalid_range``."""
     user_id = caller.user.id
     logins = {account.id: account.login for account in ctx.accounts(user_id).settings.account}
-    zone = time_zone_of(db, user_id)
+    zone = ctx.time_zone_in(db, user_id)
     start, end = day_bounds(since, until, zone)
     # Not idle in a transaction while the browser takes what follows.
     db.commit()

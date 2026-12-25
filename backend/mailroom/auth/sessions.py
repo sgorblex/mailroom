@@ -20,6 +20,8 @@ if TYPE_CHECKING:
 
     from sqlalchemy.orm import Session
 
+    from mailroom_core.config import TimeZoneName
+
 SESSION_COOKIE_NAME = "mailroom_session"
 SESSION_TTL_DAYS_ENV = "MAILROOM_SESSION_TTL_DAYS"
 _DEFAULT_TTL_DAYS = 14
@@ -124,6 +126,17 @@ def user_sessions(db: Session, user_id: int) -> Sequence[UserSession]:
 def is_session_of(session: UserSession, raw_token: str) -> bool:
     """Whether ``raw_token`` is ``session``'s."""
     return hmac.compare_digest(session.token_hash, _token_hash(raw_token))
+
+
+def set_session_time_zone(db: Session, session: UserSession, zone: TimeZoneName) -> None:
+    """Keep ``zone`` as the one ``session``'s device is in, and that device as the one in use. A
+    session ended meanwhile changes nothing."""
+    db.execute(
+        update(UserSession)
+        .where(UserSession.id == session.id)
+        .values(time_zone=zone, time_zone_at=datetime.now(UTC))
+    )
+    db.commit()
 
 
 def end_user_session(db: Session, user_id: int, session_id: int) -> bool:

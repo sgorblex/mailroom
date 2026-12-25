@@ -8,7 +8,13 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
-from mailroom.api.deps import CurrentUser, DbSession, SessionCookie, require_password_sign_in
+from mailroom.api.deps import (
+    CurrentSession,
+    CurrentUser,
+    DbSession,
+    SessionCookie,
+    require_password_sign_in,
+)
 from mailroom.auth.appearance import Appearance, AppearanceChange, appearance_of
 from mailroom.auth.password import MAX_PASSWORD_LENGTH, password_matches
 from mailroom.auth.sessions import (
@@ -18,6 +24,7 @@ from mailroom.auth.sessions import (
     session_cookie_attributes,
     session_ttl,
     session_user,
+    set_session_time_zone,
 )
 from mailroom.auth.sign_in_client import sign_in_client
 from mailroom.auth.throttle import LoginThrottle, client_key
@@ -61,7 +68,7 @@ class UserOut(BaseModel):
     username: str
     is_admin: bool
     time_zone: str | None
-    """An IANA name; null until the user sets one, and dates are then in UTC."""
+    """The home zone, an IANA name: of what runs without the user. Null until set, then UTC."""
     mark_read_subfolders: bool
     """What "mark all as read" on a folder with subfolders does first: true, them too."""
     index_max_age_days: int | None
@@ -109,6 +116,15 @@ class UserOut(BaseModel):
 
 class TimeZoneChange(BaseModel):
     time_zone: TimeZone | None
+
+
+class DeviceTimeZoneChange(BaseModel):
+    time_zone: TimeZone
+
+
+class DeviceTimeZoneOut(BaseModel):
+    changed: bool
+    """The session had another zone or none: what was read before is not in this one."""
 
 
 class MarkReadSubfoldersChange(BaseModel):
@@ -205,11 +221,23 @@ def me(request: Request, db: DbSession, session_cookie: SessionCookie = None) ->
 
 @auth_router.put("/me/time-zone")
 def change_time_zone(body: TimeZoneChange, db: DbSession, user: CurrentUser) -> UserOut:
-    """The zone the user's dates are written in; any letter case, kept canonical (``europe/rome``
+    """The user's home zone; any letter case, kept canonical (``europe/rome``
     is ``Europe/Rome``). An unknown zone is a 422; null unsets it."""
     set_time_zone(db, user, body.time_zone)
     logger.info("time_zone_changed", extra={"event": "time_zone_changed", "user_id": user.id})
     return UserOut.of(user)
+
+
+@auth_router.put("/me/device-time-zone")
+def change_device_time_zone(
+    body: DeviceTimeZoneChange, db: DbSession, session: CurrentSession
+) -> DeviceTimeZoneOut:
+    """The zone this browser is in, for its session: the days of its searches and the dates
+    written for it are that zone's, and agents fall back to that of the device that said its own
+    last. A 422 as ``change_time_zone``'s."""
+    changed = session.time_zone != body.time_zone
+    set_session_time_zone(db, session, body.time_zone)
+    return DeviceTimeZoneOut(changed=changed)
 
 
 @auth_router.put("/me/mark-read-subfolders")

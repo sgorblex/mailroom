@@ -4,13 +4,19 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 import pytest
-from sqlalchemy import delete, update
+from sqlalchemy import delete, func, select, update
 
 from mailroom.api.deps import CurrentUser  # noqa: TC001  (FastAPI reads it at runtime)
-from mailroom.auth.sessions import SESSION_COOKIE_NAME
-from mailroom.auth.users import time_zone_of
+from mailroom.auth.sessions import (
+    SESSION_COOKIE_NAME,
+    create_session,
+    seen_session,
+    set_session_time_zone,
+)
+from mailroom.auth.users import set_time_zone, time_zone_of
 from mailroom.config.features import Features
 from mailroom.models import User, UserSession
+from mailroom_core.config import time_zone_name
 from tests.conftest import PASSWORD, USERNAME
 
 if TYPE_CHECKING:
@@ -67,6 +73,7 @@ SIGNED_IN = {
     "features": EVERY_FEATURE,
 }
 SIGNED_OUT = {"user": None, "features": EVERY_FEATURE}
+DEVICE_ZONE = "/api/v1/auth/me/device-time-zone"
 CREDENTIALS = {"username": USERNAME, "password": PASSWORD}
 
 
@@ -235,6 +242,48 @@ def test_an_unknown_time_zone_is_refused(user_client: TestClient, zone: object) 
     response = user_client.put("/api/v1/auth/me/time-zone", json={"time_zone": zone})
     assert response.status_code == 422
     assert user_client.get("/api/v1/auth/me").json()["user"]["time_zone"] is None
+
+
+def test_a_browser_says_which_zone_it_is_in_for_its_own_session(
+    api_client: TestClient, db_session: Session, user: User
+) -> None:
+    set_time_zone(db_session, user, time_zone_name("Europe/Rome"))
+    phone, laptop = create_session(db_session, user), create_session(db_session, user)
+    api_client.cookies.set(SESSION_COOKIE_NAME, phone)
+
+    def say(zone: str) -> object:
+        response = api_client.put(DEVICE_ZONE, json={"time_zone": zone})
+        assert response.status_code == 200
+        return response.json()
+
+    assert say("asia/bangkok") == {"changed": True}
+    assert say("Asia/Bangkok") == {"changed": False}
+    db_session.expire_all()
+    kept = [seen_session(db_session, token) for token in (phone, laptop)]
+    assert [found and found[1].time_zone for found in kept] == ["Asia/Bangkok", None]
+    assert time_zone_of(db_session, user.id) == "Europe/Rome"
+
+
+def test_a_zone_told_for_a_session_ended_meanwhile_changes_nothing(
+    db_session: Session, user: User
+) -> None:
+    found = seen_session(db_session, create_session(db_session, user))
+    assert found is not None
+    _, session = found
+    db_session.execute(
+        delete(UserSession).execution_options(synchronize_session=False)  # another request's
+    )
+    set_session_time_zone(db_session, session, time_zone_name("Asia/Bangkok"))
+    assert db_session.scalar(select(func.count()).select_from(UserSession)) == 0
+
+
+@pytest.mark.parametrize("zone", ["Mars/Olympus_Mons", None])
+def test_a_device_zone_is_a_known_one(user_client: TestClient, zone: object) -> None:
+    assert user_client.put(DEVICE_ZONE, json={"time_zone": zone}).status_code == 422
+
+
+def test_saying_a_device_zone_needs_a_session(api_client: TestClient) -> None:
+    assert api_client.put(DEVICE_ZONE, json={"time_zone": "UTC"}).status_code == 401
 
 
 def test_setting_a_time_zone_needs_a_session(api_client: TestClient) -> None:

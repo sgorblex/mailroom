@@ -110,7 +110,7 @@ in the browser, tried with a dry run, and run by the worker. Product scope:
   text (no tags, styles or images; links as `[text](url)`, marked like the
   message view's text when the text names another host; the first 2 million characters).
   Attached messages and named files are not the body. `older_than_days` counts calendar days
-  back from today in the user's time zone (UTC until they set one), in a run and a dry run alike.
+  back from today in the user's home time zone (UTC until they set one), in a run and a dry run alike.
   `older_than_age` is to the minute: `amount` `minutes` or `hours` before the run, against the
   message's Date (none, no match); IMAP searches whole days, so the server's search only narrows
   the candidates and the age is checked on the fetched headers. The schedule sets how soon after

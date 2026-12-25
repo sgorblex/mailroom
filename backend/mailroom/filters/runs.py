@@ -19,6 +19,7 @@ from sqlalchemy import delete, func, literal, select, text
 from sqlalchemy.dialects.postgresql import insert
 
 from mailroom.accounts.store import AccountNotFound, load_accounts
+from mailroom.auth.users import time_zone_of
 from mailroom.filters.spec import InvalidSpecError, loaded_filter
 from mailroom.filters.transfers import ledger_skip
 from mailroom.mail.connections import (
@@ -236,7 +237,8 @@ def _dry_run_result(
     if refused is not None:
         raise RunRefused(*refused)
     pool = ctx.mail_pool
-    zone = ctx.time_zone(user_id)
+    with ctx.session_maker() as db:
+        zone = time_zone_of(db, user_id)  # as the runs themselves take it
     try:
         with pool.lease(ctx, user_id, load_accounts(store).revision) as connections:
             folder = rule_set_folder(connections, rule_set, account_id, chosen)

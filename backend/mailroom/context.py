@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 
 from mailroom.accounts.store import load_accounts, user_store
 from mailroom.audit import WEB, Origin
-from mailroom.auth.users import time_zone_of
+from mailroom.auth.users import reader_time_zone
 from mailroom.config.features import ALL_FEATURES
 from mailroom.mail.service.read import HtmlViews, KeywordFailures
 from mailroom.reach import WHOLE, Reach
@@ -63,10 +63,17 @@ class AppContext:
     image_key: ImageKey | None = None
     """What the image proxy's tokens are sealed under; None without ``MAILROOM_SECRETS_KEY``."""
 
-    def within(self, reach: Reach, origin: Origin | None = None) -> AppContext:
+    zone: TimeZoneName | None = None
+    """The time zone the caller is in, when known: their device's."""
+
+    def within(
+        self, reach: Reach, origin: Origin | None = None, zone: TimeZoneName | None = None
+    ) -> AppContext:
         """This context for a caller that reaches only so far, coming from ``origin`` (None: the
-        same as now)."""
-        return replace(self, reach=reach, origin=self.origin if origin is None else origin)
+        same as now), in ``zone``."""
+        return replace(
+            self, reach=reach, origin=self.origin if origin is None else origin, zone=zone
+        )
 
     def store(self, user_id: int) -> AccountStore:
         """The user's accounts, as mailroom-core keeps them, whatever the ``reach``: to write
@@ -78,9 +85,17 @@ class AppContext:
         return self.reach.within(load_accounts(self.store(user_id)))
 
     def time_zone(self, user_id: int) -> TimeZoneName:
-        """The zone the user's dates are written in (``mailroom.auth.users.time_zone_of``)."""
+        """The zone the caller reads dates in, and means its days in: ``zone``, else the user's
+        own as far as it is known (``mailroom.auth.users.reader_time_zone``). What runs without
+        them keeps to their home zone (``time_zone_of``)."""
+        if self.zone is not None:
+            return self.zone
         with self.session_maker() as db:
-            return time_zone_of(db, user_id)
+            return reader_time_zone(db, user_id)
+
+    def time_zone_in(self, db: Session, user_id: int) -> TimeZoneName:
+        """``time_zone``, read with ``db``."""
+        return self.zone or reader_time_zone(db, user_id)
 
     def drop_mail_connections(self, user_id: int, account_id: int | None = None) -> None:
         """Close the user's open mail connections, of one account or of all."""

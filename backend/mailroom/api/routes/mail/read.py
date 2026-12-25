@@ -28,7 +28,7 @@ from mailroom.api.routes.mail._shared import (
 )
 from mailroom.api.routes.mail.invites import InviteInfo
 from mailroom.api.token_access import open_to_tokens
-from mailroom.auth.users import BuiltInView, time_zone_of
+from mailroom.auth.users import BuiltInView
 from mailroom.database import release_connection
 from mailroom.filters.drafts import MessageDraft, message_draft
 from mailroom.mail import (
@@ -681,7 +681,7 @@ def message(
     trusted = sender is not None and remote_senders.remembered(db, user.id, sender)
     return MessageDetail.of(
         view,
-        zone=time_zone_of(db, user.id),
+        zone=ctx.time_zone_in(db, user.id),
         remote_trusted=trusted,
         one_click_unsubscribe=offered,
         preferred_view=sender_views.preferred_view(db, user.id, view),

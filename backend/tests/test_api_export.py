@@ -398,6 +398,21 @@ def test_the_days_are_the_users_both_included(
     assert ids(since="2027-01-01") == []
 
 
+def test_the_days_are_the_devices_and_a_tokens_the_last_devices(
+    user_client: TestClient, application: FastAPI, db_session: Session, user: User
+) -> None:
+    user.time_zone = "America/New_York"
+    db_session.flush()
+    add(db_session, user.id, at=datetime(2026, 11, 19, 14, 59, tzinfo=UTC))
+    start = add(db_session, user.id, at=datetime(2026, 11, 19, 15, 0, tzinfo=UTC))
+    told = user_client.put("/api/v1/auth/me/device-time-zone", json={"time_zone": "Asia/Tokyo"})
+    assert told.status_code == 200
+    token = script(application, made(db_session, user, ["audit_read"], WHOLE)[1])
+    for client in (user_client, token):
+        found = rows(client, since="2026-11-20", until="2026-11-20")
+        assert [row["id"] for row in found] == [str(start)]
+
+
 @pytest.mark.parametrize(
     "params",
     [

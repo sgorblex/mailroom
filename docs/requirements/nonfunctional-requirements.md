@@ -514,7 +514,7 @@ bounded to one minor because the server relies on its handlers.
 
 - **Users** (`app.user`): a username, stored lowercase (1-64 of `a-z 0-9 . _ -`, starting with a
   letter or digit), an Argon2id password hash (passwords of 12-1024 characters), an admin flag,
-  an optional time zone (`time_zone`, an IANA name; null means UTC), and what "mark all as read"
+  an optional home time zone (`time_zone`, an IANA name; null means UTC), and what "mark all as read"
   on a folder with subfolders does first (`mark_read_subfolders`, true by default: them too;
   revision `202611191200`), and how far back the mail index keeps their mail
   (`index_max_age_days`, null for no limit of their own; revision `202611201300`), and whether
@@ -619,13 +619,19 @@ bounded to one minor because the server relies on its handlers.
 - **Own password** (`POST /api/v1/auth/password`): needs the current one, checked through the
   login throttle (the same per-client counter as sign-in) so a borrowed session cannot guess it;
   keeps this session and ends the others. `revoke_access` as in a reset, unticked in the web.
-- **Own time zone** (`PUT /api/v1/auth/me/time-zone`, `{"time_zone": "Europe/Rome"}`): any
-  letter case, kept as the IANA name; an unknown zone is a 422, `null` unsets it. `auth/me`'s
-  `user` carries it (`time_zone`, null until set). The MCP read tools, reply and forward quotes,
-  the send limit's refusal and the filters' `older_than_days` use it; unset, UTC. The web sets it
-  in *Settings*, and saves the browser's zone once when it finds a signed-in user without one
-  (`web/src/auth/auth-provider.tsx`); its dates use the saved zone, or the browser's when this
-  browser does not know it.
+- **Time zones.** The **home zone** (`PUT /api/v1/auth/me/time-zone`, `{"time_zone":
+  "Europe/Rome"}`): any letter case, kept as the IANA name; an unknown zone is a 422, `null` unsets
+  it (UTC). `auth/me`'s `user` carries it (`time_zone`). It is the zone of what runs without the
+  user: vacation replies' days, the filters' `older_than_days` (a dry run's too) and the index's
+  age limit. The web saves the browser's once when it finds a signed-in user without one. Each
+  session also keeps the zone **its device** is in (`app.user_session.time_zone`, revision
+  `202612251100`; `PUT /api/v1/auth/me/device-time-zone`, same body, not null; answers
+  `{"changed": …}`, on which the web reads again what it shows): a search's days, a reply's and a forward's dates, the
+  print page, the send limit's refusal and the audit export's days are that zone's. A caller whose
+  zone is not known (an agent, an API token) gets that of the live session that told its zone last
+  (`time_zone_at`), else the home zone (`AppContext.time_zone`). The web tells it when it opens and
+  when the user comes back to it (at most every 5 minutes, or at once when the zone changed), so a
+  tab left open on another computer does not count, though its live updates keep the session seen.
 - **Own "mark all as read" default** (`PUT /api/v1/auth/me/mark-read-subfolders`,
   `{"mark_read_subfolders": false}`, a JSON boolean): whether marking a folder with subfolders
   read takes them too unless the user picks the other item
@@ -1076,7 +1082,7 @@ What it does and the routes: [`mail-client.md`](mail-client.md). How:
   `audit_list` lists the same ([`mcp.md`](mcp.md)). `GET /api/v1/me/export/audit.csv` (the same
   mount, caches and reach; a token needs `audit_read`) downloads it as CSV, newest first: the
   list's fields (so never a subject, only its hash), the account's login while there is one, `at` in
-  UTC and `detail` as JSON, of the days `since` to `until` in the user's time zone, both included
+  UTC and `detail` as JSON, of the days `since` to `until` in the caller's time zone, both included
   (400 `invalid_range`). Streamed by keyset pages of 500, each a transaction of its own, so a slow
   download holds neither memory nor a connection. Text a spreadsheet would run as a formula (an
   app names itself) has an apostrophe before it, also where one splitting on `;`, a tab or a line

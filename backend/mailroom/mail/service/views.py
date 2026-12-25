@@ -19,7 +19,6 @@ from typing import TYPE_CHECKING, Final, Literal
 
 from sqlalchemy import select, tuple_
 
-from mailroom.auth.users import time_zone_of
 from mailroom.errors import mail_refusal
 from mailroom.mail.connections import PasswordMissing
 from mailroom.mail.index import reads as index_reads
@@ -156,7 +155,7 @@ def view_messages(
                 user_id,
                 picked,
                 query,
-                zone=time_zone_of(db, user_id),
+                zone=ctx.time_zone_in(db, user_id),
                 limit=limit + 1,
                 after=after,
                 oldest=first,
@@ -212,7 +211,7 @@ def _role_page(
     age_limited: list[Source] = []
     building: frozenset[Source] = frozenset()
     with ctx.session_maker() as db:
-        zone = time_zone_of(db, user_id)
+        zone = ctx.time_zone_in(db, user_id)
         if resumed is not None:
             picked = index_reads.resumed_sources(db, user_id, resumed, accounts)
             tail = _role_tail(db, connections, user_id, accounts, role, resumed, listing)

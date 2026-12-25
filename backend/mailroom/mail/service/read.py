@@ -20,7 +20,6 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Final, Literal, cast
 
 from mailroom.accounts.service import require_subkey
-from mailroom.auth.users import time_zone_of
 from mailroom.errors import Refusal, mail_refusal
 from mailroom.mail import remote_senders
 from mailroom.mail import tags as user_tags
@@ -846,7 +845,7 @@ def _from_index(
         tail = [entry for entry in resumed.tail if entry[0] in accounts]
         before = [] if resumed.live is not None else resumed.failures(HOST_CODES)
         with ctx.session_maker() as db:
-            zone = time_zone_of(db, user_id)
+            zone = ctx.time_zone_in(db, user_id)
         return _tail_page(
             connections,
             live,
@@ -862,7 +861,7 @@ def _from_index(
     if resumed is not None and resumed.mode == index_reads.MIXED:
         with ctx.session_maker() as db:
             held = index_reads.resumed_sources(db, user_id, resumed, accounts)
-            held_zone = time_zone_of(db, user_id)
+            held_zone = ctx.time_zone_in(db, user_id)
         live_tail = [entry for entry in resumed.tail if entry[0] in accounts]
         return _mixed_page(
             ctx,
@@ -896,7 +895,7 @@ def _from_index(
             split = None
             if picked is None and mixed:
                 split = _split_indexed(db, user_id, wanted, gmail, connections.folders)
-                off_zone = time_zone_of(db, user_id)
+                off_zone = ctx.time_zone_in(db, user_id)
         if picked is not None:
             picked = _as_archives(picked, archives)
         if split is not None:
@@ -924,7 +923,7 @@ def _from_index(
         with ctx.session_maker() as db:
             if picked is None:
                 return None
-            zone = time_zone_of(db, user_id)
+            zone = ctx.time_zone_in(db, user_id)
             oldest = oldest and not index_reads.tail_of(picked, query, zone)
             rows = index_reads.read_page_rows(
                 db,
@@ -941,7 +940,7 @@ def _from_index(
     else:
         with ctx.session_maker() as db:
             picked = index_reads.resumed_sources(db, user_id, resumed, accounts)
-            zone = time_zone_of(db, user_id)
+            zone = ctx.time_zone_in(db, user_id)
             oldest = resumed.oldest
             rows = index_reads.read_page_rows(
                 db,
