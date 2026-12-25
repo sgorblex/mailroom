@@ -4,7 +4,9 @@ of their Sent folders' rows, on Gmail of All Mail's rows labelled ``\\Sent``) fi
 people who wrote to them directly (the From of a row that names one of their identities in To or
 Cc). List mail (a List-Id), no-reply addresses and the user's own identities are never
 suggested. Each group is ranked by how many rows name the address, then by the latest; an address
-in both is the first group's. Every row is mail-derived and untrusted: nothing here logs one."""
+in both is the first group's. ``written_to`` gives the first group's domains, which a sender's is
+checked against (*Sender checks*). Every row is mail-derived and untrusted: nothing here logs
+one."""
 
 from __future__ import annotations
 
@@ -90,6 +92,30 @@ LIMIT :limit
     bindparam("limit", type_=Integer),
     bindparam("max_name", type_=Integer),
 )
+
+
+_WRITTEN_TO: Final = text(f"""
+SELECT domain FROM (
+    SELECT lower(split_part(btrim(p->>'address'), '@', 2)) AS domain, m.received
+    FROM app.mail_index_message m CROSS JOIN LATERAL {_PEOPLE} AS p
+    WHERE m.user_id = :user_id
+      AND (
+          m.labels @> ARRAY[:sent_label]
+          OR m.folder_id IN (
+              SELECT id FROM app.mail_index_folder WHERE user_id = :user_id AND role = 'sent'
+          )
+      )
+) AS written
+WHERE domain <> ''
+GROUP BY domain
+ORDER BY min(received), domain
+""")
+
+
+def written_to(db: Session, user_id: int) -> list[str]:
+    """The domains the user wrote to, as the index's sent mail has them (its Sent folders by the
+    role their last sync saw), the first written to first."""
+    return list(db.scalars(_WRITTEN_TO, {"user_id": user_id, "sent_label": _SENT_LABEL}))
 
 
 def _like(value: str) -> str:

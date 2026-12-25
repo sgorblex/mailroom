@@ -434,6 +434,15 @@ class AuthenticationVerdict(BaseModel):
     from_domain: str | None
 
 
+class LookalikeInfo(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    domain: str
+    """The From domain, in IDNA form."""
+    imitates: str | None
+    """The domain it looks like; None when it only mixes letters of different alphabets."""
+
+
 class MessageDetail(BaseModel):
     ref: str
     account_id: int
@@ -460,6 +469,8 @@ class MessageDetail(BaseModel):
     headers: HeaderInfo
     sender_mismatch: bool
     """The From display name names another address or domain than ``from.address``."""
+    lookalike: LookalikeInfo | None
+    """The From domain looks like another one."""
     sent_to: str | None
     """The account's identity the message arrived at."""
     authentication: AuthenticationVerdict
@@ -525,6 +536,9 @@ class MessageDetail(BaseModel):
             receipt=None if receipt is None else ReceiptAsked.of(receipt),
             headers=HeaderInfo.model_validate(view.headers),
             sender_mismatch=view.sender_mismatch,
+            lookalike=None
+            if view.lookalike is None
+            else LookalikeInfo.model_validate(view.lookalike),
             sent_to=view.sent_to,
             authentication=AuthenticationVerdict.model_validate(view.authentication),
             remote_trusted=remote_trusted,

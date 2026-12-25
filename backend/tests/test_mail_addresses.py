@@ -70,6 +70,30 @@ def suggest(db: Session, user: User, prefix: str, **folders: Any) -> list[tuple[
     return [(one.address, one.name, one.sent) for one in found]
 
 
+def test_the_domains_written_to_come_in_the_order_they_were_first(
+    db_session: Session, user: User
+) -> None:
+    sent_box = ready(db_session, user, 1, "Sent", role="sent")
+    all_mail = ready(db_session, user, 2, "[Gmail]/All Mail")
+    inbox = ready(db_session, user, 1, "INBOX")
+    other = create_user(db_session, "someone-else", PASSWORD)
+    theirs = ready(db_session, other, 3, "Sent", role="sent")
+    first, second = person("ana@First.example"), person("bo@second.example")
+    db_session.add_all(
+        [
+            sent(sent_box, user, 1, second, cc=[person("cy@third.example")], received=DAY),
+            sent(sent_box, user, 2, second, received=DAY - timedelta(days=1)),
+            sent(all_mail, user, 1, first, labels=["\\Sent"], received=DAY - timedelta(days=9)),
+            sent(all_mail, user, 2, person("no@label.example")),
+            received(inbox, user, 1, person("mal@sender.example")),
+            sent(theirs, other, 1, person("dee@theirs.example")),
+        ]
+    )
+    db_session.flush()
+    found = addresses.written_to(db_session, user.id)
+    assert found == ["first.example", "second.example", "third.example"]
+
+
 def test_sent_to_first_then_direct_senders(db_session: Session, user: User) -> None:
     inbox = ready(db_session, user, 1, "INBOX")
     sent_box = ready(db_session, user, 1, "Sent")

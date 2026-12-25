@@ -259,8 +259,10 @@ X-Original-To. Deliberate choices:
   with too) is the identity in To, Cc, then the delivery addresses. `sender_mismatch`
   (`render.sender_mismatch`, pure) compares each From display name's address-like and domain-like
   tokens with its real address after NFKC and case folding, a dotted word being a domain only when
-  it ends in a top-level domain of the root zone (`render.tlds.TLDS`, kept by hand); cross-script
-  lookalikes are not folded. `read_text` writes the three after the envelope (`checks_text`), in
+  it ends in a top-level domain of the root zone (`render.tlds.TLDS`, kept by hand). `lookalike`
+  (`render.lookalike`, pure) sets each From domain against `known_sites.txt`, kept by hand, and the
+  caller's `known_domains`, by a skeleton with look-alike characters folded; its rules and limits
+  are in the module. `read_text` writes the four after the envelope (`checks_text`), in
   Mailroom's own words: fixed result words, those host names and the identity, nothing else of the
   message.
 - **Inline parts are not attachments:** a part of a multipart/related with a Content-ID and no

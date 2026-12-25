@@ -1,0 +1,41 @@
+# Sites that lookalike sender domains often imitate, one registrable domain each
+# (render/lookalike.py). Kept by hand; only sites whose real domain is certain.
+
+# Mail and accounts
+gmail.com google.com googlemail.com outlook.com hotmail.com live.com microsoft.com office.com
+office365.com microsoftonline.com icloud.com apple.com yahoo.com aol.com proton.me protonmail.com
+libero.it virgilio.it tiscali.it aruba.it gmx.de gmx.net web.de fastmail.com zoho.com
+
+# Social and messages
+facebook.com facebookmail.com instagram.com whatsapp.com messenger.com meta.com twitter.com x.com
+linkedin.com tiktok.com snapchat.com telegram.org discord.com reddit.com pinterest.com youtube.com
+signal.org skype.com
+
+# Shops and deliveries
+amazon.com amazon.it amazon.de amazon.fr amazon.es amazon.co.uk ebay.com ebay.it aliexpress.com
+alibaba.com etsy.com shopify.com walmart.com ikea.com zalando.com zalando.it subito.it vinted.com
+vinted.it temu.com shein.com dhl.com dhl.de fedex.com ups.com usps.com gls-italy.com gls-group.com
+brt.it poste.it posteitaliane.it royalmail.com laposte.fr chronopost.fr deutschepost.de
+
+# Money
+paypal.com stripe.com wise.com revolut.com n26.com klarna.com satispay.com nexi.it visa.com
+mastercard.com americanexpress.com westernunion.com moneygram.com coinbase.com binance.com
+kraken.com metamask.io ledger.com blockchain.com intesasanpaolo.com unicredit.it unicreditgroup.eu
+bancobpm.it bper.it mps.it fineco.it finecobank.com ing.it ing.com bnl.it mediobanca.com
+bancamediolanum.it mediolanum.it credit-agricole.it credit-agricole.fr bnpparibas.com
+santander.com bbva.com hsbc.com barclays.co.uk lloydsbank.co.uk natwest.com chase.com
+bankofamerica.com wellsfargo.com citibank.com capitalone.com deutsche-bank.de commerzbank.de
+
+# Work and developers
+adobe.com dropbox.com docusign.com docusign.net slack.com zoom.us notion.so atlassian.com
+github.com gitlab.com cloudflare.com godaddy.com namecheap.com ovh.com digitalocean.com
+salesforce.com oracle.com wetransfer.com anthropic.com openai.com steampowered.com
+steamcommunity.com epicgames.com roblox.com
+
+# Travel and media
+booking.com airbnb.com airbnb.it expedia.com tripadvisor.com ryanair.com easyjet.com uber.com
+trenitalia.com trenitalia.it italotreno.it netflix.com spotify.com disneyplus.com
+
+# Public bodies and utilities
+inps.it agenziaentrate.gov.it europa.eu enel.it eni.com vodafone.it vodafone.com tim.it
+windtre.it iliad.it fastweb.it

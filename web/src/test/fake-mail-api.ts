@@ -305,6 +305,7 @@ export function messageView(item: MessageItem, fields: Partial<MessageView> = {}
       truncated: false,
     },
     sender_mismatch: false,
+    lookalike: null,
     sent_to: null,
     authentication: {
       verified: false,

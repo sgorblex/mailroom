@@ -34,7 +34,8 @@ quote as a marker line naming `include_quoted`, everything mail-derived inside t
 after the headers, and writes the REST read's checks after
 the envelope, as Mailroom's own lines holding no text of the message: `Sent to:` the identity it
 arrived at; a `Sender warning:` that the From display name names another address or domain than
-the From address shown, quoting neither; and `Authentication:` the account's server's `spf`,
+the From address shown, quoting neither; another that its domain looks like another one, or mixes
+alphabets, giving both domains in IDNA form; and `Authentication:` the account's server's `spf`,
 `dkim` and `dmarc` results as RFC 8601's words (`other` for any else), SPF and DKIM with the
 domain each is for when it is a valid host name (`spf fail (evil.example), dkim pass
 (evil.example), dmarc none`), or `not verified`. An attachment comes back as text,

@@ -114,17 +114,18 @@ notifications](#desktop-notifications).
   in Sent or Drafts. The sender mismatch and a failed authentication stay shown closed, and so does
   the mailing list row. The Text and HTML switch sits with *Original colours* on one row above the
   body.
-- **Sender checks** in the message view's headers, from the read's `sender_mismatch`, `sent_to` and
-  `authentication` (below): a warning under From when the display name names another address or
-  site, quoting the real address, never the name; the authentication verdict, *Verified* with the
-  DMARC domain only on `dmarc_pass`, a warning when SPF, DKIM or DMARC is `fail`, else *Not
-  confirmed*, each with the three results, SPF and DKIM naming the domain each was for (*DKIM pass
-  (evil.example)*; a DMARC `pass` that is not `dmarc_pass` reads *pass, but not for this From*), or
-  *Not verified* (pointing to the account's authentication server) when nothing is believed, the
-  verdict left out for a message in the account's Sent or Drafts folder (the user's own); *Sent
-  to* the identity it arrived at. More than three To and Cc addresses
-  together are summed up as *You and N others* (or *N recipients* when the identity is not among
-  them), shown in full on request.
+- **Sender checks** in the message view's headers, from the read's `sender_mismatch`, `lookalike`,
+  `sent_to` and `authentication` (below): a warning under From when the display name names another
+  address or site, quoting the real address, never the name; another when its domain looks like
+  another one (`lookalike`), naming both, which stays shown closed too and does nothing else to the
+  message; the authentication verdict, *Verified* with the DMARC domain only on `dmarc_pass`, a
+  warning when SPF, DKIM or DMARC is `fail`, else *Not confirmed*, each with the three results, SPF
+  and DKIM naming the domain each was for (*DKIM pass (evil.example)*; a DMARC `pass` that is not
+  `dmarc_pass` reads *pass, but not for this From*), or *Not verified* (pointing to the account's
+  authentication server) when nothing is believed, the verdict left out for a message in the
+  account's Sent or Drafts folder (the user's own); *Sent to* the identity it arrived at. More than
+  three To and Cc addresses together are summed up as *You and N others* (or *N recipients* when the
+  identity is not among them), shown in full on request.
 - **Remote content** (remote images, `http` or `https`) is blocked and revealed per message
   ([Glossary](../GLOSSARY.md)). Only a **sender** is ever remembered, and only from a message
   whose DMARC passed for its one From at the account's own authentication server
@@ -2262,6 +2263,7 @@ a failure too, with the app's code `password_missing`.
     "truncated": false
   },
   "sender_mismatch": false,
+  "lookalike": null,                                                      // { "domain": "paypa1.com", "imitates": "paypal.com" }
   "sent_to": "charles@example.org",                                       // null when none matches
   "authentication": {
     "verified": true, "spf": "pass", "spf_domain": "example.org", "dkim": "pass",
@@ -2330,9 +2332,20 @@ a failure too, with the app's code `password_missing`.
   address's domain nor a parent or child of it: `service@paypal.com <x@evil.example>`. A dotted
   word is a domain only when its last label is a top-level domain of the root zone, so `Node.js
   Weekly` or `Mr.Robot` names none. With no public-suffix list, `Amazon.co.uk` from `amazon.com`
-  warns: another registrable domain. A warning shows `from.address`, never the name. Lookalikes
-  across scripts are not folded: a name naming one still warns, but a lookalike real address under
-  a plain name does not.
+  warns: another registrable domain. A warning shows `from.address`, never the name.
+- `lookalike` is set when a From address's domain is made to look like another: it reads the same
+  once accents are dropped and look-alike characters are read as the letters they resemble (another
+  alphabet's; `0` and `o`; `1`, `i` and `l`; `rn` and `m`; `vv` and `w`; `cl` and `d`), or holds the
+  other one whole before its end (`paypal.com.evil.example`, `paypal.com-login.example`).
+  `imitates` is a well-known site (mailroom-core's own list; a name of six letters or more, or one
+  in another alphabet's letters, under any top-level domain; a name of under four letters, near to
+  many others, only by letters outside ASCII), a domain of the user's identities, or
+  one they wrote to, by the index's sent mail: only those written to before the sender's own
+  domain, so that answering a lookalike does not clear it (as far back as the index keeps sent
+  mail: past its age limit, which of two came first is not known). It is `null` when a word of the domain
+  only mixes Latin letters with Cyrillic, Greek, Armenian or Cherokee ones. `domain` is the
+  sender's, in IDNA form. Not caught: a letter missing (`gogle.com`) or words added
+  (`paypal-help.com`), which real sites do too.
 - `sent_to` is the account's identity the message arrived at: the first of To, Cc, then the
   delivery addresses (X-Original-To, Delivered-To, topmost first) that is one; `null` when none is
   (a Bcc, a list).

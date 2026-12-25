@@ -759,6 +759,27 @@ describe('MailScreen', () => {
     expect(await screen.findByText(/^\(xn--[a-z0-9-]+\.example\)$/)).toBeInTheDocument()
   })
 
+  it('warns of a sender whose domain looks like another', async () => {
+    const fake = state()
+    const from = { name: 'PayPal', address: 'service@paypa1.example' }
+    fake.views[plain.ref] = messageView(plain, {
+      from,
+      lookalike: { domain: 'paypa1.example', imitates: 'paypal.com' },
+    })
+    fake.views[html.ref] = messageView(html, { from, lookalike: { domain: 'xn--bnk-7cd.example', imitates: null } })
+    stubMailApi(fake)
+    renderMailApp(`/mail?message=${plain.ref}`)
+    expect(
+      await screen.findByText("The sender's domain looks like paypal.com, but it is paypa1.example. It may be a scam."),
+    ).toBeInTheDocument()
+    cleanup()
+
+    renderMailApp(`/mail?message=${html.ref}`)
+    expect(
+      await screen.findByText(/^The sender's domain, xn--bnk-7cd\.example, mixes letters of different alphabets/),
+    ).toBeInTheDocument()
+  })
+
   it("leaves out the authentication and the sender's time of the user's own mail, in the Sent folder", async () => {
     const sent = messageItem(WORK, 'Sent Messages', 3, { subject: 'My report' })
     const fake = state()

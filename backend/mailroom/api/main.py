@@ -57,7 +57,13 @@ from mailroom.mail.events import EventHub, listen_connection
 from mailroom.mail.image_proxy import PROXY_PATH, image_key_from_env
 from mailroom.mail.pool import MailPool
 from mailroom.mail.sends import SendRunner
-from mailroom.mail.service import HtmlViews, KeywordFailures, Quotas, refresh_limit
+from mailroom.mail.service import (
+    HtmlViews,
+    KeywordFailures,
+    Quotas,
+    WrittenDomains,
+    refresh_limit,
+)
 from mailroom.mcp.app import METADATA_PATH, McpEndpoint
 from mailroom.mcp.groups import TOOL_GROUPS_ENV, offered_groups
 from mailroom.mcp.settings import mcp_settings_from_env
@@ -324,6 +330,7 @@ def create_application(
     application.state.autoconfig = Autoconfig()
     application.state.quotas = Quotas()
     application.state.keyword_failures = KeywordFailures()
+    application.state.written_domains = WrittenDomains()
     application.state.html_views = HtmlViews()
     application.state.image_key = None  # the lifespan's, from MAILROOM_SECRETS_KEY
     application.add_middleware(CrossSiteRequestMiddleware)

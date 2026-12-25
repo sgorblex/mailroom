@@ -19,6 +19,8 @@ from functools import partial
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Final, Literal, cast
 
+from sqlalchemy.exc import SQLAlchemyError
+
 from mailroom.accounts.service import require_subkey
 from mailroom.errors import Refusal, mail_refusal
 from mailroom.mail import remote_senders
@@ -26,6 +28,7 @@ from mailroom.mail import tags as user_tags
 from mailroom.mail.connections import PASSWORD_MISSING, PASSWORD_MISSING_TEXT, PasswordMissing
 from mailroom.mail.image_proxy import proxied_images
 from mailroom.mail.index import reads as index_reads
+from mailroom.mail.index.addresses import written_to
 from mailroom.mail.index.reads import Conversation
 from mailroom.mail.search_syntax import EVERY, condition_json, named_accounts
 from mailroom.mail.service._shared import (
@@ -1331,6 +1334,26 @@ def checked_sender(ctx: AppContext, user_id: int, ref: str, *, via: Via = "web")
     return kept or None
 
 
+def _known_domains(ctx: AppContext, user_id: int, accounts: _Accounts) -> list[str]:
+    """The user's own domains, then those they wrote to: what a sender's domain may be made to
+    look like. Their own alone when the index cannot be read."""
+    own = {
+        identity.address.rpartition("@")[2].strip().lower()
+        for account in accounts.ids()
+        for identity in accounts.config(account).identities
+    }
+    written = ctx.written_domains.get(user_id)
+    if written is None:
+        try:
+            with ctx.session_maker() as db:
+                written = written_to(db, user_id)
+        except SQLAlchemyError as exc:
+            _index_read_failed(user_id, exc)
+            return sorted(own)
+        ctx.written_domains.put(user_id, written)
+    return [*sorted(own), *written]
+
+
 def read_message(
     ctx: AppContext,
     user_id: int,
@@ -1344,7 +1367,8 @@ def read_message(
     via: Via = "web",
 ) -> MessageView:
     """One message, its text body windowed by the user's ``body_chars`` from ``offset``, checked
-    against its account's identities and authentication server; ``raw_headers``,
+    against its account's identities and authentication server, and its sender's domain against
+    those the user knows (``_known_domains``); ``raw_headers``,
     ``remote_check`` and ``marker`` (by default none where quotes were left out) as for
     mailroom-core's ``read_message``. The remote check's pass is ``message_html``'s without
     ``remote``, kept in ``ctx.html_views`` for the HTML view that follows the read, unless a
@@ -1354,6 +1378,7 @@ def read_message(
     body_chars = accounts.limits.body_chars
     account = accounts.config(message.account)
     key = HtmlKey.of(user_id, accounts.revision, message, remote=False)
+    known = _known_domains(ctx, user_id, accounts)
     keep = remote_check and ctx.html_views.get(key) is None
     view = _call(
         ctx,
@@ -1373,6 +1398,7 @@ def read_message(
             inline_bytes=INLINE_IMAGE_BYTES if keep else None,
             marker=marker,
             account=account,
+            known_domains=known,
         ),
     )
     if view.html_view is not None:
@@ -1546,6 +1572,7 @@ def gmail(ctx: AppContext, user_id: int, account_id: int, *, via: Via = "web") -
     )
 
 
+WRITTEN_DOMAINS_SECONDS: Final = 300.0
 KEYWORD_FAILURE_SECONDS: Final = 300.0
 """How long ``account_keywords`` leaves alone an account whose server refused the login or could
 not be reached (``KeywordFailures``)."""
@@ -1574,6 +1601,28 @@ class KeywordFailures:
         with self._lock:
             self._until = {key: until for key, until in self._until.items() if until > now}
             self._until[account_id, revision] = now + KEYWORD_FAILURE_SECONDS
+
+
+class WrittenDomains:
+    """The domains each user wrote to (``written_to``) as last read, each for
+    ``WRITTEN_DOMAINS_SECONDS``: every message read sets its sender against them, and the index's
+    whole sent mail is read for them."""
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._kept: dict[int, tuple[float, list[str]]] = {}
+
+    def get(self, user_id: int) -> list[str] | None:
+        with self._lock:
+            kept = self._kept.get(user_id)
+            return None if kept is None or kept[0] <= self._clock() else kept[1]
+
+    def put(self, user_id: int, domains: list[str]) -> None:
+        now = self._clock()
+        with self._lock:
+            self._kept = {user: kept for user, kept in self._kept.items() if kept[0] > now}
+            self._kept[user_id] = (now + WRITTEN_DOMAINS_SECONDS, domains)
 
 
 def account_keywords(ctx: AppContext, user_id: int) -> dict[int, bool | None]:
