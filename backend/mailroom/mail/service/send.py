@@ -722,12 +722,14 @@ def send_message(
     attachments: Sequence[KeptPart] = (),
     uploads: Sequence[OutgoingAttachment] = (),
     signature: Choice = True,
+    ask_receipt: bool = False,
     origin: Origin,
     send_at: datetime | None = None,
 ) -> Dispatched:
     """A new message from an agent, as far as the account's send mode lets it. ``attachments``
     are parts of existing messages, ``uploads`` new files; with ``html``, ``text`` is derived from
-    it. The identity's signature goes below the text, as ``signature`` chooses it."""
+    it. The identity's signature goes below the text, as ``signature`` chooses it.
+    ``ask_receipt`` asks whoever gets it for a read receipt."""
     accounts = _accounts(ctx, user_id)
     account, used = _written(ctx, user_id, accounts, account_id, [kept.ref for kept in attachments])
     with _as_refusals():
@@ -752,6 +754,7 @@ def send_message(
             text=signatures.signed_text(text, signed),
             html=signatures.signed_html(html, signed),
             attachments=files,
+            asks_receipt=ask_receipt,
         )
 
     return _dispatch(
@@ -774,6 +777,7 @@ def send_reply(
     uploads: Sequence[OutgoingAttachment] = (),
     quote: bool = True,
     signature: Choice = True,
+    ask_receipt: bool = False,
     origin: Origin,
     send_at: datetime | None = None,
 ) -> Dispatched:
@@ -819,6 +823,7 @@ def send_reply(
             in_reply_to=thread.in_reply_to,
             references=thread.references,
             attachments=files,
+            asks_receipt=ask_receipt,
         )
 
         def mark(settling: MailConnections, _filed: bool) -> tuple[gate.SendNote, ...]:
@@ -918,6 +923,7 @@ def send_forward(
     attachments: Sequence[KeptPart] = (),
     uploads: Sequence[OutgoingAttachment] = (),
     signature: Choice = True,
+    ask_receipt: bool = False,
     origin: Origin,
     send_at: datetime | None = None,
 ) -> Dispatched:
@@ -967,6 +973,7 @@ def send_forward(
             ),
             forwards=ref,
             attachments=_files(connections, sources, uploads, core.attachment_cap(limits)),
+            asks_receipt=ask_receipt,
         )
 
         def mark(settling: MailConnections, _filed: bool) -> tuple[gate.SendNote, ...]:

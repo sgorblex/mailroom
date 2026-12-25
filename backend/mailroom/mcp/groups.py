@@ -28,6 +28,7 @@ GroupName = Literal[
     "mail_folders",
     "mail_draft",
     "mail_send",
+    "mail_receipts",
     "mail_signatures",
     "audit_read",
 ]
@@ -82,6 +83,13 @@ GROUPS: Final[tuple[ToolGroup, ...]] = (
     ToolGroup("mail_folders", "stable", "create, rename and delete folders", asks_first=True),
     ToolGroup("mail_draft", "stable", "write drafts", requires=_READ),
     ToolGroup("mail_send", "stable", "send mail", asks_first=True, requires=_READ),
+    ToolGroup(
+        "mail_receipts",
+        "stable",
+        "send the read receipts that messages ask for",
+        asks_first=True,
+        requires=_READ,
+    ),
     ToolGroup("mail_signatures", "stable", "create and edit signatures", asks_first=True),
     ToolGroup("audit_read", "stable", "the audit trail of what was done to mail"),
 )

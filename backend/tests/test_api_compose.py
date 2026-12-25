@@ -2629,7 +2629,7 @@ def test_a_draft_asks_for_a_receipt_until_told_not_to(composer: Composer) -> Non
     assert asked == []
 
 
-def test_an_agent_neither_asks_for_a_receipt_nor_stops_the_users(
+def test_an_agents_edit_changes_what_a_draft_asks_only_when_told_to(
     composer: Composer, db_session: Session, user: User, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(composer.application.state, "tool_groups", GROUPS)
@@ -2652,9 +2652,58 @@ def test_an_agent_neither_asks_for_a_receipt_nor_stops_the_users(
         composer.client = web
         ref = composer.save(compose_id=compose_id, asks_receipt=asked)["ref"]
         composer.client = script
-        ref = composer.save(compose_id=compose_id, ref=ref, asks_receipt=not asked)["ref"]
+        ref = composer.save(compose_id=compose_id, ref=ref)["ref"]
         assert composer.read(ref)["asks_receipt"] is asked
+        ref = composer.save(compose_id=compose_id, ref=ref, asks_receipt=not asked)["ref"]
+        assert composer.read(ref)["asks_receipt"] is not asked
         compose_id = str(uuid.uuid4())
+
+
+def test_a_token_sends_a_receipt_only_as_far_as_its_ceiling_lets_it(
+    composer: Composer,
+    db_session: Session,
+    user: User,
+    smtp_server: SmtpTestServer,
+    audited: Callable[[int], list[AuditRecord]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(composer.application.state, "tool_groups", GROUPS)
+    sender = stranger()
+    ref = composer.seed(asking(sender))
+    web = composer.client
+
+    def script(reach: Reach) -> TestClient:
+        _row, raw = create_token(
+            db_session,
+            user.id,
+            name="Script",
+            tool_groups=["mail_read", "mail_receipts"],
+            reach=reach,
+            expires_in=None,
+        )
+        return TestClient(
+            composer.application,
+            base_url="https://testserver",
+            headers={"Authorization": f"Bearer {raw}"},
+        )
+
+    refused = script(Reach(None, "drafts")).post(f"{MAIL}/messages/{ref}/receipt")
+    assert detail(refused)[0] == 400
+    assert smtp_server.delivered_to(sender) == []
+    composer.client = script(WHOLE)
+    sent = composer.client.post(f"{MAIL}/messages/{ref}/receipt")
+    assert sent.status_code == 202, sent.text
+    composer.settled()
+    assert composer.follow(sent.json()["send_id"])["state"] == "sent"
+    composer.client = web
+    assert receipt_answer(composer, ref) == ("sent", True)
+    assert len(smtp_server.delivered_to(sender)) == 1
+    records = [r for r in audited(user.id) if r.action == "send"]
+    assert {(r.actor, r.detail["delivery"]) for r in records} == {
+        ("agent", "refused"),
+        ("agent", "sent"),
+    }
+    assert all(r.token_id is not None for r in records)
 
 
 def test_a_message_sent_asks_for_the_receipt_its_draft_did(

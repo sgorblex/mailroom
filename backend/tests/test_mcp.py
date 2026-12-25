@@ -34,6 +34,7 @@ from mailroom.errors import Refusal, mail_refusal
 from mailroom.filters import service as filters_service
 from mailroom.mail import service as mail_service
 from mailroom.mail import signatures
+from mailroom.mail.service import receipts as receipts_service
 from mailroom.mcp.app import instructions, tools_for
 from mailroom.mcp.groups import selected_groups
 from mailroom.mcp.settings import McpSettings
@@ -46,6 +47,8 @@ from mailroom_core.mail import (
     MAX_HTML_BYTES,
     MESSAGES,
     Folder,
+    MailConnections,
+    MailError,
     MessageRef,
     format_ref,
     parse_handled,
@@ -349,6 +352,8 @@ ANNOTATIONS = {
     "message_forward": (False, True, False, True),
     "invite_answer": (False, True, False, True),
     "draft_send": (False, True, False, True),
+    "receipt_send": (False, True, False, True),
+    "receipt_decline": (False, True, True, True),
     "scheduled_list": (True, False, True, True),
     "scheduled_cancel": (False, False, True, False),
     "scheduled_reschedule": (False, False, True, True),
@@ -3202,6 +3207,8 @@ def test_refs_of_unknown_accounts_are_not_found_by_the_write_tools(
         ("message_reply", {"ref": unknown, "text": "x"}),
         ("message_forward", {"ref": unknown, "to": [stranger()]}),
         ("invite_answer", {"ref": unknown, "answer": "accepted"}),
+        ("receipt_send", {"ref": unknown}),
+        ("receipt_decline", {"ref": unknown}),
         ("draft_create", {"reply_to": unknown, "text": "x"}),
         ("draft_create", {"text": "x", "attachments": attached}),
         ("message_send", {"subject": "s", "text": "x", "attachments": attached}),
@@ -3495,6 +3502,208 @@ def test_an_invitation_is_answered_or_the_answer_held_as_a_draft_that_still_carr
     _said, reply = parsed(second.raw).iter_parts()
     assert reply.get_param("method") == "REPLY"
     assert "PARTSTAT=DECLINED" in reply.get_content()
+
+
+def asks_receipt(subject: str, *, sender: str, to: str) -> str:
+    return (
+        f"From: Ana <{sender}>\r\nTo: {to}\r\nSubject: {subject}\r\n"
+        f"Message-ID: <{uuid.uuid4().hex}@example.org>\r\n"
+        f"Disposition-Notification-To: {sender}\r\n\r\nPlease confirm.\r\n"
+    )
+
+
+def send_audit(db_session: Session, user: User, to: str) -> list[tuple[str, str, str]]:
+    """Actor, delivery and result of each send to ``to``, oldest first."""
+    records = db_session.scalars(
+        select(AuditRecord)
+        .where(AuditRecord.user_id == user.id, AuditRecord.action == "send")
+        .order_by(AuditRecord.id)
+    )
+    return [
+        (record.actor, record.detail["delivery"], record.result)
+        for record in records
+        if to in record.detail["to"]
+    ]
+
+
+def test_a_read_receipt_goes_only_by_its_own_tool_and_once(
+    mcp: Mcp,
+    token: str,
+    writer: Writer,
+    ctx: AppContext,
+    db_session: Session,
+    user: User,
+    smtp_server: Any,
+) -> None:
+    ana = stranger()
+    writer.mail.seed(writer.login, asks_receipt("Contract", sender=ana, to=writer.me))
+    ref = inbox_ref(mcp, token)
+    read = mcp.text(token, "message_read", ref=ref)
+    assert "asks for a read receipt" in read
+    assert "unless the user says to send it" in read
+    mcp.text(token, "message_reply", ref=ref, text="Got it")
+    mcp.text(token, "messages_flag", refs=[ref], seen=True)
+    [reply] = smtp_server.delivered_to(ana)
+    assert parsed(reply.raw).get_content_type() != "multipart/report"
+
+    sent = mcp.text(token, "receipt_send", ref=ref)
+    assert sent.startswith("Read receipt sent ")
+    assert f"from {writer.me}, to {ana}" in sent
+    _reply, receipt = smtp_server.delivered_to(ana)
+    assert parsed(receipt.raw).get_content_type() == "multipart/report"
+    assert "asked for a read receipt, sent on " in mcp.text(token, "message_read", ref=ref)
+    set_mode(ctx, user, "drafts")  # what it says of the past does not depend on the mode now
+    assert "sent already" in mcp.error(token, "receipt_send", ref=ref)
+    assert len(smtp_server.delivered_to(ana)) == 2
+    assert send_audit(db_session, user, ana) == [
+        ("agent", "sent", "ok"),
+        ("agent", "sent", "ok"),
+        ("agent", "refused", "invalid_argument"),
+    ]
+    assert "asks for no read receipt" in mcp.error(token, "receipt_decline", ref=ref)
+
+
+def test_a_receipt_the_send_mode_would_draft_is_refused(
+    mcp: Mcp,
+    token: str,
+    writer: Writer,
+    ctx: AppContext,
+    db_session: Session,
+    user: User,
+    smtp_server: Any,
+) -> None:
+    ana = stranger()
+    writer.mail.seed(writer.login, asks_receipt("Contract", sender=ana, to=writer.me))
+    ref = inbox_ref(mcp, token)
+    for mode, said in (
+        ("off", "send_mode off"),
+        ("drafts", "send mode is drafts"),
+        ("approval", "not auto-approved"),
+    ):
+        set_mode(ctx, user, mode)
+        assert said in mcp.error(token, "receipt_send", ref=ref)
+    assert writer.contents("Drafts") == []
+    assert smtp_server.delivered_to(ana) == []
+    assert send_audit(db_session, user, ana) == [("agent", "refused", "invalid_argument")] * 2
+    set_mode(ctx, user, "approval", auto_approve=[ana])
+    assert "Read receipt sent" in mcp.text(token, "receipt_send", ref=ref)
+    assert len(smtp_server.delivered_to(ana)) == 1
+
+
+def test_a_declined_receipt_is_not_sent_and_the_agent_is_named(
+    mcp: Mcp, token: str, writer: Writer, db_session: Session, user: User, smtp_server: Any
+) -> None:
+    ana = stranger()
+    writer.mail.seed(writer.login, asks_receipt("Contract", sender=ana, to=writer.me))
+    ref = inbox_ref(mcp, token)
+    mcp.text(token, "receipt_decline", ref=ref)
+    assert "which the user declined on " in mcp.text(token, "message_read", ref=ref)
+    assert "answered already" in mcp.error(token, "receipt_send", ref=ref)
+    assert smtp_server.delivered_to(ana) == []
+    [record] = db_session.scalars(
+        select(AuditRecord).where(
+            AuditRecord.user_id == user.id, AuditRecord.action == "receipt_decline"
+        )
+    )
+    assert record.actor == "agent"
+
+
+def test_an_agent_is_told_of_an_answer_given_elsewhere_or_not_confirmed(
+    mcp: Mcp, token: str, writer: Writer, smtp_server: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ana = stranger()
+    raw = asks_receipt("Contract", sender=ana, to=writer.me)
+    writer.mail.seed(writer.login, raw, flags=("$MDNSent",))
+    ref = inbox_ref(mcp, token)
+    assert "answered already" in mcp.error(token, "receipt_decline", ref=ref)
+    assert "the user answered already" in mcp.text(token, "message_read", ref=ref)
+
+    writer.mail.seed(writer.login, asks_receipt("Second", sender=ana, to=writer.me))
+    ref = inbox_ref(mcp, token)
+    monkeypatch.setattr(receipts_service, "_send_state", lambda *_args: "unknown")
+    assert "One may have been sent" in mcp.text(token, "message_read", ref=ref)
+    assert "never confirmed" in mcp.text(token, "receipt_decline", ref=ref)
+    assert smtp_server.delivered_to(ana) == []
+
+
+def test_no_receipt_goes_where_junk_cannot_be_told(
+    mcp: Mcp, token: str, writer: Writer, smtp_server: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ana = stranger()
+    writer.mail.seed(writer.login, asks_receipt("Contract", sender=ana, to=writer.me))
+    ref = inbox_ref(mcp, token)
+
+    def failing(*_args: object) -> None:
+        raise MailError("server_error")
+
+    monkeypatch.setattr(MailConnections, "special_folder", failing)
+    mcp.error(token, "receipt_send", ref=ref)
+    assert smtp_server.delivered_to(ana) == []
+
+
+def test_no_receipt_goes_for_a_message_in_junk(
+    mcp: Mcp, token: str, writer: Writer, db_session: Session, user: User, smtp_server: Any
+) -> None:
+    ana = stranger()
+    raw = asks_receipt("Prize", sender=ana, to=writer.me)
+    writer.mail.seed(writer.login, raw, folder="Junk")
+    ref = inbox_ref(mcp, token, folder="Junk")
+    assert "in Junk" in mcp.error(token, "receipt_send", ref=ref)
+    assert smtp_server.delivered_to(ana) == []
+    assert send_audit(db_session, user, ana) == [("agent", "refused", "invalid_argument")]
+
+
+def test_an_app_approved_to_send_mail_cannot_send_receipts(
+    mcp: Mcp, token: str, writer: Writer, smtp_server: Any
+) -> None:
+    ana = stranger()
+    writer.mail.seed(writer.login, asks_receipt("Contract", sender=ana, to=writer.me))
+    ref = inbox_ref(mcp, token)
+    mcp.verifier.tokens[token].claims = {
+        "grant_id": "7",
+        "tool_groups": ["mail_read", "mail_draft", "mail_send"],
+    }
+    assert "receipt_send" not in {tool["name"] for tool in mcp.tools(token)}
+    for tool in ("receipt_send", "receipt_decline"):
+        mcp.error(token, tool, ref=ref)
+    assert smtp_server.delivered_to(ana) == []
+
+
+def test_an_agent_asks_for_a_read_receipt_only_when_told_to(
+    mcp: Mcp, token: str, writer: Writer, ctx: AppContext, user: User, smtp_server: Any
+) -> None:
+    writer.mail.seed(writer.login, mime("Hello"))
+    ref = inbox_ref(mcp, token)
+
+    def asked(tool: str, **arguments: Any) -> bool:
+        to = stranger()
+        field = {"cc": [to]} if tool == "message_reply" else {"to": [to]}
+        mcp.text(token, tool, **field, **arguments)
+        [delivered] = smtp_server.delivered_to(to)
+        return parsed(delivered.raw)["Disposition-Notification-To"] is not None
+
+    for tool, arguments in (
+        ("message_send", {"subject": "s", "text": "t"}),
+        ("message_reply", {"ref": ref, "text": "t"}),
+        ("message_forward", {"ref": ref}),
+    ):
+        assert not asked(tool, **arguments), tool
+        assert asked(tool, **arguments, ask_read_receipt=True), tool
+
+    def draft_asks(answer: str) -> tuple[str, bool]:
+        saved = draft_ref(answer)
+        return saved, mail_service.read_draft(ctx, user.id, saved).draft.asks_receipt
+
+    draft, asks = draft_asks(
+        mcp.text(token, "draft_create", to=[stranger()], text="x", ask_read_receipt=True)
+    )
+    assert asks
+    draft, asks = draft_asks(mcp.text(token, "draft_update", ref=draft, text="y"))
+    assert asks
+    _draft, asks = draft_asks(
+        mcp.text(token, "draft_update", ref=draft, text="y", ask_read_receipt=False)
+    )
+    assert not asks
 
 
 @pytest.mark.parametrize("state", ["sending", "unknown", "sent"])

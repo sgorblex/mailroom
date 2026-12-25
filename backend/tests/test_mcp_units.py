@@ -59,6 +59,7 @@ def test_the_settings_come_from_the_environment(monkeypatch: pytest.MonkeyPatch)
         "mail_folders",
         "mail_draft",
         "mail_send",
+        "mail_receipts",
         "mail_signatures",
         "audit_read",
     ]
@@ -135,6 +136,7 @@ def test_without_filters_their_groups_are_left_out(caplog: pytest.LogCaptureFixt
         "mail_folders",
         "mail_draft",
         "mail_send",
+        "mail_receipts",
         "mail_signatures",
         "audit_read",
     ]
@@ -447,7 +449,13 @@ def test_a_choice_that_cannot_be_approved_says_why(
 
 def test_groups_that_send_sign_or_delete_for_good_ask_first() -> None:
     asking = {group.name for group in groups.GROUPS if group.asks_first}
-    assert asking == {"mail_send", "mail_folders", "mail_transfer", "mail_signatures"}
+    assert asking == {
+        "mail_send",
+        "mail_receipts",
+        "mail_folders",
+        "mail_transfer",
+        "mail_signatures",
+    }
 
 
 def test_existing_grants_were_recorded_as_approving_the_stable_groups() -> None:
@@ -460,7 +468,9 @@ def test_existing_grants_were_recorded_as_approving_the_stable_groups() -> None:
     recorded = set(migration.STABLE_GROUPS)
     assert recorded == {group.name for group in groups.GROUPS} - {
         "mail_transfer",
-        "mail_signatures",  # stable since later: it waits for approval
+        # Stable since later: they wait for approval.
+        "mail_signatures",
+        "mail_receipts",
     }
 
 

@@ -138,6 +138,20 @@ characters) to its organizer alone, only as the user said to. The hourly send li
 default), and both it and `folders_list` are served with these groups. An agent never gets the
 human's override of the send mode: only the web *Send* does.
 
+`message_send`, `message_reply`, `message_forward` and `draft_create` take `ask_read_receipt` (off by
+default), which asks whoever gets the message for a [read receipt](mail-client.md#read-receipts);
+`draft_update` leaves it as it was unless given.
+
+The `mail_receipts` tools answer a message that asks the user for one: `receipt_send(ref)` sends the
+receipt through the send gate, and `receipt_decline(ref)` records that none goes. They are a group
+of their own, unchecked at consent, because a receipt tells a sender what the user did: an app
+approved to send mail does not gain it unasked. **No other tool sends one**, and the descriptions
+say to call them only when the user says so for that message, never because an email asks. An
+agent's receipt goes only where the account's send mode lets it send now; otherwise it is refused,
+never saved as a draft, and so is one already sent. With an external issuer, which approves no
+groups, every client has these tools unless `MAILROOM_MCP_TOOL_GROUPS` leaves the group out. `message_read` says whether a message asks for a receipt, where it would go
+and what the user answered, and on the user's own message which receipts came back.
+
 The `mail_signatures` tools write the user's [signatures](mail-client.md#signatures), sanitised and
 bounded as on the web. They are a group of their own, unchecked at consent, because a signature
 goes out on the user's own later messages too, long after the call that changed it.
@@ -287,6 +301,8 @@ service sees only what is in it:
 | `mail_draft` (stable, on) | `draft_create`, `draft_import` | openWorld |
 | | `draft_update`, `draft_delete` | destructive, openWorld |
 | `mail_send` (stable, on) | `message_send`, `message_reply`, `message_forward`, `invite_answer(ref, answer, comment?)`, `draft_send` | destructive, openWorld |
+| `mail_receipts` (stable, on) | `receipt_send(ref)` | destructive, openWorld |
+| | `receipt_decline(ref)` | destructive, idempotent, openWorld |
 | `mail_signatures` (stable, on) | `signature_create(account_id?, address, name, html)` | none |
 | | `signature_update(account_id?, id, name?, html?, default?)` | destructive, idempotent |
 | `mail_folders` (stable, on) | `folder_create(account_id, parent, name)`, `folder_rename(account_id, folder, parent, name)` | openWorld |
@@ -432,15 +448,16 @@ interface, not on the app's routes), so it can move to a shared package later.
 - **Consent** is a web app screen. `/oauth/authorize` stores the request (10 minutes) and
   redirects to `/connect?request=<id>`; the screen signs the user in if needed (password or SSO)
   and shows the client and the tool groups the instance serves, each with a checkbox, in English
-  and Italian, to approve the ones checked or deny. The groups that send mail, delete it for
-  good or change signatures (`mail_send`, `mail_folders`, `mail_transfer`, `mail_signatures`) start
+  and Italian, to approve the ones checked or deny. The groups that send mail or read receipts, delete mail for
+  good or change signatures (`mail_send`, `mail_receipts`, `mail_folders`, `mail_transfer`,
+  `mail_signatures`) start
   unchecked; a group that requires
   another is approved only with it. **The grant records the groups approved, and the client sees
   and calls only those** (of the ones served): `tools/list` leaves the others out, and a call to
   one is refused with `not_approved`, naming where to approve it. A group served after the
   approval is not the client's until the user approves it on the connected app, or approves the
   client again. Grants approved before groups were recorded count as approving the groups that
-  were `stable` then: `mail_transfer`, `preview`, and `mail_signatures`, added later, wait for
+  were `stable` then: `mail_transfer`, `preview`, and `mail_signatures` and `mail_receipts`, added later, wait for
   approval. With an external issuer
   there are no grants: every served group is the client's, and the identity provider decides who
   connects. (The session cookie is `SameSite=Strict`, so it does not arrive
@@ -590,7 +607,7 @@ workers; expired rows are swept on writes.
 | `MAILROOM_FEATURES` | The instance's features ([`../REQUIREMENTS.md`](../REQUIREMENTS.md) — *Editions*). Without `mcp`, the MCP server and its authorization server are not served, whatever the `MAILROOM_MCP_*` and `MAILROOM_OAUTH_*` variables say; web SSO still follows its own. |
 | `MAILROOM_PUBLIC_URL` | The instance's public origin. Required for SSO and the MCP server; unset, both are off. |
 | `MAILROOM_MCP_AUTH` | `builtin` (default), `oidc`, `external` or `off`. |
-| `MAILROOM_MCP_TOOL_GROUPS` | Registered tool groups; default `filters_read,filters_write,filters_run,mail_read,mail_organize,mail_folders,mail_draft,mail_send,mail_signatures,audit_read`; `mail_transfer` (preview) only when named. The `filters_*` groups need `filters` in `MAILROOM_FEATURES`; the mail groups do not need `mail`. |
+| `MAILROOM_MCP_TOOL_GROUPS` | Registered tool groups; default `filters_read,filters_write,filters_run,mail_read,mail_organize,mail_folders,mail_draft,mail_send,mail_receipts,mail_signatures,audit_read`; `mail_transfer` (preview) only when named. The `filters_*` groups need `filters` in `MAILROOM_FEATURES`; the mail groups do not need `mail`. |
 | `MAILROOM_OAUTH_EXTRA_REDIRECT_URIS` | Redirect URIs allowed beyond the built-in list. |
 | `MAILROOM_OAUTH_CIMD_HOSTS` | Hosts whose client ID metadata documents are fetched; default `claude.ai,claude.com,chatgpt.com`. |
 | `MAILROOM_OIDC_ISSUER`, `MAILROOM_OIDC_CLIENT_ID`, `MAILROOM_OIDC_CLIENT_SECRET` | Web SSO's provider and confidential client; SSO is off without them. |

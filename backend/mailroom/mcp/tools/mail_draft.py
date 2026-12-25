@@ -25,6 +25,7 @@ from mailroom.mcp.tool import Arguments, Hints, Tool, ZonedArguments, text_resul
 from mailroom.mcp.tools.files import Files, check_count, uploads_of
 from mailroom.mcp.tools.mail_read import RefText, named_account
 from mailroom.mcp.tools.outgoing import (
+    ASK_READ_RECEIPT,
     INCLUDE_SIGNATURE,
     SENDER,
     AccountId,
@@ -84,6 +85,7 @@ class DraftCreateArguments(ZonedArguments):
     )
     include_signature: StrictBool = INCLUDE_SIGNATURE
     signature: SignatureName | None = None
+    ask_read_receipt: StrictBool = ASK_READ_RECEIPT
 
 
 class DraftUpdateArguments(Arguments):
@@ -97,6 +99,13 @@ class DraftUpdateArguments(Arguments):
     html: Html | None = None
     attachments: Attachments | None = None
     files: Files | None = None
+    ask_read_receipt: StrictBool | None = Field(
+        default=None,
+        description=(
+            "Whether it asks whoever gets it for a read receipt, only as the user wants; left "
+            "out, as it did."
+        ),
+    )
 
 
 class ImportedPart(AttachmentRef):
@@ -208,6 +217,7 @@ async def _draft_create(args: DraftCreateArguments, call: ToolCall) -> types.Cal
             text=signatures.signed_text(text, signed),
             html=signatures.signed_html(args.html, signed),
             keep=keep,
+            asks_receipt=args.ask_read_receipt,
         )
     else:
         answered = args.reply_to
@@ -239,6 +249,7 @@ async def _draft_create(args: DraftCreateArguments, call: ToolCall) -> types.Cal
             text=f"{body}{prefilled.text}" if args.quote else body,
             html=f"{html}{prefilled.html or ''}" if html is not None and args.quote else html,
             keep=keep,
+            asks_receipt=args.ask_read_receipt,
         )
     saved = await call.thread(
         lambda: service.save_draft(call.ctx, call.user_id, fields, uploads, origin=call.origin)
@@ -289,6 +300,7 @@ async def _draft_update(args: DraftUpdateArguments, call: ToolCall) -> types.Cal
         html=html,
         keep=keep,
         keep_inline=keep_inline,
+        asks_receipt=args.ask_read_receipt,
     )
     saved = await call.thread(
         lambda: service.save_draft(call.ctx, call.user_id, fields, uploads, origin=call.origin)

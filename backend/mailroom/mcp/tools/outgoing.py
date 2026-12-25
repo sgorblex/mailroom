@@ -88,6 +88,13 @@ INCLUDE_SIGNATURE: Final = Field(
         "text and above any quote (in HTML too); false leaves it out."
     ),
 )
+ASK_READ_RECEIPT: Final = Field(
+    default=False,
+    description=(
+        "Ask whoever gets it for a read receipt. They see that, and may send none: only when the "
+        "user wants one."
+    ),
+)
 SignatureName = Annotated[
     str,
     Field(

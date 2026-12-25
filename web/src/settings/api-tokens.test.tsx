@@ -17,6 +17,7 @@ const RAW = 'mrt_0a1b2c3d_the-secret'
 const GROUPS: Listing['groups'] = [
   { name: 'mail_read', description: 'list, search and read mail', requires: [], default: true },
   { name: 'mail_send', description: 'send mail', requires: ['mail_read'], default: false },
+  { name: 'mail_receipts', description: 'send read receipts', requires: ['mail_read'], default: false },
 ]
 
 const ACCOUNTS: Listing['accounts'] = [
@@ -156,6 +157,20 @@ describe('ApiTokens', () => {
       send_ceiling: 'drafts',
       expires_in_days: null,
     })
+  })
+
+  it('keeps the ceiling of a token that sends nothing but read receipts', async () => {
+    const fetchMock = stubApi([])
+    renderRouted(<ApiTokens />, ALICE, '/profile')
+    await openRow('API tokens')
+    const form = await openForm()
+    await userEvent.type(within(form).getByLabelText('Name'), 'Receipts')
+    await userEvent.click(within(form).getByRole('checkbox', { name: 'Read mail' }))
+    await userEvent.click(within(form).getByRole('checkbox', { name: 'Send read receipts' }))
+    await userEvent.selectOptions(within(form).getByLabelText('Sending, at most'), 'drafts')
+    await userEvent.click(within(form).getByRole('button', { name: 'Create token' }))
+    await screen.findByDisplayValue(RAW)
+    expect(sent(fetchMock)).toMatchObject({ groups: ['mail_read', 'mail_receipts'], send_ceiling: 'drafts' })
   })
 
   it('expires in 90 days unless told otherwise, and sends no ceiling that limits nothing', async () => {

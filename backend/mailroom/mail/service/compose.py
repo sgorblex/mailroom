@@ -661,8 +661,7 @@ def save_draft(
     def saved(connections: MailConnections) -> SavedDraft:
         previous = _replaced(ctx, user_id, connections, replaces, account.id, fields.compose_id)
         kept_original = _keeping_original(message, previous, accounts)
-        # Asking is the user's: an agent's edit leaves it as it was.
-        asks = None if origin.agent else fields.asks_receipt
+        asks = fields.asks_receipt
         if asks is None:
             asks = previous is not None and previous.asks_receipt
         kept_original = replace(kept_original, asks_receipt=asks)

@@ -23,6 +23,7 @@ ACCOUNT_GROUPS: Final[tuple[GroupName, ...]] = (
     "mail_folders",
     "mail_draft",
     "mail_send",
+    "mail_receipts",
     "mail_signatures",
 )
 """The groups that take an account's id and its folders: any of them lists these, as MCP's

@@ -507,7 +507,7 @@ what a later one changed.
 **Maturity: Done** — asked, never automatic. A message whose sender wants to be told that it was
 opened (a `Disposition-Notification-To` header, RFC 8098) shows a card above its body asking
 whether to send the receipt, with **Send receipt** and **Don't send**. **No receipt goes without
-that press**, no setting answers for the user, and leaving the card alone tells the sender nothing.
+that press**, or the user's word to an agent (below), no setting answers for the user, and leaving the card alone tells the sender nothing.
 
 - The receipt is a small mail (`multipart/report`) saying that the message was opened, never that it
   was read or understood. It goes from the identity the message was sent to, else the default one,
@@ -527,15 +527,19 @@ that press**, no setting answers for the user, and leaving the card alone tells 
   receipt, one without a Message-ID, one that asks for the receipt at several addresses or at none
   that can be reached, or one that demands an option Mailroom does not know; nor, as for any mail, in
   an account whose send mode is `off`.
-- An agent can neither send nor decline one: there is no MCP tool, and the routes are closed to API
-  tokens.
+- An agent sends or declines one only by a call of its own (`receipt_send`, `receipt_decline`, or
+  the routes with an API token), which the user approves apart from sending mail (`mail_receipts`,
+  [`mcp.md`](mcp.md#tools)) and which it is told to make only when the user says so, for that
+  message. Reading, triaging or answering never sends one, and where the send mode would only draft
+  an agent's mail the receipt is refused.
 
 **Asking for one.** *Ask for a read receipt*, in the composer's *Send options* menu, adds
 `Disposition-Notification-To` with the From identity to that message alone; a line above the body
 says so while it is on, with **Remove**. It is off for every new message, a reply to one that asked
 included, and there is no setting to have it always on. The draft keeps it (`asks_receipt`), so it
 holds through a reload, send later and the [Outbox](offline.md#outbox), and an agent's edit leaves
-it as it was: agents cannot ask for one. The receipt, if the reader sends one, arrives as an
+it as it was unless told otherwise. An agent may ask for one too, when the user wants it
+(`ask_read_receipt`). The receipt, if the reader sends one, arrives as an
 ordinary mail, and shows on the message that asked for it (below). Not offered on
 [designed mail](#drafts), whose headers are Mailroom's own.
 
@@ -1883,8 +1887,8 @@ CSRF check apply. Bodies are JSON except `POST /drafts`. Unknown fields are 422.
 | `POST /drafts?import=kept` | multipart: `draft` (JSON, with `ref`) alone | 201 the same: the imported draft `ref` saved again as built under the part's fields; 409 `not_as_built` for another draft, or one whose HTML is not as an import leaves it |
 | `POST /drafts/{ref}/test` | `{"test_id"}`, the click's (`compose_id`'s form) | 202 `{send_id, to}`: the draft as a test to `to`, the account's default identity ([designed mail](#drafts)); the same `test_id` again answers that send, nothing sent twice |
 | `POST /messages/{ref}/invite/answer` | `{"answer": "accepted" \| "tentative" \| "declined", "answer_id"}`, the click's (`compose_id`'s form) | 202 `{send_id}`: the [answer](#calendar-invitations) to the invitation on its way to its organizer; the same `answer_id` again answers that send, nothing sent twice; 400 `invalid_argument` when it takes none. Not open to API tokens |
-| `POST /messages/{ref}/receipt` | | 202 `{send_id}`: the [read receipt](#read-receipts) the message asks for on its way; again answers that send, nothing sent twice; 400 `invalid_argument` when it asks for none or was answered otherwise. Not open to API tokens |
-| `POST /messages/{ref}/receipt/decline` | | 200 `{answer}`: no receipt is sent, and the message asks no more: `declined`, or `unknown` when one may have gone already; 400 `invalid_argument` when it asks for none or was answered otherwise. Not open to API tokens |
+| `POST /messages/{ref}/receipt` | | 202 `{send_id}`: the [read receipt](#read-receipts) the message asks for on its way; again answers that send, nothing sent twice (an agent is refused, `invalid_argument`); 400 `invalid_argument` when it asks for none or was answered otherwise. Open to API tokens with `mail_receipts`, as far as the send mode lets an agent |
+| `POST /messages/{ref}/receipt/decline` | | 200 `{answer}`: no receipt is sent, and the message asks no more: `declined`, or `unknown` when one may have gone already; 400 `invalid_argument` when it asks for none or was answered otherwise. Open to API tokens with `mail_receipts` |
 | `GET /drafts/{ref}/findings` | | 200 `{findings}`: the checks of the draft as stored |
 | `GET /drafts/{ref}` | | 200 the draft's fields, `lossy`, `parts`, `inline`, `send`, `scheduled` |
 | `GET /drafts/find?account=&compose_id=` | | 200 `{ref, parts, inline}` of the newest version; 404 `not_found` |

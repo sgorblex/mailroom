@@ -1156,6 +1156,10 @@
       "label": "Send mail",
       "description": "Send mail, as far as each account's Sending setting lets it."
     },
+    "mail_receipts": {
+      "label": "Send read receipts",
+      "description": "Tell a sender who asks for it that you opened their message, only when you say so."
+    },
     "mail_signatures": {
       "label": "Edit signatures",
       "description": "Create and change your signatures: your own later messages carry them too."

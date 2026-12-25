@@ -389,7 +389,9 @@ OPEN: dict[tuple[str, str], str] = {
     ("POST", "/mail/drafts/{ref}/send"): "mail_send",
     ("POST", "/mail/drafts/{ref}/schedule"): "mail_send",
     ("GET", "/mail/sends"): "mail_send",
-    ("GET", "/mail/sends/{send_id}"): "mail_send",
+    ("GET", "/mail/sends/{send_id}"): "mail_receipts|mail_send",
+    ("POST", "/mail/messages/{ref}/receipt"): "mail_receipts",
+    ("POST", "/mail/messages/{ref}/receipt/decline"): "mail_receipts",
     ("GET", "/mail/scheduled"): "mail_send",
     ("GET", "/mail/scheduled/{scheduled_id}"): "mail_send",
     # Any of the user's, audited: test_a_token_cancels_and_moves_any_held_send_audited.

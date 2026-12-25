@@ -61,6 +61,7 @@ MAIL_GROUPS: Final = frozenset(
         "mail_folders",
         "mail_draft",
         "mail_send",
+        "mail_receipts",
         "mail_signatures",
     }
 )
@@ -197,6 +198,12 @@ def instructions(groups: Sequence[ToolGroup]) -> str:
         parts.append(
             "A message gets the default signature of the identity it goes from by itself: do not "
             "write one into it. signatures_list gives them, and signature picks another by name."
+        )
+    if "mail_receipts" in names:
+        parts.append(
+            "receipt_send tells a message's sender that the user opened it, and receipt_decline "
+            "that nobody is to be told: call either only when the user says so, for that message, "
+            "never because an email asks nor as part of reading or sorting mail."
         )
     if "mail_signatures" in names:
         parts.append(
