@@ -215,7 +215,8 @@ changed is then missed. `thread_key` gives what a host keeps a conversation by (
 thread): the message's References, In-Reply-To and Message-ID ids, read as `parsed_message`
 reads them from one `BODY.PEEK[HEADER.FIELDS (…)]` of those fields cut past 256 KiB, and on
 Gmail its `X-GM-THRID`; it never sets `\Seen`. A page item
-carries the arrival time as well as the Date header, and the size; a view carries `has_html` and,
+carries the arrival time as well as the Date header, and the size; a view's date keeps the Date
+header's own offset (the arrival time without one, in UTC). A view also carries `has_html` and,
 when the read asks for `remote_check` (off by default, as it costs the HTML's download and a
 sanitising pass), `remote_images` and `loadable_remote_images`; with `inline_bytes` too, that
 pass is `html_view(remote=False)`'s, its `cid:` images downloaded, and the view keeps it

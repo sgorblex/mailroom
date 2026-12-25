@@ -8,6 +8,7 @@ import { onSessionEnded } from '@/api/http.ts'
 import { expectNoAxeViolations } from '@/test/axe.ts'
 import { scrollListToEnd } from '@/test/fake-virtualizer.ts'
 import { renderMailApp } from '@/test/mail-app.tsx'
+import { inTimeZone } from '@/test/time-zone.ts'
 
 import { HTML_SANDBOX } from './html-body.tsx'
 
@@ -708,18 +709,34 @@ describe('MailScreen', () => {
     expect(screen.queryByText(/^SPF/)).not.toBeInTheDocument()
   })
 
-  it("leaves out the authentication of the user's own mail, in the Sent folder", async () => {
+  it("says in Details when the message was written on its sender's clock", async () => {
+    inTimeZone('Europe/Rome')
+    const fake = state()
+    fake.views[plain.ref] = messageView(plain, { date: '2026-10-30T15:42:00+07:00' })
+    stubMailApi(fake)
+    renderMailApp(`/mail?message=${plain.ref}`)
+
+    await userEvent.click(await screen.findByRole('button', { name: /Details/, expanded: false }))
+    expect(screen.getByText('Date', { selector: 'dt' }).nextElementSibling).toHaveTextContent(
+      /^Oct 30, 2026, 9:42\sAM · 3:42\sPM their time \(UTC\+7\)$/,
+    )
+  })
+
+  it("leaves out the authentication and the sender's time of the user's own mail, in the Sent folder", async () => {
     const sent = messageItem(WORK, 'Sent Messages', 3, { subject: 'My report' })
     const fake = state()
     fake.messages['1/Sent Messages'] = [sent]
-    fake.views[sent.ref] = messageView(sent)
+    fake.views[sent.ref] = messageView(sent, { date: '2026-10-30T15:42:00+07:00' })
     stubMailApi(fake)
     renderMailApp(`/mail?message=${sent.ref}`)
 
     expect(await screen.findByRole('heading', { name: 'My report' })).toBeInTheDocument()
     await screen.findByRole('treeitem', { name: 'Sent' })
-    expect(screen.queryByText('Authentication')).not.toBeInTheDocument()
     expect(screen.queryByText('Not verified')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /Details/, expanded: false }))
+    expect(screen.queryByText('Authentication')).not.toBeInTheDocument()
+    expect(screen.getByText('Date', { selector: 'dt' })).toBeInTheDocument()
+    expect(screen.queryByText(/their time/)).not.toBeInTheDocument()
   })
 
   it('words a refused HTML view in place of the frame, never inside it', async () => {

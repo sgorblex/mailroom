@@ -19,3 +19,8 @@ export function formatDateTime(language: string, iso: string | null, timeZone: s
 export function formatDay(language: string, iso: string, timeZone: string | undefined): string {
   return formatted(language, iso, { dateStyle: 'medium', timeZone })
 }
+
+/** The time alone, as `formatDateTime` writes it. */
+export function formatTime(language: string, iso: string, timeZone: string | undefined): string {
+  return formatted(language, iso, { timeStyle: 'short', timeZone })
+}

@@ -103,9 +103,11 @@ notifications](#desktop-notifications).
   The event of a [calendar invitation](#calendar-invitations) is a card above the body.
   The headers are short, leaving the room to the body: the subject, the sender with a mark of
   its authentication, to whom (summed up as below) and the date; **Details** opens every line in
-  full (From, Authentication, Sent to, To and Cc, Reply to, the full date). The sender mismatch
-  and a failed authentication stay shown closed, and so does the mailing list row. The Text and
-  HTML switch sits with *Original colours* on one row above the body.
+  full (From, Authentication, Sent to, To and Cc, Reply to, the full date). Beside the date Details
+  says what time it was for the sender (*15:42 their time (UTC+7)*), from the offset the Date header
+  carries: nothing for one in UTC, which many servers write wherever the sender is, for the reader's
+  own time, or on a message in Sent or Drafts. The sender mismatch and a failed
+  authentication stay shown closed, and so does the mailing list row. The Text and HTML switch sits with *Original colours* on one row above the body.
 - **Sender checks** in the message view's headers, from the read's `sender_mismatch`, `sent_to` and
   `authentication` (below): a warning under From when the display name names another address or
   site, quoting the real address, never the name; the authentication verdict, *Verified* with the

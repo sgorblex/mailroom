@@ -4,18 +4,20 @@ helpers where the TypeScript checked the text. The profile case belongs to the t
 
 import base64
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 from typing import TYPE_CHECKING
 
 import pytest
 
 from mailroom_core.mail import (
     ALL_FOLDERS,
+    MailboxContext,
     MailConnections,
     MailError,
     MessageRef,
     SearchQuery,
     ToolNames,
+    append_raw,
     folders_block,
     format_ref,
     html_view,
@@ -186,6 +188,27 @@ def test_reads_without_marking_read_with_attachments_and_quotes_collapsed(
     assert "> Can you send the report?" in quoted.body.text
 
     assert ["\\Seen" in m.flags for m in folder_contents(imap_server, user, "INBOX")] == [False]
+
+
+def test_a_read_keeps_the_senders_offset_but_not_the_servers(imap_server, harness) -> None:
+    user = imap_server.unique_user("dates")
+    connections = harness((1, user))
+    bangkok = timezone(timedelta(hours=7))
+    arrived = datetime(2026, 3, 2, 17, tzinfo=bangkok)
+    undated = b"From: a@example.org\r\nSubject: undated\r\n\r\nhello\r\n"
+    dated = b"Date: Mon, 02 Mar 2026 15:42:00 +0700\r\n" + undated
+
+    def deliver(context: MailboxContext) -> list[int | None]:
+        return [append_raw(context, raw, [], internal_date=arrived) for raw in (dated, undated)]
+
+    uids = connections.with_mailbox(1, "INBOX", False, deliver)
+    refs = [m.ref for m in list_messages(connections, 1).messages]
+    dates = {parse_ref(ref).uid: read_message(connections, ref).date for ref in refs}
+    written, received = (dates[uid] for uid in uids)
+    assert written == datetime(2026, 3, 2, 15, 42, tzinfo=bangkok)
+    assert written.utcoffset() == timedelta(hours=7)
+    assert received == arrived
+    assert received.utcoffset() == timedelta(0)
 
 
 def test_a_read_parses_list_and_authentication_fields_from_a_capped_fetch(
