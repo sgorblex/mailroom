@@ -126,7 +126,7 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
 - **Undo send.** Each user picks in their *Settings* how long the web's Send holds a
   message for an Undo, 0 (off) to 30 seconds, 10 by default
   ([`requirements/mail-client.md`](requirements/mail-client.md#undo-send)).
-- **Send later.** The composer schedules a message for a time in their device's time zone, and the
+- **Send later.** The composer schedules a message for a time in their device's time zone, or in another they pick, and the
   mail screen's *Scheduled* list cancels or edits what is scheduled, and the message list marks
   the draft and the conversation it answers with when it goes; the list also moves one to another
   time. An agent schedules with `send_at` on `draft_send` and the send tools, and lists, moves and

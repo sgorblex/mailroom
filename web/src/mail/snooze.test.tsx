@@ -45,6 +45,7 @@ describe('snoozing a message', () => {
     await userEvent.click(await messageAction('Snooze'))
     const dialog = await screen.findByRole('dialog', { name: 'Snooze until' })
     expect(within(dialog).getByText('Times are in Europe/Rome.')).toBeInTheDocument()
+    expect(within(dialog).queryByLabelText('Time zone')).not.toBeInTheDocument()
     await userEvent.click(within(dialog).getByRole('button', { name: /^Tomorrow/ }))
 
     await waitFor(() => {

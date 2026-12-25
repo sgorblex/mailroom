@@ -828,6 +828,7 @@
     "heldTaken": "This draft is already being sent: changes here are not saved.",
     "heldCancelFailed": "The scheduled send could not be cancelled, so your changes are not saved yet. Change the draft again to retry.",
     "laterZone": "Times are in {{zone}}.",
+    "laterPresetsZone": "The times below are in {{zone}}, but for the one you pick.",
     "later": {
       "laterToday": "Later today",
       "tomorrowMorning": "Tomorrow morning",
@@ -836,6 +837,8 @@
     "laterPick": "Pick a date and time",
     "laterDate": "Date",
     "laterTime": "Time",
+    "laterZoneChoice": "Time zone",
+    "laterOwnTime": "That is {{when}} for you.",
     "laterSchedule": "Schedule",
     "laterInvalid": "Pick a date and a time.",
     "laterPast": "Pick a time that is still to come.",
