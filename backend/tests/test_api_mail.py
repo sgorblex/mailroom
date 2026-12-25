@@ -28,6 +28,7 @@ from mailroom.accounts.handled import handled_mark, store_handled_mark
 from mailroom.accounts.store import load_accounts, user_store
 from mailroom.api.routes.mail.read import (
     HEIGHT_SCRIPT,
+    IMAGE_SCRIPT,
     ORIGINAL_TARGET,
     PRINT_CSP,
     download_name,
@@ -99,10 +100,13 @@ PDF = b"%PDF-1.4\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n"
 PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
 )
-HEIGHT_HASH = base64.b64encode(hashlib.sha256(HEIGHT_SCRIPT.encode()).digest()).decode()
+HEIGHT_HASH, IMAGE_HASH = (
+    base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
+    for script in (HEIGHT_SCRIPT, IMAGE_SCRIPT)
+)
 NO_REMOTE_CSP = (
     "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; default-src 'none'; "
-    f"script-src 'sha256-{HEIGHT_HASH}'; "
+    f"script-src 'sha256-{HEIGHT_HASH}' 'sha256-{IMAGE_HASH}'; "
     "style-src 'unsafe-inline'; img-src data:; frame-ancestors 'self'; base-uri 'none'"
 )
 DARK = ":root:not(:has(#mailroom-original:target))"
@@ -110,7 +114,7 @@ DARK = ":root:not(:has(#mailroom-original:target))"
 TARGET = '<span id="mailroom-original" hidden></span>'
 FIT = '<div class="mailroom-fit">'
 END = f"<script>{HEIGHT_SCRIPT}</script></body></html>\n"
-"""How the document ends: the height script, the one script it runs."""
+"""How a document without large inlined images ends: the height script, the one script it runs."""
 
 pytestmark = pytest.mark.usefixtures("numbered_accounts")
 
@@ -1074,6 +1078,33 @@ def test_the_dark_document_holds_the_original_colours_behind_a_fragment() -> Non
         assert all(rule.startswith(DARK) for rule in dark_rules.split("}")[:-1])
         assert page.split("<body>", 1)[1] == f"{TARGET}{FIT}<p>hi</p></div>{END}"
     assert ORIGINAL_TARGET not in light
+
+
+def test_large_inlined_images_come_after_the_text_and_the_height() -> None:
+    """Megabytes of inlined images do not hold back the text or the frame's height: each comes
+    once at the document's end, whatever its uses, for ``IMAGE_SCRIPT`` to put in its place."""
+    logo, photo = (f"data:image/png;base64,{letter * 4000}" for letter in "AB")
+    small = "data:image/png;base64,AAAA"
+    # Not base64 throughout: it could end the script element it would be moved to.
+    odd = "data:image/png;base64,</script><b>" + "A" * 4000
+    page = html_document(
+        f'<p><img alt="1" src="{logo}" width="9">a<img src="{photo}">b<img src="{logo}">'
+        f'<img src="{small}"><img src="{odd}">src="{photo}"</p>'
+    )
+    assert "img[data-mailroom-image]:not([src]){visibility:hidden}" in page
+    text, blocks = page.split("<body>", 1)[1].split(f"<script>{HEIGHT_SCRIPT}</script>")
+    assert text == (
+        f'{FIT}<p><img alt="1" data-mailroom-image="0" width="9">a<img data-mailroom-image="1">b'
+        f'<img data-mailroom-image="0"><img src="{small}"><img src="{odd}">src="{photo}"</p></div>'
+    )
+    assert blocks == (
+        "".join(
+            f'<script type="text/plain" data-mailroom-image="{number}">{uri}</script>'
+            f"<script>{IMAGE_SCRIPT}</script>"
+            for number, uri in enumerate((logo, photo))
+        )
+        + "</body></html>\n"
+    )
 
 
 def test_the_document_fits_a_wide_layout_to_a_narrower_frame() -> None:

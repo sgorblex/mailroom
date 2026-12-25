@@ -16,7 +16,8 @@ import { mailErrorMessage } from './messages.ts'
 
 /**
  * The sandbox of the HTML view: links may open a new top-level context, and the document runs the
- * one script its CSP admits by hash, which tells the frame its height (`useFrameHeight`). Never
+ * two scripts its CSP admits by hash, which tell the frame its height (`useFrameHeight`) and place
+ * the larger inlined images. Never
  * `allow-same-origin`: the message keeps an opaque origin, out of reach of the app.
  */
 export const HTML_SANDBOX = 'allow-scripts allow-popups allow-popups-to-escape-sandbox'

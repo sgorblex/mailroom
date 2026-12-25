@@ -312,8 +312,8 @@ built for a desktop column, on a phone) is zoomed out to fit it, and what is sti
 no known width, scrolls sideways inside the frame
 ([`nonfunctional-requirements.md`](nonfunctional-requirements.md) — *HTML mail*). The HTML view is an
 `<iframe src="/api/v1/mail/messages/{ref}/html">` with `sandbox="allow-scripts allow-popups
-allow-popups-to-escape-sandbox"`, never `allow-same-origin`: the one script that runs is the
-document's height script, admitted by hash, and the frame grows to the height it posts, so the
+allow-popups-to-escape-sandbox"`, never `allow-same-origin`: the only scripts that run are the
+document's own height and image scripts, admitted by hash, and the frame grows to the height it posts, so the
 message scrolls with the page, never inside a box of its own. Links open
 top-level with `noopener noreferrer`. Security:
 [`nonfunctional-requirements.md`](nonfunctional-requirements.md) — *HTML mail*.
@@ -2325,7 +2325,10 @@ is not `#mailroom-original`, the id of an empty, `hidden` element at the top of 
 designed mail both use it. The sanitised HTML body
 (mailroom-core's `safe_html`: allowlisted tags, attributes and CSS properties; no script, forms,
 frames, `base`, event handlers). `cid:` images are inlined as `data:` up to a total budget; past
-it an image loses its `src` and keeps its alt text, with no placeholder. Remote (`http(s)`) image
+it an image loses its `src` and keeps its alt text, with no placeholder. Those over about 2 KB come
+at the document's end, after the text and the height script, each once however often it is used,
+and a second script of the app's puts each in place as it arrives: the whole text shows at once,
+in a frame of its full height, before megabytes of images have come. Remote (`http(s)`) image
 sources are removed unless `remote=1`; then each one goes through the
 [image proxy](#get-imagestoken): its `src` becomes `/api/v1/mail/images/{token}` on Mailroom's own
 origin, so the image's server never sees the reader, and a source longer than 2048 bytes is
@@ -2338,7 +2341,7 @@ sender's styles around it cannot hide it. A message with no HTML body is 404 `no
 
 ```
 Content-Type: text/html; charset=utf-8
-Content-Security-Policy: sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; default-src 'none'; script-src 'sha256-<the height script's hash>'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'self'; base-uri 'none'
+Content-Security-Policy: sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; default-src 'none'; script-src 'sha256-<the height script's hash>' 'sha256-<the image script's hash>'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'self'; base-uri 'none'
 X-Content-Type-Options: nosniff
 Referrer-Policy: no-referrer
 Cache-Control: private, no-store
