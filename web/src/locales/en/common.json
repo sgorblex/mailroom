@@ -91,6 +91,11 @@
     "reversed": "The last day is before the first.",
     "downloadActivity": "Download activity (CSV)"
   },
+  "copyField": {
+    "copy": "Copy",
+    "copied": "Copied.",
+    "failed": "Could not copy it: it is selected, copy it yourself."
+  },
   "apiTokens": {
     "title": "API tokens",
     "activity": "Activity",
@@ -112,9 +117,6 @@
     "cancel": "Cancel",
     "yourToken": "Your new token, {{name}}",
     "shownOnce": "Copy it now: it is not shown again. Whoever has it can do what you allowed it.",
-    "copy": "Copy",
-    "copied": "Copied.",
-    "copyFailed": "Could not copy it: it is selected, copy it yourself.",
     "done": "Done",
     "created": "created {{when}}",
     "lastUsed": "last used {{when}}",
@@ -132,6 +134,8 @@
   },
   "connectedApps": {
     "title": "Connected apps",
+    "address": "Address for your assistant",
+    "addressHint": "Paste it where the assistant adds a custom connector: under Connectors in Claude, under Plugins in ChatGPT. You then sign in here and choose what it may do.",
     "activity": "Activity",
     "activityNamed": "Activity: {{name}}",
     "loading": "Loading your connected apps…",

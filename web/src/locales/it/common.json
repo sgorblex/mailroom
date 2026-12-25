@@ -91,6 +91,11 @@
     "reversed": "L'ultimo giorno precede il primo.",
     "downloadActivity": "Scarica l'attività (CSV)"
   },
+  "copyField": {
+    "copy": "Copia",
+    "copied": "Copiato.",
+    "failed": "Impossibile copiarlo: è selezionato, copialo tu."
+  },
   "apiTokens": {
     "title": "Token API",
     "activity": "Attività",
@@ -112,9 +117,6 @@
     "cancel": "Annulla",
     "yourToken": "Il tuo nuovo token, {{name}}",
     "shownOnce": "Copialo ora: non sarà più mostrato. Chi lo possiede può fare ciò che gli hai permesso.",
-    "copy": "Copia",
-    "copied": "Copiato.",
-    "copyFailed": "Impossibile copiarlo: è selezionato, copialo tu.",
     "done": "Fatto",
     "created": "creato il {{when}}",
     "lastUsed": "ultimo uso il {{when}}",
@@ -132,6 +134,8 @@
   },
   "connectedApps": {
     "title": "App collegate",
+    "address": "Indirizzo per il tuo assistente",
+    "addressHint": "Incollalo dove l'assistente aggiunge un connettore personalizzato: in Connettori su Claude, in Plugin su ChatGPT. Poi accedi qui e scegli cosa potrà fare.",
     "activity": "Attività",
     "activityNamed": "Attività: {{name}}",
     "loading": "Caricamento delle app collegate…",

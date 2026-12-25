@@ -476,6 +476,8 @@ interface, not on the app's routes), so it can move to a shared package later.
   token, revokes the whole grant and its tokens, and so does revoking either token.
 - **Tokens are opaque** and the database keeps only their SHA-256, so revoking takes effect at
   once and there is no signing key to manage.
+- *Connected apps* in the *Settings* shows the address to paste into the assistant, to copy, with
+  where Claude and ChatGPT take it.
 - Each approval is a [connected app](../GLOSSARY.md): the user sees and revokes them in their
   *Settings* (name, when connected, when last used: a token exchange or a call on `/mcp`,
   recorded at most once a minute, and the tool groups it is approved for); revoking ends the
@@ -576,7 +578,7 @@ identity provider*).
 | `/oauth/authorize`, `/oauth/token`, `/oauth/register`, `/oauth/revoke` | Built-in AS. |
 | `/connect?request=<id>` | Consent screen (web app). |
 | `/api/v1/oauth/requests/{id}` | `GET` the pending request, with the served tool groups (`name`, `description`, `requires`, `default`) and the user's `accounts` (`id`, `name`); `POST {"decision": "approve" \| "deny", "groups", "account_ids", "send_ceiling"}` (both limits null by default: none) answers `{"redirect_to"}`, the client's redirect URL (session, same origin; 404 for an unknown, expired or another user's request; 400 `groups_not_approvable` for an empty choice, a group not served, or one without a group it requires; 400 `accounts_not_approvable` for accounts that are not all the user's, or none). |
-| `/api/v1/oauth/grants` | `GET` `{"auth", "grants", "groups", "accounts"}`: the MCP auth mode, the user's connected apps (client name, created, last used, the served `groups` it is approved for, `account_ids` and `send_ceiling`, null without), the user's accounts and, with the built-in server, the served tool groups; `PUT /{id}/groups {"groups"}` makes those the served groups approved (400 as for a decision); `PUT /{id}/limits {"account_ids", "send_ceiling"}` sets both limits (400 as for a decision); `DELETE /{id}` revokes one, its tokens with it (404 for another user's, for each). |
+| `/api/v1/oauth/grants` | `GET` `{"auth", "address", "grants", "groups", "accounts"}`: the MCP auth mode, the address clients connect to (`{MAILROOM_PUBLIC_URL}/mcp`, null with the server off), the user's connected apps (client name, created, last used, the served `groups` it is approved for, `account_ids` and `send_ceiling`, null without), the user's accounts and, with the built-in server, the served tool groups; `PUT /{id}/groups {"groups"}` makes those the served groups approved (400 as for a decision); `PUT /{id}/limits {"account_ids", "send_ceiling"}` sets both limits (400 as for a decision); `DELETE /{id}` revokes one, its tokens with it (404 for another user's, for each). |
 | `/api/v1/auth/oidc/config`, `/start`, `/callback` | Web SSO: whether it is on, its label and whether passwords work, start (`intent` `login`, `link`, or `mcp` with `request`), callback. |
 | `/api/v1/me/identities` | `GET` the user's linked sign-ins; `DELETE /{id}` unlinks one. |
 

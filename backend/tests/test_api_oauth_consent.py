@@ -371,6 +371,7 @@ def test_connected_apps_lists_the_users_own_grants(flow: Flow, user: User, admin
     assert listed.status_code == 200, listed.text
     body = listed.json()
     assert body["auth"] == "builtin"
+    assert body["address"] == RESOURCE
     [app] = body["grants"]
     assert app["client_name"] == "Claude"
     assert app["client_host"] is None
@@ -426,13 +427,17 @@ def test_connected_apps_need_a_session_and_the_same_site(flow: Flow, user: User)
     assert _revoke(flow, 0).status_code == 422
 
 
-@pytest.mark.parametrize(("settings", "auth"), [(None, "off"), ("external", "external")])
+@pytest.mark.parametrize(
+    ("settings", "auth", "address"),
+    [(None, "off", None), ("external", "external", RESOURCE)],
+)
 def test_connected_apps_say_how_access_is_managed(
     user_client: TestClient,
     application: FastAPI,
     monkeypatch: pytest.MonkeyPatch,
     settings: str | None,
     auth: str,
+    address: str | None,
 ) -> None:
     if settings is not None:
         monkeypatch.setattr(
@@ -442,7 +447,13 @@ def test_connected_apps_say_how_access_is_managed(
         )
     listed = user_client.get("/api/v1/oauth/grants")
     assert listed.status_code == 200, listed.text
-    assert listed.json() == {"auth": auth, "grants": [], "groups": [], "accounts": []}
+    assert listed.json() == {
+        "auth": auth,
+        "address": address,
+        "grants": [],
+        "groups": [],
+        "accounts": [],
+    }
 
 
 def _set_groups(flow: Flow, grant_id: int, groups: list[str]) -> httpx.Response:

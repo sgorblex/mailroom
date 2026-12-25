@@ -30,6 +30,8 @@ const DRAFTING: Listing['groups'] = [
   { name: 'mail_draft', description: 'write drafts', requires: ['mail_read'], default: true },
 ]
 
+const ADDRESS = 'https://mailroom.example/mcp'
+
 const ACCOUNTS: Listing['accounts'] = [
   { id: 1, name: 'Work' },
   { id: 2, name: 'Home' },
@@ -63,7 +65,7 @@ function stubApi(auth: Listing['auth'], grants: ConnectedApp[], { failRevoke = f
   const fetchMock = vi.fn((path: string, init?: RequestInit) => {
     if (path === '/api/v1/oauth/grants') {
       const groups = auth === 'builtin' || auth === 'oidc' ? served : []
-      return Promise.resolve(json(200, { auth, grants: held, groups, accounts: ACCOUNTS }))
+      return Promise.resolve(json(200, { auth, address: auth === 'off' ? null : ADDRESS, grants: held, groups, accounts: ACCOUNTS }))
     }
     const changed = /^\/api\/v1\/oauth\/grants\/(\d+)\/groups$/.exec(path)
     if (changed !== null && init?.method === 'PUT') {
@@ -107,6 +109,16 @@ afterEach(() => {
 })
 
 describe('ConnectedApps', () => {
+  it.each(['builtin', 'oidc', 'external'] as const)('shows the address to connect to (%s)', async (auth) => {
+    stubApi(auth, [])
+    renderRouted(<ConnectedApps />, ALICE, '/profile')
+    const field = await screen.findByRole('textbox', { name: 'Address for your assistant' })
+    expect(field).toHaveValue(ADDRESS)
+    expect(field).toHaveAccessibleDescription(/under Connectors in Claude, under Plugins in ChatGPT/)
+    expect(field).not.toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument()
+  })
+
   it('links each app to its own activity', async () => {
     stubApi('builtin', [app(1, 'Claude'), app(2, 'Claude')])
     const history = renderRouted(<ConnectedApps />, ALICE, '/profile')

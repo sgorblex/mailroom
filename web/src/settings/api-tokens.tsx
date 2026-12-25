@@ -14,6 +14,7 @@ import {
 } from '@/api/api-tokens.ts'
 import { apiErrorMessage, ApiRequestError } from '@/api/http.ts'
 import { ConfirmRemoval } from '@/components/confirm-removal.tsx'
+import { CopyField } from '@/components/copy-field.tsx'
 import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
 import { formatDateTime } from '@/lib/format.ts'
@@ -267,59 +268,17 @@ function NewTokenText({
   onDone: () => void
 }): ReactElement {
   const { t } = useTranslation()
-  const id = useId()
-  const field = useRef<HTMLInputElement>(null)
-  const [notice, setNotice] = useState<string | null>(null)
-
-  useEffect(() => {
-    field.current?.focus()
-  }, [])
-
-  async function copy(): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(token.token)
-      setNotice(t('apiTokens.copied'))
-    } catch {
-      // No clipboard (plain HTTP, or refused): selected, for the user to copy.
-      field.current?.focus()
-      field.current?.select()
-      setNotice(t('apiTokens.copyFailed'))
-    }
-  }
-
   return (
-    <div className="flex flex-col gap-2 rounded-md border p-3">
-      <label htmlFor={id} className="text-sm font-medium">
-        {t('apiTokens.yourToken', { name: token.name })}
-      </label>
-      <Input
-        id={id}
-        ref={field}
-        readOnly
-        autoComplete="off"
-        spellCheck={false}
-        className="font-mono"
-        aria-describedby={`${id}-once`}
-        value={token.token}
-        onFocus={(event) => {
-          event.target.select()
-        }}
-      />
-      <p id={`${id}-once`} className="text-xs text-muted-foreground">
-        {t('apiTokens.shownOnce')}
-      </p>
-      <div className="flex gap-2">
-        <Button size="sm" onClick={() => void copy()}>
-          {t('apiTokens.copy')}
-        </Button>
-        <Button size="sm" variant="outline" onClick={onDone}>
-          {t('apiTokens.done')}
-        </Button>
-      </div>
-      <p role="status" className="text-sm empty:hidden">
-        {notice}
-      </p>
-    </div>
+    <CopyField
+      label={t('apiTokens.yourToken', { name: token.name })}
+      value={token.token}
+      hint={t('apiTokens.shownOnce')}
+      focusOnShow
+    >
+      <Button size="sm" variant="outline" onClick={onDone}>
+        {t('apiTokens.done')}
+      </Button>
+    </CopyField>
   )
 }
 
