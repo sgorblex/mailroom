@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactElement } from 'react'
+import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check } from 'lucide-react'
 
@@ -12,10 +12,13 @@ import { matchesFolder, type FolderOption } from './folder-options.ts'
  * or a click choosing any. With `checked` it picks several: each choice toggles its option, shown
  * ticked, and the list stays. Takes what height its frame gives it, the list scrolling inside: a
  * full-screen sheet on a phone, a dropdown or a dialog elsewhere. The search box takes focus.
+ * What is searched may be other than what is listed before (`searched`): folders under closed rows.
  */
 export function FolderSearch({
   label,
   options,
+  searched = options,
+  footer,
   onChoose,
   checked,
   initial,
@@ -25,9 +28,13 @@ export function FolderSearch({
   /** Names the list (and the search box, "Search …"). */
   label: string
   options: readonly FolderOption[]
+  /** What a search looks through and lists, best first, where not `options`. */
+  searched?: readonly FolderOption[]
+  /** Drawn under the list, told whether it shows a search's results. */
+  footer?: (searching: boolean) => ReactNode
   onChoose: (option: FolderOption) => void
   checked?: ReadonlySet<string>
-  /** The option highlighted first (a folder a drop chose), else the first. */
+  /** The option highlighted until the user moves (a folder a drop chose), listed later too; else the first. */
   initial?: string
   disabled?: boolean
   className?: string
@@ -37,9 +44,14 @@ export function FolderSearch({
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLUListElement>(null)
   const [query, setQuery] = useState('')
-  const [highlighted, setHighlighted] = useState(() => Math.max(0, options.findIndex((option) => option.id === initial)))
-  const shown = query.trim() === '' ? options : options.filter((option) => matchesFolder(option, query.trim()))
-  const at = Math.min(highlighted, shown.length - 1)
+  // By id, not place: options listed later (another account's folders) must not change what Enter chooses.
+  const [highlighted, setHighlighted] = useState<string | null>(null)
+  const searching = query.trim() !== ''
+  const matching = (text: string): readonly FolderOption[] => searched.filter((option) => matchesFolder(option, text.trim()))
+  const shown = !searching ? options : matching(query)
+  const placeOf = (option: string | null | undefined): number => shown.findIndex((each) => each.id === option)
+  const kept = placeOf(highlighted)
+  const at = kept >= 0 ? kept : shown.length === 0 ? -1 : Math.max(0, searching ? 0 : placeOf(initial))
   const active = shown[at]
   const optionId = (index: number): string => `${id}-option-${String(index)}`
 
@@ -78,7 +90,7 @@ export function FolderSearch({
     const page = Math.max(1, Math.floor((list.current?.clientHeight ?? 0) / 40))
     const move = (to: number): void => {
       event.preventDefault()
-      setHighlighted(Math.max(0, Math.min(shown.length - 1, to)))
+      setHighlighted(shown[Math.max(0, Math.min(shown.length - 1, to))]?.id ?? null)
     }
     switch (event.key) {
       case 'ArrowDown':
@@ -103,7 +115,7 @@ export function FolderSearch({
           event.preventDefault()
           event.stopPropagation()
           setQuery('')
-          setHighlighted(0)
+          setHighlighted(null)
         }
         break
     }
@@ -131,12 +143,12 @@ export function FolderSearch({
         className="h-9 w-full shrink-0 rounded-md border border-input bg-transparent px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring pointer-coarse:h-11"
         onChange={(event) => {
           setQuery(event.target.value)
-          setHighlighted(0)
+          setHighlighted(event.target.value.trim() === '' ? null : (matching(event.target.value)[0]?.id ?? null))
         }}
         onKeyDown={onKeyDown}
       />
       <p role="status" className="sr-only">
-        {query.trim() === '' ? '' : t('folderSearch.count', { count: shown.length })}
+        {!searching ? '' : t('folderSearch.count', { count: shown.length })}
       </p>
       {shown.length === 0 ? (
         <p className="px-2 text-sm text-muted-foreground">{t('folderSearch.none')}</p>
@@ -152,48 +164,62 @@ export function FolderSearch({
           {shown.map((option, index) => {
             const ticked = checked?.has(option.id)
             return (
-              // Keyboard use goes through the search box (aria-activedescendant); the option is clicked or tapped.
-              // eslint-disable-next-line jsx-a11y/click-events-have-key-events
-              <li
-                key={option.id}
-                id={optionId(index)}
-                role="option"
-                aria-selected={checked === undefined ? index === at : ticked}
-                aria-disabled={disabled || undefined}
-                title={option.title ?? option.id}
-                className={cn(
-                  'flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm pointer-coarse:min-h-11',
-                  index === at && 'bg-accent text-accent-foreground',
-                  disabled && 'opacity-50',
-                )}
-                onMouseMove={() => {
-                  if (index !== at) {
-                    setHighlighted(index)
-                  }
-                }}
-                onClick={() => {
-                  setHighlighted(index)
-                  choose(option)
-                }}
-              >
-                {checked !== undefined && (
-                  <span
-                    aria-hidden="true"
-                    className={cn(
-                      'flex size-4 shrink-0 items-center justify-center rounded-sm border',
-                      ticked === true && 'border-primary bg-primary text-primary-foreground',
-                    )}
-                  >
-                    {ticked === true && <Check className="size-3" />}
-                  </span>
-                )}
-                <span className="min-w-0 truncate">{option.label}</span>
-                {option.within !== undefined && <span className="min-w-0 truncate text-xs text-muted-foreground">{option.within}</span>}
-              </li>
+              <Fragment key={option.id}>
+                {!searching && option.heading !== undefined && <li role="presentation">{option.heading}</li>}
+                {/* Keyboard use goes through the search box (aria-activedescendant); the option is clicked or tapped. */}
+                {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events */}
+                <li
+                  id={optionId(index)}
+                  role="option"
+                  aria-selected={checked === undefined ? index === at : ticked}
+                  aria-disabled={disabled || undefined}
+                  title={option.title ?? option.id}
+                  className={cn(
+                    'flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm pointer-coarse:min-h-11',
+                    index === at && 'bg-accent text-accent-foreground',
+                    disabled && 'opacity-50',
+                    // Under its account's row.
+                    !searching && option.account !== undefined && 'pl-8',
+                  )}
+                  // The search box keeps focus: a row that opens others leaves the picker there.
+                  onMouseDown={(event) => {
+                    event.preventDefault()
+                  }}
+                  onMouseMove={() => {
+                    if (index !== at) {
+                      setHighlighted(option.id)
+                    }
+                  }}
+                  onClick={() => {
+                    setHighlighted(option.id)
+                    choose(option)
+                  }}
+                >
+                  {checked !== undefined && (
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        'flex size-4 shrink-0 items-center justify-center rounded-sm border',
+                        ticked === true && 'border-primary bg-primary text-primary-foreground',
+                      )}
+                    >
+                      {ticked === true && <Check className="size-3" />}
+                    </span>
+                  )}
+                  {option.opens?.mark}
+                  <span className={cn('min-w-0 truncate', option.opens !== undefined && 'font-medium')}>{option.label}</span>
+                  {option.within !== undefined && <span className="min-w-0 truncate text-xs text-muted-foreground">{option.within}</span>}
+                  {option.account !== undefined && (
+                    <span className={searching ? 'ml-auto max-w-1/2 shrink-0 truncate text-xs text-muted-foreground' : 'sr-only'}>{option.account}</span>
+                  )}
+                  {option.opens !== undefined && <span className="sr-only">{option.opens.hint}</span>}
+                </li>
+              </Fragment>
             )
           })}
         </ul>
       )}
+      {footer?.(searching)}
     </div>
   )
 }

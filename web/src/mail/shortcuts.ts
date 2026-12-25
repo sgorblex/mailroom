@@ -95,12 +95,8 @@ export function screenContext(
     message,
     account,
     compose,
-    openPicker: (picker) => {
-      if (picker === 'move') {
-        triage.setPicker(true)
-      } else {
-        triage.setAccountPicker(true)
-      }
+    openPicker: () => {
+      triage.setPicker(true)
     },
   }
 }
@@ -198,10 +194,6 @@ export function useMailShortcuts(accountId: AccountId, onHelp: () => void, onRef
         case 'Escape':
           if (state.picker) {
             state.setPicker(false)
-            return true
-          }
-          if (state.accountPicker) {
-            state.setAccountPicker(false)
             return true
           }
           // A message open in place of the list goes back to it first: the selection, out of sight, waits there.

@@ -608,7 +608,7 @@ In this order, after *One IMAP stack* (*Family roadmap*): each builds on the one
       copied with flags and date, confirmed by `Message-ID` (Gmail's own search there), then
       the original to Trash or, when asked, deleted for good; never copied twice; a removal
       that fails leaves the message in both and says so; at most the user's `move_max_mb`.
-      *Move to another account…* on the web, the `mail_transfer` MCP group (preview), recorded
+      On the web the *Move to…* picker lists the other accounts' folders too; the `mail_transfer` MCP group (preview), recorded
       in both accounts.
 
 ## MCP and suggestions

@@ -13,6 +13,7 @@ from typing import Annotated, Any, Literal, get_args
 from pydantic import (
     AfterValidator,
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     Field,
     StrictBool,
@@ -53,7 +54,6 @@ QuickAction = Literal[
     "star",
     "read",
     "move",
-    "move_to_account",
     "report_spam",
     "handled",
     "snooze",
@@ -71,9 +71,19 @@ def _each_once[A: str](actions: list[A]) -> list[A]:
     return actions
 
 
+def _without_retired(actions: object) -> object:
+    """``actions`` without *Move to another account*, a quick action until *Move to* took it in:
+    stored orders name it, and so does a web page opened before the change."""
+    if isinstance(actions, list):
+        return [action for action in actions if action != "move_to_account"]
+    return actions
+
+
 RowActions = Annotated[list[RowAction], Field(max_length=3), AfterValidator(_each_once)]
 TouchRowActions = Annotated[list[RowAction], Field(max_length=2), AfterValidator(_each_once)]
-QuickActions = Annotated[list[QuickAction], AfterValidator(_each_once)]
+QuickActions = Annotated[
+    list[QuickAction], AfterValidator(_each_once), BeforeValidator(_without_retired)
+]
 
 
 class Appearance(BaseModel):

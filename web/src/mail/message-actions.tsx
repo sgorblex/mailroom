@@ -29,8 +29,6 @@ import { TriageButtons, TriagePickers } from './toolbar.tsx'
 import { useTriageActions } from './triage-actions.ts'
 import { useOpenMessage, useTriage } from './triage-context.ts'
 
-type Picker = 'move' | 'account'
-
 /**
  * The open message's action bar, all from the action registry: Reply, Reply all and Forward, which
  * open the composer; its quick actions as icon buttons, in the user's order (`appearance.quick_actions`,
@@ -40,8 +38,8 @@ type Picker = 'move' | 'account'
  * (`EditActions`). All on one row: the buttons that do not fit go to the top of the More menu, in
  * the order `messageOverflowOrder` gives them up. Once muted, says so, and when the account's Run filters is off, that muting has no effect until it is on.
  *
- * With nothing selected the screen's keys act on the open message too, so its pickers are the
- * screen's (`v` opens the move picker here); with a selection those are the list toolbar's, and
+ * With nothing selected the screen's keys act on the open message too, so its picker is the
+ * screen's (`v` opens the move picker here); with a selection that is the list toolbar's, and
  * this bar keeps its own.
  *
  * Off the desktop layout the bar is fixed at the foot of the screen, or of its pane in the split
@@ -67,11 +65,9 @@ export function MessageActions({ view }: { view: MessageView }): ReactElement {
   const open = opened?.ref === messageRef ? opened : null
   const actions = useTriageActions(open === null ? [] : [open])
   const shared = triage.selection.size === 0
-  const [own, setOwn] = useState<Picker | null>(null)
-  const picker = shared ? triage.picker : own === 'move'
-  const accountPicker = shared ? triage.accountPicker : own === 'account'
+  const [own, setOwn] = useState(false)
+  const picker = shared ? triage.picker : own
   const trigger = useRef<HTMLButtonElement>(null)
-  const accountTrigger = useRef<HTMLButtonElement>(null)
   const row = useRef<HTMLDivElement>(null)
   const moreButton = useRef<HTMLButtonElement>(null)
   // The More button the menu is open under.
@@ -79,19 +75,19 @@ export function MessageActions({ view }: { view: MessageView }): ReactElement {
   const [editing, setEditing] = useState(false)
   const [unsubscribing, setUnsubscribing] = useState(false)
   const way = unsubscribeWay(view, compose.canCompose(account))
-  if (shared && own !== null) {
-    setOwn(null)
+  if (shared && own) {
+    setOwn(false)
   }
   // Escape closes this bar's own picker, before the screen's keys see it (they would clear the
   // selection); a dialog or a menu open over it takes Escape first.
   useEffect(() => {
-    if (own === null) {
+    if (!own) {
       return
     }
     function onKeyDown(event: KeyboardEvent): void {
       if (event.key === 'Escape' && !event.defaultPrevented && !overlayOpen()) {
         event.preventDefault()
-        setOwn(null)
+        setOwn(false)
       }
     }
     document.addEventListener('keydown', onKeyDown, true)
@@ -100,28 +96,14 @@ export function MessageActions({ view }: { view: MessageView }): ReactElement {
     }
   }, [own])
 
-  const closePicker = (kind: Picker): void => {
-    if (!shared) {
-      setOwn(null)
-    } else if (kind === 'move') {
-      triage.setPicker(false)
-    } else {
-      triage.setAccountPicker(false)
-    }
-  }
+  const setPicker = shared ? triage.setPicker : setOwn
   const context: ActionContext = {
     actions,
     message: { ref: messageRef, account_id: account },
     account,
     compose,
-    openPicker: (kind) => {
-      if (!shared) {
-        setOwn((current) => (current === kind ? null : kind))
-      } else if (kind === 'move') {
-        triage.setPicker(!picker)
-      } else {
-        triage.setAccountPicker(!accountPicker)
-      }
+    openPicker: () => {
+      setPicker(!picker)
     },
     draftFilter,
     muting,
@@ -221,9 +203,7 @@ export function MessageActions({ view }: { view: MessageView }): ReactElement {
           // With a selection the keys act on it, not on the open message these buttons act on.
           shortcuts={shared && singleKeys}
           picker={picker}
-          accountPicker={accountPicker}
           trigger={trigger}
-          accountTrigger={accountTrigger}
           overflow={overflow}
         />
         <Button
@@ -280,18 +260,13 @@ export function MessageActions({ view }: { view: MessageView }): ReactElement {
       )}
       <TriagePickers
         actions={actions}
-        picker={picker}
-        accountPicker={accountPicker}
-        into={shared ? triage.accountPickerInto : null}
-        onClosePicker={() => {
-          closePicker('move')
-        }}
-        onCloseAccountPicker={() => {
-          closePicker('account')
+        open={picker}
+        into={shared ? triage.pickerInto : null}
+        onClose={() => {
+          setPicker(false)
         }}
         // A picker opened from the More menu gives focus back to the More button.
         trigger={overflow.has('move') ? moreButton : trigger}
-        accountTrigger={overflow.has('moveToAccount') ? moreButton : accountTrigger}
       />
       {!allowed && (
         <p id={hintId} className="text-xs text-muted-foreground">

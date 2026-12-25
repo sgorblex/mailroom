@@ -52,8 +52,7 @@ describe('the action registry', () => {
     const greyed = [...listedActions('triage', offline), ...listedActions('message', offline)]
       .filter((action) => unavailableReason(action, offline) !== null)
       .map((action) => action.id)
-    expect(greyed).toEqual(['moveToAccount', 'print', 'downloadSource', 'unsubscribe'])
-    expect(unavailableReason(mailAction('moveToAccount'), offline)).toBe('offline.needsConnection')
+    expect(greyed).toEqual(['print', 'downloadSource', 'unsubscribe'])
     expect(shortcutAction('#', offline, { composing: false })?.id).toBe('trash')
     expect(unavailableReason(mailAction('reply'), offline)).toBeNull()
     // Every matching message goes through the server's bulk route, which the queue does not hold.
@@ -65,10 +64,15 @@ describe('the action registry', () => {
     const greyed = listedActions('triage', matching)
       .filter((action) => unavailableReason(action, matching) !== null)
       .map((action) => action.id)
-    expect(greyed).toEqual(['archive', 'reportSpam', 'moveToAccount'])
+    expect(greyed).toEqual(['archive', 'reportSpam'])
     expect(shortcutAction('e', matching, { composing: false })).toBeUndefined()
     expect(shortcutAction('!', matching, { composing: false })).toBeUndefined()
     expect(shortcutAction('#', matching, { composing: false })?.id).toBe('trash')
+  })
+
+  it('offers the move with only other accounts to go to', () => {
+    expect(ids('triage', context({ ...offered, moveChoices: null }))).toContain('move')
+    expect(ids('triage', context({ ...offered, moveChoices: null, otherAccounts: null }))).not.toContain('move')
   })
 
   it('lists both ways of each flag change when every matching message is selected', () => {
@@ -78,7 +82,6 @@ describe('the action registry', () => {
       'reportSpam',
       'trash',
       'move',
-      'moveToAccount',
       'star',
       'unstar',
       'handled',
@@ -101,7 +104,6 @@ describe('the action registry', () => {
       'reportSpam',
       'trash',
       'move',
-      'moveToAccount',
       'star',
       'handled',
       'markUnread',
@@ -208,7 +210,7 @@ describe('the action registry', () => {
   it('runs through the context: a picker opens, a reply starts on the message', () => {
     const each = context(offered, { message: target })
     shortcutAction('v', each, { composing: false })?.run(each)
-    expect(each.openPicker).toHaveBeenCalledWith('move')
+    expect(each.openPicker).toHaveBeenCalledWith(undefined)
     vi.stubGlobal('document', { getSelection: () => null })
     try {
       shortcutAction('a', each, { composing: false })?.run(each)
@@ -225,10 +227,10 @@ describe('dropAction', () => {
   const drop = (actions: Partial<TriageActions>, account: number, folder: MailFolder): string | undefined =>
     dropAction({ ...context({ ...offered, ...actions }), into: { account, folder } })?.id
 
-  it('moves within the targets account to a folder they can go to, else to another account', () => {
+  it('moves within the targets account to a folder they can go to, or to another account', () => {
     expect(drop({ moveChoices: [projects] }, 1, projects)).toBe('move')
     expect(drop({ moveChoices: [] }, 1, projects)).toBeUndefined()
-    expect(drop({}, 2, projects)).toBe('moveToAccount')
+    expect(drop({}, 2, projects)).toBe('move')
     expect(drop({}, 2, sent)).toBeUndefined()
     expect(drop({ otherAccounts: null }, 2, projects)).toBeUndefined()
   })
@@ -243,14 +245,16 @@ describe('dropAction', () => {
     expect(drop(mixed, 2, projects)).toBeUndefined()
   })
 
-  it('runs the move on the folder dropped on, and opens the account picker there', () => {
+  it('runs the move on the folder dropped on, and opens the picker there for another account', () => {
     const move = vi.fn()
     const openPicker = vi.fn()
     const into = { account: 1, folder: projects }
     mailAction('move').run(context({ ...offered, move }, { into, openPicker }))
     expect(move).toHaveBeenCalledWith(projects)
     expect(openPicker).not.toHaveBeenCalled()
-    mailAction('moveToAccount').run(context(offered, { into, openPicker }))
-    expect(openPicker).toHaveBeenCalledWith('account', into)
+    const elsewhere = { account: 2, folder: projects }
+    mailAction('move').run(context({ ...offered, move }, { into: elsewhere, openPicker }))
+    expect(openPicker).toHaveBeenCalledWith(elsewhere)
+    expect(move).toHaveBeenCalledTimes(1)
   })
 })

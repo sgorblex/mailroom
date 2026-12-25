@@ -37,7 +37,6 @@ export const QUICK_ACTIONS = [
   'star',
   'read',
   'move',
-  'move_to_account',
   'report_spam',
   'handled',
   'snooze',
@@ -45,6 +44,10 @@ export const QUICK_ACTIONS = [
   'tag',
 ] as const
 export type QuickAction = (typeof QUICK_ACTIONS)[number]
+
+function isQuickActionName(name: string): name is QuickAction {
+  return (QUICK_ACTIONS as readonly string[]).includes(name)
+}
 
 /** `order` with each quick action it lacks (one newer than it) where `QUICK_ACTIONS` has it: after the one before it there. */
 export function withEveryQuickAction(order: readonly QuickAction[]): QuickAction[] {
@@ -89,9 +92,10 @@ export const appearanceSchema = z.object({
     .catch(['handled'])
     .transform((chosen) => ROW_ACTIONS.filter((action) => chosen.includes(action))),
   quick_actions: z
-    .array(z.enum(QUICK_ACTIONS))
-    .catch([...QUICK_ACTIONS])
-    .transform(withEveryQuickAction),
+    .array(z.string())
+    .catch([])
+    // One this app does not know (an older server's, a newer one's) is left out alone.
+    .transform((order) => withEveryQuickAction(order.filter(isQuickActionName))),
   single_key_shortcuts: z.boolean().catch(true),
 })
 export type Appearance = z.infer<typeof appearanceSchema>

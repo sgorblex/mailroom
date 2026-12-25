@@ -12,7 +12,7 @@ const BAR: BarItem[] = [
   { id: 'reportSpam', width: 32 },
   { id: 'trash', width: 32 },
   { id: 'move', width: 32 },
-  { id: 'moveToAccount', width: 32 },
+  { id: 'tag', width: 32 },
   { id: 'star', width: 32 },
   { id: 'handled', width: 32 },
   { id: 'markUnread', width: 32 },
@@ -21,7 +21,7 @@ const BAR: BarItem[] = [
 // 80 + 100 + 90 + 9 + 9 × 32 = 567, and 12 gaps of 4.
 const FULL = 567 + 12 * 4
 /** The bar's quick actions in the order the user chose. */
-const ORDER = messageOverflowOrder(['archive', 'trash', 'star', 'markUnread', 'move', 'moveToAccount', 'reportSpam', 'handled'])
+const ORDER = messageOverflowOrder(['archive', 'trash', 'star', 'markUnread', 'move', 'tag', 'reportSpam', 'handled'])
 
 describe('the action bar overflow', () => {
   it('keeps every action on the bar when they fit', () => {
@@ -31,12 +31,12 @@ describe('the action bar overflow', () => {
   it('gives up the quick actions after the first four, last first, then Reply all and Forward', () => {
     expect(overflowingActions(BAR, FULL - 1, 4, ORDER)).toEqual(new Set(['handled']))
     expect(overflowingActions(BAR, FULL - 36 - 1, 4, ORDER)).toEqual(new Set(['handled', 'reportSpam']))
-    expect(overflowingActions(BAR, FULL - 3 * 36 - 1, 4, ORDER)).toEqual(new Set(['handled', 'reportSpam', 'moveToAccount', 'move']))
+    expect(overflowingActions(BAR, FULL - 3 * 36 - 1, 4, ORDER)).toEqual(new Set(['handled', 'reportSpam', 'tag', 'move']))
     expect(overflowingActions(BAR, FULL - 4 * 36 - 1, 4, ORDER)).toEqual(
-      new Set(['handled', 'reportSpam', 'move', 'moveToAccount', 'replyAll']),
+      new Set(['handled', 'reportSpam', 'move', 'tag', 'replyAll']),
     )
     expect(overflowingActions(BAR, FULL - 4 * 36 - 104 - 1, 4, ORDER)).toEqual(
-      new Set(['handled', 'reportSpam', 'move', 'moveToAccount', 'replyAll', 'forward']),
+      new Set(['handled', 'reportSpam', 'move', 'tag', 'replyAll', 'forward']),
     )
   })
 
@@ -44,13 +44,13 @@ describe('the action bar overflow', () => {
     // Reply, the separator, Archive, Trash, Star, Mark unread and More, with their gaps.
     const kept = 80 + 9 + 5 * 32 + 6 * 4
     const out = overflowingActions(BAR, kept, 4, ORDER)
-    expect(out).toEqual(new Set(['handled', 'reportSpam', 'move', 'moveToAccount', 'replyAll', 'forward']))
+    expect(out).toEqual(new Set(['handled', 'reportSpam', 'move', 'tag', 'replyAll', 'forward']))
   })
 
   it('gives those up too on a bar too narrow even for them, but never Reply or More', () => {
     const out = overflowingActions(BAR, 100, 4, ORDER)
     expect(out).toEqual(
-      new Set(['handled', 'reportSpam', 'move', 'moveToAccount', 'replyAll', 'forward', 'markUnread', 'star', 'trash', 'archive']),
+      new Set(['handled', 'reportSpam', 'move', 'tag', 'replyAll', 'forward', 'markUnread', 'star', 'trash', 'archive']),
     )
     expect(out.has('reply')).toBe(false)
   })
@@ -67,6 +67,6 @@ describe('the action bar overflow', () => {
 
   it('skips the actions the bar does not list', () => {
     const bar = BAR.filter((item) => item.id !== 'handled' && item.id !== 'reportSpam')
-    expect(overflowingActions(bar, FULL - 2 * 36 - 1, 4, ORDER)).toEqual(new Set(['moveToAccount']))
+    expect(overflowingActions(bar, FULL - 2 * 36 - 1, 4, ORDER)).toEqual(new Set(['tag']))
   })
 })

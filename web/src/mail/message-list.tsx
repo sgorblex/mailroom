@@ -643,14 +643,12 @@ function MessageMenu({
     message: targets.length === 1 && only !== undefined ? only : null,
     account: null,
     compose,
-    openPicker: (picker) => {
+    openPicker: () => {
       if (!selected) {
         // On this row alone, the selection set aside until the picker closes.
-        triage.openPickerFor(row, picker)
-      } else if (picker === 'move') {
-        triage.setPicker(true)
+        triage.openPickerFor(row)
       } else {
-        triage.setAccountPicker(true)
+        triage.setPicker(true)
       }
     },
     draftFilter,

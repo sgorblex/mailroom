@@ -137,8 +137,8 @@ export function SwipeRow({
     compose: compose ?? NO_COMPOSE,
     // A picker acts on the selection, so the row becomes it.
     // On this row alone, the selection set aside until the picker closes.
-    openPicker: (picker) => {
-      triage.openPickerFor(message, picker)
+    openPicker: () => {
+      triage.openPickerFor(message)
     },
     muting,
     snoozing,

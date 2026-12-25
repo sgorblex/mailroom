@@ -10,7 +10,6 @@ const IDS: Record<QuickAction, readonly string[]> = {
   star: ['star', 'unstar'],
   read: ['markRead', 'markUnread'],
   move: ['move'],
-  move_to_account: ['moveToAccount'],
   report_spam: ['reportSpam'],
   handled: ['handled', 'unmarkHandled'],
   snooze: ['snooze'],

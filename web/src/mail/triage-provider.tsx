@@ -75,8 +75,7 @@ interface Scope {
   overrides: ReadonlyMap<string, Flags>
   outcome: Outcome | null
   picker: boolean
-  accountPicker: boolean
-  accountPickerInto: Destination | null
+  pickerInto: Destination | null
   matching: Matching | null
   bulk: MatchingAction | null
   newSender: NewSender | null
@@ -100,8 +99,7 @@ function freshScope(key: string): Scope {
     overrides: NO_OVERRIDES,
     outcome: null,
     picker: false,
-    accountPicker: false,
-    accountPickerInto: null,
+    pickerInto: null,
     matching: null,
     bulk: null,
     newSender: null,
@@ -110,9 +108,9 @@ function freshScope(key: string): Scope {
   }
 }
 
-/** `next`, and with no picker left open, the selection a row's menu set aside for one back (`Scope.beforePicker`). */
-function pickers(current: Scope, next: Pick<Scope, 'picker' | 'accountPicker'> & Partial<Scope>): Partial<Scope> {
-  return next.picker || next.accountPicker || current.beforePicker === null ? next : { ...next, ...current.beforePicker, beforePicker: null }
+/** `next`, and with the move picker not left open, the selection a row's menu set aside for one back (`Scope.beforePicker`). */
+function pickers(current: Scope, next: Pick<Scope, 'picker'> & Partial<Scope>): Partial<Scope> {
+  return next.picker || current.beforePicker === null ? next : { ...next, ...current.beforePicker, beforePicker: null }
 }
 
 /** `current`'s selection without `refs`, moved away: emptied so, select mode ends. */
@@ -614,7 +612,7 @@ export function TriageProvider({
       if (!silent) {
         // The last outcome goes, so the live region empties and an identical one is read out again;
         // an action on rows ends a selection of every matching message.
-        updateScope(key, () => ({ picker: false, accountPicker: false, outcome: null, matching: null, beforePicker: null }))
+        updateScope(key, () => ({ picker: false, outcome: null, matching: null, beforePicker: null }))
         toast.clear()
       }
       // The screen shows the action done at once: rows a move takes leave the list, a flag is set
@@ -1069,7 +1067,7 @@ export function TriageProvider({
   )
   const setBulk = useCallback(
     (bulk: MatchingAction | null) => {
-      updateScope(sourceKey, () => ({ bulk, picker: false, accountPicker: false }))
+      updateScope(sourceKey, () => ({ bulk, picker: false }))
     },
     [sourceKey, updateScope],
   )
@@ -1094,34 +1092,20 @@ export function TriageProvider({
   const dismissOutcome = useCallback(() => {
     updateScope(sourceKey, () => ({ outcome: null }))
   }, [sourceKey, updateScope])
-  // One picker open at a time.
   const setPicker = useCallback(
-    (picker: boolean) => {
-      updateScope(sourceKey, (current) => pickers(current, { picker, accountPicker: picker ? false : current.accountPicker }))
-    },
-    [sourceKey, updateScope],
-  )
-  const setAccountPicker = useCallback(
-    (accountPicker: boolean, into?: Destination) => {
-      updateScope(sourceKey, (current) =>
-        pickers(current, {
-          accountPicker,
-          accountPickerInto: into ?? null,
-          picker: accountPicker ? false : current.picker,
-        }),
-      )
+    (picker: boolean, into?: Destination) => {
+      updateScope(sourceKey, (current) => pickers(current, { picker, pickerInto: into ?? null }))
     },
     [sourceKey, updateScope],
   )
   const openPickerFor = useCallback(
-    (row: Target, picker: 'move' | 'account') => {
+    (row: Target) => {
       updateScope(sourceKey, (current) => ({
         beforePicker: current.beforePicker ?? { selection: current.selection, matching: current.matching, selectMode: current.selectMode },
         selection: new Map([[row.ref, row]]),
         matching: null,
-        picker: picker === 'move',
-        accountPicker: picker === 'account',
-        accountPickerInto: null,
+        picker: true,
+        pickerInto: null,
       }))
     },
     [sourceKey, updateScope],
@@ -1188,9 +1172,7 @@ export function TriageProvider({
       answerNewSender,
       picker: scope.picker,
       setPicker,
-      accountPicker: scope.accountPicker,
-      accountPickerInto: scope.accountPickerInto,
-      setAccountPicker,
+      pickerInto: scope.pickerInto,
       openPickerFor,
     }),
     [
@@ -1226,9 +1208,7 @@ export function TriageProvider({
       answerNewSender,
       scope.picker,
       setPicker,
-      scope.accountPicker,
-      scope.accountPickerInto,
-      setAccountPicker,
+      scope.pickerInto,
       openPickerFor,
     ],
   )

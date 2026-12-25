@@ -1,7 +1,6 @@
 import {
   AlarmClock,
   Archive,
-  ArrowRightLeft,
   Bell,
   BellOff,
   BookmarkCheck,
@@ -47,9 +46,9 @@ export interface ActionContext {
   /** The account a new message is written on, where one can be. */
   account: AccountId | null
   compose: Pick<Compose, 'start' | 'canCompose'>
-  /** Opens (or, from the toolbar or the message's action bar, toggles) the move picker or the account move picker, on `into` where a drop chose it. */
-  openPicker: (picker: 'move' | 'account', into?: Destination) => void
-  /** Where a drag dropped the targets: a move goes there instead of opening a picker. */
+  /** Opens (or, from the toolbar or the message's action bar, toggles) the move picker, on `into` where a drop chose it. */
+  openPicker: (into?: Destination) => void
+  /** Where a drag dropped the targets: a move goes there, or for another account's folder opens the picker on it. */
   into?: Destination
   /** Opens a filter drafted from the message, where the instance runs filters. */
   draftFilter?: (message: Pick<Target, 'ref' | 'account_id'>) => void
@@ -84,8 +83,8 @@ export interface MailAction {
   /** Why it is offered greyed out and not run (a key in the `mail` namespace), or `null`. */
   unavailable?: (context: ActionContext) => string | null
   run: (context: ActionContext) => void
-  /** Opens a picker instead of acting at once. */
-  picker?: 'move' | 'account'
+  /** Opens the move picker instead of acting at once. */
+  picker?: true
   destructive?: boolean
   /** It acts on every message the list or search matches when they are selected; the other triage actions are greyed out then. */
   matching?: boolean
@@ -262,27 +261,16 @@ export const MAIL_ACTIONS: readonly MailAction[] = [
     label: () => 'triage.move',
     icon: () => FolderInput,
     shortcut: 'v',
-    available: ({ actions }) => actions.moveChoices !== null,
+    available: ({ actions }) => actions.moveChoices !== null || actions.otherAccounts !== null,
     run: ({ actions, openPicker, into }: ActionContext): void => {
-      if (into === undefined) {
-        openPicker('move')
-      } else {
+      if (into !== undefined && inOwnAccount(actions, into)) {
         actions.move(into.folder)
+      } else {
+        openPicker(into)
       }
     },
-    picker: 'move',
+    picker: true,
     matching: true,
-  },
-  {
-    id: 'moveToAccount',
-    group: 'triage',
-    label: () => 'triage.moveToAccount',
-    icon: () => ArrowRightLeft,
-    available: ({ actions }) => actions.otherAccounts !== null,
-    run: ({ openPicker, into }: ActionContext): void => {
-      openPicker('account', into)
-    },
-    picker: 'account',
   },
   {
     id: 'star',
@@ -424,21 +412,21 @@ export function shortcutAction(
   return action !== undefined && runnable(action, context, state) ? action : undefined
 }
 
+/** Whether every target is in the account of `into`. */
+function inOwnAccount(actions: TriageActions, into: Destination): boolean {
+  return actions.targets.every((target) => target.account_id === into.account)
+}
+
 /**
  * The action dropping the targets on `into` runs: a move, when it is a folder of their account
- * they can go to; a move to another account, when it is a folder of one holding none of them;
- * else none, and the drop is refused.
+ * they can go to, or one of an account holding none of them; else none, and the drop is refused.
  */
 export function dropAction(context: ActionContext & { into: Destination }): MailAction | undefined {
   const { actions, into } = context
-  const ownAccount = actions.targets.every((target) => target.account_id === into.account)
-  if (ownAccount && actions.moveChoices?.some((folder) => isSameFolder(folder.path, into.folder.path)) === true) {
-    return mailAction('move')
-  }
-  if (actions.otherAccounts?.includes(into.account) === true && movableInto(into.folder)) {
-    return mailAction('moveToAccount')
-  }
-  return undefined
+  const taken = inOwnAccount(actions, into)
+    ? actions.moveChoices?.some((folder) => isSameFolder(folder.path, into.folder.path)) === true
+    : actions.otherAccounts?.includes(into.account) === true && movableInto(into.folder)
+  return taken ? mailAction('move') : undefined
 }
 
 /** The registry's action `id`; throws for one it lacks. */

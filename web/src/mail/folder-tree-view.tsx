@@ -97,7 +97,7 @@ interface TreeState {
   setSubfolders: (path: string, on: boolean) => void
   /** Whether the messages being dragged can be dropped on `folder`; `null` while none are. */
   canDrop: ((folder: MailFolder) => boolean) | null
-  /** Moves the messages being dragged to `folder`, or opens the account picker on it. */
+  /** Moves the messages being dragged to `folder`, or opens the move picker on it. */
   dropOn: (folder: MailFolder) => void
 }
 
@@ -282,7 +282,7 @@ export function FolderTree({
 
 /**
  * Dropping the messages dragged from the list on a folder of `accountId`: the registry's move
- * within their account, or its move to another account, whose picker opens on that folder. A
+ * at once within their account, or for another account's folder its picker, opened on it. The
  * picker acts on the selection, so an unselected row dragged alone becomes it.
  */
 function useDrop(accountId: AccountId): Pick<TreeState, 'canDrop' | 'dropOn'> {
@@ -305,13 +305,9 @@ function useDrop(accountId: AccountId): Pick<TreeState, 'canDrop' | 'dropOn'> {
     account: null,
     compose,
     into: { account: accountId, folder },
-    openPicker: (picker, into) => {
+    openPicker: (into) => {
       makeSelection(dragged)
-      if (picker === 'move') {
-        triage.setPicker(true)
-      } else {
-        triage.setAccountPicker(true, into)
-      }
+      triage.setPicker(true, into)
     },
   })
   return {

@@ -44,7 +44,6 @@ APPEARANCE = {
         "star",
         "read",
         "move",
-        "move_to_account",
         "report_spam",
         "handled",
         "snooze",
@@ -494,6 +493,24 @@ def test_the_user_picks_how_the_web_looks(
         assert user_client.put(route, json=body).status_code == 422, body
     api_client.cookies.clear()
     assert api_client.put(route, json={"theme": "light"}).status_code == 401
+
+
+def test_a_quick_action_since_retired_leaves_the_rest_of_the_order(
+    user_client: TestClient, db_session: Session, user: User
+) -> None:
+    """*Move to another account*, which *Move to* took in: in an order stored before, and in one
+    a page opened before still sends."""
+    order = ["tag", "move_to_account", "move", "trash"]
+    user.appearance = {"quick_actions": order}
+    db_session.commit()
+    shown = user_client.get("/api/v1/auth/me").json()["user"]["appearance"]
+    assert shown["quick_actions"] == ["tag", "move", "trash"]
+    response = user_client.put(
+        "/api/v1/auth/me/appearance", json={"quick_actions": ["trash", "move_to_account", "tag"]}
+    )
+    assert response.json()["appearance"]["quick_actions"] == ["trash", "tag"]
+    db_session.refresh(user)
+    assert user.appearance == {"quick_actions": ["trash", "tag"]}
 
 
 def test_a_swipe_can_open_the_move_or_snooze_picker(user_client: TestClient) -> None:

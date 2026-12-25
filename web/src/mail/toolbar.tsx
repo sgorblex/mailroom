@@ -5,7 +5,7 @@ import { MoreHorizontal, X } from 'lucide-react'
 
 import type { AccountId } from '@/api/accounts.ts'
 import { useAccountName } from '@/accounts/accounts-context.ts'
-import type { MailFolder, MoveRemoval } from '@/api/mail.ts'
+import type { MailFolder } from '@/api/mail.ts'
 import { useAppearance } from '@/auth/auth-context.ts'
 import { useBackCloses, type SheetClose } from '@/components/ui/back-closes.ts'
 import { Button } from '@/components/ui/button.tsx'
@@ -15,17 +15,14 @@ import { MD_QUERY, useMediaQuery, usePhoneAtOpen } from '@/lib/media-query.ts'
 import { titleWithKey, useSingleKeys } from '@/lib/single-keys.ts'
 import { cn } from '@/lib/utils.ts'
 
-import { AccountMovePicker, MoveForGoodDialog } from './account-move-picker.tsx'
 import { useOverflow } from './action-overflow.ts'
 import { listedActions, triageMenuItem, triageShortcut, unavailableReason, type ActionContext, type MailAction } from './action-registry.ts'
 import { useCompose } from './compose-context.ts'
 import { EditActions } from './edit-actions.tsx'
 import { editActionsItem } from './edit-actions-item.ts'
-import { folderOption } from './folder-options.ts'
-import { FolderSearch } from './folder-search.tsx'
-import { systemContainers } from './folder-tree.ts'
 import { MAIL_NS } from './i18n.ts'
 import { useMailLayout } from './mail-layout.ts'
+import { MoveForGoodDialog, MovePicker } from './move-picker.tsx'
 import { useUGoesBack } from './reading-pane.ts'
 import { inOrder, quickActionIds } from './quick-action-order.ts'
 import { folderName, mailCodeMessage, mailErrorMessage } from './messages.ts'
@@ -48,18 +45,16 @@ const ALERT_ID = 'triage-outcome-alert'
  * every action by name in a menu, then Edit actions… (`EditActions`), and the icons that do not fit
  * beside it are left out, the last of that order first.
  */
-export function Toolbar({ className }: { className?: string }): ReactElement | null {
+export function Toolbar({ className }: { className?: string }): ReactElement {
   const { t } = useTranslation(MAIL_NS)
   const triage = useTriage()
   const singleKeys = useSingleKeys()
   const actions = useTriageActions()
   const compose = useCompose()
   const trigger = useRef<HTMLButtonElement>(null)
-  const accountTrigger = useRef<HTMLButtonElement>(null)
   const uGoesBack = useUGoesBack()
   const selecting = triage.selection.size > 0 && actions.targets.length > 0
   const picker = selecting && triage.picker
-  const accountPicker = selecting && triage.accountPicker
   const split = useMailLayout() === 'split'
   const phone = !useMediaQuery(MD_QUERY, true) || split
   const row = useRef<HTMLDivElement>(null)
@@ -83,26 +78,21 @@ export function Toolbar({ className }: { className?: string }): ReactElement | n
     setMenu(null)
   }
 
-  if (!triage.selectMode && triage.outcome === null) {
-    return null
-  }
+  // With nothing to show it stays, for the question a row's own picker leaves open (`TriagePickers`).
+  const empty = !triage.selectMode && triage.outcome === null
   const context: ActionContext = {
     actions,
     message: null,
     account: null,
     compose,
-    // The toolbar's buttons open and close their pickers.
-    openPicker: (kind) => {
+    // The toolbar's button opens and closes the picker.
+    openPicker: () => {
       setFromMenu(false)
-      if (kind === 'move') {
-        triage.setPicker(!picker)
-      } else {
-        triage.setAccountPicker(!accountPicker)
-      }
+      triage.setPicker(!picker)
     },
   }
   return (
-    <div className={cn('flex flex-col gap-2', className)}>
+    <div className={empty ? 'contents' : cn('flex flex-col gap-2', className)}>
       {triage.selectMode && (
         <div
           ref={row}
@@ -130,9 +120,7 @@ export function Toolbar({ className }: { className?: string }): ReactElement | n
               context={context}
               shortcuts={singleKeys}
               picker={picker}
-              accountPicker={accountPicker}
               trigger={trigger}
-              accountTrigger={accountTrigger}
               overflow={hidden}
             />
           )}
@@ -171,8 +159,8 @@ export function Toolbar({ className }: { className?: string }): ReactElement | n
                 action,
                 {
                   ...context,
-                  openPicker: (kind) => {
-                    context.openPicker(kind)
+                  openPicker: () => {
+                    context.openPicker()
                     setFromMenu(true)
                   },
                 },
@@ -196,23 +184,17 @@ export function Toolbar({ className }: { className?: string }): ReactElement | n
           }}
         />
       )}
-      {selecting && (
-        <TriagePickers
-          actions={actions}
-          picker={picker}
-          accountPicker={accountPicker}
-          into={triage.accountPickerInto}
-          onClosePicker={() => {
-            triage.setPicker(false)
-          }}
-          onCloseAccountPicker={() => {
-            triage.setAccountPicker(false)
-          }}
-          // A picker chosen from the More menu gives focus back to the More button.
-          trigger={fromMenu ? moreButton : trigger}
-          accountTrigger={fromMenu ? moreButton : accountTrigger}
-        />
-      )}
+      {/* Kept with nothing selected: a row's own picker leaves its question open once it closes. */}
+      <TriagePickers
+        actions={actions}
+        open={picker}
+        into={triage.pickerInto}
+        onClose={() => {
+          triage.setPicker(false)
+        }}
+        // A picker chosen from the More menu gives focus back to the More button.
+        trigger={fromMenu ? moreButton : trigger}
+      />
       {triage.outcome !== null && <OutcomeNotice outcome={triage.outcome} onDismiss={triage.dismissOutcome} />}
     </div>
   )
@@ -220,7 +202,7 @@ export function Toolbar({ className }: { className?: string }): ReactElement | n
 
 /**
  * `listed`, the registry's quick actions for `context`, as icon buttons naming their shortcuts where
- * `shortcuts` (the keys act on these buttons' targets); a picker's button says whether it is open.
+ * `shortcuts` (the keys act on these buttons' targets); the move picker's button says whether it is open.
  * Each button carries its action's id (`data-action`); those in `overflow` are hidden, kept in
  * place for their width and their focus.
  */
@@ -229,18 +211,14 @@ export function TriageButtons({
   context,
   shortcuts,
   picker,
-  accountPicker,
   trigger,
-  accountTrigger,
   overflow,
 }: {
   listed: readonly MailAction[]
   context: ActionContext
   shortcuts: boolean
   picker: boolean
-  accountPicker: boolean
   trigger: Ref<HTMLButtonElement>
-  accountTrigger: Ref<HTMLButtonElement>
   overflow?: ReadonlySet<string>
 }): ReactElement {
   const { t } = useTranslation(MAIL_NS)
@@ -252,13 +230,13 @@ export function TriageButtons({
         return (
           <ToolButton
             key={action.id}
-            ref={action.picker === 'move' ? trigger : action.picker === 'account' ? accountTrigger : undefined}
+            ref={action.picker === true ? trigger : undefined}
             action={action.id}
             hidden={overflow?.has(action.id) === true}
             label={t(action.label(context))}
             shortcut={triageShortcut(action, shortcuts, uGoesBack)}
             unavailable={reason === null ? undefined : t(reason)}
-            expanded={action.picker === 'move' ? picker : action.picker === 'account' ? accountPicker : undefined}
+            expanded={action.picker === true ? picker : undefined}
             onClick={() => {
               action.run(context)
             }}
@@ -271,87 +249,72 @@ export function TriageButtons({
   )
 }
 
+const accountsOf = (actions: TriageActions): AccountId[] => [...new Set(actions.targets.map((target) => target.account_id))]
+
 /**
- * The move picker and the account move picker on `actions`' targets, while open (the account one
- * on `into` where a drop opened it), and the confirmation of a move that deletes the originals for
- * good. Closing a picker puts focus back on its button, unless focus went somewhere else.
+ * The move picker on `actions`' targets, while `open` (on `into` where a drop opened it), and the
+ * confirmation of a move that deletes the originals for good. Closing the picker puts focus back
+ * on its button, unless focus went somewhere else.
  */
 export function TriagePickers({
   actions,
-  picker,
-  accountPicker,
+  open,
   into,
-  onClosePicker,
-  onCloseAccountPicker,
+  onClose,
   trigger,
-  accountTrigger,
 }: {
   actions: TriageActions
-  picker: boolean
-  accountPicker: boolean
+  open: boolean
   into: Destination | null
-  onClosePicker: () => void
-  onCloseAccountPicker: () => void
+  onClose: () => void
   trigger: RefObject<HTMLButtonElement | null>
-  accountTrigger: RefObject<HTMLButtonElement | null>
 }): ReactElement {
   const { t } = useTranslation(MAIL_NS)
-  const showPicker = picker && actions.moveChoices !== null
-  const showAccountPicker = accountPicker && actions.otherAccounts !== null
-  const pickerWasOpen = useRef(false)
-  const accountPickerWasOpen = useRef(false)
+  const shown = open && (actions.moveChoices !== null || actions.otherAccounts !== null)
+  const wasShown = useRef(false)
   // A move to another account that deletes the originals for good, waiting for the user's yes.
-  const [forGood, setForGood] = useState<{ account: AccountId; folder: MailFolder } | null>(null)
+  // It keeps the actions of the choice: closing the picker brings back the selection a row's menu
+  // set aside (`openPickerFor`), whose messages are not the ones asked about.
+  const [forGood, setForGood] = useState<{ actions: TriageActions; account: AccountId; folder: MailFolder } | null>(null)
+  const from = accountsOf(actions)
+  const [own] = from
 
   useEffect(() => {
-    if (pickerWasOpen.current && !showPicker && (document.activeElement === null || document.activeElement === document.body)) {
-      trigger.current?.focus()
-    }
-    pickerWasOpen.current = showPicker
-  }, [showPicker, trigger])
-  useEffect(() => {
     if (
-      accountPickerWasOpen.current &&
-      !showAccountPicker &&
+      wasShown.current &&
+      !shown &&
       forGood === null &&
       (document.activeElement === null || document.activeElement === document.body)
     ) {
-      accountTrigger.current?.focus()
+      trigger.current?.focus()
     }
-    accountPickerWasOpen.current = showAccountPicker
-  }, [showAccountPicker, forGood, accountTrigger])
+    wasShown.current = shown
+  }, [shown, forGood, trigger])
 
   return (
     <>
-      {showPicker && actions.moveChoices !== null && (
-        <PickerFrame label={t('triage.moveTo')} onClose={onClosePicker}>
+      {shown && (
+        <PickerFrame
+          // A drop on another folder opens it anew there.
+          key={into === null ? '' : `${String(into.account)} ${into.folder.path}`}
+          label={t('triage.moveTo')}
+          onClose={onClose}
+        >
           {(close) => (
             <MovePicker
-              folders={actions.moveChoices ?? []}
-              onChoose={(folder) => {
+              own={from.length === 1 && own !== undefined ? own : null}
+              folders={actions.moveChoices}
+              others={actions.otherAccounts}
+              into={into}
+              onMove={(folder) => {
                 close(() => {
                   actions.move(folder)
                 })
               }}
-            />
-          )}
-        </PickerFrame>
-      )}
-      {showAccountPicker && actions.otherAccounts !== null && (
-        <PickerFrame
-          // A drop on another folder opens it anew there.
-          key={into === null ? '' : `${String(into.account)} ${into.folder.path}`}
-          label={t('triage.moveToAccountTitle')}
-          onClose={onCloseAccountPicker}
-        >
-          {(close) => (
-            <AccountMovePicker
-              accounts={actions.otherAccounts ?? []}
-              into={into}
-              onChoose={(account: AccountId, folder: MailFolder, removal: MoveRemoval) => {
+              onMoveToAccount={(account, folder, removal) => {
                 close(() => {
                   if (removal === 'delete') {
-                    setForGood({ account, folder })
+                    setForGood({ actions, account, folder })
                   } else {
                     actions.moveToAccount(account, folder, removal)
                   }
@@ -363,8 +326,8 @@ export function TriagePickers({
       )}
       {forGood !== null && (
         <MoveForGoodDialog
-          count={actions.targets.length}
-          from={[...new Set(actions.targets.map((target) => target.account_id))]}
+          count={forGood.actions.targets.length}
+          from={accountsOf(forGood.actions)}
           account={forGood.account}
           folder={forGood.folder}
           onCancel={() => {
@@ -372,7 +335,7 @@ export function TriagePickers({
           }}
           onConfirm={() => {
             setForGood(null)
-            actions.moveToAccount(forGood.account, forGood.folder, 'delete')
+            forGood.actions.moveToAccount(forGood.account, forGood.folder, 'delete')
           }}
         />
       )}
@@ -430,7 +393,7 @@ function ToolButton({
 }
 
 /**
- * A picker of the toolbar's, `label` naming it: inline under the toolbar, a dropdown, or on a
+ * The frame of the toolbar's picker, `label` naming it: inline under the toolbar, a dropdown, or on a
  * phone (as the window was when it opened) a sheet over the whole screen that Back closes. Its content takes `close`, which closes the
  * picker and then runs what a choice does.
  */
@@ -471,33 +434,6 @@ function PickerFrame({
     >
       {children(plain)}
     </div>
-  )
-}
-
-function MovePicker({
-  folders,
-  onChoose,
-}: {
-  folders: MailFolder[]
-  onChoose: (folder: MailFolder) => void
-}): ReactElement {
-  const { t } = useTranslation(MAIL_NS)
-  const containers = systemContainers(folders)
-  if (folders.length === 0) {
-    return <p className="px-2 text-sm text-muted-foreground">{t('triage.noFolders')}</p>
-  }
-  return (
-    <FolderSearch
-      label={t('triage.moveTo')}
-      options={folders.map((folder) => folderOption(folder.path, folder.delimiter, folder.role === null ? null : folderName(t, folder), containers))}
-      className="max-h-80 in-data-sheet:max-h-none in-data-sheet:flex-1"
-      onChoose={(option) => {
-        const folder = folders.find((each) => each.path === option.id)
-        if (folder !== undefined) {
-          onChoose(folder)
-        }
-      }}
-    />
   )
 }
 

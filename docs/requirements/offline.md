@@ -133,8 +133,8 @@ the queue is replayed in order once the server answers, through the same routes 
 audit, the rule sets and the filter suggestions see them as the user's). An action on a message that
 changed elsewhere meanwhile (moved, deleted) is dropped, never forced, and one the server refused
 is not done: a notice on the open screen says how many of each. Actions that need the server at
-once (*Unsubscribe*, moving to another account, *Every matching message*) are greyed out offline,
-and a *Report spam* done offline offers no filter. A notification button pressed offline joins the
+once (*Unsubscribe*, *Every matching message*) are greyed out offline, *Move to…* lists no other
+account's folders, and a *Report spam* done offline offers no filter. A notification button pressed offline joins the
 same queue, which the worker then replays. Without background sync (WebKit), the queue is
 replayed only while the app is open.
 
