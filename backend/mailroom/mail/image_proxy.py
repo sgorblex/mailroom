@@ -1,7 +1,8 @@
 """The image proxy: a remote image of a message whose remote content the user shows, fetched by the
 app (never mailroom-core) through ``safe_fetch``, so that the image's server sees the instance,
-never the reader. It is never an open proxy: it fetches only a URL sealed in a token the HTML view
-made for that user (``image_token``), and keeps nothing.
+never the reader, unless that user turned it off (``User.image_proxy``). It is never an open proxy:
+it fetches only a URL sealed in a token the HTML view made for that user (``image_token``), and
+keeps nothing.
 
 A token is the user's id in clear (nginx limits each user's requests by it), a dot, then the URL
 and its expiry sealed with AES-256-GCM, base64url, under a subkey of ``MAILROOM_SECRETS_KEY`` of

@@ -121,6 +121,7 @@ export function rowActionOrder(chosen: readonly RowAction[], order: readonly Qui
  * `index_max_age_days`: the user's own age limit of the mail index, in days; `null` for none (the instance's cap still holds).
  * `conversations`: whether the message lists are grouped by conversation.
  * `inbox_subfolders`: whether *All inboxes* takes in INBOX's subfolders; absent from an older API, which does not.
+ * `image_proxy`: whether the remote images the user shows load through Mailroom rather than straight from their servers; absent from an older API, which always proxies.
  * `shown_views`: the built-in views the sidebar shows (`BUILT_IN_VIEWS`); absent from an older API, which has *All inboxes* alone.
  * `undo_send_seconds`: how long Send holds a message for an Undo; 0 sends at once.
  * `notification_actions`: the buttons a new-mail notification offers, in order (`NOTIFICATION_ACTIONS`); absent from an older API, which offers Archive and Mark read.
@@ -134,6 +135,7 @@ export const userSchema = z.object({
   index_max_age_days: z.number().nullable(),
   conversations: z.boolean(),
   inbox_subfolders: z.boolean().default(false),
+  image_proxy: z.boolean().default(true),
   shown_views: z.array(z.string()).default(() => ['all_inboxes']),
   undo_send_seconds: z.number(),
   notification_actions: z.array(z.string()).default(() => ['archive', 'read']),
@@ -146,7 +148,7 @@ export const userSchema = z.object({
   appearance: appearanceSchema.catch(() => ({ ...DEFAULT_APPEARANCE })).default(() => ({ ...DEFAULT_APPEARANCE })),
 })
 export type User = z.infer<typeof userSchema>
-/** A user as the API may send one: `appearance`, `inbox_subfolders` and `shown_views` may be missing, the former or partly unknown. */
+/** A user as the API may send one: `appearance`, `inbox_subfolders`, `image_proxy` and `shown_views` may be missing, the former or partly unknown. */
 export type UserJson = z.input<typeof userSchema>
 
 /** The optional parts of an instance, on top of the base that is always there. */
@@ -240,6 +242,11 @@ export function forgetLearning(): Promise<null> {
 /** Whether the message lists are grouped by conversation. */
 export function changeConversations(conversations: boolean): Promise<User> {
   return apiPutJson('/api/v1/auth/me/conversations', { conversations }, { schema: userSchema })
+}
+
+/** Whether shown remote images load through Mailroom's image proxy. */
+export function changeImageProxy(proxied: boolean): Promise<User> {
+  return apiPutJson('/api/v1/auth/me/image-proxy', { image_proxy: proxied }, { schema: userSchema })
 }
 
 /** Whether *All inboxes* takes in INBOX's subfolders. */

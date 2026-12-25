@@ -49,6 +49,9 @@ class User(Base):
     conversations: Mapped[bool] = mapped_column(Boolean, server_default=true())
     # Whether the web's *All inboxes* takes in INBOX's subfolders.
     inbox_subfolders: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    # Whether the remote images they show load through the image proxy (``mail.image_proxy``) rather
+    # than straight from their servers.
+    image_proxy: Mapped[bool] = mapped_column(Boolean, server_default=true())
     # The built-in views the web's sidebar shows (``mailroom.mail.saved_views.BUILT_IN``).
     shown_views: Mapped[list[str]] = mapped_column(
         ARRAY(Text), server_default=text("'{all_inboxes}'")

@@ -44,9 +44,9 @@ and may try to run script, track the reader, phish, or — through the MCP — i
   `dangerouslySetInnerHTML` mail content into the app's own document.
 - The iframe document carries its **own strict CSP** (`default-src 'none'`; images only from
   `data:` (the inlined `cid:` parts), and once the user reveals remote content from `'self'`
-  (Mailroom's origin, where the image proxy serves), never a remote host; no script but those
-  two, by hash (no inline handler or `javascript:` URL runs either), no forms, no
-  frames, `base-uri 'none'`), in addition to server-side sanitisation of the HTML.
+  (Mailroom's origin, where the image proxy serves), a remote host only for a user who turned the
+  proxy off; no script but those two, by hash (no inline handler or `javascript:` URL runs either),
+  no forms, no frames, `base-uri 'none'`), in addition to server-side sanitisation of the HTML.
 - **Dark mode is CSS in that document.** `?dark=1` changes only the served document's own
   `<style>` (dark colours, or an inverting `filter` with images inverted back, both off under the
   `#mailroom-original` fragment, which only the app's own empty element can be), under the same
@@ -64,10 +64,11 @@ and may try to run script, track the reader, phish, or — through the MCP — i
   (`mailroom.mail.service.read.HtmlViews`), so that opening a message reads and sanitises its HTML
   once: the read's remote check makes the view, and the frame's check and document, light or
   dark, take it. Keyed by the user and their accounts' revision, the message's account, folder,
-  UIDVALIDITY and UID (whose content never changes) and whether remote images are shown: never
-  answered to another user, nothing written to disk, gone with the process. With them, for ten
-  minutes, each message's verified sender (DMARC passed for its one From) as its read found it,
-  for `remote=sender` below; never whether the user trusts it, which is asked each time.
+  UIDVALIDITY and UID (whose content never changes), whether remote images are shown and whether
+  through the proxy: never answered to another user, nothing written to disk, gone with the process.
+  With them, for ten minutes, each message's verified sender (DMARC passed for its one From) as its
+  read found it, for `remote=sender` below; never whether the user trusts it, which is asked each
+  time.
 - The one HTML body shown outside that iframe is the **printable page** (`GET
   /api/v1/mail/messages/{ref}/print`), a tab of its own for the browser's print: the same
   sanitised HTML without remote images, boxed in so it paints nothing outside its own box and
@@ -140,9 +141,11 @@ and may try to run script, track the reader, phish, or — through the MCP — i
 - The second is the **image proxy** (`GET /mail/images/{token}`,
   [`mail-client.md`](mail-client.md)): a remote image of a message whose remote content the user
   shows, fetched by the app, never mailroom-core, through `safe_fetch` (`http://` on port 80
-  allowed for it alone), so the image's server sees the instance, never the reader. Never an open
-  proxy: it fetches only a URL sealed in a token the HTML view made for that user, serves only
-  raster images, keeps nothing, and logs no URL; the limits and the token are in
+  allowed for it alone), so the image's server sees the instance, never the reader. A user can turn
+  it off for themselves; their browser then asks the image's server itself. The proxy's refusal of private
+  addresses and its lack of cookies (below) are then the browser's to provide, or not. Never an open proxy: it
+  fetches only a URL sealed in a token the HTML view made for that user, serves only raster images,
+  keeps nothing, and logs no URL; the limits and the token are in
   [`mail-client.md`](mail-client.md).
 
 ### The app
@@ -522,13 +525,14 @@ bounded to one minor because the server relies on its handlers.
   (`index_max_age_days`, null for no limit of their own; revision `202611201300`), and whether
   the web groups their lists by conversation (`conversations`, true by default; revision
   `202611211400`), whether *All inboxes* takes in INBOX's subfolders (`inbox_subfolders`, false by
-  default; revision `202611241400`), which built-in views the web's sidebar shows (`shown_views`,
-  *All inboxes* alone by default; revision `202611271000`), how the web looks (`appearance`, below; revision
-  `202611222000`), and when a browser of theirs last reached the API (`last_seen_at`, to within five
-  minutes, kept past the end of their sessions; revision `202612111200`).
-  `mise run create-user`
-  makes one; startup warns while there are none. An unknown username still checks a dummy hash, and
-  both failures answer the same 401, so neither timing nor wording tells whether a user exists.
+  default; revision `202611241400`), whether the remote images they show load through the image
+  proxy (`image_proxy`, true by default; revision `202612251200`), which built-in views the web's
+  sidebar shows (`shown_views`, *All inboxes* alone by default; revision `202611271000`), how the
+  web looks (`appearance`, below; revision `202611222000`), and when a browser of theirs last
+  reached the API (`last_seen_at`, to within five minutes, kept past the end of their sessions;
+  revision `202612111200`). `mise run create-user` makes one; startup warns while there are none. An
+  unknown username still checks a dummy hash, and both failures answer the same 401, so neither
+  timing nor wording tells whether a user exists.
 - **Sessions** (`app.user_session`): one per signed-in browser, deleted with their user. The
   cookie `mailroom_session` carries a random token; the database keeps only its SHA-256. An absolute
   lifetime of `MAILROOM_SESSION_TTL_DAYS` (default 14), no sliding renewal; signing out deletes the
@@ -649,6 +653,10 @@ bounded to one minor because the server relies on its handlers.
   true}`, a JSON boolean): whether *All inboxes* takes in INBOX's subfolders
   ([`mail-client.md`](mail-client.md) — *Views*). `auth/me`'s `user` carries it; logged as
   `inbox_subfolders_changed`. The web sets it above the *All inboxes* list.
+- **Own image proxy choice** (`PUT /api/v1/auth/me/image-proxy`, `{"image_proxy": false}`, a JSON
+  boolean): whether the remote images the user shows load through the image proxy
+  ([`mail-client.md`](mail-client.md#get-imagestoken)) or straight from their servers. `auth/me`'s
+  `user` carries it; logged as `image_proxy_changed`. The web sets it in *Settings*.
 - **Own sidebar views** (`PUT /api/v1/auth/me/shown-views`, `{"shown_views": ["all_inboxes",
   "all_sent"]}`, each of `all_inboxes`, `all_sent`, `all_drafts`, `all_archive`, `all_junk`,
   `all_trash`): which built-in views the web's sidebar shows, kept in that order
@@ -695,8 +703,8 @@ bounded to one minor because the server relies on its handlers.
   `sign_up_changed` (with `outcome` `on` or `off`), `user_signed_up` (with the new `user_id`),
   `sign_up_refused` (with `outcome`, its code), `sign_in_unblocked`,
   `password_changed`, `mark_read_subfolders_changed`, `index_max_age_changed`,
-  `conversations_changed`, `inbox_subfolders_changed`, `shown_views_changed`, `appearance_changed`,
-  `password_change_failed`, `sso_refused` and `sso_failed` (with the
+  `conversations_changed`, `inbox_subfolders_changed`, `image_proxy_changed`, `shown_views_changed`,
+  `appearance_changed`, `password_change_failed`, `sso_refused` and `sso_failed` (with the
   `outcome`), `sso_not_linked`, `sso_identity_linked` (with `user_id` and `via`: `profile` or the
   link claim), `sso_identity_unlinked`; never a password, a token, or a username.
 

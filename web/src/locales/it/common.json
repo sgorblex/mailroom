@@ -730,6 +730,14 @@
     "intro": "I mittenti di cui mostri sempre le immagini remote. Un mittente conta solo se il suo messaggio ha superato DMARC sul server di autenticazione dell'account.",
     "none": "Ancora nessun mittente: scegli “Sempre per questo mittente” accanto alle immagini remote di un messaggio."
   },
+  "imageProxy": {
+    "title": "Come si caricano le immagini remote",
+    "use": "Carica le immagini remote attraverso Mailroom",
+    "intro": "Se attivo, Mailroom scarica le immagini che mostri, così i server del mittente non vedono mai il tuo indirizzo. Se disattivato, il browser le carica da quei server, che vedono il tuo indirizzo; può essere più veloce, ma le immagini su server senza https potrebbero non comparire.",
+    "save": "Salva",
+    "saved": "Salvato.",
+    "saveFailed": "Impossibile salvare questa scelta."
+  },
   "textSenders": {
     "title": "Letti come testo",
     "intro": "I mittenti la cui posta si apre come testo invece che in HTML. Scegliere HTML su uno dei loro messaggi propone di toglierli da questa lista.",
@@ -1254,7 +1262,7 @@
       },
       "remote-senders": {
         "title": "Immagini remote",
-        "keywords": "immagini mittenti privacy tracciamento"
+        "keywords": "immagini mittenti privacy tracciamento proxy"
       },
       "text-senders": {
         "title": "Leggi come testo",

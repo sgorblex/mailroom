@@ -276,6 +276,7 @@ describe('ConnectScreen', () => {
           changeMarkReadSubfolders: reject,
           changeIndexMaxAge: reject,
           changeConversations: reject,
+          changeImageProxy: reject,
           changeInboxSubfolders: reject,
           changeShownViews: reject,
           changeUndoSend: reject,

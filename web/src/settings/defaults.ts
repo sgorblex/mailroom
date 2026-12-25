@@ -14,6 +14,7 @@ export const SETTING_DEFAULTS: Readonly<{
   notification_actions: readonly NotificationAction[]
   conversations: boolean
   mark_read_subfolders: boolean
+  image_proxy: boolean
   run_filters: boolean
   hide_content: boolean
   vacation_reply: boolean
@@ -24,6 +25,7 @@ export const SETTING_DEFAULTS: Readonly<{
   notification_actions: ['archive', 'read'],
   conversations: true,
   mark_read_subfolders: true,
+  image_proxy: true,
   run_filters: false,
   hide_content: false,
   vacation_reply: false,

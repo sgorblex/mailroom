@@ -24,6 +24,8 @@ export type AuthContextValue = AuthState & {
   changeIndexMaxAge: (days: number | null) => Promise<void>
   /** Saves whether the message lists are grouped by conversation; rejects with the API error. */
   changeConversations: (conversations: boolean) => Promise<void>
+  /** Saves whether shown remote images load through Mailroom; rejects with the API error. */
+  changeImageProxy: (proxied: boolean) => Promise<void>
   /** Saves whether *All inboxes* takes in INBOX's subfolders; rejects with the API error. */
   changeInboxSubfolders: (included: boolean) => Promise<void>
   /** Saves which built-in views the sidebar shows; rejects with the API error. */

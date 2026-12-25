@@ -15,7 +15,18 @@ import { formatDateTime } from '@/lib/format.ts'
 import { useTimeZone } from '@/lib/time-zone.ts'
 import { useLoad } from '@/lib/use-load.ts'
 import { ALL_READS_KEY } from '@/mail/queries.ts'
-import { ROW_BUTTON, SettingRow } from '@/settings/setting-row.tsx'
+import { ImageProxyForm } from '@/settings/image-proxy-form.tsx'
+import { ROW_BUTTON, SettingRow, SettingRows } from '@/settings/setting-row.tsx'
+
+/** The remote images setting: the senders whose images always show, and how shown images load. */
+export function RemoteImages(): ReactElement {
+  return (
+    <SettingRows>
+      <RemoteSenders />
+      <ImageProxyForm />
+    </SettingRows>
+  )
+}
 
 /**
  * The senders whose remote images the user shows without asking, each removable. They are added
