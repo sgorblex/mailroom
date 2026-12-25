@@ -547,13 +547,15 @@
     "unknownError": "Impossibile cambiare la password."
   },
   "timeZone": {
-    "title": "Fuso orario",
-    "intro": "Mailroom scrive le tue date in questo fuso orario.",
-    "label": "Fuso orario",
-    "save": "Salva il fuso orario",
-    "saved": "Fuso orario salvato.",
-    "saveFailed": "Impossibile salvare il fuso orario.",
-    "default": "il fuso orario del browser con cui hai fatto il primo accesso (UTC fino ad allora)"
+    "title": "Fuso orario di casa",
+    "intro": "Quello che funziona senza di te segue questo fuso orario: le risposte automatiche, i filtri in base all'età e fin dove arriva l'indice della posta. Le date che vedi seguono il fuso orario del dispositivo che usi.",
+    "label": "Fuso orario di casa",
+    "save": "Salva il fuso orario di casa",
+    "saved": "Fuso orario di casa salvato.",
+    "saveFailed": "Impossibile salvare il fuso orario di casa.",
+    "default": "il fuso orario del browser con cui hai fatto il primo accesso (UTC fino ad allora)",
+    "elsewhere": "Questo dispositivo è nel fuso {{zone}}.",
+    "useHere": "Usa {{zone}} come fuso orario di casa"
   },
   "markRead": {
     "title": "Segna tutti come letti",
@@ -968,7 +970,7 @@
   },
   "vacation": {
     "title": "Risposta automatica",
-    "intro": "Mentre sei via, ogni account può rispondere per te alla posta nuova nella sua posta in arrivo. Risponde solo al messaggio di una persona indirizzato a te, mai a una lista, una newsletter, un messaggio automatico o un mittente no-reply, e a ogni mittente una volta ogni 4 giorni. Le risposte seguono la modalità d'invio dell'account (non quando è disattivata) e compaiono in Attività.",
+    "intro": "Mentre sei via, ogni account può rispondere per te alla posta nuova nella sua posta in arrivo. Risponde solo al messaggio di una persona indirizzato a te, mai a una lista, una newsletter, un messaggio automatico o un mittente no-reply, e a ogni mittente una volta ogni 4 giorni. Le risposte seguono la modalità d'invio dell'account (non quando è disattivata) e compaiono in Attività. I giorni iniziano e finiscono nel tuo fuso orario di casa.",
     "enabled": "Rispondi automaticamente",
     "startsOn": "Primo giorno",
     "endsOn": "Ultimo giorno",
@@ -1231,8 +1233,8 @@
     },
     "sections": {
       "time-zone": {
-        "title": "Fuso orario",
-        "keywords": "fuso orario date ora timezone"
+        "title": "Fuso orario di casa",
+        "keywords": "fuso orario date ora timezone viaggio"
       },
       "appearance": {
         "title": "Tema e disposizione",

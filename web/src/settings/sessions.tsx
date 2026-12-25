@@ -3,10 +3,10 @@ import { useTranslation } from 'react-i18next'
 
 import { apiErrorMessage, ApiRequestError } from '@/api/http.ts'
 import { endOtherSessions, endSession, listSessions, type SignedInSession } from '@/api/sessions.ts'
-import { useTimeZone } from '@/auth/auth-context.ts'
 import { ConfirmRemoval } from '@/components/confirm-removal.tsx'
 import { Button } from '@/components/ui/button.tsx'
 import { formatDateTime } from '@/lib/format.ts'
+import { useTimeZone } from '@/lib/time-zone.ts'
 import { useLoad } from '@/lib/use-load.ts'
 import { EditorRow } from '@/settings/setting-row.tsx'
 

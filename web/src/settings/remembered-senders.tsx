@@ -10,9 +10,9 @@ import {
   removeTextSender,
   type RememberedSender,
 } from '@/api/mail.ts'
-import { useTimeZone } from '@/auth/auth-context.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { formatDateTime } from '@/lib/format.ts'
+import { useTimeZone } from '@/lib/time-zone.ts'
 import { useLoad } from '@/lib/use-load.ts'
 import { ALL_READS_KEY } from '@/mail/queries.ts'
 import { ROW_BUTTON, SettingRow } from '@/settings/setting-row.tsx'

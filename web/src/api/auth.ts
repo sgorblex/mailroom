@@ -116,7 +116,7 @@ export function rowActionOrder(chosen: readonly RowAction[], order: readonly Qui
 }
 
 /**
- * `time_zone`: an IANA name, `null` until the user (or their first sign-in) sets one.
+ * `time_zone`: the home zone, that of what runs without the user, an IANA name; `null` until the user (or their first sign-in) sets one.
  * `mark_read_subfolders`: what "Mark all as read" on a folder with subfolders does first: `true`, them too.
  * `index_max_age_days`: the user's own age limit of the mail index, in days; `null` for none (the instance's cap still holds).
  * `conversations`: whether the message lists are grouped by conversation.
@@ -198,9 +198,18 @@ export function changePassword(
   })
 }
 
-/** The zone the user's dates are written in, here and over MCP; `null` unsets it. */
+/** The user's home zone; `null` unsets it. */
 export function changeTimeZone(timeZone: string | null): Promise<User> {
   return apiPutJson('/api/v1/auth/me/time-zone', { time_zone: timeZone }, { schema: userSchema })
+}
+
+/**
+ * Tells the API which zone this browser is in, for its session: the days of its searches and the
+ * dates written for it. Whether the session had another or none.
+ */
+export async function sayDeviceTimeZone(timeZone: string): Promise<boolean> {
+  const { changed } = await apiPutJson('/api/v1/auth/me/device-time-zone', { time_zone: timeZone }, { schema: z.object({ changed: z.boolean() }) })
+  return changed
 }
 
 /** Whether "Mark all as read" on a folder with subfolders marks them too, unless the user picks the other item. */

@@ -2,7 +2,6 @@ import { createContext, useContext, useMemo } from 'react'
 
 import { DEFAULT_APPEARANCE, type Appearance, type Feature, type Learning, type NotificationAction, type User } from '@/api/auth.ts'
 import { ALL_INBOXES, isBuiltInView, type BuiltInView } from '@/api/mail.ts'
-import { writableTimeZone } from '@/lib/time-zone.ts'
 
 export type AuthState =
   | { status: 'checking' }
@@ -17,7 +16,7 @@ export type AuthContextValue = AuthState & {
   /** Resolves once signed in; rejects with the API error otherwise. */
   signIn: (username: string, password: string) => Promise<void>
   signOut: () => Promise<void>
-  /** Saves the signed-in user's time zone (`null` unsets it); rejects with the API error. */
+  /** Saves the signed-in user's home time zone (`null` unsets it); rejects with the API error. */
   changeTimeZone: (timeZone: string | null) => Promise<void>
   /** Saves what "Mark all as read" on a folder with subfolders does first; rejects with the API error. */
   changeMarkReadSubfolders: (subfolders: boolean) => Promise<void>
@@ -128,14 +127,4 @@ export function useAppearance(): { appearance: Appearance; save: (change: Partia
   const appearance = auth?.status === 'signed-in' ? auth.user.appearance : DEFAULT_APPEARANCE
   const save = auth?.status === 'signed-in' ? auth.changeAppearance : notSignedIn
   return useMemo(() => ({ appearance, save }), [appearance, save])
-}
-
-/**
- * The zone dates are written in: the signed-in user's, else (none saved, or one this browser does
- * not know) `undefined`, which `Intl` reads as the browser's. Outside an `AuthProvider` too.
- */
-export function useTimeZone(): string | undefined {
-  const auth = useContext(AuthContext)
-  const saved = auth?.status === 'signed-in' ? auth.user.time_zone : null
-  return useMemo(() => writableTimeZone(saved), [saved])
 }

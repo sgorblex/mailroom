@@ -5,9 +5,9 @@ import { useNavigate } from '@tanstack/react-router'
 import { ChevronDown, ChevronUp, ShieldAlert, ShieldCheck, ShieldQuestionMark, TriangleAlert } from 'lucide-react'
 
 import { chooseSenderView, readMessage, type MailAddress, type MessageView as MessageData } from '@/api/mail.ts'
-import { useTimeZone } from '@/auth/auth-context.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { formatDateTime } from '@/lib/format.ts'
+import { useTimeZone } from '@/lib/time-zone.ts'
 import { useUnmountSignal } from '@/lib/use-unmount-signal.ts'
 
 import { Attachments } from './attachments.tsx'

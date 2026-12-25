@@ -42,10 +42,12 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
 - **Sessions.** Each user sees in their *Settings* the browsers they are signed in on (browser
   and system, when last seen and signed in, the IP address as far as the instance's setting goes,
   and which one is this device), and signs out one or every other one.
-- **Time zone.** Each user keeps a time zone (an IANA name), picked in their *Settings* and
-  filled from the browser's zone when they first sign in to the web; over MCP, UTC until set. The
-  web's dates (a list's "today" included), the MCP read tools' dates (each answer names the zone),
-  reply and forward quotes, the send limit's refusal and the filters' `older_than_days` use it. How:
+- **Time zone.** Each device shows dates in the zone it is in (a list's "today", an online search's days,
+  *Send later*, *Snooze*, reply and forward quotes, the printed page), so a phone abroad and a
+  computer at home differ; what is scheduled or snoozed keeps its moment. Each user also keeps a
+  **home** time zone (an IANA name), filled from the browser's when they first sign in and changed
+  in their *Settings*, which offer the device's when it is another: it sets the days of what runs
+  without a device (vacation replies, the filters' `older_than_days`, the index's age limit). How:
   [`requirements/nonfunctional-requirements.md`](requirements/nonfunctional-requirements.md) —
   *Sign-in*.
 - **Mark all as read.** Each user picks in their *Settings* what "Mark all as read" on a
@@ -93,7 +95,7 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
   sheets at the foot of the screen that Back closes ([`requirements/mail-client.md`](requirements/mail-client.md)). The web app installs on a phone's home
   screen or as a desktop app, with Mailroom's icon (on staging, as *Mailroom staging* with the icon
   banded in amber); installed, it opens offline ([`requirements/offline.md`](requirements/offline.md)).
-- **Settings.** One category at a time (`/settings/<category>`): General (time zone), Appearance,
+- **Settings.** One category at a time (`/settings/<category>`): General (home time zone), Appearance,
   Reading (*Mark all as read*, conversations, remote images, read as text), Writing (Undo send,
   limits), Notifications, Accounts (the list, the index's age limit; choosing an account opens its
   own page, `/settings/accounts/<id>`, under an *Accounts / <name>* breadcrumb: name, colour and
@@ -124,13 +126,13 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
 - **Undo send.** Each user picks in their *Settings* how long the web's Send holds a
   message for an Undo, 0 (off) to 30 seconds, 10 by default
   ([`requirements/mail-client.md`](requirements/mail-client.md#undo-send)).
-- **Send later.** The composer schedules a message for a time in the user's time zone, and the
+- **Send later.** The composer schedules a message for a time in their device's time zone, and the
   mail screen's *Scheduled* list cancels or edits what is scheduled, and the message list marks
   the draft and the conversation it answers with when it goes; the list also moves one to another
   time. An agent schedules with `send_at` on `draft_send` and the send tools, and lists, moves and
   cancels any held send ([`requirements/mail-client.md`](requirements/mail-client.md#send-later)).
 - **Snooze.** A message's *Snooze* moves it to the account's Snoozed folder until a time in the
-  user's time zone, when the worker brings it back unread; the mail screen's *Snoozed* list
+  device's time zone, when the worker brings it back unread; the mail screen's *Snoozed* list
   brings one back sooner, and an agent snoozes with `messages_snooze`
   ([`requirements/mail-client.md`](requirements/mail-client.md#snooze)).
 - **Vacation reply.** Each account's automatic answer while the user is away, set in their

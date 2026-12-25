@@ -4,8 +4,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ChevronDown, ChevronUp } from 'lucide-react'
 
-import { useTimeZone } from '@/auth/auth-context.ts'
 import { Button } from '@/components/ui/button.tsx'
+import { useTimeZone } from '@/lib/time-zone.ts'
 import { cn } from '@/lib/utils.ts'
 
 import { isConversation } from './conversations.ts'

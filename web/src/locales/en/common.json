@@ -547,13 +547,15 @@
     "unknownError": "Could not change the password."
   },
   "timeZone": {
-    "title": "Time zone",
-    "intro": "Mailroom writes your dates in this time zone.",
-    "label": "Time zone",
-    "save": "Save time zone",
-    "saved": "Time zone saved.",
-    "saveFailed": "Could not save the time zone.",
-    "default": "the time zone of the browser you first signed in with (UTC until then)"
+    "title": "Home time zone",
+    "intro": "What runs without you follows this time zone: vacation replies, filters by age, and how far back the mail index goes. The dates you see follow the time zone of the device you are on.",
+    "label": "Home time zone",
+    "save": "Save home time zone",
+    "saved": "Home time zone saved.",
+    "saveFailed": "Could not save the home time zone.",
+    "default": "the time zone of the browser you first signed in with (UTC until then)",
+    "elsewhere": "This device is in {{zone}}.",
+    "useHere": "Make {{zone}} my home time zone"
   },
   "markRead": {
     "title": "Mark all as read",
@@ -968,7 +970,7 @@
   },
   "vacation": {
     "title": "Vacation reply",
-    "intro": "While you are away, each account can answer new mail in its inbox for you. Only a person's message addressed to you is answered, never a list, a newsletter, an automatic message or a no-reply sender, and each sender once every 4 days. Replies go through the account's send mode (not when it is off) and are listed in Activity.",
+    "intro": "While you are away, each account can answer new mail in its inbox for you. Only a person's message addressed to you is answered, never a list, a newsletter, an automatic message or a no-reply sender, and each sender once every 4 days. Replies go through the account's send mode (not when it is off) and are listed in Activity. Days begin and end in your home time zone.",
     "enabled": "Reply automatically",
     "startsOn": "First day",
     "endsOn": "Last day",
@@ -1231,8 +1233,8 @@
     },
     "sections": {
       "time-zone": {
-        "title": "Time zone",
-        "keywords": "time zone dates clock timezone"
+        "title": "Home time zone",
+        "keywords": "time zone dates clock timezone travel"
       },
       "appearance": {
         "title": "Look and layout",

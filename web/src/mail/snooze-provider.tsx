@@ -5,9 +5,9 @@ import { useNavigate } from '@tanstack/react-router'
 
 import { ApiRequestError } from '@/api/http.ts'
 import { snoozeMessage, wakeSnooze } from '@/api/mail.ts'
-import { useTimeZone } from '@/auth/auth-context.ts'
 import { queuedCount } from '@/lib/connection.ts'
 import { formatDateTime } from '@/lib/format.ts'
+import { useTimeZone } from '@/lib/time-zone.ts'
 
 import { MAIL_NS } from './i18n.ts'
 import { mailErrorMessage } from './messages.ts'

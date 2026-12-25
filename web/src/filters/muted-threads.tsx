@@ -5,9 +5,9 @@ import { Link } from '@tanstack/react-router'
 import type { Account } from '@/api/accounts.ts'
 import { ApiRequestError, apiErrorMessage } from '@/api/http.ts'
 import { unmuteThread, type MutedThread } from '@/api/mail.ts'
-import { useTimeZone } from '@/auth/auth-context.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { formatDateTime } from '@/lib/format.ts'
+import { useTimeZone } from '@/lib/time-zone.ts'
 
 import { FILTERS_NS } from './i18n.ts'
 

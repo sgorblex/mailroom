@@ -5,10 +5,10 @@ import { AlarmClock } from 'lucide-react'
 
 import { useAccountName } from '@/accounts/accounts-context.ts'
 import { listSnoozes, wakeSnooze, type Snooze } from '@/api/mail.ts'
-import { useTimeZone } from '@/auth/auth-context.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Dialog } from '@/components/ui/dialog.tsx'
 import { formatDateTime } from '@/lib/format.ts'
+import { useTimeZone } from '@/lib/time-zone.ts'
 
 import { MAIL_NS } from './i18n.ts'
 import { mailCodeMessage, mailErrorMessage } from './messages.ts'

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { CalendarDays, CalendarX2 } from 'lucide-react'
 
 import type { Invite, InvitePerson, MessageView } from '@/api/mail.ts'
-import { useTimeZone } from '@/auth/auth-context.ts'
+import { useTimeZone } from '@/lib/time-zone.ts'
 
 import { addressFull, addressLabel } from './format.ts'
 import { MAIL_NS } from './i18n.ts'

@@ -3,8 +3,8 @@ import { useTranslation } from 'react-i18next'
 
 import { useAccountName } from '@/accounts/accounts-context.ts'
 import type { Filter, FilterReport, RunReport } from '@/api/filters.ts'
-import { useTimeZone } from '@/auth/auth-context.ts'
 import { formatDateTime } from '@/lib/format.ts'
+import { useTimeZone } from '@/lib/time-zone.ts'
 
 import { describeActions } from './describe.ts'
 import { runErrorMessage } from './messages.ts'

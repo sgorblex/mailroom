@@ -6,6 +6,7 @@ import { RouterProvider } from '@tanstack/react-router'
 
 import { AuthProvider } from '@/auth/auth-provider.tsx'
 import { ClearOnSignOut } from '@/auth/clear-on-sign-out.ts'
+import { DeviceZoneSync } from '@/auth/device-zone-sync.ts'
 import { preloadMailOpening } from '@/auth/opening.ts'
 import { OpeningSync } from '@/auth/opening-sync.tsx'
 import i18n, { i18nReady } from '@/i18n/i18n.ts'
@@ -44,6 +45,7 @@ void i18nReady.then(() => {
           <AuthProvider>
             <ClearOnSignOut />
             <LookSync />
+            <DeviceZoneSync />
             <OpeningSync />
             <ServiceWorkerSync navigate={openPage} />
             <OfflineMailSync />

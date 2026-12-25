@@ -1029,7 +1029,7 @@ is pushed to the user's devices once ([*Push notifications*](#push-notifications
   folder a message came from, or a folder above either, in Mailroom carries the snoozes along.
 - **The web:** the message's *Snooze* (beside reply, print and mute; and in a row's menu) asks
   until when: later today (18:00, until 17:00), tomorrow (08:00), next week (Monday 08:00), or a
-  date and time, all in the user's time zone. The message leaves the list, its pane closes, and a
+  date and time, all in the device's time zone. The message leaves the list, its pane closes, and a
   toast says until when, with Undo, which brings it back now. The sidebar's *Snoozed* entry, with
   a count, lists the snoozed messages (subject, sender, account, when and where they come back, a
   failed wake's reason) with *Bring back now*.
@@ -1585,7 +1585,7 @@ user next sends, so a direct send's `GET /sends/{id}` is `not_found` after a day
 - **Send later:** <a id="send-later"></a>the composer's **Send later…** (in the menu of Send's arrow) saves the draft, checks it
   as Send does, and offers *Later today* (18:00, until 17:00), *Tomorrow morning* and *Monday
   morning* (08:00; Monday unless tomorrow is Monday) and a date and time of the user's own, all in
-  the user's time zone (the browser's while they have none), still to come and a year ahead at
+  the device's time zone, still to come and a year ahead at
   most. `POST /drafts/{ref}/schedule` (`{"send_at"}`, an ISO 8601 time with its offset, still to
   come; else 400 `invalid_argument`, and 422 without the offset) holds it as a held send
   as the user and answers 201 with it; the composer closes on *Scheduled for …*, the draft staying

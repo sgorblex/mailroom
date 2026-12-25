@@ -4,16 +4,19 @@ import { afterEach, expect, it, vi } from 'vitest'
 
 import { messageItem, messageView, stubMailApi, WORK } from '@/test/fake-mail-api.ts'
 import { renderMailApp } from '@/test/mail-app.tsx'
+import { inTimeZone } from '@/test/time-zone.ts'
 
-const ALICE = { username: 'alice', is_admin: false, time_zone: 'Asia/Tokyo', mark_read_subfolders: true, index_max_age_days: null, conversations: true, undo_send_seconds: 10 }
+const ALICE = { username: 'alice', is_admin: false, time_zone: 'Europe/Rome', mark_read_subfolders: true, index_max_age_days: null, conversations: true, undo_send_seconds: 10 }
 
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 // Built with React Compiler, a row keeps the date it drew until one of its inputs changes.
-it("shows the date once the day is over in the user's time zone, in the list and in a conversation", async () => {
+it("shows the date once the day is over in the device's time zone, in the list and in a conversation", async () => {
+  inTimeZone('Asia/Tokyo')
   vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date', 'setTimeout', 'clearTimeout'] })
   vi.setSystemTime('2026-10-30T14:55:00Z') // 23:55 in Tokyo
   const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) })

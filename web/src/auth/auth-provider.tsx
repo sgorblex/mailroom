@@ -30,8 +30,8 @@ const NO_FEATURES: ReadonlySet<Feature> = new Set()
 
 /**
  * Asks the API once who this browser is signed in as and what the instance runs, then tracks
- * sign-in and sign-out. The features stay as they were across both. A user with no time zone gets
- * the browser's, saved once per sign-in. Signing out drops this browser's push subscription.
+ * sign-in and sign-out. The features stay as they were across both. A user with no home time zone
+ * gets the browser's, saved once per sign-in. Signing out drops this browser's push subscription.
  */
 export function AuthProvider({ children }: { children: ReactNode }): ReactElement {
   const [state, setState] = useState<AuthState>({ status: 'checking' })
