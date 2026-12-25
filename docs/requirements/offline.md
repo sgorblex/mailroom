@@ -77,7 +77,8 @@ newest first down to 30 days back (at most 40 pages a list), then each message n
 most 10 of a conversation), one request at a time so the server's own work is not crowded out. A
 message already kept is not read again, but for its whole text where that was not kept with it
 (opened online, or kept before the whole text was): its row's flags and tags come from the fresh list,
-while its view keeps those of when it was kept. A message the server refuses to read (gone since the
+while its view keeps those of when it was kept, and the
+[read receipts](mail-client.md#read-receipts) known then. A message the server refuses to read (gone since the
 list) is skipped for the next sync. A list the server refuses is passed over too, and an account
 whose folders it refuses (a login it cannot make) is named under *Kept on this device*; the rest
 syncs, and that sync drops nothing, so the mail kept before stays. Otherwise messages that left the

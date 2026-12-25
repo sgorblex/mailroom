@@ -519,6 +519,10 @@ that press**, no setting answers for the user, and leaving the card alone tells 
 - One answer per message, remembered on the message (the `$MDNSent` keyword, RFC 3503, which other
   mail clients honour) and by Mailroom, for the servers that keep no keywords (Gmail). A receipt
   that failed may be sent again; one that went is never sent twice.
+- Once answered, the card gives way to a line that stays with the message: that a receipt was sent,
+  to whom and when, or that the user chose not to. A message answered in another mail client, whose
+  keyword does not say which, only says that it was answered; so does one whose receipt may have gone
+  when the user pressed *Don't send*.
 - Nothing is asked for a message in Junk or Drafts, the user's own mail, a message that is itself a
   receipt, one without a Message-ID, one that asks for the receipt at several addresses or at none
   that can be reached, or one that demands an option Mailroom does not know; nor, as for any mail, in
@@ -532,7 +536,19 @@ says so while it is on, with **Remove**. It is off for every new message, a repl
 included, and there is no setting to have it always on. The draft keeps it (`asks_receipt`), so it
 holds through a reload, send later and the [Outbox](offline.md#outbox), and an agent's edit leaves
 it as it was: agents cannot ask for one. The receipt, if the reader sends one, arrives as an
-ordinary mail. Not offered on [designed mail](#drafts), whose headers are Mailroom's own.
+ordinary mail, and shows on the message that asked for it (below). Not offered on
+[designed mail](#drafts), whose headers are Mailroom's own.
+
+**Receipts that come back.** The user's message that asked for one says so above its body, then who
+sent a receipt and when: more than two are counted, and listed on request. Mailroom finds them as
+the [mail index](#index) stores the mail of an indexed folder other than Junk, by the
+`Original-Message-ID` they name, and keeps them (`app.receipt_returned`), so they still show once
+their mail is deleted. One per address: the first, and one saying that the message was opened
+outweighs one saying that it was deleted. **A receipt is only its sender's word**, and anyone who
+knows the Message-ID can write one: it is told as coming from its address, with a note when the
+message did not go to that address, and never as proof that the message was read. Only receipts that
+reach the account the message was sent from are found, and none that was indexed before Mailroom kept
+them.
 
 ## Slice B: organize
 
@@ -1868,7 +1884,7 @@ CSRF check apply. Bodies are JSON except `POST /drafts`. Unknown fields are 422.
 | `POST /drafts/{ref}/test` | `{"test_id"}`, the click's (`compose_id`'s form) | 202 `{send_id, to}`: the draft as a test to `to`, the account's default identity ([designed mail](#drafts)); the same `test_id` again answers that send, nothing sent twice |
 | `POST /messages/{ref}/invite/answer` | `{"answer": "accepted" \| "tentative" \| "declined", "answer_id"}`, the click's (`compose_id`'s form) | 202 `{send_id}`: the [answer](#calendar-invitations) to the invitation on its way to its organizer; the same `answer_id` again answers that send, nothing sent twice; 400 `invalid_argument` when it takes none. Not open to API tokens |
 | `POST /messages/{ref}/receipt` | | 202 `{send_id}`: the [read receipt](#read-receipts) the message asks for on its way; again answers that send, nothing sent twice; 400 `invalid_argument` when it asks for none or was answered otherwise. Not open to API tokens |
-| `POST /messages/{ref}/receipt/decline` | | 204: no receipt is sent, and the message asks no more; 400 `invalid_argument` when it asks for none. Not open to API tokens |
+| `POST /messages/{ref}/receipt/decline` | | 200 `{answer}`: no receipt is sent, and the message asks no more: `declined`, or `unknown` when one may have gone already; 400 `invalid_argument` when it asks for none or was answered otherwise. Not open to API tokens |
 | `GET /drafts/{ref}/findings` | | 200 `{findings}`: the checks of the draft as stored |
 | `GET /drafts/{ref}` | | 200 the draft's fields, `lossy`, `parts`, `inline`, `send`, `scheduled` |
 | `GET /drafts/find?account=&compose_id=` | | 200 `{ref, parts, inline}` of the newest version; 404 `not_found` |
@@ -2245,6 +2261,7 @@ a failure too, with the app's code `password_missing`.
   "calendar": null,
   "invite": null,
   "receipt": null,
+  "receipts_back": null,
   "headers": {
     "mailing_list": {                                                       // null without List-* fields
       "id": "engine.example.org", "name": "Engine notes",
@@ -2316,9 +2333,15 @@ a failure too, with the app's code `password_missing`.
     "answered": null                              // what that identity answered, as the sender had it
   }
   ```
-- `receipt` is the [read receipt](#read-receipts) its sender asks for, while the user has not
-  answered: `{"to": "ana@example.org", "answers_as": "me@example.org"}`, where it would go and the
-  identity it would go from; `null` when none is to be asked about.
+- `receipt` is the [read receipt](#read-receipts) its sender asks for: `{"to": "ana@example.org",
+  "answers_as": "me@example.org", "answer": "sent", "answered_at": "2026-12-25T17:03:35Z"}`, where it
+  would go, the identity it would go from, and what the user answered (`sent`, `declined`, or
+  `unknown` when another mail client did) and when; `answer` is `null` while they are to be asked,
+  and `receipt` when none is asked for.
+- `receipts_back` lists the read receipts that came back for the user's own message, first come
+  first, at most 50: `{"address": "ana@example.org", "asked": true, "opened": true, "received":
+  "2026-12-25T17:02:13Z"}`, `asked` when the message went to that address, `opened` false when it
+  says that the message was deleted. `null` when the message asked for none.
 - `headers` is what mailroom-core parsed from From, the List-* fields, Authentication-Results,
   DKIM-Signature, Delivered-To and X-Original-To (*Read* in [`core.md`](../core.md)), from at most
   64 KiB of them (`truncated` when cut). **None of it is verified:** any field may be forged, and

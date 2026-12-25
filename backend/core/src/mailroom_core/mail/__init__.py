@@ -252,6 +252,7 @@ from mailroom_core.mail.read import (
 )
 from mailroom_core.mail.receipts import (
     ReceiptRequest,
+    ReturnedReceipt,
     mark_receipt_answered,
     read_receipt,
 )
@@ -517,6 +518,7 @@ __all__ = [
     "Removal",
     "Repeats",
     "ReplyRecipients",
+    "ReturnedReceipt",
     "SavedDraft",
     "SearchCondition",
     "SearchQuery",

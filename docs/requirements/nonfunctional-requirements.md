@@ -295,8 +295,12 @@ and may try to run script, track the reader, phish, or — through the MCP — i
   read only scoped to their user, they go with their account and their user, their jobs with
   them (the messages stay in Snoozed).
 - **Read receipts answered** (`app.receipt_answered`): the user, the account, the SHA-256 of the
-  message's `Message-ID` and when, so that a message is not asked about twice; never the sender or
-  what was answered. They go with the account or the user.
+  message's `Message-ID`, whether a receipt went and when, so that a message is not asked about
+  twice and says what was answered; never the sender. They go with the account or the user.
+- **Read receipts returned** (`app.receipt_returned`): the user, the account, the SHA-256 of the
+  `Message-ID` the receipt names, whether or not that message is the user's, the address the receipt
+  came from, whether it says the message was opened and when it arrived. They outlive the receipt's
+  mail and go with the account or the user.
 - **Vacation replies** (`app.vacation`, `app.vacation_replied`,
   [`mail-client.md`](mail-client.md#vacation-reply)): per user and account, the settings (days,
   subject, sanitised HTML, identity) and each sender answered with when, kept to answer a sender

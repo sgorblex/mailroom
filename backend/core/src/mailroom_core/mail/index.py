@@ -12,9 +12,16 @@ from typing import TYPE_CHECKING, Final
 
 from mailroom_core.mail._mime import addresses, aware_date, header_text, well_formed
 from mailroom_core.mail.changes import stored_flags, stored_labels, uids_matching
+from mailroom_core.mail.download import part_contents
 from mailroom_core.mail.errors import MailError
 from mailroom_core.mail.pages import _FETCH, _Candidate, _fetch_candidates, _preview_texts
 from mailroom_core.mail.parsed import MAX_HEADER_BYTES, parsed_message
+from mailroom_core.mail.receipts import (
+    MAX_NOTIFICATION_BYTES,
+    ReturnedReceipt,
+    notification_part,
+    returned_receipt,
+)
 from mailroom_core.mail.ref import MessageRef
 from mailroom_core.mail.search import fetched_fields
 from mailroom_core.mail.selected import search_uids
@@ -88,6 +95,8 @@ class IndexedMessage:
     """X-GM-MSGID: the same in every folder (label) showing the message."""
     gmail_thread_id: int | None = None
     """X-GM-THRID."""
+    receipt: ReturnedReceipt | None = None
+    """What it says when it is a read receipt."""
 
     @property
     def message_ref(self) -> MessageRef:
@@ -125,8 +134,9 @@ def fetch_index(
 ) -> list[IndexedMessage]:
     """`uids` of the selected folder as an index keeps them, highest UID first; a message gone
     meanwhile is left out. One FETCH for the batch, then one per body part type for the
-    previews. `stale_reference` when the folder's UIDVALIDITY is no longer `uid_validity`
-    (the plan's): its UIDs may now name other messages."""
+    previews, and one for what the read receipts among them say. `stale_reference` when the
+    folder's UIDVALIDITY is no longer `uid_validity` (the plan's): its UIDs may now name other
+    messages."""
     if context.uid_validity != uid_validity:
         raise MailError(
             "stale_reference", "The folder's UIDVALIDITY changed: its UIDs name other messages."
@@ -134,7 +144,17 @@ def fetch_index(
     items = [*_FETCH, _THREAD_FIELDS, *(_GMAIL_FETCH if context.gmail else [])]
     candidates = _fetch_candidates(context, list(dict.fromkeys(uids)), items=items)
     previews = _preview_texts(context, candidates)
-    return [_indexed(context, c, previews.get(c.uid)) for c in candidates]
+    receipts = _receipts(context, candidates)
+    return [_indexed(context, c, previews.get(c.uid), receipts.get(c.uid)) for c in candidates]
+
+
+def _receipts(
+    context: MailboxContext, candidates: Sequence[_Candidate]
+) -> dict[int, ReturnedReceipt]:
+    """What the read receipts among `candidates` say, by UID."""
+    parts = [(c.uid, part) for c in candidates if (part := notification_part(c.structure))]
+    found = part_contents(context.client, parts, MAX_NOTIFICATION_BYTES)
+    return {uid: said for uid, data in found.items() if (said := returned_receipt(data))}
 
 
 def gmail_uid(context: MailboxContext, gmail_message_id: int) -> int | None:
@@ -213,7 +233,12 @@ def gmail_label_refs(
     return connections.with_mailbox(account, folder, True, find)
 
 
-def _indexed(context: MailboxContext, candidate: _Candidate, snippet: str | None) -> IndexedMessage:
+def _indexed(
+    context: MailboxContext,
+    candidate: _Candidate,
+    snippet: str | None,
+    receipt: ReturnedReceipt | None,
+) -> IndexedMessage:
     data = candidate.data
     envelope = data.get(b"ENVELOPE")
     thread = parsed_message(fetched_fields(data))
@@ -242,6 +267,7 @@ def _indexed(context: MailboxContext, candidate: _Candidate, snippet: str | None
         gmail_labels=stored_labels(data),
         gmail_message_id=message_id if isinstance(message_id, int) else None,
         gmail_thread_id=thread_id if isinstance(thread_id, int) else None,
+        receipt=receipt,
     )
 
 

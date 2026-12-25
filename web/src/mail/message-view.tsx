@@ -23,6 +23,7 @@ import { mailErrorMessage } from './messages.ts'
 import { fetchPage, messageKey, messageQuery, senderChanged } from './queries.ts'
 import { useReadingBack } from './reading-back.ts'
 import { ReceiptRequest } from './receipt-request.tsx'
+import { ReceiptsBack } from './receipts-back.tsx'
 import { authenticationState, recipientSummary, resultText } from './sender-checks.ts'
 import { TagChips } from './tag-chips.tsx'
 import { tagsNamed } from './tags.ts'
@@ -206,7 +207,7 @@ function LoadedMessage({
   view: MessageData
   /** It is in the account's Sent or Drafts folder: it has no authentication to show. */
   own: boolean
-  /** It is in Junk: a receipt would tell a spammer that the address is read. */
+  /** It is in Junk, where no receipt is asked about: one would tell a spammer that the address is read. */
   junk: boolean
   /** What `view` was read with. */
   includeQuoted: boolean
@@ -324,7 +325,8 @@ function LoadedMessage({
     <>
       <MessageActions view={view} />
       <MessageHeader view={view} own={own} />
-      {!junk && !own && <ReceiptRequest key={view.ref} view={view} />}
+      {!own && <ReceiptRequest key={view.ref} view={view} junk={junk} />}
+      <ReceiptsBack view={view} />
       <InviteCard view={view} />
       {html ? (
         <HtmlBody

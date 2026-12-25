@@ -2,9 +2,9 @@
 filters switch, and forgetting all of it when an account or its user goes (the user's remembered
 remote-content senders, images fetched on arrival and senders read as text, muted threads, ledger
 of copies moved between accounts, the app's own recent changes, the rule sets' folders' last
-status, mail index, notification folders, new mail waiting to be pushed, read receipts answered,
-signatures, held sends, snoozes and vacation replies, its folders in the saved views and the saved
-searches reading it alone too, and its folders in the quick views)."""
+status, mail index, notification folders, new mail waiting to be pushed, read receipts answered and
+returned, signatures, held sends, snoozes and vacation replies, its folders in the saved views and
+the saved searches reading it alone too, and its folders in the quick views)."""
 
 from __future__ import annotations
 
@@ -32,6 +32,7 @@ from mailroom.models import (
     PushCandidate,
     QuickView,
     ReceiptAnswered,
+    ReceiptReturned,
     RemoteContentSender,
     RemoteImageCopy,
     RuleFolderStatus,
@@ -121,6 +122,7 @@ def forget_account(store: AccountStore, db: Session, user_id: int, account_id: i
         FilterSuggestion,
         SuggestionDismissal,
         ReceiptAnswered,
+        ReceiptReturned,
     ):
         db.execute(delete(kept).where(kept.user_id == user_id, kept.account_id == account_id))
     db.execute(
@@ -224,6 +226,7 @@ def forget_user_accounts(db: Session, user_id: int) -> None:
     db.execute(delete(MailNotificationFolders).where(MailNotificationFolders.user_id == user_id))
     db.execute(delete(PushCandidate).where(PushCandidate.user_id == user_id))
     db.execute(delete(ReceiptAnswered).where(ReceiptAnswered.user_id == user_id))
+    db.execute(delete(ReceiptReturned).where(ReceiptReturned.user_id == user_id))
     for learned in (TriageSignal, FilterSuggestion, SuggestionDismissal):
         db.execute(delete(learned).where(learned.user_id == user_id))
     db.execute(delete(RemoteContentSender).where(RemoteContentSender.user_id == user_id))

@@ -296,6 +296,7 @@ export function messageView(item: MessageItem, fields: Partial<MessageView> = {}
     calendar: null,
     invite: null,
     receipt: null,
+    receipts_back: null,
     headers: {
       mailing_list: null,
       authentication: [],
@@ -1908,7 +1909,7 @@ export function stubMailApi(state: FakeMailState): Mock {
       }
       const sent = match[2] === undefined
       state.receiptsAnswered = [...(state.receiptsAnswered ?? []), { ref, sent }]
-      return sent ? json(202, { send_id: startedSend(state, `receipt/${ref}`) }) : new Response(null, { status: 204 })
+      return sent ? json(202, { send_id: startedSend(state, `receipt/${ref}`) }) : json(200, { answer: 'declined' })
     }
     if (path === '/api/v1/mail/search') {
       const found = state.searchResult ?? { messages: [], next_cursor: null, failures: [] }
