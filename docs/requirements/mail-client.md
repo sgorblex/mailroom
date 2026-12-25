@@ -1046,7 +1046,7 @@ is pushed to the user's devices once ([*Push notifications*](#push-notifications
 The tools `messages_move`, `messages_trash` and `messages_flag` (group `mail_organize`,
 [`mcp.md`](mcp.md)) take the same refs (up to 50, any folders) and return mailroom-core's text
 inside the untrusted envelope. `messages_snooze` (same group) [snoozes](#snooze) one ref until
-`until` and says until when in the user's time zone and where it comes back, inside the
+`until` and says until when in the call's [time zone](mcp.md#time-zone) and where it comes back, inside the
 envelope. When every group fails, the tool error is mailroom-core's text inside the envelope
 too: a lone group's error message, or the per-folder text when there were several. mailroom-core returns an audit item per message
 (account, folder, UID, `Message-ID`, sender address, a SHA-256 of the subject, destination, junk,
@@ -1983,7 +1983,7 @@ and mailroom-core's `folder_exists`, `folder_changed`, `count_changed`, `too_man
 | `invalid_argument` | 400 | Invalid argument. (Optionally followed by what is wrong.) |
 | `too_large` | 413 | Too large: the message, attachment or upload is over its limit. (Optionally followed by the limit that was passed.) |
 | `send_disabled` | 409 | Sending is disabled for this account (send_mode off): no drafts or sends. |
-| `rate_limited` | 429 | The limit is *N* per hour; the next send is possible at *time (the user's time zone)*. |
+| `rate_limited` | 429 | The limit is *N* per hour; the next send is possible at *time* (*time zone*). |
 | `recipient_refused` | 422 | A recipient is not a deliverable address, or the mail server refused the message; nothing was sent. |
 | `delivery_unknown` | 409 | Delivery could not be confirmed: the message may already have gone out, so it was not sent again. |
 | `folder_exists` | 409 | A folder with that name already exists. |
@@ -3480,7 +3480,7 @@ The same service layer backs the `mail_read` tool group
 ([`mcp.md`](mcp.md)): `messages_list`, `messages_search`, `message_read`, `thread_read`,
 `attachment_read`. The REST routes carry the structured shapes above; the tools return
 mailroom-core's text inside the untrusted envelope, its hints naming the app's tools, its dates
-in the user's time zone (named on the answer's last line), and a collapsed quote as a marker line
+in the call's [time zone](mcp.md#time-zone) (named on the answer's last line), and a collapsed quote as a marker line
 that says how to read it. The web reads a thread over REST ([Conversations](#conversations)).
 
 ## Later slices

@@ -24,6 +24,7 @@ from mailroom.mcp.tool import (
     AccountId,
     Arguments,
     Tool,
+    ZonedArguments,
     content_result,
     text_result,
 )
@@ -106,7 +107,7 @@ IsoDate = Annotated[
 ]
 
 
-class MessagesListArguments(Arguments):
+class MessagesListArguments(ZonedArguments):
     account_id: Annotated[AccountId, _ACCOUNT_ID] | None = None
     folder: FolderPath = Field(
         default="INBOX",
@@ -117,7 +118,7 @@ class MessagesListArguments(Arguments):
     cursor: Cursor | None = None
 
 
-class MessagesSearchArguments(Arguments):
+class MessagesSearchArguments(ZonedArguments):
     account_id: Annotated[AccountId, _ACCOUNT_ID] | service.AllAccounts | None = Field(
         default=None,
         description='An account id, or "*" for every account (optional with a single account).',
@@ -169,7 +170,7 @@ class MessagesSearchArguments(Arguments):
     cursor: SearchCursor | None = None
 
 
-class MessageReadArguments(Arguments):
+class MessageReadArguments(ZonedArguments):
     ref: Ref
     offset: int = Field(
         default=0,
@@ -185,7 +186,7 @@ class MessageReadArguments(Arguments):
     )
 
 
-class ThreadReadArguments(Arguments):
+class ThreadReadArguments(ZonedArguments):
     ref: Annotated[Ref, Field(description="Ref of any message in the conversation.")]
     limit: int = Field(
         default=30,

@@ -21,7 +21,7 @@ from pydantic import Field, StrictBool
 from mailroom.errors import Refusal
 from mailroom.mail import service, signatures
 from mailroom.mail.service import DraftFields, ImportFields, KeptPart
-from mailroom.mcp.tool import Arguments, Hints, Tool, text_result
+from mailroom.mcp.tool import Arguments, Hints, Tool, ZonedArguments, text_result
 from mailroom.mcp.tools.files import Files, check_count, uploads_of
 from mailroom.mcp.tools.mail_read import RefText, named_account
 from mailroom.mcp.tools.outgoing import (
@@ -60,7 +60,7 @@ _NOT_EDITABLE: Final = (
 )
 
 
-class DraftCreateArguments(Arguments):
+class DraftCreateArguments(ZonedArguments):
     account_id: AccountId | None = None
     subject: Subject | None = Field(
         default=None, description='Subject; for a reply, "Re: " plus the original\'s by default.'

@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 from mcp.server.auth.provider import AccessToken
-from sqlalchemy import select
+from sqlalchemy import select, update
 from starlette.testclient import TestClient
 
 from mailroom.accounts import service as accounts_service
@@ -26,6 +26,7 @@ from mailroom.accounts.handled import store_handled_mark
 from mailroom.accounts.store import load_accounts
 from mailroom.api.main import create_application
 from mailroom.audit import MCP as MCP_ORIGIN
+from mailroom.auth.sessions import create_session
 from mailroom.auth.users import create_user, set_time_zone
 from mailroom.config.features import ALL_FEATURES
 from mailroom.context import app_context
@@ -39,7 +40,7 @@ from mailroom.mcp.settings import McpSettings
 from mailroom.mcp.tool import BUSY_MESSAGE, CALLS_PER_USER, call_tool
 from mailroom.mcp.tools import mail_send
 from mailroom.mcp.tools.filters import RUN_FILTERS_OFF_NOTE
-from mailroom.models import AuditRecord, Filter, RuleSet, Snooze
+from mailroom.models import AuditRecord, Filter, RuleSet, Snooze, UserSession
 from mailroom_core.config import time_zone_name
 from mailroom_core.mail import (
     MAX_HTML_BYTES,
@@ -1421,6 +1422,51 @@ def test_read_tools_give_dates_in_the_users_time_zone(
         assert text.endswith("\nDates are in Asia/Tokyo."), name
 
 
+def test_an_agents_dates_are_in_the_zone_it_gives_else_its_clients_else_the_last_devices(
+    mcp: Mcp, token: str, mail: MailAccounts, db_session: Session, user: User
+) -> None:
+    login = mail.add()
+    mail.seed(login, mime("Dinner?", date="Wed, 1 Oct 2026 12:00:00 +0000"))
+    set_time_zone(db_session, user, time_zone_name("Europe/Rome"))
+    create_session(db_session, user)
+    db_session.execute(
+        update(UserSession)
+        .where(UserSession.user_id == user.id)
+        .values(time_zone="America/New_York")
+    )
+    db_session.commit()
+    located = {"openai/userLocation": {"city": "Tokyo", "timezone": "Asia/Tokyo"}}
+
+    def zone(meta: dict[str, Any] | None = None, **arguments: Any) -> str:
+        params: dict[str, Any] = {"name": "messages_list", "arguments": arguments}
+        if meta is not None:
+            params["_meta"] = meta
+        result = mcp.rpc(token, "tools/call", params)
+        assert not result.get("isError"), result
+        text: str = result["content"][-1]["text"]
+        return text.rpartition("Dates are in ")[2]
+
+    assert zone(located, time_zone="asia/bangkok") == "Asia/Bangkok."
+    assert zone(located) == "Asia/Tokyo."
+    assert zone() == "America/New_York."
+    for unusable in ({"timezone": "Mars/Base"}, {"timezone": 3}, {"city": "Rome"}, "Rome"):
+        assert zone({"openai/userLocation": unusable}) == "America/New_York."
+    assert " · 2026-10-01 19:00 · " in mcp.text(token, "messages_list", time_zone="Asia/Bangkok")
+    refused = mcp.error(token, "messages_list", time_zone="Mars/Base")
+    assert "time_zone" in refused
+    assert "must be an IANA time zone" in refused
+
+
+def test_the_tools_that_write_dates_take_a_time_zone(mcp: Mcp, token: str) -> None:
+    tools = mcp.tools(token)
+    zoned = {tool["name"] for tool in tools if "time_zone" in tool["inputSchema"]["properties"]}
+    assert zoned == {
+        "messages_list", "messages_search", "view_messages", "message_read", "thread_read",
+        "messages_snooze", "message_send", "message_reply", "message_forward", "invite_answer",
+        "draft_create", "draft_send", "scheduled_list", "scheduled_cancel", "scheduled_reschedule",
+    }  # fmt: skip
+
+
 def test_attachments_come_back_by_type_size_capped(
     mcp: Mcp, token: str, mail: MailAccounts
 ) -> None:
@@ -2164,6 +2210,13 @@ def test_a_reply_draft_is_threaded_from_the_identity_it_was_sent_to(
     assert "> Friday at 8?" in source
     other = mcp.error(token, "draft_create", account_id=99, reply_to=ref, text="x")
     assert "another account" in other or "No such" in other
+
+
+def test_a_reply_quotes_the_date_in_the_calls_zone(mcp: Mcp, token: str, writer: Writer) -> None:
+    writer.mail.seed(writer.login, mime("Dinner", date="Thu, 1 Oct 2026 20:00:00 +0000"))
+    ref = inbox_ref(mcp, token)
+    mcp.text(token, "draft_create", reply_to=ref, text="Yes.", time_zone="Asia/Bangkok")
+    assert "On 2026-10-02 03:00, " in writer.contents("Drafts")[0].source.decode()
 
 
 def test_a_draft_update_replaces_it_keeping_attachments(

@@ -18,7 +18,7 @@ from pydantic import AwareDatetime, Field, StrictBool
 
 from mailroom.errors import mail_refusal
 from mailroom.mail import service
-from mailroom.mcp.tool import Arguments, Hints, Tool, content_result, text_result
+from mailroom.mcp.tool import Arguments, Hints, Tool, ZonedArguments, content_result, text_result
 from mailroom.mcp.tools.mail_read import FolderPath, RefText
 from mailroom_core.mail import organize_text
 from mailroom_core.render import format_date, untrusted
@@ -85,7 +85,7 @@ class MessagesFlagArguments(Arguments):
     )
 
 
-class MessagesSnoozeArguments(Arguments):
+class MessagesSnoozeArguments(ZonedArguments):
     ref: RefText = Field(description="The message's ref.")
     until: AwareDatetime = Field(
         strict=False,  # JSON carries it as text

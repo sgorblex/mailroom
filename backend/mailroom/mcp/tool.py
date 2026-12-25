@@ -27,6 +27,7 @@ from mcp import types
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError
 
 from mailroom.audit import MCP, Origin
+from mailroom.auth.users import known_time_zone
 from mailroom.errors import Refusal
 from mailroom.mcp import audit
 from mailroom.mcp.verifier import (
@@ -37,7 +38,7 @@ from mailroom.mcp.verifier import (
     token_id_of,
     user_id_of,
 )
-from mailroom_core.config import MAX_SAFE_INTEGER
+from mailroom_core.config import MAX_SAFE_INTEGER, TimeZone
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Collection, Iterator, Mapping
@@ -48,6 +49,7 @@ if TYPE_CHECKING:
 
     from mailroom.context import AppContext
     from mailroom.mcp.groups import GroupName
+    from mailroom_core.config import TimeZoneName
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +70,28 @@ class Arguments(BaseModel):
     """A tool's arguments: unknown ones refused, no type coercion (``"5"`` is not a number)."""
 
     model_config = ConfigDict(extra="forbid", strict=True)
+
+
+class ZonedArguments(Arguments):
+    """The arguments of a tool that writes dates or searches by day."""
+
+    time_zone: TimeZone | None = Field(
+        default=None,
+        description=(
+            "The IANA time zone the user is in now, e.g. Europe/Rome, when you know it: dates are "
+            "written in it, and a search's days are its where Mailroom's index answers. Not that "
+            "of a server you run on. Give the same one with a cursor. Left out, it is the one your "
+            "client gives, else that of the device they last used Mailroom on, else their home one."
+        ),
+    )
+
+
+def hinted_time_zone(meta: Mapping[str, Any]) -> TimeZoneName | None:
+    """The zone a call's ``_meta`` gives for the user, as ChatGPT's does
+    (``openai/userLocation``): a hint, so None when missing or unknown."""
+    location = meta.get("openai/userLocation")
+    zone = location.get("timezone") if isinstance(location, dict) else None
+    return known_time_zone(zone) if isinstance(zone, str) else None
 
 
 _ID_TEXT: Final = re.compile(r"[0-9]{1,16}")
@@ -253,10 +277,12 @@ async def call_tool(
     served: Collection[str] | None = None,
     limiter: CapacityLimiter | None = None,
     slots: UserSlots | None = None,
+    zone_hint: TimeZoneName | None = None,
 ) -> types.CallToolResult:
     """Run tool ``name`` for the user ``token`` speaks for, with ``arguments`` as the client sent
     them, in one of the user's ``slots`` (no cap without). With ``served``, the instance's tool
-    groups, a tool the token's grant has not approved is refused as ``not_approved``."""
+    groups, a tool the token's grant has not approved is refused as ``not_approved``. The tool's
+    dates are in the zone its ``time_zone`` argument names, else ``zone_hint``."""
     started = time.perf_counter()
     user_id = None if token is None else user_id_of(token)
     outcome: audit.Outcome = "failed"
@@ -282,7 +308,9 @@ async def call_tool(
             outcome, code = "refused", "database_unavailable"
             return _error("The database is unavailable: try again later.")
         origin = MCP if token is None else origin_of(token)
-        call = ToolCall(ctx.within(reach_of_token(token), origin), user_id, limiter, origin)
+        zone = parsed.time_zone if isinstance(parsed, ZonedArguments) else None
+        within = ctx.within(reach_of_token(token), origin, zone or zone_hint)
+        call = ToolCall(within, user_id, limiter, origin)
         if slots is None:
             result = await tool.run(parsed, call)
         else:

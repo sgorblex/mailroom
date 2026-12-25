@@ -1988,7 +1988,10 @@ def test_the_hourly_limit_is_refused_before_smtp(
     refused = composer.post_send(ref)
     assert detail(refused) == (429, "rate_limited")
     message = refused.json()["detail"]["message"]
-    when = re.search(r"the next send is possible at (\d{4}-\d\d-\d\d \d\d:\d\d)\.", message)
+    when = re.search(
+        r"the next send is possible at (\d{4}-\d\d-\d\d \d\d:\d\d) \(Pacific/Kiritimati\)\.",
+        message,
+    )
     assert when is not None, message
     local = datetime.strptime(when[1], "%Y-%m-%d %H:%M").replace(
         tzinfo=ZoneInfo("Pacific/Kiritimati")

@@ -21,6 +21,7 @@ from mailroom.mcp.tool import (
     Arguments,
     JsonObject,
     Tool,
+    ZonedArguments,
     id_from_text,
     text_result,
 )
@@ -68,7 +69,7 @@ class ViewsListArguments(Arguments):
     pass
 
 
-class ViewMessagesArguments(Arguments):
+class ViewMessagesArguments(ZonedArguments):
     view: ViewKey
     query: Line | None = Field(
         default=None,
