@@ -413,6 +413,7 @@
     "cc": "Cc",
     "replyTo": "Rispondi a",
     "date": "Data",
+    "senderTime": "{{when}} per chi scrive ({{zone}})",
     "details": "Dettagli",
     "hideDetails": "Nascondi i dettagli",
     "toLine": "a {{names}}",

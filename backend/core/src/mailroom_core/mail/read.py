@@ -4,6 +4,7 @@ reading never sets `\\Seen`."""
 
 import re
 from dataclasses import dataclass
+from datetime import UTC
 from typing import TYPE_CHECKING, Final, Literal
 from urllib.parse import unquote
 
@@ -125,7 +126,7 @@ class MessageView:
     cc: tuple[Address, ...]
     reply_to: tuple[Address, ...]
     date: datetime | None
-    """The Date header, else the arrival time."""
+    """The Date header, with its own offset; else the arrival time, in UTC."""
     subject: str
     """`""` when absent."""
     message_id: str | None
@@ -279,6 +280,7 @@ def read_message(
         )
         arrived = None if account is None else sent_to(account, addressed)
         invite = fetch_invite(client, message.uid, structure)
+        received = aware_date(data.get(b"INTERNALDATE"))
         return MessageView(
             ref=format_ref(message),
             account=message.account,
@@ -289,7 +291,8 @@ def read_message(
             cc=cc,
             reply_to=addresses(getattr(envelope, "reply_to", None)),
             date=aware_date(getattr(envelope, "date", None))
-            or aware_date(data.get(b"INTERNALDATE")),
+            # In UTC: its offset is the server's, not the sender's.
+            or (None if received is None else received.astimezone(UTC)),
             subject=header_text(getattr(envelope, "subject", None)),
             message_id=None if own is None else header_text(own) or None,
             flags=frozenset(

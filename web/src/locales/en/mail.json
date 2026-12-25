@@ -413,6 +413,7 @@
     "cc": "Cc",
     "replyTo": "Reply to",
     "date": "Date",
+    "senderTime": "{{when}} their time ({{zone}})",
     "details": "Details",
     "hideDetails": "Hide details",
     "toLine": "to {{names}}",

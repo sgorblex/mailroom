@@ -25,6 +25,7 @@ import { authenticationState, recipientSummary, resultText } from './sender-chec
 import { TagChips } from './tag-chips.tsx'
 import { tagsNamed } from './tags.ts'
 import { useTagging } from './tag-context.ts'
+import { senderTime } from './their-time.ts'
 import { useToday } from './today.ts'
 import { isSameFolder, loadedFolders, roleFolder, useTriage, type Target } from './triage-context.ts'
 
@@ -377,6 +378,7 @@ function MessageHeader({ view, own }: { view: MessageData; own: boolean }): Reac
   const { t, i18n } = useTranslation(MAIL_NS)
   const timeZone = useTimeZone()
   const today = useToday(timeZone)
+  const theirs = own || view.date === null ? null : senderTime(i18n.language, view.date, timeZone)
   const back = useReadingBack()
   const [details, setDetails] = useState(false)
   const state = own ? null : authenticationState(view.authentication)
@@ -465,6 +467,7 @@ function MessageHeader({ view, own }: { view: MessageData; own: boolean }): Reac
               <dt className="text-muted-foreground">{t('message.date')}</dt>
               <dd>
                 <time dateTime={view.date}>{formatDateTime(i18n.language, view.date, timeZone)}</time>
+                {theirs !== null && <span className="text-muted-foreground"> · {t('message.senderTime', { ...theirs })}</span>}
               </dd>
             </>
           )}
