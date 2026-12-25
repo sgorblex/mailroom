@@ -348,8 +348,9 @@
     --sticky-top: calc(var(--deploy-banner) + var(--app-status) + var(--app-header));
     /* Focus or a scroll moving up stops below them, not under them. */
     scroll-padding-top: var(--sticky-top);
-    /* Nor, moving down, under the home indicator and a message's action bar, whose height covers it. */
-    scroll-padding-bottom: max(env(safe-area-inset-bottom), var(--action-bar, 0px));
+    /* Nor, moving down, under the home indicator and a message's action bar, whose height covers it,
+       nor under a suggestion card (app-card.tsx). */
+    scroll-padding-bottom: calc(max(env(safe-area-inset-bottom), var(--action-bar, 0px)) + var(--app-card, 0px));
   }
 }
 

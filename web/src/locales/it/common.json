@@ -1448,5 +1448,16 @@
     "syncNow": "Sincronizza ora",
     "outboxWaiting_one": "{{count}} messaggio attende nella posta in uscita: disattivando questa opzione viene eliminato.",
     "outboxWaiting_other": "{{count}} messaggi attendono nella posta in uscita: disattivando questa opzione vengono eliminati."
+  },
+  "appCards": {
+    "notNow": "Non ora"
+  },
+  "installCard": {
+    "title": "Installa Mailroom su questo dispositivo",
+    "body": "Si apre dalla schermata Home, a schermo intero, come ogni altra app.",
+    "bodyIos": "Si apre dalla schermata Home, a schermo intero, come ogni altra app. Su iPhone e iPad le notifiche funzionano solo dopo averlo installato.",
+    "install": "Installa",
+    "stepShare": "Tocca Condividi, nella barra del browser o nel suo menu •••.",
+    "stepAdd": "Scegli Aggiungi alla schermata Home."
   }
 }

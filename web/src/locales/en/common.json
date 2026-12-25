@@ -1448,5 +1448,16 @@
     "syncNow": "Sync now",
     "outboxWaiting_one": "{{count}} message waits in the Outbox: turning this off deletes it.",
     "outboxWaiting_other": "{{count}} messages wait in the Outbox: turning this off deletes them."
+  },
+  "appCards": {
+    "notNow": "Not now"
+  },
+  "installCard": {
+    "title": "Install Mailroom on this device",
+    "body": "It opens from your home screen, full screen, like any other app.",
+    "bodyIos": "It opens from your home screen, full screen, like any other app. On iPhone and iPad, notifications work only once it is installed.",
+    "install": "Install",
+    "stepShare": "Tap Share, in the browser's bar or its ••• menu.",
+    "stepAdd": "Choose Add to Home Screen."
   }
 }

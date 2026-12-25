@@ -4,6 +4,7 @@ import { I18nextProvider } from 'react-i18next'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider } from '@tanstack/react-router'
 
+import { captureInstallPrompt } from '@/app-cards/install-prompt.ts'
 import { AuthProvider } from '@/auth/auth-provider.tsx'
 import { ClearOnSignOut } from '@/auth/clear-on-sign-out.ts'
 import { DeviceZoneSync } from '@/auth/device-zone-sync.ts'
@@ -26,6 +27,9 @@ if (!rootElement) {
 
 // This browser's copy of the user's look, before anything renders: no flash of the wrong theme.
 startLook()
+
+// The browser may offer to install the app before anything renders.
+captureInstallPrompt()
 
 // The mail screen's code, fetched alongside /me when this load opens on it rather than after.
 preloadMailOpening(window.location.pathname)

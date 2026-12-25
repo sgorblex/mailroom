@@ -4,6 +4,7 @@ import { Link, Outlet } from '@tanstack/react-router'
 import { LogOut } from 'lucide-react'
 
 import type { Feature } from '@/api/auth.ts'
+import { AppCards } from '@/app-cards/app-cards.tsx'
 import { AppNavContext } from '@/auth/app-nav-context.ts'
 import { AppPages } from '@/auth/app-pages.tsx'
 import { useAuth } from '@/auth/auth-context.ts'
@@ -142,6 +143,7 @@ export function AppShell({
           ) : (
             <Outlet />
           )}
+          <AppCards />
         </div>
       </AppNavContext>
     </PaletteHost>
