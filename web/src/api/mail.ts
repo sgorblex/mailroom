@@ -148,6 +148,8 @@ const inviteSchema = z.object({
   start: z.string().nullable(),
   /** Likewise; with `all_day` the last day. */
   end: z.string().nullable(),
+  /** The zone the event was written in, an IANA name or an offset (`+07:00`); null when it names none, absent from an older API. */
+  time_zone: z.string().nullable().default(null),
   repeats: z.object({ frequency: z.enum(['daily', 'weekly', 'monthly', 'yearly']), every: z.number().int().positive() }).nullable(),
   /** About one date of a repeating event only. */
   one_of_series: z.boolean(),

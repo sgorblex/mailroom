@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Invite } from '@/api/mail.ts'
 import { type FakeMailState, messageItem, messageView, stubMailApi, WORK } from '@/test/fake-mail-api.ts'
 import { renderMailApp } from '@/test/mail-app.tsx'
+import { inTimeZone } from '@/test/time-zone.ts'
 
 const item = messageItem(WORK, 'INBOX', 1, { subject: 'Invitation' })
 
@@ -15,6 +16,7 @@ const planning: Invite = {
   all_day: false,
   start: '2026-12-14T09:00:00+00:00',
   end: '2026-12-14T10:30:00+00:00',
+  time_zone: null,
   repeats: { frequency: 'weekly', every: 2 },
   one_of_series: false,
   organizer: { name: 'Ana', address: 'ana@example.org', answer: null },
@@ -44,10 +46,17 @@ async function card(invite: Partial<Invite> = {}, fake: FakeMailState = state(in
 }
 
 afterEach(() => {
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
 describe('the invitation card', () => {
+  it("shows the event's own time beside the reader's", async () => {
+    inTimeZone('Europe/Rome')
+    const shown = await card({ time_zone: 'Asia/Bangkok' })
+    expect(within(shown).getByText(/^4:00 – 5:30\sPM in Asia\/Bangkok$/)).toBeInTheDocument()
+  })
+
   it('shows the event, the sender\'s words as plain text', async () => {
     const shown = await card()
     expect(within(shown).getByText('Invitation')).toBeInTheDocument()

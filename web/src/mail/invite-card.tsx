@@ -9,6 +9,7 @@ import { addressFull, addressLabel } from './format.ts'
 import { MAIL_NS } from './i18n.ts'
 import { InviteAnswers } from './invite-answer.tsx'
 import { inviteTime } from './invite-time.ts'
+import { eventTime } from './their-time.ts'
 
 /** The event a message invites to, cancels or answers, above its body. */
 export function InviteCard({ view }: { view: MessageView }): ReactElement | null {
@@ -22,6 +23,7 @@ export function InviteCard({ view }: { view: MessageView }): ReactElement | null
   const Icon = invite.cancelled ? CalendarX2 : CalendarDays
   const answer = invite.method === 'reply' ? invite.people[0] : undefined
   const { repeats } = invite
+  const theirs = eventTime(i18n.language, invite, timeZone)
   return (
     <section aria-labelledby={titleId} className="flex flex-col gap-3 rounded-lg border p-3 text-sm">
       <div className="flex items-start gap-2">
@@ -39,6 +41,7 @@ export function InviteCard({ view }: { view: MessageView }): ReactElement | null
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
         <Line label={t('invite.when')}>
           {inviteTime(i18n.language, invite, timeZone) ?? t('invite.noTime')}
+          {theirs !== null && <span className="block text-muted-foreground">{t('invite.theirTime', { ...theirs })}</span>}
           {repeats !== null && (
             <span className="block text-muted-foreground">{t(`invite.repeats.${repeats.frequency}`, { count: repeats.every })}</span>
           )}

@@ -78,6 +78,7 @@ def test_reads_an_invitation() -> None:
         location="Room 2 Second floor",
         start=datetime(2026, 12, 14, 9, tzinfo=UTC),
         end=datetime(2026, 12, 14, 10, 30, tzinfo=UTC),
+        time_zone="Europe/Rome",
         repeats=Repeats("weekly", 2),
         organizer=InvitePerson("ana@example.org", "Rossi, Ana"),
         people=(
@@ -100,6 +101,26 @@ def test_reads_a_time_zone_only_the_message_describes(local: str, utc: int) -> N
     found = read(f"DTSTART;TZID=W. Europe Standard Time:{local}", zones=OUTLOOK_ZONE)
     assert isinstance(found.start, datetime)
     assert (found.start.tzinfo, found.start.hour) == (UTC, utc)
+
+
+@pytest.mark.parametrize(
+    ("start", "zone"),
+    [
+        ("DTSTART;TZID=Asia/Bangkok:20261214T100000", "Asia/Bangkok"),
+        ("DTSTART;TZID=W. Europe Standard Time:20260701T100000", "+02:00"),
+        ("DTSTART;TZID=W. Europe Standard Time:20261214T100000", "+01:00"),
+        ("DTSTART;TZID=Nowhere:20261214T100000", None),
+        ("DTSTART:20261214T100000Z", None),
+        ("DTSTART;TZID=UTC:20261214T100000", None),
+        ("DTSTART;TZID=Etc/UTC:20261214T100000", None),
+        ("DTSTART;TZID=Europe/London:20261214T100000", "Europe/London"),
+        ("DTSTART;TZID=Asia/Bangkok:20261214T100000Z", None),
+        ("DTSTART:20261214T100000", None),
+        ("DTSTART;VALUE=DATE;TZID=Asia/Bangkok:20261214", None),
+    ],
+)
+def test_names_the_time_zone_an_event_was_written_in(start: str, zone: str | None) -> None:
+    assert read(start, zones=OUTLOOK_ZONE).time_zone == zone
 
 
 def test_a_time_in_a_zone_nobody_describes_is_left_out() -> None:

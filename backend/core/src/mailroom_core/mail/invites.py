@@ -48,6 +48,7 @@ _DURATION: Final = re.compile(
 _UID: Final = re.compile(r"[^\x00-\x1f\x7f]{1,1000}")
 """A UID an answer can repeat on one line."""
 _ZONE: Final = re.compile(r"[A-Za-z0-9_+/-]{1,64}")
+_UTC_NAMES: Final = frozenset({"UTC", "ETC/UTC", "UCT", "ETC/UCT", "ZULU", "ETC/ZULU"})
 _WEEKDAY: Final = re.compile(r"([+-]?[1-5])(MO|TU|WE|TH|FR|SA|SU)")
 _WEEKDAYS: Final = ("MO", "TU", "WE", "TH", "FR", "SA", "SU")
 _CALENDAR_TYPES: Final = ("application/ics", "application/x-ics")
@@ -114,6 +115,9 @@ class Invite:
     """None when absent or in a time zone that cannot be told: a wrong time would be worse."""
     end: InviteMoment | None = None
     """When it ends; for whole days the day after the last, as iCalendar has it."""
+    time_zone: str | None = None
+    """The time zone `start` was written in: its IANA name, or its offset then (`+07:00`) where only
+    the message describes it. None for whole days, and for a time in no zone or in UTC."""
     repeats: Repeats | None = None
     one_of_series: bool = False
     """It is about one date of a repeating event (`occurrence`), not all of it."""
@@ -340,6 +344,20 @@ def _moment(found: _Property | None, zones: dict[str, _Component]) -> InviteMome
         return None
 
 
+def _time_zone(found: _Property | None, zones: dict[str, _Component]) -> str | None:
+    """The time zone a DATE-TIME was written in, as `Invite.time_zone` has it."""
+    name = None if found is None else found.params.get("TZID")
+    if found is None or name is None or found.value.strip().endswith("Z"):
+        return None
+    if name.upper() in _UTC_NAMES:
+        return None
+    local = _naive(found.value)
+    zoned = None if local is None else _zoned(local, name, zones)
+    if zoned is None:
+        return None
+    return zoned.tzinfo.key if isinstance(zoned.tzinfo, ZoneInfo) else f"{zoned:%:z}"
+
+
 def _end(
     event: _Component, start: InviteMoment | None, zones: dict[str, _Component]
 ) -> InviteMoment | None:
@@ -407,6 +425,7 @@ def parse_invite(text: str) -> Invite | None:
         location=_text(event.value("LOCATION")),
         start=start,
         end=_end(event, start, zones),
+        time_zone=None if start is None else _time_zone(event.first("DTSTART"), zones),
         repeats=_repeats(event.value("RRULE")),
         one_of_series=changed is not None,
         occurrence=_moment(changed, zones),
