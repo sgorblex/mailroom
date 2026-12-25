@@ -25,8 +25,8 @@ export interface KeptDocument {
  * The document as a sandboxed `srcdoc` frame shows it (`docs/requirements/offline.md`): the
  * worker does not answer a sandboxed frame's own requests, so the page reads the kept document
  * and hands it over. Its policy, which came as a header, goes in a `<meta>` at its head, and
- * the page's own policy, which a `srcdoc` document is under too, admits the height script by its
- * hash. `original` shows a dark document in the message's own colours, as `#mailroom-original`
+ * the page's own policy, which a `srcdoc` document is under too, admits its two scripts by their
+ * hashes. `original` shows a dark document in the message's own colours, as `#mailroom-original`
  * does to a framed one: the target there is always present, so the dark rules wait for nothing.
  */
 export function srcdocOf(kept: KeptDocument, original: boolean): string {

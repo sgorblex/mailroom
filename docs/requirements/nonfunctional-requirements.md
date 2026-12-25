@@ -35,21 +35,23 @@ and may try to run script, track the reader, phish, or — through the MCP — i
   HTML is sanitised by mailroom-core (`nh3`: allowlist, no script, forms, frames, `base` or event
   handlers; `cid:` parts inlined as `data:`) before it is served. The iframe's `sandbox` has
   `allow-scripts` but never `allow-same-origin`, so the message has an opaque origin and cannot
-  reach the app's cookies, storage or API. The only script that runs is the document's own
-  **height script**, admitted by the CSP by its SHA-256 hash: it posts the document's height to
-  the parent, which grows the frame to it, so the message scrolls with the page as one. The app
+  reach the app's cookies, storage or API. The only scripts that run are the document's own two,
+  each admitted by the CSP by its SHA-256 hash: the **height script** posts the document's height to
+  the parent, which grows the frame to it, so the message scrolls with the page as one; the **image
+  script** gives an image its inlined `data:` URI, sent after the text (base64 alone, so it cannot
+  end the script element that holds it). The app
   takes a height only from that frame's window, and only a number. Never
   `dangerouslySetInnerHTML` mail content into the app's own document.
 - The iframe document carries its **own strict CSP** (`default-src 'none'`; images only from
   `data:` (the inlined `cid:` parts), and once the user reveals remote content from `'self'`
-  (Mailroom's origin, where the image proxy serves), never a remote host; no script but the
-  height script's hash (no inline handler or `javascript:` URL runs either), no forms, no
+  (Mailroom's origin, where the image proxy serves), never a remote host; no script but those
+  two, by hash (no inline handler or `javascript:` URL runs either), no forms, no
   frames, `base-uri 'none'`), in addition to server-side sanitisation of the HTML.
 - **Dark mode is CSS in that document.** `?dark=1` changes only the served document's own
   `<style>` (dark colours, or an inverting `filter` with images inverted back, both off under the
   `#mailroom-original` fragment, which only the app's own empty element can be), under the same
-  CSP (`style-src 'unsafe-inline'`) and sandbox: no script in the frame (the height script only
-  measures) or the app touches the message, and nothing of it reaches the app shell, which only picks the URL from its theme and
+  CSP (`style-src 'unsafe-inline'`) and sandbox: no script in the frame (its two scripts only
+  measure it and place its images) or the app touches the message, and nothing of it reaches the app shell, which only picks the URL from its theme and
   the reader's toggle.
 - **Wide HTML is fitted with CSS too.** The document wraps the message in a block of its own
   (a `class`, which `safe_html` keeps on no element of the message) that scrolls sideways
@@ -157,7 +159,7 @@ and may try to run script, track the reader, phish, or — through the MCP — i
   front end keeps the same rules.
 - **Strict CSP on the app** (`web/nginx-default.conf`): `script-src 'self'` with no inline script
   (so the user's theme is set on `<html>` by the bundle itself, before its first render, from a
-  copy kept in the browser) but the HTML mail view's height script, by its hash, which the view of
+  copy kept in the browser) but the HTML mail view's height and image scripts, by hash, which the view of
   a kept message runs offline in a `srcdoc` frame under the app's policy ([`offline.md`](offline.md);
   `backend/tests/test_spa_csp.py`), fonts only from the app's own origin (bundled, under `default-src
   'self'`), `frame-ancestors 'none'`,

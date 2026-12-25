@@ -919,7 +919,7 @@ describe('MailScreen', () => {
 
     const frame = await screen.findByTitle(`HTML version of ${html.subject}`)
     expect(frame.tagName).toBe('IFRAME')
-    // Scripts only for its own height script, which its CSP admits by hash; never the app's origin.
+    // Scripts only for our own two, which its CSP admits by hash; never the app's origin.
     expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-popups allow-popups-to-escape-sandbox')
     expect(HTML_SANDBOX).not.toMatch(/allow-same-origin|allow-top-navigation|allow-forms/)
     expect(frame).toHaveAttribute('referrerpolicy', 'no-referrer')

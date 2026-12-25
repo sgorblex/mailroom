@@ -7,6 +7,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import math
+import re
 import unicodedata
 from datetime import datetime
 from typing import TYPE_CHECKING, Annotated, Final, Literal, Self
@@ -62,19 +63,32 @@ HEIGHT_SCRIPT: Final = (
     "(()=>{const b=document.body,s=()=>parent.postMessage({mailroomHeight:"
     "Math.ceil(b.getBoundingClientRect().height)},'*');new ResizeObserver(s).observe(b);s()})()"
 )
-"""The one script the HTML view runs, ours: it tells the frame's parent the document's height as
-it changes, so the message view grows the frame to it and scrolls as one page. Nothing else may
-run (the CSP admits this script by its hash only), and the document keeps its opaque origin."""
-_HEIGHT_HASH: Final = base64.b64encode(hashlib.sha256(HEIGHT_SCRIPT.encode()).digest()).decode()
+"""Ours, run by the HTML view: it tells the frame's parent the document's height as
+it changes, so the message view grows the frame to it and scrolls as one page. Nothing else but
+``IMAGE_SCRIPT`` may run (the CSP admits each by its hash only), and the document keeps its opaque
+origin."""
+IMAGE_SCRIPT: Final = (
+    "(()=>{const b=document.currentScript.previousElementSibling,n=b.dataset.mailroomImage;"
+    'for(const i of document.querySelectorAll(`img[data-mailroom-image="${n}"]`))'
+    "i.src=b.textContent;b.remove()})()"
+)
+"""Ours too, after each of the image blocks that end the HTML view (``_images_last``): it gives
+the images named by the block just before it the ``data:`` URI that block holds."""
+
+
+def _script_hash(script: str) -> str:
+    return f"'sha256-{base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()}'"
+
+
 HTML_CSP: Final = (
     "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; default-src 'none'; "
-    f"script-src 'sha256-{_HEIGHT_HASH}'; "
+    f"script-src {_script_hash(HEIGHT_SCRIPT)} {_script_hash(IMAGE_SCRIPT)}; "
     "style-src 'unsafe-inline'; img-src {images}; frame-ancestors 'self'; base-uri 'none'"
 )
 """The HTML view's policy: the document is framed by the SPA only, in an opaque origin, runs
-only ``HEIGHT_SCRIPT``, and loads only inlined images (``data:``), plus the image proxy's
-(``'self'``, the origin of the document's URL, sandboxed or not) once the reader reveals remote
-content; never anything from another host, nor CSS or fonts."""
+only ``HEIGHT_SCRIPT`` and ``IMAGE_SCRIPT``, and loads only inlined images (``data:``), plus the
+image proxy's (``'self'``, the origin of the document's URL, sandboxed or not) once the reader
+reveals remote content; never anything from another host, nor CSS or fonts."""
 PART_CSP: Final = "default-src 'none'; sandbox"
 PRINT_CSP: Final = (
     "sandbox allow-popups allow-popups-to-escape-sandbox; default-src 'none'; "
@@ -100,8 +114,16 @@ _DOCUMENT: Final = (
     '<base target="_blank">'
     "<style>{style}"
     "img{{max-width:100%;height:auto}}</style>"
-    "</head><body>{body}<script>{script}</script></body></html>\n"
+    "</head><body>{body}<script>{script}</script>{images}</body></html>\n"
 )
+_INLINED_IMAGE: Final = re.compile(
+    r'(<img\b[^<>]*? )src="(data:image/[a-z]+;base64,[A-Za-z0-9+/=]{2048,})"'
+)
+"""An image inlined in ``safe_html``'s output, which escapes ``<`` in text and ``"`` in attributes,
+so this is always an ``<img>``'s own source. Base64 alone, so a URI cannot end the script element
+it is moved to; any other, and a small one, stays where it is."""
+_AWAITED: Final = "img[data-mailroom-image]:not([src]){visibility:hidden}"
+"""An image still to come is a blank, not a broken image."""
 _PADDING: Final = 12
 _FIT: Final = ".mailroom-fit"
 """The block ``html_document`` wraps the message in: ``safe_html`` keeps no ``class``, so no
@@ -714,6 +736,25 @@ def _fit_style(width: int) -> str:
     return "".join(rules)
 
 
+def _images_last(body: str) -> tuple[str, str]:
+    """``body`` with its larger inlined images taken out, each marked ``data-mailroom-image`` (an
+    attribute ``safe_html`` keeps on no element), and the blocks that bring them back: megabytes
+    of images then come after the text and ``HEIGHT_SCRIPT``, so the whole message shows at once
+    and each image as it arrives. An image used twice is sent once."""
+    numbers: dict[str, int] = {}
+
+    def taken(match: re.Match[str]) -> str:
+        number = numbers.setdefault(match[2], len(numbers))
+        return f'{match[1]}data-mailroom-image="{number}"'
+
+    text = _INLINED_IMAGE.sub(taken, body)
+    return text, "".join(
+        f'<script type="text/plain" data-mailroom-image="{number}">{uri}</script>'
+        f"<script>{IMAGE_SCRIPT}</script>"
+        for uri, number in numbers.items()
+    )
+
+
 def html_document(
     fragment: str,
     *,
@@ -728,13 +769,17 @@ def html_document(
     with CSS alone: dark colours when the fragment sets none of its own, else
     (``sets_colours``) the inverted page with its images inverted back; the same document shows
     the original colours when its URL's fragment is ``#mailroom-original``
-    (``ORIGINAL_TARGET``). It ends with ``HEIGHT_SCRIPT``, telling the frame its height."""
+    (``ORIGINAL_TARGET``). ``HEIGHT_SCRIPT`` follows the message, telling the frame its height,
+    then its larger inlined images (``_images_last``)."""
     style = _LIGHT if layout_width is None else _LIGHT + _fit_style(layout_width)
-    body = f'<div class="{_FIT[1:]}">{fragment}</div>'
-    if not dark:
-        return _DOCUMENT.format(style=style, body=body, script=HEIGHT_SCRIPT)
-    style += _INVERTED if sets_colours else _DARK
-    return _DOCUMENT.format(style=style, body=_TARGET + body, script=HEIGHT_SCRIPT)
+    text, images = _images_last(fragment)
+    body = f'<div class="{_FIT[1:]}">{text}</div>'
+    if images:
+        style += _AWAITED
+    if dark:
+        style += _INVERTED if sets_colours else _DARK
+        body = _TARGET + body
+    return _DOCUMENT.format(style=style, body=body, script=HEIGHT_SCRIPT, images=images)
 
 
 Remote = bool | Literal["sender"]

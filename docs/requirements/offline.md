@@ -105,9 +105,9 @@ is kept, with an index of it by message, from which the oldest messages go once 
 
 - **The HTML view offline**: a sandboxed frame without `allow-same-origin` is not one the worker
   controls (its document and images would not load), so offline the message view frames the kept
-  document through `srcdoc`, with the server's CSP as a `<meta>` and the same sandbox. The height
-  script runs there by its hash, which the SPA's own CSP admits for this (`script-src 'self'
-  'sha256-…'`, nginx's `Content-Security-Policy`).
+  document through `srcdoc`, with the server's CSP as a `<meta>` and the same sandbox. Its height
+  and image scripts run there by their hashes, which the SPA's own CSP admits for this (`script-src
+  'self' 'sha256-…' 'sha256-…'`, nginx's `Content-Security-Policy`).
 - **Remote images** are named as not kept on this device, and shown by none of its buttons.
 - **Signed in**: offline, the kept `/auth/me` keeps the user signed in on this device; online, the
   server's answer counts.
