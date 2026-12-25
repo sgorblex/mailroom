@@ -137,7 +137,8 @@ notifications](#desktop-notifications).
   the message or its sender), and the gate offers to show them only when some can be. What is
   removed either way is in the HTML route below. Shown remote images load through the server's
   [image proxy](#get-imagestoken); only a user who turned it off (`image_proxy`) loads them from
-  the sender's servers directly.
+  the sender's servers directly. Images can be
+  [fetched on arrival](#images-on-arrival), which changes nothing about what is blocked.
 - **Mailing list** row in the message view's headers, from `headers.mailing_list`: the list's name
   (else its id) as plain text, and its archive as a link only when `https:` (new tab, `noopener
   noreferrer`).
@@ -2410,6 +2411,24 @@ proxy:
 - **Raster images only:** PNG, JPEG, GIF, WebP or AVIF, the type read from the bytes, the declared
   one ignored; anything else, SVG and HTML above all, is refused. Nothing of the remote answer
   but its bytes and that type is passed on.
+- **Images fetched on arrival.** <a id="images-on-arrival"></a>An image fetched when the message is
+  opened tells its server when that was. So Mailroom fetches the images of new mail as it arrives
+  and answers from those copies. Whose mail is the user's choice (`images_on_arrival`,
+  *Settings › Reading › Remote images*): `trusted` (the default), the senders whose images they
+  always show, where DMARC passed; `everyone`, which tells every sender that the address is in
+  use; or `off`. With the proxy off nothing is fetched ahead. Turning either off drops the copies.
+  - **Which mail:** the new mail of the folders the [index](#index) keeps, arrived in the last 24
+    hours; never in Junk, Trash, Sent or Drafts. The filters its arrival woke run first: a message
+    one moved to such a folder has nothing fetched.
+  - **Which images:** those the HTML view would show through the proxy, the first 100 of a message,
+    fetched as above. One already fetched in the last day is not fetched again.
+  - **Shown:** a copy is answered without asking the image's server. An image that failed is
+    answered as that failure, never fetched on opening: a server could otherwise refuse the first
+    fetch to see the opening. An unavailable one is tried again after 5 and 30 minutes, 6 hours and
+    a day, and at once when new mail shows it. One whose first fetch has not come yet is fetched as it is shown, and that copy kept.
+  - **Kept** 30 days from the last message showing it, 500 MiB per user, the oldest fetched dropped
+    first; 200 MiB a day are fetched for a user, failed fetches counted, the rest waiting. An image without a copy (past
+    these limits, or of mail that came before) is fetched each time it is shown, as without this.
 
 200 with the image:
 

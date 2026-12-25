@@ -737,6 +737,18 @@
     "saved": "Saved.",
     "saveFailed": "Could not save this choice."
   },
+  "imagesOnArrival": {
+    "title": "Fetch images when mail arrives",
+    "intro": "Mailroom can fetch a message's remote images as soon as it arrives, so its sender can't tell when you open it. Images stay hidden until you show them, and spam is never fetched. They are kept for 30 days; after that, they load when you show them.",
+    "off": "Off",
+    "trusted": "Senders whose images I always show",
+    "everyone": "Everyone except spam",
+    "everyoneNote": "Every sender, also one you don't know, then learns that your address is in use, even if you never open the message.",
+    "needsProxy": "Turn on “Load remote images through Mailroom” to use this.",
+    "save": "Save",
+    "saved": "Saved.",
+    "saveFailed": "Could not save this choice."
+  },
   "textSenders": {
     "title": "Read as text",
     "intro": "Senders whose mail opens as text instead of HTML. Choosing HTML on one of their messages offers to take them off this list.",

@@ -1,4 +1,4 @@
-import type { NotificationAction } from '@/api/auth.ts'
+import type { ImagesOnArrival, NotificationAction } from '@/api/auth.ts'
 
 /**
  * The defaults of the settings the API gives no defaults for, as the backend has them: the user's
@@ -15,6 +15,7 @@ export const SETTING_DEFAULTS: Readonly<{
   conversations: boolean
   mark_read_subfolders: boolean
   image_proxy: boolean
+  images_on_arrival: ImagesOnArrival
   run_filters: boolean
   hide_content: boolean
   vacation_reply: boolean
@@ -26,6 +27,7 @@ export const SETTING_DEFAULTS: Readonly<{
   conversations: true,
   mark_read_subfolders: true,
   image_proxy: true,
+  images_on_arrival: 'trusted',
   run_filters: false,
   hide_content: false,
   vacation_reply: false,

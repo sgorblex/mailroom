@@ -119,6 +119,10 @@ export function rowActionOrder(chosen: readonly RowAction[], order: readonly Qui
   return [...chosen].sort((one, other) => rank(one) - rank(other))
 }
 
+/** Whose remote images are fetched as mail arrives: nobody's, the senders' the user always shows, or everyone's but spam. */
+export const IMAGES_ON_ARRIVAL = ['off', 'trusted', 'everyone'] as const
+export type ImagesOnArrival = (typeof IMAGES_ON_ARRIVAL)[number]
+
 /**
  * `time_zone`: the home zone, that of what runs without the user, an IANA name; `null` until the user (or their first sign-in) sets one.
  * `mark_read_subfolders`: what "Mark all as read" on a folder with subfolders does first: `true`, them too.
@@ -126,6 +130,7 @@ export function rowActionOrder(chosen: readonly RowAction[], order: readonly Qui
  * `conversations`: whether the message lists are grouped by conversation.
  * `inbox_subfolders`: whether *All inboxes* takes in INBOX's subfolders; absent from an older API, which does not.
  * `image_proxy`: whether the remote images the user shows load through Mailroom rather than straight from their servers; absent from an older API, which always proxies.
+ * `images_on_arrival`: whose remote images Mailroom fetches as mail arrives, while `image_proxy` is on (`IMAGES_ON_ARRIVAL`); absent from an older API, which fetches none.
  * `shown_views`: the built-in views the sidebar shows (`BUILT_IN_VIEWS`); absent from an older API, which has *All inboxes* alone.
  * `undo_send_seconds`: how long Send holds a message for an Undo; 0 sends at once.
  * `notification_actions`: the buttons a new-mail notification offers, in order (`NOTIFICATION_ACTIONS`); absent from an older API, which offers Archive and Mark read.
@@ -140,6 +145,7 @@ export const userSchema = z.object({
   conversations: z.boolean(),
   inbox_subfolders: z.boolean().default(false),
   image_proxy: z.boolean().default(true),
+  images_on_arrival: z.enum(IMAGES_ON_ARRIVAL).default('off'),
   shown_views: z.array(z.string()).default(() => ['all_inboxes']),
   undo_send_seconds: z.number(),
   notification_actions: z.array(z.string()).default(() => ['archive', 'read']),
@@ -152,7 +158,7 @@ export const userSchema = z.object({
   appearance: appearanceSchema.catch(() => ({ ...DEFAULT_APPEARANCE })).default(() => ({ ...DEFAULT_APPEARANCE })),
 })
 export type User = z.infer<typeof userSchema>
-/** A user as the API may send one: `appearance`, `inbox_subfolders`, `image_proxy` and `shown_views` may be missing, the former or partly unknown. */
+/** A user as the API may send one: `appearance`, `inbox_subfolders`, `image_proxy`, `images_on_arrival` and `shown_views` may be missing, the former or partly unknown. */
 export type UserJson = z.input<typeof userSchema>
 
 /** The optional parts of an instance, on top of the base that is always there. */
@@ -251,6 +257,11 @@ export function changeConversations(conversations: boolean): Promise<User> {
 /** Whether shown remote images load through Mailroom's image proxy. */
 export function changeImageProxy(proxied: boolean): Promise<User> {
   return apiPutJson('/api/v1/auth/me/image-proxy', { image_proxy: proxied }, { schema: userSchema })
+}
+
+/** Whose remote images are fetched as mail arrives. */
+export function changeImagesOnArrival(whose: ImagesOnArrival): Promise<User> {
+  return apiPutJson('/api/v1/auth/me/images-on-arrival', { images_on_arrival: whose }, { schema: userSchema })
 }
 
 /** Whether *All inboxes* takes in INBOX's subfolders. */

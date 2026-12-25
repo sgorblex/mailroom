@@ -4,6 +4,7 @@ import {
   changeAppearance as saveAppearance,
   changeConversations as saveConversations,
   changeImageProxy as saveImageProxy,
+  changeImagesOnArrival as saveImagesOnArrival,
   changeInboxSubfolders as saveInboxSubfolders,
   changeLearning as saveLearning,
   changeShownViews as saveShownViews,
@@ -17,6 +18,7 @@ import {
   logout,
   type Appearance,
   type Feature,
+  type ImagesOnArrival,
   type Learning,
   type NotificationAction,
   type User,
@@ -129,6 +131,13 @@ export function AuthProvider({ children }: { children: ReactNode }): ReactElemen
     [updateUser],
   )
 
+  const changeImagesOnArrival = useCallback(
+    async (whose: ImagesOnArrival) => {
+      updateUser(await saveImagesOnArrival(whose))
+    },
+    [updateUser],
+  )
+
   const changeInboxSubfolders = useCallback(
     async (included: boolean) => {
       updateUser(await saveInboxSubfolders(included))
@@ -189,8 +198,8 @@ export function AuthProvider({ children }: { children: ReactNode }): ReactElemen
   }, [])
 
   const value = useMemo<AuthContextValue>(
-    () => ({ ...state, features, signIn, signOut, changeTimeZone, changeMarkReadSubfolders, changeIndexMaxAge, changeConversations, changeImageProxy, changeInboxSubfolders, changeShownViews, changeUndoSend, changeNotificationActions, changeLearning, changeAppearance, recheck }),
-    [state, features, signIn, signOut, changeTimeZone, changeMarkReadSubfolders, changeIndexMaxAge, changeConversations, changeImageProxy, changeInboxSubfolders, changeShownViews, changeUndoSend, changeNotificationActions, changeLearning, changeAppearance, recheck],
+    () => ({ ...state, features, signIn, signOut, changeTimeZone, changeMarkReadSubfolders, changeIndexMaxAge, changeConversations, changeImageProxy, changeImagesOnArrival, changeInboxSubfolders, changeShownViews, changeUndoSend, changeNotificationActions, changeLearning, changeAppearance, recheck }),
+    [state, features, signIn, signOut, changeTimeZone, changeMarkReadSubfolders, changeIndexMaxAge, changeConversations, changeImageProxy, changeImagesOnArrival, changeInboxSubfolders, changeShownViews, changeUndoSend, changeNotificationActions, changeLearning, changeAppearance, recheck],
   )
   return <AuthContext value={value}>{children}</AuthContext>
 }

@@ -30,6 +30,9 @@ class User(Base):
     __tablename__ = "user"
     __table_args__ = (
         CheckConstraint("undo_send_seconds BETWEEN 0 AND 30", name="undo_send_seconds"),
+        CheckConstraint(
+            "images_on_arrival IN ('off', 'trusted', 'everyone')", name="images_on_arrival"
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -52,6 +55,9 @@ class User(Base):
     # Whether the remote images they show load through the image proxy (``mail.image_proxy``) rather
     # than straight from their servers.
     image_proxy: Mapped[bool] = mapped_column(Boolean, server_default=true())
+    # Whose remote images are fetched as mail arrives (``auth.users.ImagesOnArrival``), while
+    # ``image_proxy`` is on.
+    images_on_arrival: Mapped[str] = mapped_column(Text, server_default=text("'trusted'"))
     # The built-in views the web's sidebar shows (``mailroom.mail.saved_views.BUILT_IN``).
     shown_views: Mapped[list[str]] = mapped_column(
         ARRAY(Text), server_default=text("'{all_inboxes}'")

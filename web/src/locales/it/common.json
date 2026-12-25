@@ -737,6 +737,18 @@
     "saved": "Salvato.",
     "saveFailed": "Impossibile salvare questa scelta."
   },
+  "imagesOnArrival": {
+    "title": "Scarica le immagini all'arrivo della posta",
+    "intro": "Mailroom può scaricare le immagini remote di un messaggio appena arriva, così il mittente non può sapere quando lo apri. Le immagini restano nascoste finché non le mostri, e quelle dello spam non vengono mai scaricate. Si conservano per 30 giorni; dopo, si caricano quando le mostri.",
+    "off": "No",
+    "trusted": "Mittenti di cui mostro sempre le immagini",
+    "everyone": "Tutti tranne lo spam",
+    "everyoneNote": "Ogni mittente, anche uno che non conosci, scopre così che il tuo indirizzo è attivo, anche se non apri mai il messaggio.",
+    "needsProxy": "Per usarla, attiva “Carica le immagini remote attraverso Mailroom”.",
+    "save": "Salva",
+    "saved": "Salvato.",
+    "saveFailed": "Impossibile salvare questa scelta."
+  },
   "textSenders": {
     "title": "Letti come testo",
     "intro": "I mittenti la cui posta si apre come testo invece che in HTML. Scegliere HTML su uno dei loro messaggi propone di toglierli da questa lista.",

@@ -145,8 +145,13 @@ and may try to run script, track the reader, phish, or — through the MCP — i
   it off for themselves; their browser then asks the image's server itself. The proxy's refusal of private
   addresses and its lack of cookies (below) are then the browser's to provide, or not. Never an open proxy: it
   fetches only a URL sealed in a token the HTML view made for that user, serves only raster images,
-  keeps nothing, and logs no URL; the limits and the token are in
-  [`mail-client.md`](mail-client.md).
+  and logs no URL; the limits and the token are in [`mail-client.md`](mail-client.md). It also
+  fetches the images of new mail before they are shown, for the senders the user always shows (DMARC
+  passed) or for everyone, as they chose
+  ([*Images fetched on arrival*](mail-client.md#images-on-arrival)). Those copies are the only
+  images kept (`app.remote_image_copy`, revision `202612251315`): by user and the URL's SHA-256, in
+  the clear, naming no message nor account, so they outlive both, up to 30 days; the URL itself is
+  kept only while it waits to be fetched.
 
 ### The app
 
@@ -526,7 +531,8 @@ bounded to one minor because the server relies on its handlers.
   the web groups their lists by conversation (`conversations`, true by default; revision
   `202611211400`), whether *All inboxes* takes in INBOX's subfolders (`inbox_subfolders`, false by
   default; revision `202611241400`), whether the remote images they show load through the image
-  proxy (`image_proxy`, true by default; revision `202612251200`), which built-in views the web's
+  proxy (`image_proxy`, true by default; revision `202612251200`), whose are fetched as mail arrives
+  (`images_on_arrival`, `trusted` by default; revision `202612251315`), which built-in views the web's
   sidebar shows (`shown_views`, *All inboxes* alone by default; revision `202611271000`), how the
   web looks (`appearance`, below; revision `202611222000`), and when a browser of theirs last
   reached the API (`last_seen_at`, to within five minutes, kept past the end of their sessions;
@@ -657,6 +663,10 @@ bounded to one minor because the server relies on its handlers.
   boolean): whether the remote images the user shows load through the image proxy
   ([`mail-client.md`](mail-client.md#get-imagestoken)) or straight from their servers. `auth/me`'s
   `user` carries it; logged as `image_proxy_changed`. The web sets it in *Settings*.
+- **Own images on arrival choice** (`PUT /api/v1/auth/me/images-on-arrival`,
+  `{"images_on_arrival": "trusted"}`, or `off` or `everyone`): whose remote images are fetched as
+  mail arrives ([`mail-client.md`](mail-client.md#images-on-arrival)). `auth/me`'s `user` carries
+  it; logged as `images_on_arrival_changed`. The web sets it in *Settings*.
 - **Own sidebar views** (`PUT /api/v1/auth/me/shown-views`, `{"shown_views": ["all_inboxes",
   "all_sent"]}`, each of `all_inboxes`, `all_sent`, `all_drafts`, `all_archive`, `all_junk`,
   `all_trash`): which built-in views the web's sidebar shows, kept in that order
@@ -703,7 +713,8 @@ bounded to one minor because the server relies on its handlers.
   `sign_up_changed` (with `outcome` `on` or `off`), `user_signed_up` (with the new `user_id`),
   `sign_up_refused` (with `outcome`, its code), `sign_in_unblocked`,
   `password_changed`, `mark_read_subfolders_changed`, `index_max_age_changed`,
-  `conversations_changed`, `inbox_subfolders_changed`, `image_proxy_changed`, `shown_views_changed`,
+  `conversations_changed`, `inbox_subfolders_changed`, `image_proxy_changed`,
+  `images_on_arrival_changed`, `shown_views_changed`,
   `appearance_changed`, `password_change_failed`, `sso_refused` and `sso_failed` (with the
   `outcome`), `sso_not_linked`, `sso_identity_linked` (with `user_id` and `via`: `profile` or the
   link claim), `sso_identity_unlinked`; never a password, a token, or a username.
@@ -1485,6 +1496,15 @@ What they do and the route list: [`filters.md`](filters.md). How:
     (with `account_id`, `scheduled_id` and `outcome`: `ok`, `gone` or the row's code, `internal`
     for an unexpected error, logged as `mail_scheduled_send_broke` with its type); the API
     logs `mail_send_scheduled` and `mail_send_unscheduled`.
+  - **Images fetched on arrival** too, with `mail`: the index's sync queues
+    `note_images(user_id, account_id, ref)` per new message in the transaction storing it, at the
+    index's routine priority under the mailbox's `lock`, so behind the filter runs; it writes the
+    message's images down in `app.remote_image_copy`, once more after 5 minutes (without the
+    `lock`) when the mail server did not answer. `fetch_images`, one at a time for the whole
+    instance and off the mailboxes' locks, fetches those due, 6 at once, the users in turn, in shares of 20 seconds
+    (logged as `arrival_images_fetched`, with how many were `kept` and `failed`); the index's
+    5-minute dispatcher queues it for the retries and drops the copies past their time
+    ([`mail-client.md`](mail-client.md#images-on-arrival)).
   - **Snoozes** come back here too, with `mail`: `wake_snooze(snooze_id)`, deferred with
     `schedule_at` in the transaction that writes its `app.snooze` row, without the mailbox's
     `lock` (as `send_draft`), moves the message back on the user's connections from the worker's pool

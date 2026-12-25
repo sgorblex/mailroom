@@ -100,14 +100,16 @@ async def safe_fetch(
     read_timeout: float = 10.0,
     deadline: float = 20.0,
     allow_http: bool = False,
+    on_read: Callable[[int], None] | None = None,
     resolver: Resolver = resolve,
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> Fetched:
     """GET ``url`` within these limits, or POST ``form`` to it urlencoded (at most
     ``MAX_FORM_BYTES``), or ``content`` as it is with ``content_type`` (at most
     ``MAX_CONTENT_BYTES``), never following a redirect. ``allow_http`` also takes ``http://`` on
-    port 80, for the image proxy's GET alone. Raises ``FetchError``; ``ValueError`` for a POST
-    with redirects or ``allow_http``, of both a form and content, or over its size."""
+    port 80, for the image proxy's GET alone. ``on_read`` is told the length of each chunk of the
+    body as it comes, whatever becomes of the fetch. Raises ``FetchError``; ``ValueError`` for a
+    POST with redirects or ``allow_http``, of both a form and content, or over its size."""
     if form is not None and content is not None:
         msg = "a POST sends a form or content, not both"
         raise ValueError(msg)
@@ -137,7 +139,15 @@ async def safe_fetch(
         with anyio.fail_after(deadline):
             for _ in range(max_redirects + 1):
                 reply = await _fetch_once(
-                    target, max_bytes, headers, posted, timeout, resolver, transport, allow_http
+                    target,
+                    max_bytes,
+                    headers,
+                    posted,
+                    timeout,
+                    resolver,
+                    transport,
+                    allow_http,
+                    on_read,
                 )
                 if isinstance(reply, Fetched):
                     return reply
@@ -172,6 +182,7 @@ async def _fetch_once(
     resolver: Resolver,
     transport: httpx.AsyncBaseTransport | None,
     allow_http: bool,
+    on_read: Callable[[int], None] | None,
 ) -> Fetched | _Redirect:
     """The answer at ``url`` (a POST when there is one), or where it redirects to."""
     host = _checked_host(url, allow_http=allow_http)
@@ -198,7 +209,7 @@ async def _fetch_once(
             try:
                 if reply.status_code in _REDIRECTS:
                     return _Redirect(_redirect_target(url, reply), reply.status_code)
-                content = await _read_capped(reply, max_bytes)
+                content = await _read_capped(reply, max_bytes, on_read)
             finally:
                 await reply.aclose()
         except httpx.TimeoutException as exc:
@@ -270,7 +281,9 @@ async def _vetted_address(host: str, resolver: Resolver) -> IpAddress:
     return addresses[0]
 
 
-async def _read_capped(reply: httpx.Response, max_bytes: int) -> bytes:
+async def _read_capped(
+    reply: httpx.Response, max_bytes: int, on_read: Callable[[int], None] | None
+) -> bytes:
     encoding = reply.headers.get("Content-Encoding", "").strip().lower()
     if encoding not in {"", "identity"}:
         msg = f"answer encoded as {encoding}"
@@ -278,6 +291,8 @@ async def _read_capped(reply: httpx.Response, max_bytes: int) -> bytes:
     body = bytearray()
     async for chunk in reply.aiter_raw():
         body.extend(chunk)
+        if on_read is not None:
+            on_read(len(chunk))
         if len(body) > max_bytes:
             msg = f"answer larger than {max_bytes} bytes"
             raise FetchError("too_large", msg, reply.status_code)

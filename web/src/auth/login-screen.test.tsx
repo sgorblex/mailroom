@@ -40,6 +40,7 @@ function renderSignedOut(signIn: () => Promise<void> = reject): void {
         changeIndexMaxAge: reject,
         changeConversations: reject,
         changeImageProxy: reject,
+        changeImagesOnArrival: reject,
         changeInboxSubfolders: reject,
         changeShownViews: reject,
         changeUndoSend: reject,
