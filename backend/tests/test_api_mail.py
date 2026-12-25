@@ -1517,6 +1517,17 @@ def test_the_printable_page_of_a_text_message_has_its_whole_text(mailbox: Mailbo
     assert "<tag>" not in page
 
 
+def test_the_whole_text_has_what_the_read_leaves_out(mailbox: Mailbox) -> None:
+    text = "\n".join([f"line {n} <tag>" for n in range(2000)] + ["> quoted & kept"])
+    mailbox.seed(mime("plain", text=text))
+    [ref] = mailbox.refs()
+    shown = mailbox.client.get(f"{MAIL}/messages/{ref}").json()
+    assert shown["text"]["next_offset"] is not None
+    assert shown["text"]["quoted_omitted"] is True
+    whole = mailbox.client.get(f"{MAIL}/messages/{ref}/text").json()
+    assert whole == {"to": shown["to"], "cc": shown["cc"], "content": text}
+
+
 def test_download_names_and_types() -> None:
     assert download_name("../../etc/passwd", "attachment-2") == "_.._etc_passwd"
     # Nothing a header could break on: control characters go, the rest is percent-encoded.

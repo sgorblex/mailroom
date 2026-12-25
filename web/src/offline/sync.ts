@@ -2,15 +2,16 @@
  * The sync of *Offline mail* (`docs/requirements/offline.md`, *Sync*): the open app reads what is
  * to be kept, as it would read it to show it, and the service worker keeps each answer
  * (`sw/offline.ts`). Each kept list newest first down to 30 days back, then each message not kept
- * yet (its read, its HTML document, its conversation, its attachments up to 1 MB), one request at
- * a time; then the worker drops every message no longer in those 30 days.
+ * yet (its read, its whole text where that read leaves some out, its HTML document, its
+ * conversation, its attachments up to 1 MB), one request at a time; then the worker drops every
+ * message no longer in those 30 days.
  */
 import type { Account } from '@/api/accounts.ts'
 import { ApiRequestError } from '@/api/http.ts'
 import type { MessageItem, MessagePage, MessageView, ViewKey, ViewPage } from '@/api/mail.ts'
 
 import type { OfflineConfig } from './config.ts'
-import { MAX_PART_BYTES } from './policy.ts'
+import { leavesTextOut, MAX_PART_BYTES } from './policy.ts'
 
 /** How far back the kept lists go. */
 export const KEEP_MS = 30 * 24 * 60 * 60_000
@@ -37,12 +38,16 @@ export interface SyncReads {
   thread: (ref: string, signal: AbortSignal) => Promise<MessagePage>
   /** The refs of the conversation of `ref` as the worker kept it; null if it kept none. */
   keptThread: (ref: string) => Promise<string[] | null>
+  /** The message's whole text, quotes included, for the search on the device. */
+  text: (ref: string, signal: AbortSignal) => Promise<void>
   /** The HTML document, as the message view shows it in the device's theme. */
   document: (ref: string, signal: AbortSignal) => Promise<void>
   /** An attachment. */
   part: (ref: string, part: string, signal: AbortSignal) => Promise<void>
   /** The refs whose read the worker kept already. */
   keptRefs: () => Promise<ReadonlySet<string>>
+  /** Those of them whose whole text the worker is to be asked for still (opened online, say). */
+  refsWithoutText: () => Promise<ReadonlySet<string>>
   pause: (ms: number, signal: AbortSignal) => Promise<void>
 }
 
@@ -147,6 +152,7 @@ export async function syncKept(config: OfflineConfig, reads: SyncReads, signal: 
 
   const refs = new Set(rows.flatMap(rowRefs))
   const kept = await reads.keptRefs()
+  const withoutText = await reads.refsWithoutText()
   const newestFirst = [...new Map(rows.map((row) => [row.ref, row])).values()].sort((a, b) => (timeOf(b) ?? 0) - (timeOf(a) ?? 0))
   let read = 0
   let refused = 0
@@ -164,12 +170,16 @@ export async function syncKept(config: OfflineConfig, reads: SyncReads, signal: 
       messages.forEach((ref) => refs.add(ref))
     }
     for (const ref of messages.slice(0, MAX_THREAD_READS)) {
-      if (kept.has(ref)) {
+      if (kept.has(ref) && !withoutText.has(ref)) {
         continue
       }
       try {
-        await readWhole(ref, reads, signal)
-        read += 1
+        if (kept.has(ref)) {
+          await reads.text(ref, signal)
+        } else {
+          await readWhole(ref, reads, signal)
+          read += 1
+        }
       } catch (error) {
         if (!refusedOnly(error, signal)) {
           throw error
@@ -195,9 +205,13 @@ async function conversationOf(row: MessageItem, kept: ReadonlySet<string>, reads
   return thread.messages.filter((message) => inWindow(message, since)).map((message) => message.ref)
 }
 
-/** A message's read, its HTML document when it has one, and its attachments up to 1 MB. */
+/** A message's read, its whole text when that leaves some out, its HTML document when it has one,
+ * and its attachments up to 1 MB. */
 async function readWhole(ref: string, reads: SyncReads, signal: AbortSignal): Promise<void> {
   const view = await reads.message(ref, signal)
+  if (leavesTextOut(view.text)) {
+    await reads.text(ref, signal)
+  }
   if (view.has_html) {
     await reads.document(ref, signal)
   }

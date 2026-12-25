@@ -1740,6 +1740,34 @@ def message_source(ctx: AppContext, user_id: int, ref: str, *, via: Via = "web")
     )
 
 
+WHOLE_TEXT_CHARS: Final = 500_000
+"""The most of a message's text ``whole_text`` gives, in UTF-16 units."""
+
+
+def whole_text(ctx: AppContext, user_id: int, ref: str, *, via: Via = "web") -> MessageView:
+    """The message with its text whole, quoted history and signature included, up to
+    ``WHOLE_TEXT_CHARS``: what *Search on the device* looks in."""
+    accounts = _accounts(ctx, user_id)
+    message = _message_ref(ctx, user_id, accounts, ref)
+    account = accounts.config(message.account)
+    return _call(
+        ctx,
+        user_id,
+        accounts,
+        "mail_text_read",
+        via,
+        message.account,
+        lambda connections: core.read_message(
+            connections,
+            message,
+            include_quoted=True,
+            body_chars=WHOLE_TEXT_CHARS,
+            marker=None,
+            account=account,
+        ),
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class Printable:
     """A message as its printable page shows it, with the zone its date is written in."""

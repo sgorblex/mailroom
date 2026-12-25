@@ -15,7 +15,7 @@ const row = (ref: string, date: string | null, conversation?: { count: number; r
 const page = (messages: MessageItem[], next: string | null = null): MessagePage => ({ messages, next_cursor: next, failures: [] })
 
 const view = (ref: string, html: boolean, attachments: { part: string; size: number }[] = []): MessageView =>
-  ({ ref, has_html: html, attachments: attachments.map((each) => ({ ...each, name: 'a', type: 'x/y' })) }) as unknown as MessageView
+  ({ ref, text: { next_offset: null, quoted_omitted: false }, has_html: html, attachments: attachments.map((each) => ({ ...each, name: 'a', type: 'x/y' })) }) as unknown as MessageView
 
 function reads(overrides: Partial<SyncReads> = {}): SyncReads & { log: string[] } {
   const log: string[] = []
@@ -37,6 +37,11 @@ function reads(overrides: Partial<SyncReads> = {}): SyncReads & { log: string[] 
       log.push(`thread ${ref}`)
       return Promise.resolve(page([]))
     },
+    text: (ref) => {
+      log.push(`text ${ref}`)
+      return Promise.resolve()
+    },
+    refsWithoutText: () => Promise.resolve(new Set()),
     document: (ref) => {
       log.push(`html ${ref}`)
       return Promise.resolve()
@@ -76,6 +81,20 @@ describe('syncKept', () => {
     const result = await syncKept(CONFIG, sync, new AbortController().signal, NOW)
     expect(sync.log).toEqual(['read b'])
     expect(result.refs).toEqual(new Set(['a', 'b']))
+  })
+
+  it('reads the whole text of a message whose read leaves some out, kept already or not', async () => {
+    const cut = { next_offset: 6000, quoted_omitted: false }
+    const quoted = { next_offset: null, quoted_omitted: true }
+    const sync = reads({
+      folderPage: (_account, folder) => Promise.resolve(page(folder === 'INBOX' ? ['kept', 'opened', 'long', 'quoted', 'short'].map((ref, at) => row(ref, day(at))) : [])),
+      message: (ref) => Promise.resolve({ ...view(ref, false), ...(ref === 'short' ? {} : { text: ref === 'long' ? cut : quoted }) } as MessageView),
+      keptRefs: () => Promise.resolve(new Set(['kept', 'opened'])),
+      refsWithoutText: () => Promise.resolve(new Set(['opened'])),
+    })
+    const result = await syncKept(CONFIG, sync, new AbortController().signal, NOW)
+    expect(sync.log).toEqual(['text opened', 'text long', 'text quoted'])
+    expect(result.read).toBe(3)
   })
 
   it('reads a conversation whole, its HTML and its small attachments', async () => {

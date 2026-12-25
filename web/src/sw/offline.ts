@@ -29,6 +29,7 @@ import {
   KEPT_HEADER,
   keptRead,
   NOT_KEPT,
+  noteCut,
   noteKept,
   OFFLINE_HEADER,
   otherListings,
@@ -337,7 +338,9 @@ export async function keep(url: string, response: Response): Promise<void> {
     const kept = await currentIndex()
     const cache = await caches.open(OFFLINE_CACHE)
     await cache.put(url, new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers }))
-    noteKept(kept, url, path, body.byteLength, datesOf(response.headers.get('Content-Type'), body))
+    const read = jsonOf(response.headers.get('Content-Type'), body)
+    noteKept(kept, url, path, body.byteLength, datesIn(read))
+    noteCut(kept, url, read)
     await Promise.all(overLimit(kept).map((each) => cache.delete(each)))
     if (!(await stillOn())) {
       // Wiped while this was written: nothing of it stays.
@@ -380,15 +383,9 @@ async function bodyWithin(response: Response, limit: number): Promise<ArrayBuffe
   return body.buffer
 }
 
-function datesOf(contentType: string | null, body: ArrayBuffer): Record<string, number | null> {
-  if (contentType?.startsWith('application/json') !== true) {
-    return {}
-  }
-  try {
-    return datesIn(JSON.parse(new TextDecoder().decode(body)))
-  } catch {
-    return {}
-  }
+/** A read's JSON; null where it is none. */
+function jsonOf(contentType: string | null, body: ArrayBuffer): unknown {
+  return contentType?.startsWith('application/json') === true ? parsedOrNull(new TextDecoder().decode(body)) : null
 }
 
 /** Drops every kept message but those of `refs`: what the sync found in the kept folders' 30 days. */

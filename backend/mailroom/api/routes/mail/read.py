@@ -732,6 +732,25 @@ def message(
     )
 
 
+class WholeText(BaseModel):
+    to: list[MailAddress]
+    cc: list[MailAddress]
+    content: str
+
+
+@mail_router.get("/messages/{ref}/text")
+@open_to_tokens("mail_read")
+def message_text(ref: Ref, ctx: Context, user: CurrentUser) -> WholeText:
+    """The message's whole text, quotes included, and its recipients: what a device keeps to
+    search offline, in one read."""
+    view = service.whole_text(ctx, user.id, ref, via=ctx.origin.via)
+    return WholeText(
+        to=_addresses(view.to),
+        cc=_addresses(view.cc),
+        content="" if view.body is None else view.body.text,
+    )
+
+
 def html_headers(*, remote: bool, direct: bool = False) -> dict[str, str]:
     """The HTML view's own headers; the nginx ``/api/`` location adds no CSP of its own.
     ``direct``: the images shown come from their own servers, not the image proxy."""

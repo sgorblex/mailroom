@@ -313,6 +313,15 @@ describe('a search', () => {
     expect(page.messages.map((item) => item.ref)).toEqual(['r2'])
   })
 
+  it('searches the whole text of a message whose read leaves some out', async () => {
+    network.mockResolvedValueOnce(json({ to: [{ name: 'Bob', address: 'bob@example.org' }], cc: [], content: 'Payment due on Friday\n> by bank transfer' }))
+    await read(`${ORIGIN}/api/v1/mail/messages/r2/text`)
+    network.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    const answer = await search({ account: '*', folder: '*', to: 'bob@', text: 'bank transfer' })
+    const page = (await answer.json()) as { messages: { ref: string }[] }
+    expect(page.messages.map((item) => item.ref)).toEqual(['r2'])
+  })
+
   it('refuses offline what only the server can answer', async () => {
     network.mockResolvedValueOnce(new Response('Bad gateway', { status: 502 }))
     const answer = await search({ account: 3, folder: 'INBOX', gmail_query: 'has:drive' })

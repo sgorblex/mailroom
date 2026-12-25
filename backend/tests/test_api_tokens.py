@@ -359,6 +359,7 @@ OPEN: dict[tuple[str, str], str] = {
     ("POST", "/mail/search"): "mail_read",
     ("GET", "/mail/messages/{ref}/thread"): "mail_read",
     ("GET", "/mail/messages/{ref}"): "mail_read",
+    ("GET", "/mail/messages/{ref}/text"): "mail_read",
     ("GET", "/mail/messages/{ref}/html"): "mail_read",
     ("GET", "/mail/messages/{ref}/html/check"): "mail_read",
     ("GET", "/mail/messages/{ref}/parts/{part}"): "mail_read",

@@ -11,10 +11,12 @@ import {
   keptRefs,
   MAX_PART_BYTES,
   messageRefOf,
+  noteCut,
   noteKept,
   otherListings,
   overLimit,
   parseIndex,
+  refsWithoutText,
 } from './policy.ts'
 
 const REF = '3:INBOX:7:42'
@@ -22,7 +24,7 @@ const MESSAGE = `/api/v1/mail/messages/${encodeURIComponent(REF)}`
 
 describe('keptRead', () => {
   it('keeps the app’s reads', () => {
-    for (const path of ['/api/v1/auth/me', '/api/v1/accounts', '/api/v1/mail/accounts/3/messages', MESSAGE, `${MESSAGE}/html`, `${MESSAGE}/parts/2`]) {
+    for (const path of ['/api/v1/auth/me', '/api/v1/accounts', '/api/v1/mail/accounts/3/messages', MESSAGE, `${MESSAGE}/text`, `${MESSAGE}/html`, `${MESSAGE}/parts/2`]) {
       expect(keptRead(path)).toBe(true)
     }
   })
@@ -74,12 +76,12 @@ describe('the index', () => {
   it('counts what is kept and drops the oldest messages first', () => {
     const index = emptyIndex()
     noteKept(index, 'https://m.example/api/v1/mail/views', '/api/v1/mail/views', 10)
-    noteKept(index, 'https://m.example/old', '/api/v1/mail/messages/old', 100, { old: 1 })
-    noteKept(index, 'https://m.example/new', '/api/v1/mail/messages/new', 100, { new: 2 })
-    noteKept(index, 'https://m.example/undated', '/api/v1/mail/messages/undated', 100)
+    noteKept(index, 'https://m.example/api/v1/mail/messages/old', '/api/v1/mail/messages/old', 100, { old: 1 })
+    noteKept(index, 'https://m.example/api/v1/mail/messages/new', '/api/v1/mail/messages/new', 100, { new: 2 })
+    noteKept(index, 'https://m.example/api/v1/mail/messages/undated', '/api/v1/mail/messages/undated', 100)
     expect(keptBytes(index)).toBe(310)
     expect(overLimit(index, 400)).toEqual([])
-    expect(overLimit(index, 120)).toEqual(['https://m.example/undated', 'https://m.example/old'])
+    expect(overLimit(index, 120)).toEqual(['https://m.example/api/v1/mail/messages/undated', 'https://m.example/api/v1/mail/messages/old'])
     expect(keptRefs(index)).toEqual(['new'])
     expect(keptBytes(index)).toBe(110)
   })
@@ -106,6 +108,28 @@ describe('the index', () => {
     noteKept(index, 'u2', `${MESSAGE}/html`, 1)
     expect(dropMessages(index, [REF]).sort()).toEqual(['u1', 'u2'])
     expect(index.messages).toEqual({})
+  })
+
+  it('knows the messages whose whole text is still to be kept', () => {
+    const index = emptyIndex()
+    const url = (ref: string, rest = ''): string => `https://m.example/api/v1/mail/messages/${ref}${rest}`
+    const keep = (address: string, body: unknown): void => {
+      noteKept(index, address, new URL(address).pathname, 1)
+      noteCut(index, address, body)
+    }
+    const whole = { text: { next_offset: null, quoted_omitted: false } }
+    keep(url('whole'), whole)
+    keep(url('quoted'), { text: { next_offset: null, quoted_omitted: true } })
+    // The same read with its quotes, or a later window, does not say the first one was whole.
+    keep(url('quoted', '?include_quoted=true'), whole)
+    keep(url('long'), { text: { next_offset: 6000, quoted_omitted: false } })
+    keep(url('done'), { text: { next_offset: 6000, quoted_omitted: false } })
+    keep(url('done', '/text'), { content: 'All of it' })
+    noteKept(index, url('before'), '/api/v1/mail/messages/before', 1)
+    // Its text alone, kept once the limit had dropped its read: read again whole.
+    keep(url('dropped', '/text'), { content: 'All of it' })
+    expect(keptRefs(index)).toEqual(['whole', 'quoted', 'long', 'done', 'before'])
+    expect(refsWithoutText(index)).toEqual(['quoted', 'long', 'before'])
   })
 
   it('reads back, or empty', () => {

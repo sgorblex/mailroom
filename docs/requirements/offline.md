@@ -53,9 +53,10 @@ connection. Off until turned on, **per device** (the browser's storage), never b
   them online.
 - **How far back**: 30 days, by the messages' dates.
 - **Each message**: its row, its read as the message view opens it (headers, text, tags, flags, the
-  invitation card), its HTML document (`remote=0`: remote images are never kept; `cid:` images come
-  inlined, as the server serves them) in the theme the device shows, its conversation, and each
-  attachment of up to **1 MB**. Bigger attachments, the `.eml` source and the printable page need
+  invitation card), its whole text (up to 500,000 characters) where that read leaves some out (past
+  its first window, quoted history, a signature), for the search alone, its HTML document
+  (`remote=0`: remote images are never kept; `cid:` images come inlined, as the server serves them)
+  in the theme the device shows, its conversation, and each attachment of up to **1 MB**. Bigger attachments, the `.eml` source and the printable page need
   the connection.
 - **What the screen needs around it**: the user (`/auth/me`, with their settings), accounts and
   their keywords, folder lists, views, quick views, tags and sender views. Nothing else: no
@@ -74,8 +75,9 @@ app opened again within 15 minutes of a sync opens without one. *Sync now* syncs
 the app's syncs at a time, and over again when the folders or the list choices change. Each sync reads each kept list's pages
 newest first down to 30 days back (at most 40 pages a list), then each message not kept yet (at
 most 10 of a conversation), one request at a time so the server's own work is not crowded out. A
-message already kept is not read again: its row's flags and tags come from the fresh list, while
-its view keeps those of when it was kept. A message the server refuses to read (gone since the
+message already kept is not read again, but for its whole text where that was not kept with it
+(opened online, or kept before the whole text was): its row's flags and tags come from the fresh list,
+while its view keeps those of when it was kept. A message the server refuses to read (gone since the
 list) is skipped for the next sync. A list the server refuses is passed over too, and an account
 whose folders it refuses (a login it cannot make) is named under *Kept on this device*; the rest
 syncs, and that sync drops nothing, so the mail kept before stays. Otherwise messages that left the
@@ -212,8 +214,8 @@ offline.
   device's too; the next page of one the server answered needs the connection. Where the device
   says it has no connection, the page still asks the worker.
 - **What it reads**: every row of the lists kept, each with its kept read's recipients (To, Cc)
-  and text, and the kept tags, views, quick views and folders; the actions done offline laid over
-  the answer, as over a kept list.
+  and whole text, quotes included, and the kept tags, views, quick views and folders; the actions
+  done offline laid over the answer, as over a kept list.
 - **How it matches**: as the server does, ignoring case: `from:` and `to:` within names and
   addresses, `subject:` within the subject, text within the subject, the sender, the recipients
   and the body; `after:` and `before:` by the day the message is dated, as its sender wrote it
