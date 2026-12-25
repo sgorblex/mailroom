@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from '@tanstack/react-router'
-import { ChevronDown, ChevronUp, Clock, Paperclip, Trash2, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, Clock, MailCheck, Paperclip, Trash2, X } from 'lucide-react'
 import { flushSync } from 'react-dom'
 
 import { accountSignatures, type AccountId, type Signature } from '@/api/accounts.ts'
@@ -277,8 +277,9 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
   const unfoldButton = useRef<HTMLButtonElement>(null)
   // The tray's file input, which Attach in the header opens.
   const filePicker = useRef<HTMLInputElement>(null)
-  // The menu of Send's other ways (Send later), open under its button.
+  // The menu of Send's options (Send later, a read receipt), open under its button.
   const [sendMenu, setSendMenu] = useState<HTMLElement | null>(null)
+  const sendOptions = useRef<HTMLButtonElement>(null)
   const ccInput = useRef<HTMLInputElement>(null)
   const bodyInput = useRef<HTMLTextAreaElement>(null)
   const richInput = useRef<RichEditorHandle>(null)
@@ -921,6 +922,7 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
             {sending ? t('compose.sending') : scheduling ? t('compose.scheduling') : t('compose.send')}
           </Button>
           <Button
+            ref={sendOptions}
             type="button"
             size="icon-sm"
             className="rounded-l-none border-l border-primary-foreground/30"
@@ -966,6 +968,20 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
                 }
               },
             },
+            ...(start.designed
+              ? []
+              : [
+                  {
+                    id: 'receipt',
+                    label: t('compose.askReceipt'),
+                    icon: <MailCheck aria-hidden="true" className="size-4" />,
+                    checked: form.asksReceipt === true,
+                    disabledReason: locked || spent ? t('compose.sendLaterBusy') : null,
+                    onSelect: () => {
+                      model.update({ asksReceipt: form.asksReceipt !== true })
+                    },
+                  },
+                ]),
           ]}
           onClose={() => {
             setSendMenu(null)
@@ -1100,6 +1116,25 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
             />
           </div>
         </div>
+        {form.asksReceipt === true && (
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <MailCheck aria-hidden="true" className="size-4 shrink-0" />
+            <p className="min-w-0 flex-1">{t('compose.asksReceipt')}</p>
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              disabled={locked}
+              aria-label={t('compose.askNoReceipt')}
+              onClick={() => {
+                model.update({ asksReceipt: false })
+                sendOptions.current?.focus()
+              }}
+            >
+              {t('compose.removeReceipt')}
+            </Button>
+          </div>
+        )}
         {start.designed && view.ref !== null ? (
           <DesignedBody
             draftRef={view.ref}

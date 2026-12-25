@@ -22,16 +22,19 @@ from zoneinfo import ZoneInfo
 import pytest
 from sqlalchemy import select, text
 from starlette.datastructures import UploadFile
+from starlette.testclient import TestClient
 
 from mailroom.accounts.store import load_accounts, user_store
+from mailroom.auth.api_tokens import create_token
 from mailroom.auth.sessions import SESSION_COOKIE_NAME, create_session
 from mailroom.auth.users import create_user
 from mailroom.context import app_context
 from mailroom.mail import service
 from mailroom.mail.pool import USER_UPLOADS
 from mailroom.mail.sends import SendRunner
+from mailroom.mcp.groups import GROUPS
 from mailroom.models import ReceiptAnswered
-from mailroom.reach import Reach
+from mailroom.reach import WHOLE, Reach
 from mailroom_core import send as gate
 from mailroom_core.mail import MAX_HTML_BYTES, MailError, MessageRef, format_ref
 from mailroom_core.store import SEND_CEILING
@@ -56,7 +59,6 @@ if TYPE_CHECKING:
     from fastapi import FastAPI
     from sqlalchemy.engine import Engine
     from sqlalchemy.orm import Session, sessionmaker
-    from starlette.testclient import TestClient
 
     from mailroom.models import AuditRecord, User
     from mailroom_core.testing import ImapTestServer, RawMessage
@@ -2568,6 +2570,71 @@ def test_a_receipt_declined_after_it_failed_is_not_sent(stubbed: Composer) -> No
         point_at(stubbed, stub)
         assert detail(stubbed.client.post(f"{MAIL}/messages/{ref}/receipt"))[0] == 400
         assert stub.commands == []
+
+
+def test_a_draft_asks_for_a_receipt_until_told_not_to(composer: Composer) -> None:
+    compose_id = str(uuid.uuid4())
+
+    def save(ref: str | None, **fields: Any) -> tuple[str, list[str]]:
+        saved = composer.save(
+            compose_id=compose_id,
+            ref=ref,
+            to=[address("ada@example.org")],
+            **{"from": ALIAS},
+            **fields,
+        )
+        [stored] = composer.contents("Drafts")
+        asked = parsed(stored.source).get_all("Disposition-Notification-To") or []
+        assert composer.read(saved["ref"])["asks_receipt"] is bool(asked)
+        return saved["ref"], [str(value) for value in asked]
+
+    ref, asked = save(None)
+    assert asked == []
+    ref, asked = save(ref, asks_receipt=True)
+    assert asked == [ALIAS]
+    # A client that does not know of it, an agent's edit among them, leaves it as it was.
+    ref, asked = save(ref, text="Edited")
+    assert asked == [ALIAS]
+    _, asked = save(ref, asks_receipt=False)
+    assert asked == []
+
+
+def test_an_agent_neither_asks_for_a_receipt_nor_stops_the_users(
+    composer: Composer, db_session: Session, user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(composer.application.state, "tool_groups", GROUPS)
+    _row, raw = create_token(
+        db_session,
+        user.id,
+        name="Script",
+        tool_groups=["mail_read", "mail_draft"],
+        reach=WHOLE,
+        expires_in=None,
+    )
+    web = composer.client
+    script = TestClient(
+        composer.application,
+        base_url="https://testserver",
+        headers={"Authorization": f"Bearer {raw}"},
+    )
+    compose_id = str(uuid.uuid4())
+    for asked in (False, True):
+        composer.client = web
+        ref = composer.save(compose_id=compose_id, asks_receipt=asked)["ref"]
+        composer.client = script
+        ref = composer.save(compose_id=compose_id, ref=ref, asks_receipt=not asked)["ref"]
+        assert composer.read(ref)["asks_receipt"] is asked
+        compose_id = str(uuid.uuid4())
+
+
+def test_a_message_sent_asks_for_the_receipt_its_draft_did(
+    composer: Composer, smtp_server: SmtpTestServer
+) -> None:
+    to = stranger()
+    saved = composer.save(to=[address(to)], subject="Contract", asks_receipt=True)
+    assert composer.sent(saved["ref"])["state"] == "sent"
+    [delivered] = smtp_server.delivered_to(to)
+    assert parsed(delivered.raw)["Disposition-Notification-To"] == ME
 
 
 def test_a_message_that_asks_for_no_receipt_gets_none(composer: Composer) -> None:

@@ -525,6 +525,14 @@ that press**, no setting answers for the user, and leaving the card alone tells 
 - An agent can neither send nor decline one: there is no MCP tool, and the routes are closed to API
   tokens.
 
+**Asking for one.** *Ask for a read receipt*, in the composer's *Send options* menu, adds
+`Disposition-Notification-To` with the From identity to that message alone; a line above the body
+says so while it is on, with **Remove**. It is off for every new message, a reply to one that asked
+included, and there is no setting to have it always on. The draft keeps it (`asks_receipt`), so it
+holds through a reload, send later and the [Outbox](offline.md#outbox), and an agent's edit leaves
+it as it was: agents cannot ask for one. The receipt, if the reader sends one, arrives as an
+ordinary mail. Not offered on [designed mail](#drafts), whose headers are Mailroom's own.
+
 ## Slice B: organize
 
 Slice B lets the user change a message's flags and folder from the web client and the MCP tools.
@@ -1409,7 +1417,7 @@ composer to server.
   the save of a later version.
 - **Fields:** the draft keeps `From`, To, Cc, Bcc (Bcc is kept in the draft and in the Sent copy,
   never on the wire), subject, the plain text or the HTML with its inline images, and the
-  attachments. A header
+  attachments, and whether it asks for a [read receipt](#read-receipts). A header
   `X-Mailroom-Draft: 1` marks a draft Mailroom wrote; when the draft answers a message it reads
   `X-Mailroom-Draft: 1; answers=<ref>`, when it forwards one `X-Mailroom-Draft: 1; forwards=<ref>`.
   The header is stripped before the message is sent.
@@ -1900,6 +1908,7 @@ English sentence; `items` the Content-IDs or file names involved, at most 20.
   "cc": [], "bcc": [],
   "subject": "Re: Notes on the engine",
   "text": "Thanks, …",                          // unused with an html part, e.g. <p>Thanks, <img src="cid:a1@mailroom"></p>
+  "asks_receipt": false,                        // ask for a read receipt; null or left out: as the version it replaces did
   "content_ids": ["a1@mailroom", null],          // per files[] in order: the Content-ID of an inline image, null for an attachment
   "keep": [ { "ref": "WzIsMSwiSU5CT1gi…", "part": "2", "name": "Invoice.pdf" }, // parts of existing messages, or of the draft itself; "name": a new name for it
             { "ref": "WzIsMSwiSU5CT1gi…", "part": "1.2", "inline": true } ]   // an inline part the HTML shows
@@ -1932,7 +1941,7 @@ English sentence; `items` the Content-IDs or file names involved, at most 20.
   identity address chosen as above. A recipient of the original that is not
   [deliverable](#compose) is left out, since it would refuse every save of the draft.
 - `GET /drafts/{ref}` answers `{ref, account, compose_id, from, to, cc, bcc, subject, text, html,
-  answers, forwards, lossy, designed, parts, inline, send, scheduled}`: `html` is the HTML of a draft Mailroom wrote with
+  answers, forwards, asks_receipt, lossy, designed, parts, inline, send, scheduled}`: `html` is the HTML of a draft Mailroom wrote with
   one, sanitised again as it is read, else null (`text` is then its text part); `designed` is
   true for a message imported as built; `compose_id` is
   `null` for a draft not written by Mailroom; `send` is

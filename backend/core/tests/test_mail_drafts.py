@@ -325,6 +325,7 @@ def test_bcc_threading_and_answers_round_trip(imap_server, harness, user, accoun
             in_reply_to=thread.in_reply_to,
             references=thread.references,
             answers=format_ref(original),
+            asks_receipt=True,
         ),
         compose_id="6f1c0a2e-0000-4000-8000-000000000001",
     )
@@ -342,6 +343,7 @@ def test_bcc_threading_and_answers_round_trip(imap_server, harness, user, accoun
     assert draft.in_reply_to == "<dinner@example.org>"
     assert draft.references == ("<root@example.org>", "<dinner@example.org>")
     assert draft.answers == original
+    assert draft.asks_receipt is True
     assert draft.text.rstrip("\n") == "Yes."
     assert draft.lossy is False
 

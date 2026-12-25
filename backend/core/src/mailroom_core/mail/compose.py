@@ -33,6 +33,8 @@ that message, `1; forwards=<ref>` when it is to set `FORWARDED` on it, or `1; de
 message imported as built (`mail.designed`), `designed=<changes>` listing what its import changed
 (`scripts.2-text.1`)."""
 
+RECEIPT_HEADER: Final = "Disposition-Notification-To"
+"""Where a message asks for its read receipt to go (RFC 8098)."""
 _POLICY: Final = policy.SMTP.clone(max_line_length=76)
 _MAX_LINE: Final = 78
 _ENCODED_WORD_START: Final = "=?"
@@ -125,6 +127,8 @@ class MessageInput:
     responder answers."""
     calendar: OutgoingCalendar | None = None
     """Beside a plain-text body only."""
+    asks_receipt: bool = False
+    """Asks whoever gets it for a read receipt, to `sender` (RFC 8098)."""
     receipt: OutgoingReceipt | None = None
     """With a plain-text body and no attachments only."""
     designed: tuple[tuple[str, int], ...] | None = None
@@ -395,6 +399,9 @@ def compose(
             _words("References", references) if references else b"",
             _words("Date", [format_datetime(datetime.now(UTC))]),
             _words("Auto-Submitted", ["auto-replied"]) if message.auto_replied else b"",
+            _addresses(RECEIPT_HEADER, [Mailbox(message.sender.address)])
+            if message.asks_receipt
+            else b"",
         )
     )
     if body is None:

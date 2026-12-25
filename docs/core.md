@@ -318,6 +318,9 @@ is a disposition notification itself. Core never sends one by itself: `read_rece
 which the host sends through the gate once the user says so, and `mark_receipt_answered` sets the
 keyword where the folder keeps keywords.
 
+The other way, `MessageInput.asks_receipt` has `compose` write `Disposition-Notification-To` with the
+sender identity's address, and `Draft.asks_receipt` reads it back.
+
 ### Folder changes
 
 `mailroom_core.mail.changes` reads what a host keeping its own copy of a folder needs, under

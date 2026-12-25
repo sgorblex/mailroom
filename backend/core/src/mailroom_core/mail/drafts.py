@@ -10,7 +10,7 @@ import re
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Final
 
-from mailroom_core.mail._mime import header_text, text_value
+from mailroom_core.mail._mime import header_text, header_values, text_value
 from mailroom_core.mail.attachments import attachments_from
 from mailroom_core.mail.audit import (
     Note,
@@ -21,6 +21,7 @@ from mailroom_core.mail.audit import (
 )
 from mailroom_core.mail.compose import (
     DRAFT_HEADER,
+    RECEIPT_HEADER,
     compose,
     draft_answers,
     draft_designed,
@@ -113,6 +114,8 @@ class Draft:
     caller's before acting on it."""
     forwards: MessageRef | None = None
     """The message a send is to mark `FORWARDED`, the same way."""
+    asks_receipt: bool = False
+    """It asks for a read receipt, whoever wrote it: a save sends that to its own identity."""
     text: str = ""
     html: str | None = None
     """Its HTML, on a draft Mailroom wrote with one, sanitised as a send would
@@ -292,7 +295,8 @@ def read_draft(connections: MailConnections, ref: MessageRef) -> Draft:
     def run(context: MailboxContext) -> Draft:
         check_fresh(ref, context.uid_validity)
         client = context.client
-        fields = f"BODY.PEEK[HEADER.FIELDS (REFERENCES {DRAFT_HEADER.upper()})]"
+        names = " ".join(("REFERENCES", DRAFT_HEADER.upper(), RECEIPT_HEADER.upper()))
+        fields = f"BODY.PEEK[HEADER.FIELDS ({names})]"
         data, structure = fetch_structure(context, ref.uid, ["ENVELOPE", fields])
         headers = fetched_headers(data)
         own = is_own_draft(headers)
@@ -341,6 +345,7 @@ def read_draft(connections: MailConnections, ref: MessageRef) -> Draft:
             references=references_in(headers),
             answers=answers,
             forwards=forwards,
+            asks_receipt=bool(header_values(headers, RECEIPT_HEADER)),
             text=text.replace("\r\n", "\n"),
             html=html,
             inline=inline,
