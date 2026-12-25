@@ -93,12 +93,12 @@ def test_receipts_drafts_own_mail_and_nameless_mail_ask_for_none() -> None:
     assert asked(message_id=None) is None
 
 
-def test_the_receipt_is_a_disposition_notification_from_the_null_sender() -> None:
+def test_the_receipt_is_a_disposition_notification_from_the_identity() -> None:
     request = asked()
     assert request is not None
     composed = compose(read_receipt(request, "Contratto è\r\nBcc: x@example.org"))
-    assert composed.envelope.sender == ""
-    assert composed.envelope.sender_if_refused == "alias@example.org"
+    # Not the null path: a relay past the user's own server may refuse it, and nobody is told.
+    assert composed.envelope.sender == "alias@example.org"
     assert composed.envelope.recipients == ("ana@example.org",)
     message = message_from_bytes(composed.wire, policy=policy.default)
     assert message["Bcc"] is None

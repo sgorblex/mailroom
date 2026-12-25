@@ -122,7 +122,6 @@ class SmtpStub:
         starttls_reply: Reply = b"220 go ahead\r\n",
         tls_handshake: bool = True,
         mail_reply: Reply = b"250 ok\r\n",
-        refuse_null: Literal["MAIL", "RCPT"] | None = None,
         refuse: Collection[str] = (),
         rcpt_reply: Reply = b"250 ok\r\n",
         data_reply: Reply = b"354 send it\r\n",
@@ -130,8 +129,7 @@ class SmtpStub:
         end_drip: float | None = None,
         quit_reply: Reply = b"221 bye\r\n",
     ) -> None:
-        """`tls_handshake` False goes quiet after answering STARTTLS. `refuse_null` answers 550 to
-        that command of a message from the null sender `<>`. `refuse` lists recipients
+        """`tls_handshake` False goes quiet after answering STARTTLS. `refuse` lists recipients
         answered 550. `end_reply` answers the message itself;
         `end_drip`, in seconds, instead sends a byte of a reply that never ends at each step of
         that length, which keeps any socket timeout from firing."""
@@ -141,7 +139,6 @@ class SmtpStub:
         self._starttls_reply = starttls_reply
         self._tls_handshake = tls_handshake
         self._mail_reply = mail_reply
-        self._refuse_null = None if refuse_null is None else refuse_null.encode("ascii")
         self._refuse = frozenset(refuse)
         self._rcpt_reply = rcpt_reply
         self._data_reply = data_reply
@@ -242,7 +239,6 @@ class SmtpStub:
 
     def _conversation(self, connection: socket.socket) -> None:
         secured = self._tls == "implicit"
-        null_sender = False
         lines = connection.makefile("rb")
         connection.sendall(b"220 stub ready\r\n")
         while not self._stop.is_set():
@@ -273,13 +269,10 @@ class SmtpStub:
                 self.logins.append(_login(connection, lines, argument))
                 reply = self._auth_reply
             elif verb == b"MAIL":
-                null_sender = b"<>" in argument
-                refused = null_sender and self._refuse_null == verb
-                reply = _REFUSED if refused else self._mail_reply
+                reply = self._mail_reply
             elif verb == b"RCPT":
                 address = argument.partition(b"<")[2].partition(b">")[0].decode("ascii", "replace")
-                refused = address in self._refuse or (null_sender and self._refuse_null == verb)
-                reply = _REFUSED if refused else self._rcpt_reply
+                reply = _REFUSED if address in self._refuse else self._rcpt_reply
             elif verb == b"DATA":
                 if not self._say(connection, self._data_reply):
                     return

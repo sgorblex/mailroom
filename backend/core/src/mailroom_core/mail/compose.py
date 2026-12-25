@@ -141,10 +141,7 @@ class Envelope:
     """SMTP envelope: the identity, and every recipient Bcc included."""
 
     sender: str
-    """Empty, the null path `<>`, on a read receipt, so that nothing bounces or answers back."""
     recipients: tuple[str, ...]
-    sender_if_refused: str | None = None
-    """The identity, tried when the server refuses the null path: some take none from a login."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -365,9 +362,10 @@ def _draft_mark(message: MessageInput) -> bytes:
 
 
 def envelope_of(message: MessageInput, recipients: Iterable[Mailbox]) -> Envelope:
-    """The envelope of `message` to `recipients`, already deliverable."""
-    me, addresses = message.sender.address, tuple(m.address for m in recipients)
-    return Envelope(me, addresses) if message.receipt is None else Envelope("", addresses, me)
+    """The envelope of `message` to `recipients`, already deliverable. A read receipt's sender is
+    the identity too, not the null path RFC 8098 asks for: a server may take that and its relay
+    refuse it later, when nobody would be told."""
+    return Envelope(message.sender.address, tuple(m.address for m in recipients))
 
 
 def compose(

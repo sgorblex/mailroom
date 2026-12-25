@@ -773,9 +773,11 @@ checks again, as any draft's, when it goes.
 - **One login attempt,** PLAIN when offered, else LOGIN, in UTF-8. smtplib's `login` tries every
   mechanism on a refusal, each counting against the server's limit, and speaks only ASCII. EHLO
   gives `[127.0.0.1]`, which keeps the machine's name to itself and costs no DNS lookup.
-- **A read receipt's envelope sender is the null path** (`Envelope.sender` empty, RFC 8098), so
-  nothing bounces or answers it. A server that refuses it, at MAIL or at RCPT, gets the identity
-  (`sender_if_refused`) in the same connection, once: no message data has gone by then.
+- **A read receipt's envelope sender is the identity,** as any message's, though RFC 8098 asks for
+  the null path (`<>`). Some relays refuse that (Oracle Cloud's: `553 <> Invalid email address`),
+  after the user's own server took the message: it would read as sent, and with no sender to bounce
+  to, nobody would learn otherwise. `Auto-Submitted: auto-replied` keeps other servers from
+  answering it.
 - The SMTP log line has the error's type and reply code, not its text.
 - A prepared message goes to the recipients of the `MessageInput` `admit` checked, not to whatever
   envelope it came with, and each recipient is named once. Every line goes out ending in CRLF,

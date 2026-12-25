@@ -2550,7 +2550,8 @@ def test_a_failed_receipt_may_be_sent_again(stubbed: Composer) -> None:
         second = stubbed.client.post(f"{MAIL}/messages/{ref}/receipt").json()["send_id"]
         stubbed.settled()
         assert stubbed.follow(second)["state"] == "sent"
-        assert any(command.startswith("mail from:<>") for command in stub.commands)
+        # Not the empty sender a receipt should have: a relay may refuse it, and nobody is told.
+        assert any(command.startswith(f"mail from:<{ALIAS}>") for command in stub.commands)
     assert receipt_asked(stubbed, ref) is None
     # It went: too late to decline.
     assert detail(stubbed.client.post(f"{MAIL}/messages/{ref}/receipt/decline"))[0] == 400
