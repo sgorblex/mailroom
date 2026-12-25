@@ -100,7 +100,8 @@ notifications](#desktop-notifications).
   row said each message's flag (not a read mark over a partly read conversation, nor a star or
   Handled mark on one starred or marked in part). A source read live is listed message by message.
 - **Message view:** headers, the text body (quotes and signatures collapsed) and attachments; a **standalone HTML view** when the message has an HTML body; attachment download.
-  The event of a [calendar invitation](#calendar-invitations) is a card above the body.
+  The event of a [calendar invitation](#calendar-invitations) is a card above the body, and so is
+  the [read receipt](#read-receipts) its sender asked for.
   The headers are short, leaving the room to the body: the subject, the sender's name and
   address, to whom (summed up as below) and the date; **Details** opens every line in
   full (From, Authentication, Sent to, To and Cc, Reply to, the full date). The address is always
@@ -499,6 +500,30 @@ what a later one changed.
   [send mode](#send-mode-and-who-is-acting) lets it, with a note for the organizer if it has one. An
   answer held as a draft keeps its calendar part when it is sent as it is; edited in the composer,
   it becomes a plain mail, as the composer says.
+
+### Read receipts
+
+**Maturity: Done** — asked, never automatic. A message whose sender wants to be told that it was
+opened (a `Disposition-Notification-To` header, RFC 8098) shows a card above its body asking
+whether to send the receipt, with **Send receipt** and **Don't send**. **No receipt goes without
+that press**, no setting answers for the user, and leaving the card alone tells the sender nothing.
+
+- The receipt is a small mail (`multipart/report`) saying that the message was opened, never that it
+  was read or understood. It goes from the identity the message was sent to, else the default one,
+  through the [send gate](#send-rules) as the user's own send, and is filed in Sent. Its SMTP
+  sender is empty, as the RFC asks, so that nothing bounces back; a server that refuses that gets
+  the identity instead.
+- The card names where the receipt would go, and says so when that is not the sender's address: a
+  receipt also confirms to whoever gets it that the address is read.
+- One answer per message, remembered on the message (the `$MDNSent` keyword, RFC 3503, which other
+  mail clients honour) and by Mailroom, for the servers that keep no keywords (Gmail). A receipt
+  that failed may be sent again; one that went is never sent twice.
+- Nothing is asked for a message in Junk or Drafts, the user's own mail, a message that is itself a
+  receipt, one without a Message-ID, one that asks for the receipt at several addresses or at none
+  that can be reached, or one that demands an option Mailroom does not know; nor, as for any mail, in
+  an account whose send mode is `off`.
+- An agent can neither send nor decline one: there is no MCP tool, and the routes are closed to API
+  tokens.
 
 ## Slice B: organize
 
@@ -1833,6 +1858,8 @@ CSRF check apply. Bodies are JSON except `POST /drafts`. Unknown fields are 422.
 | `POST /drafts?import=kept` | multipart: `draft` (JSON, with `ref`) alone | 201 the same: the imported draft `ref` saved again as built under the part's fields; 409 `not_as_built` for another draft, or one whose HTML is not as an import leaves it |
 | `POST /drafts/{ref}/test` | `{"test_id"}`, the click's (`compose_id`'s form) | 202 `{send_id, to}`: the draft as a test to `to`, the account's default identity ([designed mail](#drafts)); the same `test_id` again answers that send, nothing sent twice |
 | `POST /messages/{ref}/invite/answer` | `{"answer": "accepted" \| "tentative" \| "declined", "answer_id"}`, the click's (`compose_id`'s form) | 202 `{send_id}`: the [answer](#calendar-invitations) to the invitation on its way to its organizer; the same `answer_id` again answers that send, nothing sent twice; 400 `invalid_argument` when it takes none. Not open to API tokens |
+| `POST /messages/{ref}/receipt` | | 202 `{send_id}`: the [read receipt](#read-receipts) the message asks for on its way; again answers that send, nothing sent twice; 400 `invalid_argument` when it asks for none or was answered otherwise. Not open to API tokens |
+| `POST /messages/{ref}/receipt/decline` | | 204: no receipt is sent, and the message asks no more; 400 `invalid_argument` when it asks for none. Not open to API tokens |
 | `GET /drafts/{ref}/findings` | | 200 `{findings}`: the checks of the draft as stored |
 | `GET /drafts/{ref}` | | 200 the draft's fields, `lossy`, `parts`, `inline`, `send`, `scheduled` |
 | `GET /drafts/find?account=&compose_id=` | | 200 `{ref, parts, inline}` of the newest version; 404 `not_found` |
@@ -2207,6 +2234,7 @@ a failure too, with the app's code `password_missing`.
   "attachments": [ { "part": "2", "name": "notes.pdf", "type": "application/pdf", "size": 40211 } ],
   "calendar": null,
   "invite": null,
+  "receipt": null,
   "headers": {
     "mailing_list": {                                                       // null without List-* fields
       "id": "engine.example.org", "name": "Engine notes",
@@ -2277,6 +2305,9 @@ a failure too, with the app's code `password_missing`.
     "answered": null                              // what that identity answered, as the sender had it
   }
   ```
+- `receipt` is the [read receipt](#read-receipts) its sender asks for, while the user has not
+  answered: `{"to": "ana@example.org", "answers_as": "me@example.org"}`, where it would go and the
+  identity it would go from; `null` when none is to be asked about.
 - `headers` is what mailroom-core parsed from From, the List-* fields, Authentication-Results,
   DKIM-Signature, Delivered-To and X-Original-To (*Read* in [`core.md`](../core.md)), from at most
   64 KiB of them (`truncated` when cut). **None of it is verified:** any field may be forged, and

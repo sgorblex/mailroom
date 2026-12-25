@@ -28,6 +28,7 @@ from mailroom.api.routes.mail._shared import (
     mail_router,
 )
 from mailroom.api.routes.mail.invites import InviteInfo
+from mailroom.api.routes.mail.receipts import ReceiptAsked
 from mailroom.api.token_access import open_to_tokens
 from mailroom.auth.users import BuiltInView
 from mailroom.database import release_connection
@@ -53,7 +54,7 @@ if TYPE_CHECKING:
 
     from mailroom.context import AppContext
     from mailroom.models import QuickView, Tag
-    from mailroom_core.mail import MessageSummary, MessageView, Page, PageFailure
+    from mailroom_core.mail import MessageSummary, MessageView, Page, PageFailure, ReceiptRequest
     from mailroom_core.render import Address
 
 PAGE_SIZE: Final = 25
@@ -454,6 +455,8 @@ class MessageDetail(BaseModel):
     attachments: list[MessagePart]
     calendar: MessagePart | None
     invite: InviteInfo | None
+    receipt: ReceiptAsked | None
+    """The read receipt it asks for; null once the user sent or declined it."""
     headers: HeaderInfo
     sender_mismatch: bool
     """The From display name names another address or domain than ``from.address``."""
@@ -481,6 +484,7 @@ class MessageDetail(BaseModel):
         one_click_unsubscribe: bool,
         preferred_view: sender_views.View,
         tags: Sequence[Tag],
+        receipt: ReceiptRequest | None,
     ) -> MessageDetail:
         body = view.body
         return cls(
@@ -518,6 +522,7 @@ class MessageDetail(BaseModel):
             invite=None
             if view.invite is None
             else InviteInfo.of(view.invite, view.answers_invite, zone),
+            receipt=None if receipt is None else ReceiptAsked.of(receipt),
             headers=HeaderInfo.model_validate(view.headers),
             sender_mismatch=view.sender_mismatch,
             sent_to=view.sent_to,
@@ -709,6 +714,7 @@ def message(
         one_click_unsubscribe=offered,
         preferred_view=sender_views.preferred_view(db, user.id, view),
         tags=tags_of(db, user.id),
+        receipt=service.receipt_to_answer(db, user.id, view),
     )
 
 

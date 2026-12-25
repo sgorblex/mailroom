@@ -22,6 +22,7 @@ from mailroom_core.mail.message_headers import (
     authentication,
     parse_headers,
 )
+from mailroom_core.mail.receipts import ReceiptRequest, receipt_request
 from mailroom_core.mail.ref import MessageRef, check_fresh, format_ref, parse_ref
 from mailroom_core.mail.selected import (
     fetch_envelopes,
@@ -160,6 +161,9 @@ class MessageView:
     answers_invite: Mailbox | None
     """The account's identity an answer to it would go from (`invites.answering_identity`); None
     without one that takes an answer, or when the read was not given the `account`."""
+    receipt: ReceiptRequest | None
+    """The read receipt it asks for (`receipts.receipt_request`); None too when the read was not
+    given the `account`."""
     headers: MessageHeaders
     """List links, authentication results and delivery addresses, parsed from at most
     `message_headers.MAX_BYTES` of those fields: unverified until a host checks them."""
@@ -280,6 +284,10 @@ def read_message(
         )
         arrived = None if account is None else sent_to(account, addressed)
         invite = fetch_invite(client, message.uid, structure)
+        message_id = None if own is None else header_text(own) or None
+        flag_names = frozenset(
+            text_value(f) for f in (flags if isinstance(flags, tuple | list) else ())
+        )
         received = aware_date(data.get(b"INTERNALDATE"))
         return MessageView(
             ref=format_ref(message),
@@ -294,10 +302,8 @@ def read_message(
             # In UTC: its offset is the server's, not the sender's.
             or (None if received is None else received.astimezone(UTC)),
             subject=header_text(getattr(envelope, "subject", None)),
-            message_id=None if own is None else header_text(own) or None,
-            flags=frozenset(
-                text_value(f) for f in (flags if isinstance(flags, tuple | list) else ())
-            ),
+            message_id=message_id,
+            flags=flag_names,
             handled=fetched_handled(context, data),
             tags=fetched_tags(context, data),
             size=size if isinstance(size, int) else 0,
@@ -314,6 +320,17 @@ def read_message(
             answers_invite=None
             if account is None or invite is None
             else answering_identity(account, invite, addressed),
+            receipt=None
+            if account is None
+            else receipt_request(
+                account,
+                headers,
+                structure,
+                addressed,
+                senders=[a.address for a in sender if a.address],
+                message_id=message_id,
+                flags=flag_names,
+            ),
             headers=headers,
             raw_headers=(text_value(header) if raw_headers and isinstance(header, bytes) else None),
             sender_mismatch=any(sender_mismatch(a.name, a.address) for a in sender),

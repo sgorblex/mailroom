@@ -55,6 +55,7 @@ from mailroom_core.mail.compose import (
     MessageInput,
     OutgoingAttachment,
     OutgoingCalendar,
+    OutgoingReceipt,
     compose,
     draft_answers,
     draft_designed,
@@ -248,6 +249,11 @@ from mailroom_core.mail.read import (
     read_attachment,
     read_message,
     read_source,
+)
+from mailroom_core.mail.receipts import (
+    ReceiptRequest,
+    mark_receipt_answered,
+    read_receipt,
 )
 from mailroom_core.mail.recipients import (
     Mailbox,
@@ -498,6 +504,7 @@ __all__ = [
     "Original",
     "OutgoingAttachment",
     "OutgoingCalendar",
+    "OutgoingReceipt",
     "Page",
     "PageFailure",
     "ParsedMessage",
@@ -506,6 +513,7 @@ __all__ = [
     "QuotaUsage",
     "RawMessage",
     "Reachability",
+    "ReceiptRequest",
     "Removal",
     "Repeats",
     "ReplyRecipients",
@@ -622,6 +630,7 @@ __all__ = [
     "mark_answered",
     "mark_folder_read",
     "mark_forwarded",
+    "mark_receipt_answered",
     "matches_rule",
     "message_id_uids",
     "message_item",
@@ -654,6 +663,7 @@ __all__ = [
     "read_invite",
     "read_message",
     "read_page",
+    "read_receipt",
     "read_source",
     "read_text",
     "recipient_list",

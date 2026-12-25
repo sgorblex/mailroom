@@ -31,7 +31,9 @@ def auth(value: str) -> AuthResults:
 
 def test_the_fetch_item_names_every_field_with_a_byte_cap() -> None:
     assert mh.FETCH_ITEM.startswith("BODY.PEEK[HEADER.FIELDS (FROM LIST-ID ")
-    assert mh.FETCH_ITEM.endswith(f"DELIVERED-TO X-ORIGINAL-TO)]<0.{mh.MAX_BYTES}>")
+    assert mh.FETCH_ITEM.endswith(
+        f"DISPOSITION-NOTIFICATION-TO DISPOSITION-NOTIFICATION-OPTIONS)]<0.{mh.MAX_BYTES}>"
+    )
 
 
 def test_an_empty_block_has_nothing() -> None:

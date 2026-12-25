@@ -555,6 +555,21 @@
     "notSent": "Your answer was not sent.",
     "unknown": "Can't confirm that your answer was sent. Look in Sent before you answer again."
   },
+  "receipt": {
+    "label": "Read receipt",
+    "asks": "{{name}} asked to be told that you opened this message.",
+    "asksNobody": "The sender asked to be told that you opened this message.",
+    "goes": "It would go to {{to}}, from {{from}}.",
+    "goesElsewhere": "It would go to {{to}}, which is not the sender's address, from {{from}}.",
+    "send": "Send receipt",
+    "decline": "Don't send",
+    "sending": "Sending the read receipt…",
+    "sent": "Read receipt sent.",
+    "declined": "No read receipt sent.",
+    "notSent": "The read receipt was not sent.",
+    "notDeclined": "Your answer was not saved.",
+    "unknown": "Can't confirm that the read receipt was sent. Look in Sent."
+  },
   "attachments": {
     "label": "Attachments",
     "unnamed": "Unnamed attachment",

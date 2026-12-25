@@ -98,6 +98,7 @@ export interface FakeMailState {
   /** The refs of the drafts sent as a test, in order. */
   tested?: string[]
   /** The answers to invitations posted, in order. */
+  receiptsAnswered?: { ref: string; sent: boolean }[]
   invitesAnswered?: { ref: string; answer: string; answer_id: string }[]
   /** `false`: the server lacks UIDPLUS. */
   autosave?: boolean
@@ -294,6 +295,7 @@ export function messageView(item: MessageItem, fields: Partial<MessageView> = {}
     attachments: [],
     calendar: null,
     invite: null,
+    receipt: null,
     headers: {
       mailing_list: null,
       authentication: [],
@@ -1894,6 +1896,16 @@ export function stubMailApi(state: FakeMailState): Mock {
       }
       state.invitesAnswered = [...(state.invitesAnswered ?? []), { ref, ...body }]
       return json(202, { send_id: startedSend(state, body.answer_id) })
+    }
+    match = /^\/api\/v1\/mail\/messages\/([^/]+)\/receipt(\/decline)?$/.exec(path)
+    if (match !== null && init?.method === 'POST') {
+      const ref = decodeURIComponent(match[1] ?? '')
+      if (state.views[ref]?.receipt == null) {
+        return refuse(400, 'invalid_argument')
+      }
+      const sent = match[2] === undefined
+      state.receiptsAnswered = [...(state.receiptsAnswered ?? []), { ref, sent }]
+      return sent ? json(202, { send_id: startedSend(state, `receipt/${ref}`) }) : new Response(null, { status: 204 })
     }
     if (path === '/api/v1/mail/search') {
       const found = state.searchResult ?? { messages: [], next_cursor: null, failures: [] }

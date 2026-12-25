@@ -278,6 +278,16 @@ export function senderChanged(
   })
 }
 
+/** The read receipt the message `ref` asks for was sent or declined: its cached reads ask no more. */
+export function receiptAnswered(queryClient: QueryClient, ref: string): void {
+  for (const query of queryClient.getQueryCache().findAll({ queryKey: ALL_READS_KEY })) {
+    const data = query.state.data as OpenedMessage | undefined
+    if (query.queryKey[2] === 0 && data?.view.ref === ref) {
+      queryClient.setQueryData<OpenedMessage>(query.queryKey, { ...data, view: { ...data.view, receipt: null } })
+    }
+  }
+}
+
 /** Drops the cached reads of messages moved away: their refs now name nothing, or another message. */
 export function forgetCachedReads(queryClient: QueryClient, refs: ReadonlySet<string>): void {
   const picks = (key: readonly unknown[]): boolean => key[0] === ALL_READS_KEY[0] && refs.has(key[1] as string)
