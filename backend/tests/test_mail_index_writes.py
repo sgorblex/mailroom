@@ -766,7 +766,7 @@ def announcing(monkeypatch: pytest.MonkeyPatch) -> list[int]:
     return announced
 
 
-def test_a_draft_saved_or_deleted_syncs_drafts_again(
+def test_a_draft_saved_or_deleted_syncs_drafts_again_a_save_unannounced(
     composer: Composer, db_session: Session, user: User, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     rows = indexed(db_session, user, "Drafts", "Trash", "INBOX")
@@ -774,13 +774,14 @@ def test_a_draft_saved_or_deleted_syncs_drafts_again(
 
     compose_id = str(uuid.uuid4())
     first = composer.save(compose_id=compose_id, subject="One", text="Hi")
-    assert announced == [rows["Drafts"]]
+    # Its sync announces it, once the index holds it.
+    assert (announced, queued(db_session)) == ([], [rows["Drafts"]])
     second = composer.save(compose_id=compose_id, ref=first["ref"], subject="One", text="Again")
     assert second["replaced"] is True
-    assert announced == [rows["Drafts"]] * 2
+    assert announced == []
     deleted = composer.client.delete(f"{MAIL}/drafts/{second['ref']}")
     assert deleted.status_code == 200, deleted.text
-    assert announced == [rows["Drafts"]] * 3
+    assert announced == [rows["Drafts"]]
     assert queued(db_session) == [rows["Drafts"]]
 
 

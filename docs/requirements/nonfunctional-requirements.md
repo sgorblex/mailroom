@@ -1328,7 +1328,8 @@ keeps it, with `mail`:
   ([`mail-client.md`](mail-client.md) — *Index*, the app's own writes).
 - Each commit of a job that changed the folder's rows (removed, flags, a batch stored) or its
   state (`syncing`, `ready`, `failed`) calls `pg_notify` on `mailroom_index` in that transaction,
-  so the API's live updates hear of it once it commits.
+  so the API's live updates hear of it once it commits; rows removed or flags changed before a
+  job's only batch wait for that batch's.
 
 ### Filters
 

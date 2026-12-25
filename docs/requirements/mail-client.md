@@ -2603,7 +2603,8 @@ folder off the index is read live, as before the index.
   built again. The sync never changes mail. Each commit that changed a folder's rows or state is
   announced as the app's own writes are (below), a batch of new mail with the range of its UIDs
   (`"new": [low, high]`: those from the folder's UIDNEXT at its last pass on, so never on a first
-  sync or a rebuild). Details:
+  sync or a rebuild), and with it what was dropped or changed before a job's only batch, so a
+  draft saved over another is one announcement. Details:
   [`nonfunctional-requirements.md`](nonfunctional-requirements.md) — *Mail index sync*.
 - **Freshness.** Besides the 5-minute turn, the worker watches through IMAP IDLE, per account,
   INBOX when it is on the index (on Gmail All Mail, which INBOX is a label of) and the indexed
@@ -2653,6 +2654,7 @@ folder off the index is read live, as before the index.
   folders its actions changed or may have (the folder it ran on, where it moved mail, another
   account's folder and the Trash here included), even one that failed partway, and is never failed
   by it. Each folder whose rows changed or whose sync was queued
+  (but for a draft saved or imported, which its sync announces once the index holds it)
   is announced on Postgres's `mailroom_index` channel (`pg_notify`,
   `{"user_id", "account_id", "folder_id"}`), for live updates. An index write that fails leaves the mail call's answer as it was (logged as
   `mail_index_write_failed`, with its exception's type only); the next sync puts the rows right.
@@ -2774,8 +2776,8 @@ Mailroom tab is open: no push service.
   otherwise none, and the browser reads what it shows again as before.
 - Events, each the user's own, their data JSON (mail-derived text raw, never HTML):
   - `folder_changed` `{"account", "folder", "unread", "total"}`: an indexed folder's rows changed
-    (new mail, flags, expunges, the app's own writes) or its sync was queued; its counts as the
-    index holds them. On Gmail the folder is All Mail: INBOX and the label folders read from it
+    (new mail, flags, expunges, the app's own writes) or its sync was queued (a draft's save aside);
+    its counts as the index holds them. On Gmail the folder is All Mail: INBOX and the label folders read from it
     change with it.
   - `sync` `{"account", "folder", "state", "progress"}`: while a folder is not `ready`
     (`progress`, the messages it holds: the index status's `indexed`), and once as it becomes

@@ -15,16 +15,16 @@ or stored is skipped, its UID alone logged, and stays readable live. Nothing her
 every read is under EXAMINE.
 
 Each commit that changed the folder's rows or its state announces it on ``NOTIFY_CHANNEL``
-(``notify``), a batch with the range of the new mail it stored: the UIDs from the folder's
-UIDNEXT at its last pass on, none on a first sync or a rebuild. The same new mail, in INBOX,
-queues the account's vacation replies (``mailroom.mail.vacation``). It and the flags that really
-changed (on Gmail the labels too: a label added is mail arriving in its folder) wake the
+(``notify``), a batch with the range of the new mail it stored: the UIDs from the folder's UIDNEXT
+at its last pass on, none on a first sync or a rebuild. Rows removed or changed before a job's only
+batch are announced with it, so that a draft saved over another is one change. The same new mail, in
+INBOX, queues the account's vacation replies (``mailroom.mail.vacation``). It and the flags that
+really changed (on Gmail the labels too: a label added is mail arriving in its folder) wake the
 ``automatic`` rule sets they concern, but what Mailroom did itself (``mailroom.filters.own``), a
 snoozed message brought back and a filter's copy from another account (the ledger's); in the same
-transaction, never failing the sync. So is the new mail recorded for the push to the user's
-devices, after those wakes (``mailroom.push.new_mail``). A first pass or a rebuild tells no mail
-apart as new: once done, it wakes the folder's rule sets (and its labels' folders') once, as mail
-arriving.
+transaction, never failing the sync. So is the new mail recorded for the push to the user's devices,
+after those wakes (``mailroom.push.new_mail``). A first pass or a rebuild tells no mail apart as
+new: once done, it wakes the folder's rule sets (and its labels' folders') once, as mail arriving.
 """
 
 from __future__ import annotations
@@ -196,11 +196,11 @@ def sync_folder(
     try:
         # An EXAMINE of its own: changes are asked since the HIGHESTMODSEQ it gives.
         found = connections.with_mailbox(account_id, path, True, survey, reselect=True)
-        rebuilt, removed, changed = _reconcile(db, user_id, account_id, folder_id, found)
+        rebuilt, removed, changed, owed = _reconcile(db, user_id, account_id, folder_id, found)
         if rebuilt is None:
             return False
         fetched = _fetch(
-            db, connections, user_id, account_id, folder_id, path, found, capacity, until, now
+            db, connections, user_id, account_id, folder_id, path, found, capacity, until, now, owed
         )
         if fetched is None:
             return False
@@ -278,14 +278,15 @@ def _flags(context: MailboxContext, modseq: int | None) -> FolderFlags:
 
 def _reconcile(
     db: Session, user_id: int, account_id: int, folder_id: int, found: _Survey
-) -> tuple[bool | None, int, int]:
+) -> tuple[bool | None, int, int, bool]:
     """Drop what the survey says went (every row, once UIDVALIDITY changed) and apply the flag
     and label changes; whether the folder was rebuilt (None when it went off meanwhile), the rows
-    removed and the flags changed."""
+    removed, the flags changed, and whether these are still to announce, with the one batch the
+    job then fetches (``_fetch``)."""
     row = _folder(db, user_id, account_id, folder_id, lock=True)
     if row is None:
         db.rollback()
-        return None, 0, 0
+        return None, 0, 0, False
     rebuilt = row.uid_validity is not None and row.uid_validity != found.uid_validity
     state = row.state
     messages = delete(MailIndexMessage).where(
@@ -311,13 +312,14 @@ def _reconcile(
     if row.state != "ready":
         row.state, row.error = "syncing", None
     count_rows(db, row)
-    if removed or changed or row.state != state:
+    owed = bool(removed or changed) and row.state == state and 0 < len(found.missing) <= INDEX_BATCH
+    if (removed or changed or row.state != state) and not owed:
         notify(db, user_id, account_id, folder_id)
     if flagged:
         remarks = partial(_remarks, db, user_id, account_id, row.path, flagged)
         _wake(db, user_id, account_id, found.uid_validity, remarks)
     db.commit()
-    return rebuilt, removed, changed
+    return rebuilt, removed, changed, owed
 
 
 def _apply(
@@ -354,12 +356,14 @@ def _fetch(
     capacity: int,
     until: float | None,
     now: datetime,
+    owed: bool,
 ) -> int | None:
     """Fetch and store the job's share of the missing UIDs, batch by batch, each committed; how
     many UIDs were asked (short of the share when its time ran out, or when UIDVALIDITY changed
     meanwhile: the next job goes on, or rebuilds), None when the folder went off meanwhile.
     A batch that fails other than on the mailbox is fetched again one UID at a time, and a UID that
-    still fails is skipped."""
+    still fails is skipped. ``owed``: a change ``_reconcile`` left to announce with the batch, here
+    when the batch stores nothing (a mailbox failure announces the folder failed)."""
     share = found.missing[:capacity]
     asked = 0
     for start in range(0, len(share), INDEX_BATCH):
@@ -379,6 +383,9 @@ def _fetch(
             outcome = _stored_one_by_one(
                 db, connections, user_id, account_id, folder_id, path, found, batch, now
             )
+        if owed and outcome in ("stale", "skipped"):
+            notify(db, user_id, account_id, folder_id)
+            db.commit()
         if outcome == "stale":
             return asked
         if outcome == "off":
@@ -387,8 +394,9 @@ def _fetch(
     return asked
 
 
-type _Outcome = Literal["stored", "stale", "off"]
-"""A batch stored, or not: the folder's UIDVALIDITY changed, or the folder went off."""
+type _Outcome = Literal["stored", "skipped", "stale", "off"]
+"""A batch stored, or not: every UID of it skipped, the folder's UIDVALIDITY changed, or the
+folder went off."""
 
 
 def _stored_batch(
@@ -573,6 +581,7 @@ def _stored_one_by_one(
     """``batch`` stored a UID at a time, so a message that cannot be fetched or stored (a parsing
     edge case, a value the database refuses) holds up no other: it is skipped, logged by its UID
     and its exception's type only, and stays readable live."""
+    result: _Outcome = "skipped"
     for uid in batch:
         try:
             outcome = _stored_batch(
@@ -588,7 +597,8 @@ def _stored_one_by_one(
             continue
         if outcome != "stored":
             return outcome
-    return "stored"
+        result = "stored"
+    return result
 
 
 def _finish(

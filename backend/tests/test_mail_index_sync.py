@@ -722,7 +722,26 @@ def test_a_sync_announces_its_changes_with_the_range_of_new_mail(
         client.select_folder("INBOX")
         client.add_flags([first], ["\\Seen"])
     assert not run_folder_sync(db_session, mailboxes, user.id, account, inbox.id)
-    assert announced == [(inbox.id, None), (inbox.id, (fresh[0], fresh[1]))]
+    # The flag change goes out with the new mail.
+    assert announced == [(inbox.id, (fresh[0], fresh[1]))]
+    announced.clear()
+
+    with raw_client(imap_server, login) as client:
+        client.select_folder("INBOX")
+        client.delete_messages([first])
+        client.uid_expunge([first])
+    assert not run_folder_sync(db_session, mailboxes, user.id, account, inbox.id)
+    assert announced == [(inbox.id, None)]
+    announced.clear()
+
+    # As a draft saved over another: one out, one in, one announcement.
+    with raw_client(imap_server, login) as client:
+        client.select_folder("INBOX")
+        client.delete_messages([fresh[0]])
+        client.uid_expunge([fresh[0]])
+    last = seed(imap_server, login, "INBOX", mime("d"))
+    assert not run_folder_sync(db_session, mailboxes, user.id, account, inbox.id)
+    assert announced == [(inbox.id, (last, last))]
 
 
 def test_a_watched_inbox_queues_its_sync_on_new_mail_and_flag_changes(
@@ -1114,6 +1133,30 @@ def test_a_uidvalidity_changed_mid_fetch_asks_again_then_rebuilds(
     assert not run(db_session, server, user, work, folder_id)
     row = folder_row(db_session, user, "INBOX")
     assert (row.state, row.uid_validity, row.message_count) == ("ready", 8, 2)
+
+
+@pytest.mark.parametrize("trouble", ["skipped", "stale"])
+def test_a_removal_is_announced_though_the_new_mail_with_it_is_not_stored(
+    user_client: TestClient,
+    db_session: Session,
+    user: User,
+    server: FakeServer,
+    monkeypatch: pytest.MonkeyPatch,
+    trouble: str,
+) -> None:
+    work = add_account(user_client)
+    folder_id = indexed(db_session, user.id, work, uids=())
+    server.uids = (1, 2)
+    assert not run(db_session, server, user, work, folder_id)
+    announced: list[Any] = []
+    monkeypatch.setattr(index_sync, "notify", lambda *_ids, new=None: announced.append(new))
+
+    server.uids = (2, 3)
+    server.broken = {3} if trouble == "skipped" else set()
+    server.stale = trouble == "stale"
+    run(db_session, server, user, work, folder_id)
+    assert set(stored(db_session, folder_id)) == {2}
+    assert announced == [None]
 
 
 def test_an_account_that_cannot_log_in_fails_its_folder(

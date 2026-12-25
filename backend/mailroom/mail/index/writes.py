@@ -20,8 +20,9 @@ saved, imported or removed, and one an agent's send mode kept in Drafts; and a f
 (``resync_in``: the folders its actions changed, another account's included).
 
 Every folder whose rows changed or whose sync was queued is announced on ``NOTIFY_CHANNEL``
-(``notify``). An index write that fails is logged by its exception's type only and leaves the mail
-call's answer as it was: the next sync puts the rows right.
+(``notify``), but for a draft saved or imported: its sync announces it. An index write that fails is
+logged by its exception's type only and leaves the mail call's answer as it was: the next sync puts
+the rows right.
 """
 
 from __future__ import annotations
@@ -148,29 +149,37 @@ def marked_read(
 
 
 def resync(
-    sessions: sessionmaker[Session], user_id: int, account_id: int, paths: Iterable[str]
+    sessions: sessionmaker[Session],
+    user_id: int,
+    account_id: int,
+    paths: Iterable[str],
+    *,
+    announce: bool = True,
 ) -> None:
     """Queue the syncs of ``account_id``'s folders ``paths``, which a write changed without its
     answer saying how, and announce them; a Gmail account's labelled folders for one without a
-    row. Never raises: it runs after the write went through, a send included."""
+    row. ``announce`` off: left to the sync, for a write whose change it surely finds. Never
+    raises: it runs after the write went through, a send included."""
     folders = {(account_id, path) for path in paths}
     if not folders:
         return
     try:
         with sessions() as db:
-            resync_in(db, user_id, folders)
+            resync_in(db, user_id, folders, announce=announce)
     except Exception as exc:
         _failed(user_id, exc)
 
 
-def resync_in(db: Session, user_id: int, folders: Iterable[tuple[int, str]]) -> None:
+def resync_in(
+    db: Session, user_id: int, folders: Iterable[tuple[int, str]], *, announce: bool = True
+) -> None:
     """``resync`` of ``folders``, each an account's id and a path, in ``db``, which must hold no
     open work: committed, or rolled back on a failure. Never raises either."""
     keys = set(folders)
     if not keys:
         return
     try:
-        _Write(db, user_id, set(keys)).resynced(keys)
+        _Write(db, user_id, set(keys)).resynced(keys, announce=announce)
         db.commit()
     except Exception as exc:
         # A rollback that fails too leaves nothing to undo.
@@ -339,9 +348,9 @@ class _Write:
             self.changed.add(row.id)
         self._settle()
 
-    def resynced(self, keys: set[_Key]) -> None:
+    def resynced(self, keys: set[_Key], *, announce: bool) -> None:
         self._lock(keys)
-        self._settle()
+        self._settle(announce=announce)
 
     def _lock(self, keys: set[_Key]) -> None:
         """The user's rows of ``keys``' folders, locked against a switch or a sync meanwhile."""
@@ -447,11 +456,11 @@ class _Write:
         if apply_flags(self.db, self.user_id, row.id, flags, labels):
             self.changed.add(row.id)
 
-    def _settle(self) -> None:
+    def _settle(self, *, announce: bool = True) -> None:
         """Count the folders changed, queue the syncs of the unsure ones (a Gmail account's
         labelled folders for a folder without a row) and of the changed ones a sync is running
-        on (it may have read their flags before this write, and store them over it), and announce
-        both."""
+        on (it may have read their flags before this write, and store them over it), and
+        ``announce`` both."""
         # Imported here: the worker's tasks import the index's sync, which this package holds.
         from mailroom.worker.tasks import folder_syncs_running, queue_folder_sync
 
@@ -471,6 +480,8 @@ class _Write:
             queued[folder_id] = rows[folder_id]
         for row in queued.values():
             queue_folder_sync(self.db, self.user_id, row.account_id, row.id)
+        if not announce:
+            return
         for folder_id in sorted(self.changed | set(queued)):
             row = rows.get(folder_id) or queued[folder_id]
             notify(self.db, self.user_id, row.account_id, folder_id)
