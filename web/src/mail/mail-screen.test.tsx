@@ -722,6 +722,43 @@ describe('MailScreen', () => {
     )
   })
 
+  it("shows the sender's address beside a name that is not its domain's, though the checks pass", async () => {
+    const authentication = {
+      verified: true,
+      spf: 'pass',
+      spf_domain: 'notfacebook.example',
+      dkim: 'pass',
+      dkim_domain: 'notfacebook.example',
+      dmarc: 'pass',
+      dmarc_pass: true,
+      from_domain: 'notfacebook.example',
+    }
+    const address = 'scammer@notfacebook.example'
+    const fake = state()
+    fake.views[plain.ref] = messageView(plain, { from: { name: 'Facebook', address }, authentication })
+    // No name: the address stands for it, once.
+    fake.views[html.ref] = messageView(html, { from: { name: '', address }, authentication })
+    stubMailApi(fake)
+    renderMailApp(`/mail?message=${plain.ref}`)
+
+    const sender = (await screen.findByText('Verified: sent by notfacebook.example')).closest('p')
+    expect(sender).toHaveTextContent(/^Facebook.*scammer@notfacebook\.example$/)
+    cleanup()
+
+    renderMailApp(`/mail?message=${html.ref}`)
+    const unnamed = (await screen.findByText('Verified: sent by notfacebook.example')).closest('p')
+    expect(unnamed).toHaveTextContent(/^Verified: sent by notfacebook\.examplescammer@notfacebook\.example$/)
+  })
+
+  it("gives a sender's domain in lookalike letters in ASCII too", async () => {
+    const fake = state()
+    // The first a is Cyrillic.
+    fake.views[plain.ref] = messageView(plain, { from: { name: '', address: 'help@f\u0430cebook.example' } })
+    stubMailApi(fake)
+    renderMailApp(`/mail?message=${plain.ref}`)
+    expect(await screen.findByText(/^\(xn--[a-z0-9-]+\.example\)$/)).toBeInTheDocument()
+  })
+
   it("leaves out the authentication and the sender's time of the user's own mail, in the Sent folder", async () => {
     const sent = messageItem(WORK, 'Sent Messages', 3, { subject: 'My report' })
     const fake = state()

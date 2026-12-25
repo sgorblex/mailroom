@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast
 
 import pytest
-from imapclient.response_types import BodyData
+from imapclient.response_types import Address, BodyData
 
 from mailroom_core.config import AccountConfig
 from mailroom_core.mail import (
@@ -40,7 +40,7 @@ from mailroom_core.mail import (
     thread_key,
     upload_type,
 )
-from mailroom_core.mail._mime import TransferDecoder, decode_words, parameters, unflow
+from mailroom_core.mail._mime import TransferDecoder, addresses, decode_words, parameters, unflow
 from mailroom_core.mail.imap import _log_in, folders_from
 from mailroom_core.render import PartInfo
 
@@ -1016,3 +1016,12 @@ def test_a_password_still_goes_by_plain() -> None:
 
 
 XOAUTH2_AUTH: dict[str, str] = {"type": "xoauth2", "provider": "microsoft"}
+
+
+def test_an_address_too_long_keeps_its_domain() -> None:
+    [cut] = addresses((Address(b"Ana", None, b"ana@facebook.com" * 20, b"evil.example"),))
+    address = cut.address or ""
+    assert len(address) == 254
+    assert address.endswith("…@evil.example")
+    [whole] = addresses((Address(b"Ana", None, b"ana", b"example.org"),))
+    assert whole.address == "ana@example.org"

@@ -198,6 +198,19 @@ def _join_sections(sections: Iterable[tuple[int, bool, bytes | str]]) -> str:
     return decode_bytes(bytes(data), charset)
 
 
+_ADDRESS_MAX: Final = 254
+
+
+def _address(mailbox: str, host: str) -> str:
+    """`mailbox@host`, cleaned; one too long is cut before the `@`, as the domain says whose it
+    is."""
+    address = clean_header(f"{mailbox}@{host}")
+    if len(address) <= _ADDRESS_MAX:
+        return address
+    domain = clean_header(host, _ADDRESS_MAX - 2)
+    return f"{clean_header(mailbox, _ADDRESS_MAX - 1 - len(domain))}@{domain}"
+
+
 def addresses(raw: object) -> tuple[Address, ...]:
     """An ENVELOPE address list (imapclient `Address`es) as decoded, cleaned Addresses. Group
     markers (RFC 5322 `group: …;`, no host) are left out."""
@@ -209,7 +222,7 @@ def addresses(raw: object) -> tuple[Address, ...]:
         host = getattr(entry, "host", None)
         if host is None:
             continue
-        address = clean_header(f"{text_value(mailbox)}@{text_value(host)}", 254)
+        address = _address(text_value(mailbox), text_value(host))
         name = header_text(getattr(entry, "name", None))
         out.append(Address(name=name or None, address=address))
     return tuple(out)
