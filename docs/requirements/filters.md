@@ -144,8 +144,8 @@ in the browser, tried with a dry run, and run by the worker. Product scope:
   Junk folder, found by its role (special-use `\Junk`, else a well-known name; `unsupported`
   without one). `move_to_account` names another account's id and a folder there: in the run it
   only takes the matched messages, which later filters of the run then no longer match, and once
-  the run is done with its folder it moves them as the mail client's *Move to another account*
-  does, each copied, confirmed by its Message-ID, then moved to its own account's Trash; the
+  the run is done with its folder it moves them as the mail client [moves to another
+  account](mail-client.md#moving-to-another-account), each copied, confirmed by its Message-ID, then moved to its own account's Trash; the
   run's report says per message whether it moved or the error that stopped it, and the filter
   counts as not executed when any failed ([*Moves to another account*](#moves-to-another-account)).
   Filters run

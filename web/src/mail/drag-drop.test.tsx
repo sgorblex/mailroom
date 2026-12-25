@@ -147,7 +147,7 @@ describe('dragging messages onto a folder', () => {
     expect(fireEvent.dragOver(await folder('Projects'), { dataTransfer: transfer })).toBe(true)
   })
 
-  it('opens the account picker on a folder of another account, the originals going to Trash', async () => {
+  it('opens the picker on a folder of another account, the originals going to Trash', async () => {
     const fromHome = messageItem(HOME, 'INBOX', 1, { subject: 'From home' })
     const fetchMock = stubMailApi(
       state({ searchResult: { messages: [fromHome, messageItem(WORK, 'INBOX', 9)], next_cursor: null, failures: [] } }),
@@ -160,10 +160,10 @@ describe('dragging messages onto a folder', () => {
     expect(dragOver(row(list, 'From home'), projects, transfer)).toBe(true)
     fireEvent.drop(projects, { dataTransfer: transfer })
 
-    const picker = await screen.findByRole('dialog', { name: 'Move to another account' })
-    const target = await within(picker).findByRole('option', { name: 'Projects' })
+    const picker = await screen.findByRole('dialog', { name: 'Move to' })
+    const target = await within(picker).findByRole('option', { name: /^Projects.*work$/i })
     expect(target).toHaveAttribute('aria-selected', 'true')
-    expect(within(picker).getByRole('radio', { name: 'go to Trash here' })).toBeChecked()
+    expect(within(picker).getByRole('checkbox', { name: /for good/ })).not.toBeChecked()
     expect(bodiesTo(fetchMock, MOVE_TO_ACCOUNT)).toEqual([])
     // The row dragged alone is what the picker acts on.
     expect(screen.getByRole('group', { name: 'Selected messages' })).toHaveTextContent('1 selected')

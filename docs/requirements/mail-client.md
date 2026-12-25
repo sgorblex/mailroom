@@ -237,7 +237,7 @@ entry, the destructive ones marked as on desktop, scrolling inside the sheet whe
 indicator. Back, a tap on the scrim or Escape closes it, and the keys work as in the desktop's
 menu; an entry's action follows once the sheet and its Back entry are gone, so Back from a page it
 opened returns to the page under the sheet. The desktop's menus stay where they open.
-The **pickers and short forms** are sheets there too: the move and the account move pickers, snooze
+The **pickers and short forms** are sheets there too: the move picker, snooze
 and send later, a view's new, edit, rename and save-search forms, and a folder's new and rename;
 Back closes them alike. While a form saves, its Cancel waits and Escape or the scrim leaves it
 open; Back still closes it, and the save, made all the same, opens nothing after. A choice acts once,
@@ -693,16 +693,19 @@ MCP `message_read` still never set `\Seen`.
   the account's selectable folders, Drafts, Sent and the folder the messages are in left out:
   a search box over the list, which narrows it as the user types (every word, in the folder's
   name, the levels above it or its path), ↑ ↓ and Enter choosing from the box; a dropdown under
-  the toolbar on a desktop, the whole screen on a phone; the account move picker's folders
-  likewise), Move to another account… (when the user has an account none of them is in: the account, then
-  whether the originals go to Trash, the default, or are deleted for good, then the folder;
-  deleting for good asks first, naming how many and from which account to which),
-  Star/Unstar, Mark Handled/Clear Handled ([Handled](filters.md#handled)), Mark read/unread,
+  the toolbar on a desktop, the whole screen on a phone; the user's other accounts, those none of
+  them is in, listed over those folders, each a row that opens its own folders under it: choosing
+  one [moves there](#moving-to-another-account). The search looks through every account, their
+  own first, and through the other accounts' names. The picker opens on their own account's first folder.
+  The originals go to Trash unless the user ticks to delete them for good, offered while another
+  account's folders show, which asks first, naming how many and from which account to which.
+  Messages of several accounts can go to an account none of them is in; no other account is
+  listed offline, or on every matching message), Star/Unstar, Mark Handled/Clear Handled ([Handled](filters.md#handled)), Mark read/unread,
   Tag… ([Tags](tags.md#tagging), not on every matching message).
   They come in the order of the *Quick actions*, which the message's action bar and the row
   actions follow too: the order the user chose in the *Settings* (`quick_actions`, the same on
   every device): Unsubscribe (the message's bar alone), Archive, Trash, Star, Mark read or unread,
-  Move to…, Move to another account…, Report spam, Handled, Snooze, Mute and Tag unless changed; an
+  Move to…, Report spam, Handled, Snooze, Mute and Tag unless changed; an
   action a saved order lacks (one added since) comes where this default has it, after the one
   before it there. On a phone, where an icon's name never shows, a labelled *More* button opens all of them by name, in that order, in the bottom-sheet
   menu, then *Edit actions…*; of the icons, the last in the order give way where they do not all
@@ -716,8 +719,7 @@ MCP `message_read` still never set `\Seen`.
   offers the toolbar's actions, with Reply, Reply all, Forward, Print and Download .eml when it
   acts on one message,
   each naming its key. In select mode it acts on the selection, which an unselected row joins;
-  otherwise on that row alone, but for Move to… and Move to another account…, whose picker
-  makes the row the selection while it is open; closed without a choice, it leaves no selection
+  otherwise on that row alone, but for Move to…, whose picker makes the row the selection while it is open; closed without a choice, it leaves no selection
   and no select mode behind. Shift+right-click keeps the browser's own menu. The toolbar, the
   shortcuts, the message's action bar and these menus read one list of actions; the keys act on
   the selection, or on the open message when nothing is selected.
@@ -725,11 +727,11 @@ MCP `message_read` still never set `\Seen`.
   row is in it, else that row alone; a folder they cannot go to (one Move to… leaves out, a
   level that holds only folders) does not take the drop, and one that does is highlighted while
   the drag is over it. A folder of their own account is the toolbar's move, with its Undo; a
-  folder of another account (from a search) opens the Move to another account… picker on that
-  account's folders, focus on the folder dropped on and the originals going to Trash, so nothing
+  folder of another account (from a search) opens the same picker with that
+  account's folders, the folder dropped on highlighted and the originals going to Trash, so nothing
   moves until the user picks; a drop never deletes for good. A selection spanning several
-  accounts (from a search) takes no drop, as Move to… is not offered for it either. From the
-  keyboard, `v` is the way.
+  accounts (from a search) goes to no folder of theirs, as in the picker. From the keyboard, `v`
+  is the way.
 - **Row actions:** each row shows up to three buttons, as the user chose in the *Settings* or in the
   command palette (`row_actions`, the same on every device), of Star, Handled, Mark read
   or unread, Reply, Forward, Archive, Report spam, Trash, Move to…, Snooze, Mute; shown Reply and

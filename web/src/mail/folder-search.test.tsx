@@ -75,4 +75,26 @@ describe('FolderSearch', () => {
     render(<FolderSearch label="Move to" options={OPTIONS} initial="Clients/Acme" onChoose={vi.fn()} />)
     expect(screen.getByRole('option', { name: /Acme/ })).toHaveAttribute('aria-selected', 'true')
   })
+
+  it('keeps the highlight on its option when others are listed above it', async () => {
+    const onChoose = vi.fn()
+    const later = [folderOption('Clients/Early', '/', null), ...OPTIONS]
+    const { rerender } = render(<FolderSearch label="Move to" options={OPTIONS} onChoose={onChoose} />)
+    await userEvent.keyboard('{ArrowDown}')
+    rerender(<FolderSearch label="Move to" options={later} onChoose={onChoose} />)
+    await userEvent.keyboard('{Enter}')
+    expect(onChoose).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'Clients' }))
+    // A search's first match too.
+    rerender(<FolderSearch label="Move to" options={OPTIONS} onChoose={onChoose} />)
+    await userEvent.keyboard('acme')
+    rerender(<FolderSearch label="Move to" options={[folderOption('Old/Acme', '/', null), ...OPTIONS]} onChoose={onChoose} />)
+    await userEvent.keyboard('{Enter}')
+    expect(onChoose).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'Clients/Acme' }))
+  })
+
+  it('highlights the initial option once it is listed, until the user moves', () => {
+    const { rerender } = render(<FolderSearch label="Move to" options={OPTIONS.slice(0, 1)} initial="Clients/Acme" onChoose={vi.fn()} />)
+    rerender(<FolderSearch label="Move to" options={OPTIONS} initial="Clients/Acme" onChoose={vi.fn()} />)
+    expect(screen.getByRole('option', { name: /Acme/ })).toHaveAttribute('aria-selected', 'true')
+  })
 })

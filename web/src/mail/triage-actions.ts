@@ -40,7 +40,10 @@ export interface TriageActions {
   /** The folders to move to: the account's selectable ones, without Drafts, Sent and the folder they are in. */
   moveChoices: MailFolder[] | null
   move: (folder: MailFolder) => void
-  /** The user's other accounts, none of which holds a target, to move to; `null` when there is none. */
+  /**
+   * The user's other accounts, none of which holds a target, to move to; `null` when there is none,
+   * or when such a move cannot be done: offline, or on every matching message.
+   */
   otherAccounts: AccountId[] | null
   moveToAccount: (account: AccountId, folder: MailFolder, removal: MoveRemoval) => void
   /** Opens the picker of tags on the targets, inside the mail screen. */
@@ -154,7 +157,7 @@ export function useTriageActions(of?: Target[]): TriageActions {
           !(sources.length === 1 && source !== undefined && isSameFolder(folder.path, source)),
       ) ?? null,
     move: (folder) => void run({ kind: 'move', folder }, targets),
-    otherAccounts: others.length > 0 ? others : null,
+    otherAccounts: others.length > 0 && !offline && matching === null ? others : null,
     moveToAccount: (to, folder, removal) => void run({ kind: 'moveToAccount', account: to, folder, removal }, targets),
     tag:
       tagging === undefined

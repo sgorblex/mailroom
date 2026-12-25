@@ -184,17 +184,14 @@ export interface Triage {
   /** `whole`: every message of them; `shown`: of each such conversation the message shown only; `null`: nothing. */
   answerNewSender: (choice: 'whole' | 'shown' | null) => void
   picker: boolean
-  setPicker: (open: boolean) => void
-  /** The picker of a move to another account; opening one picker closes the other. */
-  accountPicker: boolean
-  /** Where a drop opened the account picker: on that account's folders, that folder first. */
-  accountPickerInto: Destination | null
-  setAccountPicker: (open: boolean, into?: Destination) => void
+  /** Where a drop opened the move picker: on that account's folders, that folder first. */
+  pickerInto: Destination | null
+  setPicker: (open: boolean, into?: Destination) => void
   /**
-   * Opens a picker on `row` alone, from its menu: the selection (and select mode) it had comes back
+   * Opens the move picker on `row` alone, from its menu: the selection (and select mode) it had comes back
    * if the picker closes without acting.
    */
-  openPickerFor: (row: Target, picker: 'move' | 'account') => void
+  openPickerFor: (row: Target) => void
 }
 
 export const TriageContext = createContext<Triage | null>(null)

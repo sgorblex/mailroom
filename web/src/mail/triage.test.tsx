@@ -239,11 +239,12 @@ describe('triage', () => {
     expect(move).toHaveAttribute('aria-expanded', 'true')
     const picker = screen.getByRole('dialog', { name: 'Move to' })
     expect(within(picker).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'homeshows its folders',
       'Archive',
       'Trash',
       'Projects',
     ])
-    // The search box has focus, the first folder highlighted: Enter would choose it.
+    // The search box has focus, their account's first folder highlighted: Enter would choose it.
     expect(within(picker).getByRole('combobox', { name: 'Search Move to' })).toHaveFocus()
     expect(within(picker).getByRole('option', { name: 'Archive' })).toHaveAttribute('aria-selected', 'true')
     await userEvent.click(within(picker).getByRole('option', { name: 'Projects' }))
@@ -279,7 +280,7 @@ describe('triage', () => {
     const list = await messagesList()
     await userEvent.click(within(list).getByRole('checkbox', { name: 'Select Message 8' }))
     // Those the saved order lacks come where the default order has them, after the one before them there.
-    const order = ['Mark Handled', 'Tag…', 'Move to…', 'Move to another account…', 'Archive', 'Move to Trash', 'Star', 'Mark as unread']
+    const order = ['Mark Handled', 'Tag…', 'Move to…', 'Archive', 'Move to Trash', 'Star', 'Mark as unread']
     const bar = await selection()
     expect(within(bar).getAllByRole('button').map((button) => button.getAttribute('aria-label') ?? button.textContent)).toEqual([
       'Stop selecting',
@@ -1515,7 +1516,7 @@ describe("the open message's action bar", () => {
     await userEvent.click(list.getByRole('button', { name: 'Move up: Move to Trash' }))
     await waitFor(() => {
       expect(bodiesTo(fetchMock, '/api/v1/auth/me/appearance').at(-1)).toEqual({
-        quick_actions: ['unsubscribe', 'trash', 'archive', 'star', 'read', 'move', 'move_to_account', 'report_spam', 'handled', 'snooze', 'mute', 'tag'],
+        quick_actions: ['unsubscribe', 'trash', 'archive', 'star', 'read', 'move', 'report_spam', 'handled', 'snooze', 'mute', 'tag'],
       })
     })
     // The bar behind follows at once.
@@ -1547,7 +1548,6 @@ describe("the open message's action bar", () => {
       'Star',
       'Mark as unread',
       'Move to…',
-      'Move to another account…',
       'Mark Handled',
       'Snooze',
       'Tag…',
@@ -1635,7 +1635,7 @@ describe("the open message's action bar", () => {
       renderMailApp(`/mail?message=${String(second?.ref)}`)
 
       const bar = await actions()
-      // Fourteen buttons, the separator counted as one, are 560 px: the quick actions after the
+      // Thirteen buttons, the separator counted as one, are 520 px: the quick actions after the
       // first four go first, last first.
       await waitFor(() => {
         expect(within(bar).getAllByRole('button').map((button) => button.getAttribute('aria-label') ?? button.textContent)).toEqual([
@@ -1655,7 +1655,6 @@ describe("the open message's action bar", () => {
       const items = within(menu).getAllByRole('menuitem')
       expect(items.map((item) => item.textContent)).toEqual([
         'Move to…v',
-        'Move to another account…',
         'Mark Handledt',
         'Snooze',
         'Tag…l',
@@ -1664,7 +1663,7 @@ describe("the open message's action bar", () => {
         'Edit actions…',
       ])
       // Nothing is selected: the keys act on the open message, and the moved items name theirs.
-      expect(items.map((item) => item.getAttribute('aria-keyshortcuts'))).toEqual(['v', null, 't', null, 'l', null, null, null])
+      expect(items.map((item) => item.getAttribute('aria-keyshortcuts'))).toEqual(['v', 't', null, 'l', null, null, null])
       // Chosen there, the move picker opens on the open message, and gives focus back to More.
       await userEvent.click(within(menu).getByRole('menuitem', { name: /Move to…/ }))
       const picker = await screen.findByRole('dialog', { name: 'Move to' })
