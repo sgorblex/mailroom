@@ -2,9 +2,9 @@ import type { ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
 
-import { useTimeZone } from '@/auth/auth-context.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { formatDateTime } from '@/lib/format.ts'
+import { useTimeZone } from '@/lib/time-zone.ts'
 
 import { useCompose } from './compose-context.ts'
 import { MAIL_NS } from './i18n.ts'

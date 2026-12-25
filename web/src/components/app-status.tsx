@@ -1,10 +1,10 @@
 import { useEffect, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { useTimeZone } from '@/auth/auth-context.ts'
 import { useConnection } from '@/lib/connection.ts'
 import { formatDateTime } from '@/lib/format.ts'
 import { heightVariable } from '@/lib/height-variable.ts'
+import { useTimeZone } from '@/lib/time-zone.ts'
 import { useOfflineConfig } from '@/offline/offline-mail.ts'
 import { reloadWhenReplaced, useWaitingUpdate } from '@/push/app-update.ts'
 

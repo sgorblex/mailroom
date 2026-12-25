@@ -26,6 +26,7 @@ import { useSignInWays } from '@/auth/sso.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
 import { formatDateTime } from '@/lib/format.ts'
+import { useTimeZone } from '@/lib/time-zone.ts'
 import { useLoad } from '@/lib/use-load.ts'
 import { userErrorMessage } from '@/users/messages.ts'
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '@/users/password.ts'
@@ -40,6 +41,7 @@ export function UsersScreen(): ReactElement {
   const { t } = useTranslation()
   const auth = useAuth()
   const self = auth.status === 'signed-in' ? auth.user : null
+  const timeZone = useTimeZone()
   const { passwords, sso } = useSignInWays()
   const [list, setList] = useState<ListState>({ kind: 'loading' })
   const [attempt, setAttempt] = useState(0)
@@ -88,7 +90,7 @@ export function UsersScreen(): ReactElement {
               key={user.id}
               user={user}
               isSelf={user.username === self?.username}
-              timeZone={self?.time_zone ?? undefined}
+              timeZone={timeZone}
               provider={sso?.name ?? null}
               passwords={passwords === true}
               onChange={reload}
@@ -97,7 +99,7 @@ export function UsersScreen(): ReactElement {
         </ul>
       )}
       <AddUserForm onAdded={reload} passwords={passwords !== false} />
-      <BlockedSignIns reloadKey={attempt} timeZone={self?.time_zone ?? undefined} />
+      <BlockedSignIns reloadKey={attempt} timeZone={timeZone} />
     </>
   )
 }

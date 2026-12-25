@@ -127,7 +127,7 @@ describe('Settings', () => {
   it('opens General on a desktop, passing axe, the menu marking the category shown', async () => {
     stubApi()
     const router = renderSettings('/settings')
-    expect(await screen.findByRole('heading', { name: 'Time zone' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Home time zone' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/settings/general')
     expect(document.title).toBe('General · Settings · Mailroom')
     const menu = screen.getByRole('navigation', { name: 'Settings menu' })
@@ -156,7 +156,7 @@ describe('Settings', () => {
   ])('lists the categories the instance offers ($features)', async ({ features, categories }) => {
     stubApi()
     renderSettings('/settings/general', { features })
-    await screen.findByRole('heading', { name: 'Time zone' })
+    await screen.findByRole('heading', { name: 'Home time zone' })
     expect(menuLinks()).toEqual(categories)
   })
 
@@ -195,21 +195,21 @@ describe('Settings', () => {
   it('asks before leaving a form changed and not saved, and lets go once it is submitted', async () => {
     stubApi()
     const router = renderSettings('/settings/general')
-    const zone = await screen.findByRole('combobox', { name: 'Time zone' })
+    const zone = await screen.findByRole('combobox', { name: 'Home time zone' })
     const menu = screen.getByRole('navigation', { name: 'Settings menu' })
 
     // Nothing changed: no question.
     await userEvent.click(within(menu).getByRole('link', { name: 'Appearance' }))
     expect(router.state.location.pathname).toBe('/settings/appearance')
     await userEvent.click(within(menu).getByRole('link', { name: 'General' }))
-    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Time zone' }), 'Europe/Rome')
+    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Home time zone' }), 'Europe/Rome')
 
     await userEvent.click(within(menu).getByRole('link', { name: 'Appearance' }))
     const dialog = await screen.findByRole('dialog', { name: 'Leave without saving?' })
     await userEvent.click(within(dialog).getByRole('button', { name: 'Stay' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/settings/general')
-    expect(screen.getByRole('combobox', { name: 'Time zone' })).toHaveValue('Europe/Rome')
+    expect(screen.getByRole('combobox', { name: 'Home time zone' })).toHaveValue('Europe/Rome')
 
     await userEvent.click(within(menu).getByRole('link', { name: 'Security' }))
     await userEvent.click(
@@ -226,8 +226,8 @@ describe('Settings', () => {
 
     // Submitted, it is no longer unsaved.
     await userEvent.click(within(menu).getByRole('link', { name: 'General' }))
-    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Time zone' }), 'Europe/Rome')
-    await userEvent.click(screen.getByRole('button', { name: 'Save time zone' }))
+    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Home time zone' }), 'Europe/Rome')
+    await userEvent.click(screen.getByRole('button', { name: 'Save home time zone' }))
     await userEvent.click(within(menu).getByRole('link', { name: 'Appearance' }))
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/settings/appearance')
@@ -249,7 +249,7 @@ describe('Settings', () => {
   it("moves focus to the page's title on a desktop, and back to the category left on a phone's menu", async () => {
     stubApi()
     renderSettings('/settings/general')
-    await screen.findByRole('heading', { name: 'Time zone' })
+    await screen.findByRole('heading', { name: 'Home time zone' })
     await userEvent.click(within(screen.getByRole('navigation', { name: 'Settings menu' })).getByRole('link', { name: 'Security' }))
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'Security', level: 2 })).toHaveFocus()

@@ -6,6 +6,7 @@ import type { UserJson } from '@/api/auth.ts'
 import { bodiesTo, HOME, indexFolder, refusal, stubMailApi, WORK, type FakeMailState } from '@/test/fake-mail-api.ts'
 import { openRow } from '@/test/setting-rows.ts'
 import { renderSettings, loadSettingsCode } from '@/test/settings-app.tsx'
+import { inTimeZone } from '@/test/time-zone.ts'
 
 await loadSettingsCode()
 
@@ -65,6 +66,7 @@ const indexRow = (): HTMLElement => screen.getByRole('region', { name: 'Indexed 
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 function statusReads(fetchMock: ReturnType<typeof stubMailApi>): number {
@@ -138,7 +140,8 @@ describe('The index settings', () => {
         },
       }),
     )
-    renderAccount({ ...ALICE, time_zone: 'America/New_York' })
+    inTimeZone('America/New_York')
+    renderAccount()
     const list = await folderList()
     expect(within(list).getByRole('checkbox', { name: 'INBOX' })).toHaveAccessibleDescription(/since May 1, 2026/)
   })

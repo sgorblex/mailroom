@@ -174,7 +174,7 @@ describe('the command palette on any page', () => {
     let dialog = await openPalette(user)
     await waitFor(() => {
       expect(optionsIn(dialog, 'Settings sections')).toEqual(
-        expect.arrayContaining(['Settings: Time zoneGeneral', 'Settings: Mailbox usageAccounts', 'Settings: API tokensApps and data']),
+        expect.arrayContaining(['Settings: Home time zoneGeneral', 'Settings: Mailbox usageAccounts', 'Settings: API tokensApps and data']),
       )
     })
     // Only what the instance offers: no mail client here; and only what shows: no SSO, nothing linked.

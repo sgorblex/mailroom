@@ -13,11 +13,11 @@ import {
   type Expiry,
 } from '@/api/api-tokens.ts'
 import { apiErrorMessage, ApiRequestError } from '@/api/http.ts'
-import { useTimeZone } from '@/auth/auth-context.ts'
 import { ConfirmRemoval } from '@/components/confirm-removal.tsx'
 import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
 import { formatDateTime } from '@/lib/format.ts'
+import { useTimeZone } from '@/lib/time-zone.ts'
 import { useLoad } from '@/lib/use-load.ts'
 import { groupLabel } from '@/oauth/group-choice.ts'
 import { GroupChoices } from '@/oauth/group-choices.tsx'

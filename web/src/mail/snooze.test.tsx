@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { UserJson } from '@/api/auth.ts'
 import { bodiesTo, type FakeMailState, messageItem, messageView, stubMailApi, WORK } from '@/test/fake-mail-api.ts'
 import { messageAction, renderMailApp } from '@/test/mail-app.tsx'
+import { inTimeZone } from '@/test/time-zone.ts'
 
 const ALICE: UserJson = { username: 'alice', is_admin: false, time_zone: 'Europe/Rome', mark_read_subfolders: true, index_max_age_days: null, conversations: true, undo_send_seconds: 10 }
 const item = messageItem(WORK, 'INBOX', 1, { subject: 'Read me later' })
@@ -31,10 +32,12 @@ function toast(): HTMLElement {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 describe('snoozing a message', () => {
   it('snoozes the open message until a time picked, and Undo brings it back', async () => {
+    inTimeZone('Europe/Rome')
     const fake = state()
     const fetchMock = stubMailApi(fake)
     renderMailApp(`/mail?message=${item.ref}`, { user: ALICE, features: ['mail'] })

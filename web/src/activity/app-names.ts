@@ -3,8 +3,9 @@ import { useTranslation } from 'react-i18next'
 
 import { listApiTokens } from '@/api/api-tokens.ts'
 import { listConnectedApps, type ConnectedApp } from '@/api/oauth.ts'
-import { useAuth, useTimeZone } from '@/auth/auth-context.ts'
+import { useAuth } from '@/auth/auth-context.ts'
 import { formatDateTime } from '@/lib/format.ts'
+import { useTimeZone } from '@/lib/time-zone.ts'
 import { useLoad } from '@/lib/use-load.ts'
 
 import type { AppKey } from './activity-search.ts'

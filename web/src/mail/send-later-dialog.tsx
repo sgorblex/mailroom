@@ -1,12 +1,12 @@
 import { useId, useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { useTimeZone } from '@/auth/auth-context.ts'
 import { Button } from '@/components/ui/button.tsx'
 import type { SheetClose } from '@/components/ui/back-closes.ts'
 import { ResponsiveDialog } from '@/components/ui/responsive-dialog.tsx'
 import { Input } from '@/components/ui/input.tsx'
 import { formatDateTime } from '@/lib/format.ts'
+import { timeZoneLabel, useTimeZone } from '@/lib/time-zone.ts'
 
 import { MAIL_NS } from './i18n.ts'
 import { addDays, MAX_AHEAD_DAYS, presets, sendTimeProblem, wallTime, zonedInstant, type PresetKind } from './send-later.ts'
@@ -72,7 +72,7 @@ export function LaterDialog({ title, presetLabel, pickLabel, tooFar, onPick, onC
       {(close) => (
         <>
           <h2 className="text-base font-semibold">{title}</h2>
-          <p className="mt-1 text-xs text-muted-foreground">{t('compose.laterZone', { zone: timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone })}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{t('compose.laterZone', { zone: timeZoneLabel(timeZone) })}</p>
           <ul className="mt-3 flex flex-col gap-1">
             {presets(now, timeZone).map((preset) => (
               <li key={preset.kind}>

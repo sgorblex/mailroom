@@ -5,9 +5,9 @@ import { TriangleAlert } from 'lucide-react'
 
 import { getInstanceHealth, type InstanceHealth } from '@/api/instance-health.ts'
 import { apiErrorMessage } from '@/api/http.ts'
-import { useAuth } from '@/auth/auth-context.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { formatDateTime } from '@/lib/format.ts'
+import { useTimeZone } from '@/lib/time-zone.ts'
 import { useLoad } from '@/lib/use-load.ts'
 import { formatSize } from '@/mail/format.ts'
 import { PANEL } from '@/settings/setting-row.tsx'
@@ -64,8 +64,7 @@ export function HealthTab(): ReactElement {
 
 function HealthReport({ health }: { health: InstanceHealth }): ReactElement {
   const { t, i18n } = useTranslation()
-  const auth = useAuth()
-  const timeZone = (auth.status === 'signed-in' ? auth.user.time_zone : null) ?? undefined
+  const timeZone = useTimeZone()
   const when = (iso: string | null): string => (iso === null ? t('admin.health.never') : formatDateTime(i18n.language, iso, timeZone))
   const problems = new Set(health.problems)
   const { worker, queue, sends, snoozes, accounts, database } = health

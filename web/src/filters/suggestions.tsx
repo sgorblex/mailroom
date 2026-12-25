@@ -5,9 +5,9 @@ import { Link } from '@tanstack/react-router'
 
 import type { Account } from '@/api/accounts.ts'
 import { acceptSuggestion, dismissSuggestion, type Suggestion } from '@/api/suggestions.ts'
-import { useTimeZone } from '@/auth/auth-context.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { formatDay } from '@/lib/format.ts'
+import { useTimeZone } from '@/lib/time-zone.ts'
 
 import { filterErrorMessage } from './messages.ts'
 import { suggestionsQuery, useRuleSetsChanged, useSuggestionsChanged } from './queries.ts'

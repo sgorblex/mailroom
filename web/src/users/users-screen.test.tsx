@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { expectNoAxeViolations } from '@/test/axe.ts'
 import { renderSignedIn } from '@/test/signed-in.tsx'
+import { inTimeZone } from '@/test/time-zone.ts'
 
 import { UsersScreen } from './users-screen.tsx'
 
@@ -89,12 +90,14 @@ function stubApi(
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 describe('UsersScreen', () => {
-  it("says when each user last came, in the admin's time zone, how they sign in and their accounts", async () => {
+  it("says when each user last came, in the device's time zone, how they sign in and their accounts", async () => {
     stubApi()
-    renderSignedIn(<UsersScreen />, { ...ROOT, time_zone: 'Europe/Rome' })
+    inTimeZone('Europe/Rome')
+    renderSignedIn(<UsersScreen />, ROOT)
     expect(await screen.findByText('No visit yet · Authentik · 1 mail account')).toBeInTheDocument()
     expect(
       screen.getByText((text) => text.startsWith('Last visit Dec 11, 2026, 6:20') && text.endsWith('· Password, Authentik · 2 mail accounts')),

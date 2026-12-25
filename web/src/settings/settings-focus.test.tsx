@@ -39,7 +39,7 @@ describe('Settings focus', () => {
     stubApi()
     const router = renderSettings('/settings/general')
     const menu = await screen.findByRole('navigation', { name: 'Settings menu' })
-    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Time zone' }), 'Europe/Rome')
+    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Home time zone' }), 'Europe/Rome')
 
     await userEvent.click(within(menu).getByRole('link', { name: 'Appearance' }))
     await userEvent.click(
