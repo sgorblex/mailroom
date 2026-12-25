@@ -105,6 +105,10 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
     notifications need the installed app; no card in other browsers. *Not now*, or refusing the
     browser's own question, hides it for 30 days, the third time for good. Safari cannot tell that
     the app is already installed, so there the card may still show.
+  - *New-mail notifications*, on any device: *Turn on* does what the settings' switch does. Shown
+    until answered once (*Not now*, or the browser's own question), and only where push can be had
+    and the browser's notification permission was never asked. Installing comes first; the other
+    card waits for a later load.
 - **Settings.** One category at a time (`/settings/<category>`): General (home time zone), Appearance,
   Reading (*Mark all as read*, conversations, remote images, read as text), Writing (Undo send,
   limits), Notifications, Accounts (the list, the index's age limit; choosing an account opens its

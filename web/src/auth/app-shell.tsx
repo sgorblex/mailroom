@@ -143,7 +143,7 @@ export function AppShell({
           ) : (
             <Outlet />
           )}
-          <AppCards />
+          <AppCards username={username} mail={features.has('mail')} />
         </div>
       </AppNavContext>
     </PaletteHost>

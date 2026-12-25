@@ -112,6 +112,13 @@ export async function subscribe(choices: DeviceChoices = {}): Promise<PushDevice
   return device
 }
 
+/** Turns push on in this browser for `username`: subscribes it, asking the permission as `subscribe`
+ * does, and remembers that they want it here, so that it comes back after a sign-out. */
+export async function turnPushOn(username: string): Promise<void> {
+  const { hide_content, label } = await subscribe()
+  setPushWanted(username, true, { hide_content, label })
+}
+
 /** What a device of this browser is to be, beside its subscription: its name and choices. */
 export type DeviceChoices = Pick<NewPushDevice, 'label' | 'hide_content'>
 
