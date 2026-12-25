@@ -140,6 +140,8 @@ class DraftFields:
     html: str | None = None
     """The body as HTML, sanitised when composed; the text is then derived from it and ``text``
     is not used."""
+    asks_receipt: bool | None = None
+    """Whether it asks whoever gets it for a read receipt; None as the version it replaces did."""
     keep: Sequence[KeptPart] = ()
     """The existing parts it keeps, its previous version's included."""
     keep_inline: Sequence[KeptPart] = ()
@@ -659,6 +661,11 @@ def save_draft(
     def saved(connections: MailConnections) -> SavedDraft:
         previous = _replaced(ctx, user_id, connections, replaces, account.id, fields.compose_id)
         kept_original = _keeping_original(message, previous, accounts)
+        # Asking is the user's: an agent's edit leaves it as it was.
+        asks = None if origin.agent else fields.asks_receipt
+        if asks is None:
+            asks = previous is not None and previous.asks_receipt
+        kept_original = replace(kept_original, asks_receipt=asks)
         return core.save_draft(
             connections,
             account,

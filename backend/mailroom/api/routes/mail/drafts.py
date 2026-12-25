@@ -184,6 +184,8 @@ class DraftRequest(BaseModel):
     bcc: list[DraftAddress] = []
     subject: str = ""
     text: str = ""
+    asks_receipt: bool | None = None
+    """Ask for a read receipt; null, or left out, as the version it replaces did."""
     content_ids: Annotated[list[ContentId | None], Field(max_length=MAX_UPLOADS)] = []
     """The Content-ID of each of ``files[]`` in order that the HTML shows in place, null for an
     attachment; files past its end are attachments."""
@@ -203,6 +205,7 @@ class DraftRequest(BaseModel):
             subject=self.subject,
             text=self.text,
             html=html,
+            asks_receipt=self.asks_receipt,
             keep=[service.KeptPart(k.ref, k.part, k.name) for k in self.keep if not k.inline],
             keep_inline=[service.KeptPart(k.ref, k.part) for k in self.keep if k.inline],
         )
@@ -315,6 +318,7 @@ class DraftAnswer(BaseModel):
     html: str | None
     answers: str | None
     forwards: str | None
+    asks_receipt: bool
     lossy: bool
     designed: bool
     """Imported as built: it is sent as stored, and a save is refused."""
@@ -341,6 +345,7 @@ class DraftAnswer(BaseModel):
             html=draft.html,
             answers=None if draft.answers is None else format_ref(draft.answers),
             forwards=None if draft.forwards is None else format_ref(draft.forwards),
+            asks_receipt=draft.asks_receipt,
             lossy=draft.lossy,
             designed=draft.designed,
             parts=[MessagePart.of(info) for info in draft.attachments],

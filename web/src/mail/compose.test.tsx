@@ -1237,6 +1237,34 @@ describe('drafts', () => {
     expect(within(await composer('Draft')).getByText(/keeps only its plain text/)).toBeInTheDocument()
   })
 
+  it('ask for a read receipt from the send options, until it is removed', async () => {
+    const user = userEvent.setup()
+    const fetchMock = stubMailApi(withDraft())
+    renderMailApp(`/mail?folder=Drafts&compose=${draft.ref}`)
+    const form = await composer('Draft')
+    const options = within(form).getByRole('button', { name: 'Send options' })
+    await user.click(options)
+    const item = await screen.findByRole('menuitemcheckbox', { name: 'Ask for a read receipt' })
+    expect(item).toHaveAttribute('aria-checked', 'false')
+    await user.click(item)
+    expect(within(form).getByText(/^Asks for a read receipt\./)).toBeInTheDocument()
+    await waitFor(() => {
+      expect(savesOf(fetchMock).at(-1)?.fields.asks_receipt).toBe(true)
+    })
+    await user.click(within(form).getByRole('button', { name: 'Do not ask for a read receipt' }))
+    expect(within(form).queryByText(/^Asks for a read receipt\./)).not.toBeInTheDocument()
+    expect(options).toHaveFocus()
+    await waitFor(() => {
+      expect(savesOf(fetchMock).at(-1)?.fields.asks_receipt).toBe(false)
+    })
+  })
+
+  it('open asking for the read receipt they were saved with', async () => {
+    stubMailApi(withDraft({ asks_receipt: true }))
+    renderMailApp(`/mail?folder=Drafts&compose=${draft.ref}`)
+    expect(within(await composer('Draft')).getByText(/^Asks for a read receipt\./)).toBeInTheDocument()
+  })
+
   it('give a foreign draft a compose id, and replace it on the next save', async () => {
     const user = userEvent.setup()
     const fake = withDraft({ compose_id: null })
@@ -2675,7 +2703,7 @@ describe('sending', () => {
       const fetchMock = stubMailApi(fake)
       renderMailApp('/mail')
       const form = await ready(user)
-      await user.click(within(form).getByRole('button', { name: 'More ways to send' }))
+      await user.click(within(form).getByRole('button', { name: 'Send options' }))
       await user.click(await screen.findByRole('menuitem', { name: 'Send later…' }))
       const dialog = await screen.findByRole('dialog', { name: 'Send later' })
 
@@ -2708,7 +2736,7 @@ describe('sending', () => {
       const fetchMock = stubMailApi(fake)
       renderMailApp('/mail')
       const form = await ready(user)
-      await user.click(within(form).getByRole('button', { name: 'More ways to send' }))
+      await user.click(within(form).getByRole('button', { name: 'Send options' }))
       await user.click(await screen.findByRole('menuitem', { name: 'Send later…' }))
       const dialog = await screen.findByRole('dialog', { name: 'Send later' })
       fireEvent.change(within(dialog).getByLabelText('Date'), { target: { value: '2020-01-01' } })
@@ -2740,7 +2768,7 @@ describe('sending', () => {
       const fetchMock = stubMailApi(state())
       renderMailApp('/mail')
       const form = await ready(user)
-      await user.click(within(form).getByRole('button', { name: 'More ways to send' }))
+      await user.click(within(form).getByRole('button', { name: 'Send options' }))
       await user.click(await screen.findByRole('menuitem', { name: 'Send later…' }))
       const dialog = await screen.findByRole('dialog', { name: 'Send later' })
       expect(within(dialog).getByText('Times are in Europe/Rome.')).toBeInTheDocument()
@@ -2768,7 +2796,7 @@ describe('sending', () => {
       stubMailApi(fake)
       renderMailApp('/mail')
       const form = await ready(user)
-      await user.click(within(form).getByRole('button', { name: 'More ways to send' }))
+      await user.click(within(form).getByRole('button', { name: 'Send options' }))
       await user.click(await screen.findByRole('menuitem', { name: 'Send later…' }))
       const later = await screen.findByRole('dialog', { name: 'Send later' })
       await user.click(within(later).getAllByRole('button', { name: /^Monday morning|^Tomorrow morning/ })[0] ?? document.body)

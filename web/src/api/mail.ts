@@ -1157,6 +1157,7 @@ export type ScheduledSend = z.infer<typeof scheduledSchema>
 const draftSchema = composeFieldsSchema.extend({
   ref: z.string(),
   compose_id: z.string().nullable(),
+  asks_receipt: z.boolean(),
   lossy: z.boolean(),
   /** Imported as built: its body is sent as stored, and only `keepDesigned` saves it again. */
   designed: z.boolean(),
@@ -1270,6 +1271,8 @@ export interface DraftFields {
   /** Not used when there is `html`. */
   text: string
   html: string | null
+  /** Whether it asks whoever gets it for a read receipt. */
+  asks_receipt: boolean
   /** The Content-ID of each upload the HTML shows in place, in order; the files after them are attachments. */
   content_ids: string[]
   /** `name`: an attachment's new name, instead of its own. */

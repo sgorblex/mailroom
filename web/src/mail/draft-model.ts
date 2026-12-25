@@ -85,6 +85,7 @@ function draftStart(draft: Draft, composeId: string, account: Account | undefine
       html: draft.html,
       inline: draft.inline.map((part) => inlinePart({ ...part, ref: draft.ref })),
       tray: draft.parts.map((part) => trayPart({ ...part, ref: draft.ref })),
+      asksReceipt: draft.asks_receipt,
     },
     lossy: draft.lossy,
     designed: draft.designed,
@@ -132,6 +133,7 @@ export function draftUpload(
       subject: form.subject,
       text: form.html === null ? form.text : '',
       html: form.html,
+      asks_receipt: form.asksReceipt === true,
       content_ids: uploads.map((item) => item.contentId),
       keep: [
         ...form.inline.filter(isPart).map(({ ref: from, part }) => ({ ref: from, part, inline: true })),

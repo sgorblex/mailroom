@@ -37,6 +37,8 @@ export interface ComposeForm {
   html: string | null
   inline: InlineItem[]
   tray: TrayItem[]
+  /** Asks whoever gets it for a read receipt. An Outbox entry kept before this existed has none. */
+  asksReceipt?: boolean
 }
 
 export function isPart<T extends TrayItem>(item: T): item is T & TrayPart {
