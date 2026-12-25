@@ -29,6 +29,49 @@ export function toggledChoice(
   return chosen.filter((each) => !dropped.has(each))
 }
 
+/** The groups offered together: those that only read, those that change things, and those that ask first. */
+export type GroupSection = 'reading' | 'changes' | 'one_by_one'
+
+/** A group's section. One not offered checked is ticked by itself alone: no "all" box covers it. */
+export function sectionOf(group: ToolGroup): GroupSection {
+  if (!group.default) {
+    return 'one_by_one'
+  }
+  return group.reads_only ? 'reading' : 'changes'
+}
+
+/** What the "all" box of a section ticks: its groups that can be approved. */
+export function sectionNames(groups: readonly ToolGroup[], section: GroupSection): string[] {
+  const approvable = everyApprovable(groups)
+  return groups
+    .filter((group) => sectionOf(group) === section && approvable.includes(group.name))
+    .map((group) => group.name)
+}
+
+/**
+ * `chosen` with a whole section checked or not. Checking it checks what its groups require;
+ * unchecking it unchecks those that require one of them, as one by one.
+ */
+export function toggledSection(
+  groups: readonly ToolGroup[],
+  chosen: readonly string[],
+  section: GroupSection,
+  checked: boolean,
+): string[] {
+  const names = sectionNames(groups, section)
+  if (!checked) {
+    return names.reduce<string[]>((left, name) => toggledChoice(groups, left, name, false), [...chosen])
+  }
+  const wanted = new Set([...chosen, ...names])
+  // A set visits what is added while it is walked, so what a required group requires is added too.
+  for (const name of wanted) {
+    for (const required of groups.find((group) => group.name === name)?.requires ?? []) {
+      wanted.add(required)
+    }
+  }
+  return groups.map((group) => group.name).filter((name) => wanted.has(name))
+}
+
 /** A group's name in the user's language; its own name when there is no translation. */
 export function groupLabel(t: TFunction, name: string): string {
   return t(`toolGroups.${name}.label`, { defaultValue: name })

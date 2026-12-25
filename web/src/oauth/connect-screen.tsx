@@ -162,7 +162,6 @@ function ConsentCard({
           ? t('connect.selfRegistered')
           : t('connect.describedBy', { host: request.client_host })}
       </p>
-      <p className="text-sm">{t('connect.access')}</p>
       <GroupChoices
         groups={request.groups}
         chosen={chosen}

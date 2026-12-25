@@ -10,6 +10,8 @@ export const toolGroupSchema = z.object({
   requires: z.array(z.string()),
   /** Offered checked: not for groups that send mail or delete it for good. */
   default: z.boolean(),
+  /** Its tools change nothing. */
+  reads_only: z.boolean(),
 })
 export type ToolGroup = z.infer<typeof toolGroupSchema>
 
