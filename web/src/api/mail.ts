@@ -239,6 +239,8 @@ const messageViewSchema = z.object({
   headers: headerInfoSchema,
   /** The From display name names another address or domain than `from.address`. */
   sender_mismatch: z.boolean(),
+  /** The From domain (IDNA form) looks like another; `imitates` is null when it only mixes alphabets. */
+  lookalike: z.object({ domain: z.string(), imitates: z.string().nullable() }).nullable().default(null),
   /** The account's identity the message arrived at. */
   sent_to: z.string().nullable(),
   /** The account's own authentication server's verdict: all null unless `verified`. */

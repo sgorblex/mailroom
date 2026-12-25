@@ -1265,6 +1265,25 @@ def test_a_read_shows_sent_to_the_sender_warning_and_authentication_after_the_en
     assert "Authentication: spf fail" not in inside
 
 
+def test_a_read_warns_of_a_lookalike_sender(mcp: Mcp, token: str, mail: MailAccounts) -> None:
+    login = mail.add()
+    mail.seed(login, mime("Pay now", sender="PayPal <x@paypa1.com>", text="hello"))
+    mail.seed(login, mime("Mixed", sender="Bank <x@xn--zybank-4nf.example>", text="hello"))
+    found = [
+        line
+        for ref in refs_in(mcp.text(token, "messages_list"))[::-1]
+        for line in mcp.text(token, "message_read", ref=ref).splitlines()
+        if line.startswith("Sender warning")
+    ]
+    assert found == [
+        "Sender warning: the From domain paypa1.com looks like paypal.com but is another domain.",
+        (
+            "Sender warning: the From domain xn--zybank-4nf.example mixes letters of different "
+            "alphabets, as domains made to look like another do."
+        ),
+    ]
+
+
 def test_a_long_body_continues_with_offset(mcp: Mcp, token: str, mail: MailAccounts) -> None:
     login = mail.add()
     mail.limits(body_chars=1000)

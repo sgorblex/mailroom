@@ -110,6 +110,9 @@ known-third-party = ["mcp"]
 "mailroom/api/routes/**/*.py" = ["B008", "TC001", "TC002", "TC003"]
 # Docstrings on every public name are mailroom-core's public API, not the app's or any tests'.
 "!core/src/**" = ["D1"]
+# Letters that look like others are what these are about.
+"core/src/mailroom_core/render/lookalike.py" = ["RUF001"]
+"core/tests/test_render_lookalike.py" = ["RUF001"]
 # Alembic calls `upgrade` and `downgrade`; the module docstring says what the revision does.
 "core/src/mailroom_core/store/migrations/versions/*.py" = ["D103"]
 

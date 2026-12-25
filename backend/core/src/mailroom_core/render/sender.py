@@ -5,10 +5,11 @@ Limits: names are compared after NFKC, then case folding for local parts and a b
 mapping for domains (`render.hosts`), which folds fullwidth and compatibility forms but not
 confusables across scripts (a Cyrillic a for a Latin one). A lookalike in a name still differs from
 the real address, so it warns; a lookalike real address under a name with no address or domain in it
-("PayPal <x@paypa1.example>") does not. A dotted word is a domain only when its last label is a
-real top-level domain (`tlds.TLDS`): "Node.js Weekly" names none, but "Hello.World" does, a false
-warning. A domain is related to the real one only as its parent or child, with no public-suffix
-list: "Amazon.co.uk" from amazon.com warns, being another registrable domain."""
+("PayPal <x@paypa1.example>") does not here (`render.lookalike` tells those). A dotted word is a
+domain only when its last label is a real top-level domain (`tlds.TLDS`): "Node.js Weekly" names
+none, but "Hello.World" does, a false warning. A domain is related to the real one only as its
+parent or child, with no public-suffix list: "Amazon.co.uk" from amazon.com warns, being another
+registrable domain."""
 
 import re
 import unicodedata

@@ -378,7 +378,7 @@ function MessageTags({ view }: { view: MessageData }): ReactElement | null {
  * list's place), the sender's name and address with a mark of its authentication, to whom, and the
  * date. Details opens every line in full (From, Authentication, Sent to, To and Cc, Reply to, the full date);
  * the mailing list stays shown. What warns stays shown closed too: a sender's name hiding another address,
- * and a failed authentication.
+ * a sender's domain that looks like another, and a failed authentication.
  */
 function MessageHeader({ view, own }: { view: MessageData; own: boolean }): ReactElement {
   const { t, i18n } = useTranslation(MAIL_NS)
@@ -439,6 +439,16 @@ function MessageHeader({ view, own }: { view: MessageData; own: boolean }): Reac
         <p className="flex items-start gap-1 text-sm text-destructive">
           <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
           {t('message.senderMismatch', { address: view.from.address })}
+        </p>
+      )}
+      {view.lookalike !== null && (
+        <p className="flex items-start gap-1 text-sm text-destructive">
+          <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          <span className="min-w-0 [overflow-wrap:anywhere]">
+            {view.lookalike.imitates === null
+              ? t('message.mixedAlphabets', { domain: view.lookalike.domain })
+              : t('message.lookalike', { domain: view.lookalike.domain, imitates: view.lookalike.imitates })}
+          </span>
         </p>
       )}
       {state === 'fail' && !details && (

@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from mailroom_core.mail.organize import FlagState, GroupResult, OrganizeResult
     from mailroom_core.mail.pages import Page
     from mailroom_core.mail.read import Attachment, MessageView
+    from mailroom_core.render import Lookalike
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,8 +126,22 @@ def checks_text(view: MessageView) -> str:
             "Sender warning: the From display name names another address or domain than the "
             "From address shown above."
         )
+    if view.lookalike is not None:
+        lines.append(_lookalike_text(view.lookalike))
     lines.append(f"Authentication: {_authentication_text(view.authentication)}")
     return "\n".join(lines)
+
+
+def _lookalike_text(found: Lookalike) -> str:
+    if found.imitates is None:
+        return (
+            f"Sender warning: the From domain {found.domain} mixes letters of different alphabets, "
+            "as domains made to look like another do."
+        )
+    return (
+        f"Sender warning: the From domain {found.domain} looks like {found.imitates} but is "
+        "another domain."
+    )
 
 
 _RESULTS: Final = frozenset(

@@ -36,12 +36,14 @@ from mailroom_core.mail.tags import named_tags
 from mailroom_core.render import (
     Address,
     HeaderView,
+    Lookalike,
     Marker,
     PartInfo,
     RenderedBody,
     SafeHtml,
     default_marker,
     format_size,
+    lookalike,
     render_body,
     safe_html,
     sender_mismatch,
@@ -49,7 +51,7 @@ from mailroom_core.render import (
 from mailroom_core.render._html_policy import RASTER_TYPES
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
     from datetime import datetime
 
     from imapclient import IMAPClient
@@ -61,6 +63,8 @@ if TYPE_CHECKING:
 
 MAX_BODY_BYTES: Final = 5 * 1024 * 1024
 """A body part bigger than this is cut before rendering; no reader would get past it."""
+MAX_CHECKED_SENDERS: Final = 10
+"""The From addresses whose domains are set against the known ones."""
 _PART: Final = re.compile(r"[0-9]+(?:\.[0-9]+)*", re.ASCII)
 _CID: Final = re.compile(r"""cid:([^"'\s>)]+)""", re.IGNORECASE)
 
@@ -171,6 +175,9 @@ class MessageView:
     """The header section as received, when asked for."""
     sender_mismatch: bool = False
     """A From display name names another address or domain (`render.sender_mismatch`)."""
+    lookalike: Lookalike | None = None
+    """The first From domain that looks like a well-known site's or one of the reader's
+    `known_domains`, and which (`render.lookalike`)."""
     sent_to: str | None = None
     """The account's identity the message arrived at (`identity.sent_to`)."""
     authentication: Authentication = NOT_VERIFIED
@@ -210,6 +217,7 @@ def read_message(
     inline_bytes: int | None = None,
     marker: Marker | None = default_marker,
     account: AccountConfig | None = None,
+    known_domains: Sequence[str] = (),
 ) -> MessageView:
     """One message: headers, attachment list, and one window of `body_chars` (UTF-16 units) of
     its body from `offset`, quoted history and signatures collapsed unless `include_quoted`
@@ -220,7 +228,9 @@ def read_message(
     downloaded, and the view keeps it (`MessageView.html_view`), for a host that shows the HTML
     next without reading it again. `account`, the message's
     account, gives the identity it was sent to and the authentication server whose verdict
-    counts; without it, neither. Rendering costs about a second per megabyte of HTML: call it
+    counts; without it, neither. `known_domains`, the reader's own and those they wrote to, are
+    what a From domain is set against beside the well-known sites (`render.lookalike`, which gives
+    their order). Rendering costs about a second per megabyte of HTML: call it
     from a worker thread, as every call here."""
     message = _message(ref)
     if offset < 0:
@@ -334,6 +344,14 @@ def read_message(
             headers=headers,
             raw_headers=(text_value(header) if raw_headers and isinstance(header, bytes) else None),
             sender_mismatch=any(sender_mismatch(a.name, a.address) for a in sender),
+            lookalike=next(
+                (
+                    found
+                    for a in sender[:MAX_CHECKED_SENDERS]
+                    if (found := lookalike(a.address, known_domains))
+                ),
+                None,
+            ),
             sent_to=None if arrived is None else arrived.address,
             authentication=authentication(
                 headers,

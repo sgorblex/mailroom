@@ -13,6 +13,7 @@ from mailroom_core.render.html_checks import (
     unsafe_parts,
     with_image_sources,
 )
+from mailroom_core.render.lookalike import Lookalike, lookalike
 from mailroom_core.render.message import (
     Address,
     DateValue,
@@ -64,6 +65,7 @@ __all__ = [
     "HtmlText",
     "InlineImage",
     "ListItem",
+    "Lookalike",
     "Marker",
     "Omitted",
     "OutgoingHtml",
@@ -84,6 +86,7 @@ __all__ = [
     "html_to_text",
     "image_sources",
     "list_line",
+    "lookalike",
     "outgoing_html",
     "render_body",
     "safe_cut",

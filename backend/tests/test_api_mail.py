@@ -508,6 +508,18 @@ def test_a_message_says_who_it_was_sent_to_and_what_the_accounts_server_found(
     assert forged["authentication"]["verified"] is False
 
 
+def test_a_message_says_whose_domain_its_senders_looks_like(mailbox: Mailbox) -> None:
+    for sender in ("x@paypa1.com", "x@examp1e.org", "x@paypal.com"):
+        mailbox.seed(f"From: {sender}\r\nTo: work@example.org\r\nSubject: Hi\r\n\r\nhello\r\n")
+    found = [mailbox.get(f"/messages/{ref}")["lookalike"] for ref in mailbox.refs()[::-1]]
+    assert found == [
+        {"domain": "paypa1.com", "imitates": "paypal.com"},
+        # The account's own domain.
+        {"domain": "examp1e.org", "imitates": "example.org"},
+        None,
+    ]
+
+
 def test_remote_content_is_remembered_only_for_a_verified_sender(
     mailbox: Mailbox, caplog: pytest.LogCaptureFixture
 ) -> None:

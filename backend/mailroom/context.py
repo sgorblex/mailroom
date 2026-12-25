@@ -4,8 +4,9 @@ instance's features.
 
 ``mailroom.api.main``'s lifespan builds them once and keeps them on ``app.state``
 (``database_engine``, ``session_maker``, ``secrets_subkey``, ``push_subkey``, ``image_key``,
-``mail_ssl_context``, ``mail_pool``, ``send_runner``; ``features``, ``keyword_failures`` and
-``html_views`` are ``create_application``'s); ``app_context`` reads them back as one ``AppContext``.
+``mail_ssl_context``, ``mail_pool``, ``send_runner``; ``features``, ``keyword_failures``,
+``written_domains`` and ``html_views`` are ``create_application``'s); ``app_context`` reads them
+back as one ``AppContext``.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from mailroom.accounts.store import load_accounts, user_store
 from mailroom.audit import WEB, Origin
 from mailroom.auth.users import reader_time_zone
 from mailroom.config.features import ALL_FEATURES
-from mailroom.mail.service.read import HtmlViews, KeywordFailures
+from mailroom.mail.service.read import HtmlViews, KeywordFailures, WrittenDomains
 from mailroom.reach import WHOLE, Reach
 
 if TYPE_CHECKING:
@@ -54,6 +55,8 @@ class AppContext:
     """What the instance runs (``MAILROOM_FEATURES``)."""
     keyword_failures: KeywordFailures = field(default_factory=KeywordFailures)
     """The accounts whose keywords listings leave alone for a while (``account_keywords``)."""
+    written_domains: WrittenDomains = field(default_factory=WrittenDomains)
+    """The domains each user wrote to, kept a while (``read_message``)."""
     html_views: HtmlViews = field(default_factory=HtmlViews)
     """Messages' sanitised HTML views, kept a minute (``message_html``)."""
     reach: Reach = WHOLE
@@ -117,6 +120,7 @@ def app_context(state: State) -> AppContext | None:
         send_runner=state.send_runner,
         features=state.features,
         keyword_failures=state.keyword_failures,
+        written_domains=state.written_domains,
         html_views=state.html_views,
         image_key=state.image_key,
     )
