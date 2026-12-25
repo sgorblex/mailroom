@@ -163,6 +163,12 @@ def set_inbox_subfolders(db: Session, user: User, included: bool) -> None:
     db.commit()
 
 
+def set_image_proxy(db: Session, user: User, proxied: bool) -> None:
+    """Keep whether the remote images ``user`` shows load through the image proxy."""
+    user.image_proxy = proxied
+    db.commit()
+
+
 def set_learning(db: Session, user: User, from_triage: bool, *, from_agents: bool) -> None:
     """Keep whether ``user``'s own triage, and their agents', is noted for filter suggestions."""
     user.learn_from_triage = from_triage

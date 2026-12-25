@@ -730,6 +730,14 @@
     "intro": "Senders whose remote images you always show. A sender counts only when its message passed DMARC at the account's authentication server.",
     "none": "No senders yet: choose “Always for this sender” beside a message's remote images."
   },
+  "imageProxy": {
+    "title": "How remote images load",
+    "use": "Load remote images through Mailroom",
+    "intro": "On, Mailroom fetches the images you show, so the sender's servers never see your address. Off, your browser loads them from those servers, which see your address; that can be faster, but images on servers without https may not show.",
+    "save": "Save",
+    "saved": "Saved.",
+    "saveFailed": "Could not save this choice."
+  },
   "textSenders": {
     "title": "Read as text",
     "intro": "Senders whose mail opens as text instead of HTML. Choosing HTML on one of their messages offers to take them off this list.",
@@ -1254,7 +1262,7 @@
       },
       "remote-senders": {
         "title": "Remote images",
-        "keywords": "images pictures senders privacy tracking"
+        "keywords": "images pictures senders privacy tracking proxy"
       },
       "text-senders": {
         "title": "Read as text",

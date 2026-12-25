@@ -1220,6 +1220,35 @@ def test_the_html_view_of_a_message_just_read_is_not_read_again(
     assert made == [True, False]
 
 
+def test_remote_images_load_from_their_servers_with_the_proxy_off(mailbox: Mailbox) -> None:
+    """The choice holds from the next document on, a view kept from before included; without
+    remote content shown it changes nothing."""
+    mailbox.seed(related_html('<p>Hi <img src="https://t.example/p.gif"></p>'))
+    [ref] = mailbox.refs()
+    client = mailbox.client
+
+    def shown(remote: str) -> tuple[str, str]:
+        answer = client.get(f"{MAIL}/messages/{ref}/html", params={"remote": remote})
+        assert answer.status_code == 200
+        return answer.text, answer.headers["content-security-policy"]
+
+    page, policy = shown("1")
+    assert (proxied(page), policy) == (["https://t.example/p.gif"], REMOTE_CSP)
+    blocked = shown("0")
+
+    turned = client.put("/api/v1/auth/me/image-proxy", json={"image_proxy": False})
+    assert turned.status_code == 200
+    page, policy = shown("1")
+    assert '<img src="https://t.example/p.gif">' in page
+    assert PROXY_PATH not in page
+    assert policy == NO_REMOTE_CSP.replace("img-src data:;", "img-src data: https: http:;")
+    assert shown("0") == blocked
+
+    client.put("/api/v1/auth/me/image-proxy", json={"image_proxy": True})
+    page, policy = shown("1")
+    assert (proxied(page), policy) == (["https://t.example/p.gif"], REMOTE_CSP)
+
+
 def test_kept_html_views_are_each_users_own_and_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
     clock = SimpleNamespace(now=0.0)
     views = HtmlViews(lambda: clock.now)
@@ -1234,6 +1263,7 @@ def test_kept_html_views_are_each_users_own_and_bounded(monkeypatch: pytest.Monk
         HtmlKey.of(2, 0, message, remote=False),
         HtmlKey.of(1, 1, message, remote=False),
         HtmlKey.of(1, 0, message, remote=True),
+        HtmlKey.of(1, 0, message, remote=True, direct=True),
         HtmlKey.of(1, 0, replace(message, uid_validity=8), remote=False),
     ):
         assert views.get(other) is None

@@ -20,6 +20,7 @@ export function SignedIn({ user, features, children }: { user: User; features: R
         changeMarkReadSubfolders: reject,
         changeIndexMaxAge: reject,
         changeConversations: reject,
+        changeImageProxy: reject,
         changeInboxSubfolders: async (included) => {
           setShown(await changeInboxSubfolders(included))
         },

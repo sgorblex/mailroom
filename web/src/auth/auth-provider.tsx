@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, t
 import {
   changeAppearance as saveAppearance,
   changeConversations as saveConversations,
+  changeImageProxy as saveImageProxy,
   changeInboxSubfolders as saveInboxSubfolders,
   changeLearning as saveLearning,
   changeShownViews as saveShownViews,
@@ -121,6 +122,13 @@ export function AuthProvider({ children }: { children: ReactNode }): ReactElemen
     [updateUser],
   )
 
+  const changeImageProxy = useCallback(
+    async (proxied: boolean) => {
+      updateUser(await saveImageProxy(proxied))
+    },
+    [updateUser],
+  )
+
   const changeInboxSubfolders = useCallback(
     async (included: boolean) => {
       updateUser(await saveInboxSubfolders(included))
@@ -181,8 +189,8 @@ export function AuthProvider({ children }: { children: ReactNode }): ReactElemen
   }, [])
 
   const value = useMemo<AuthContextValue>(
-    () => ({ ...state, features, signIn, signOut, changeTimeZone, changeMarkReadSubfolders, changeIndexMaxAge, changeConversations, changeInboxSubfolders, changeShownViews, changeUndoSend, changeNotificationActions, changeLearning, changeAppearance, recheck }),
-    [state, features, signIn, signOut, changeTimeZone, changeMarkReadSubfolders, changeIndexMaxAge, changeConversations, changeInboxSubfolders, changeShownViews, changeUndoSend, changeNotificationActions, changeLearning, changeAppearance, recheck],
+    () => ({ ...state, features, signIn, signOut, changeTimeZone, changeMarkReadSubfolders, changeIndexMaxAge, changeConversations, changeImageProxy, changeInboxSubfolders, changeShownViews, changeUndoSend, changeNotificationActions, changeLearning, changeAppearance, recheck }),
+    [state, features, signIn, signOut, changeTimeZone, changeMarkReadSubfolders, changeIndexMaxAge, changeConversations, changeImageProxy, changeInboxSubfolders, changeShownViews, changeUndoSend, changeNotificationActions, changeLearning, changeAppearance, recheck],
   )
   return <AuthContext value={value}>{children}</AuthContext>
 }

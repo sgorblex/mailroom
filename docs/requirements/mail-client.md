@@ -131,7 +131,8 @@ notifications](#desktop-notifications).
   remote images are blocked (`remote_images`) or shown (`loadable_remote_images`, and whether for
   the message or its sender), and the gate offers to show them only when some can be. What is
   removed either way is in the HTML route below. Shown remote images load through the server's
-  [image proxy](#get-imagestoken), never from the sender's servers directly.
+  [image proxy](#get-imagestoken); only a user who turned it off (`image_proxy`) loads them from
+  the sender's servers directly.
 - **Mailing list** row in the message view's headers, from `headers.mailing_list`: the list's name
   (else its id) as plain text, and its archive as a link only when `https:` (new tab, `noopener
   noreferrer`).
@@ -2332,12 +2333,14 @@ in a frame of its full height, before megabytes of images have come. Remote (`ht
 sources are removed unless `remote=1`; then each one goes through the
 [image proxy](#get-imagestoken): its `src` becomes `/api/v1/mail/images/{token}` on Mailroom's own
 origin, so the image's server never sees the reader, and a source longer than 2048 bytes is
-removed. Whatever `remote` says, nothing else remote is kept: every
-`<style>` element is dropped with its content (remote stylesheets and fonts with it), only
-allowlisted properties of inline `style` attributes survive, and `url()` and `srcset` are
-removed. Each link's `title` is the host it goes to, in IDNA form, and a link whose text names
+removed. For a user who turned the proxy off (`image_proxy` false) each source stays as it is, and
+the browser asks the image's server itself, without a referrer. Whatever `remote` says, nothing else
+remote is kept: every `<style>` element is dropped with its content (remote stylesheets and fonts
+with it), only allowlisted properties of inline `style` attributes survive, and `url()` and `srcset`
+are removed. Each link's `title` is the host it goes to, in IDNA form, and a link whose text names
 another host is followed by a `<span>` marker, `⚠` and the real host, styled in full so that the
-sender's styles around it cannot hide it. A message with no HTML body is 404 `not_found`. The API sets these response headers:
+sender's styles around it cannot hide it. A message with no HTML body is 404 `not_found`. The API
+sets these response headers:
 
 ```
 Content-Type: text/html; charset=utf-8
@@ -2348,15 +2351,15 @@ Cache-Control: private, no-store
 ```
 
 With `remote=1` the CSP's `img-src` is `data: 'self'` instead: the proxy's images, nothing
-remote (`'self'` is the origin of the document's URL, Mailroom's, sandboxed or not). The SPA may
-frame the
-document and nothing else may; the nginx `/api/` location adds no CSP of its own. Errors are the
-usual JSON bodies with their statuses. The client asks [`…/html/check`](#get-messagesrefhtmlcheck)
-first and frames the document only once that answered, so a failure shows as the client's own
-error, never inside the frame. The sanitised view is kept for a minute
-([`nonfunctional-requirements.md`](nonfunctional-requirements.md) — *HTML views kept*): the
-message read's remote check makes it without `remote` (its `cid:` images inlined), so the check,
-the document and a switch to `dark` that follow it are not read from the server again.
+remote (`'self'` is the origin of the document's URL, Mailroom's, sandboxed or not); with the proxy
+off it is `data: https: http:` (a browser on an `https:` page asks `http:` images over `https:`, or
+blocks them). The SPA may frame the document and nothing else may; the nginx `/api/` location adds
+no CSP of its own. Errors are the usual JSON bodies with their statuses. The client asks
+[`…/html/check`](#get-messagesrefhtmlcheck) first and frames the document only once that answered,
+so a failure shows as the client's own error, never inside the frame. The sanitised view is kept for
+a minute ([`nonfunctional-requirements.md`](nonfunctional-requirements.md) — *HTML views kept*): the
+message read's remote check makes it without `remote` (its `cid:` images inlined), so the check, the
+document and a switch to `dark` that follow it are not read from the server again.
 
 ### `GET /messages/{ref}/html/check`
 
@@ -2370,8 +2373,9 @@ The **image proxy**: one remote image of a message whose remote content is shown
 server, so that the image's server sees Mailroom's address, never the reader's, and the image
 comes from Mailroom's own origin, where the browser's cache keeps it and an `http:` image is no
 mixed content. The remote-content gate is unchanged: only the HTML view with remote content
-shown makes tokens, and the proxy is always on, for every user, with no switch. It is never an
-open proxy:
+shown makes tokens. It is on for every user until they turn it off
+(`PUT /api/v1/auth/me/image-proxy`, *Settings › Reading › Remote images*). It is never an open
+proxy:
 
 - **Only URLs from the user's own mail.** A token is made by the
   [HTML view](#get-messagesrefhtmlremote0) alone, one per image: the user's id in clear, a dot,

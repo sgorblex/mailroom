@@ -88,7 +88,8 @@ HTML_CSP: Final = (
 """The HTML view's policy: the document is framed by the SPA only, in an opaque origin, runs
 only ``HEIGHT_SCRIPT`` and ``IMAGE_SCRIPT``, and loads only inlined images (``data:``), plus the
 image proxy's (``'self'``, the origin of the document's URL, sandboxed or not) once the reader
-reveals remote content; never anything from another host, nor CSS or fonts."""
+reveals remote content, or any host's images for a user who turned the proxy off; never CSS or
+fonts."""
 PART_CSP: Final = "default-src 'none'; sandbox"
 PRINT_CSP: Final = (
     "sandbox allow-popups allow-popups-to-escape-sandbox; default-src 'none'; "
@@ -711,9 +712,12 @@ def message(
     )
 
 
-def html_headers(*, remote: bool) -> dict[str, str]:
-    """The HTML view's own headers; the nginx ``/api/`` location adds no CSP of its own."""
-    images = "data: 'self'" if remote else "data:"
+def html_headers(*, remote: bool, direct: bool = False) -> dict[str, str]:
+    """The HTML view's own headers; the nginx ``/api/`` location adds no CSP of its own.
+    ``direct``: the images shown come from their own servers, not the image proxy."""
+    images = "data:"
+    if remote:
+        images = "data: https: http:" if direct else "data: 'self'"
     return {
         "Content-Security-Policy": HTML_CSP.format(images=images),
         "Referrer-Policy": "no-referrer",
@@ -812,8 +816,9 @@ def message_html(
     (not ``srcdoc``) so that it carries its own CSP rather than the SPA's. ``dark``: the
     message adapted to a dark theme, its original colours one fragment away
     (``html_document``)."""
-    shown = shows_remote(ctx, db, user.id, ref, remote)
-    safe = service.message_html(ctx, user.id, ref, remote=shown, via=ctx.origin.via)
+    user_id, direct = user.id, not user.image_proxy
+    shown = shows_remote(ctx, db, user_id, ref, remote)
+    safe = service.message_html(ctx, user_id, ref, remote=shown, direct=direct, via=ctx.origin.via)
     return Response(
         content=html_document(
             safe.html,
@@ -822,7 +827,7 @@ def message_html(
             layout_width=safe.layout_width,
         ),
         media_type="text/html; charset=utf-8",
-        headers=html_headers(remote=shown),
+        headers=html_headers(remote=shown, direct=direct),
     )
 
 
@@ -834,9 +839,9 @@ def message_html_check(
     """204 when ``/html`` would answer the document, else its refusal, as JSON: the client asks
     this before it frames the document, so that a refusal is its own words, never the frame's.
     The view is kept (``service.message_html``), so the document then costs no second read."""
-    service.message_html(
-        ctx, user.id, ref, remote=shows_remote(ctx, db, user.id, ref, remote), via=ctx.origin.via
-    )
+    user_id, direct = user.id, not user.image_proxy
+    shown = shows_remote(ctx, db, user_id, ref, remote)
+    service.message_html(ctx, user_id, ref, remote=shown, direct=direct, via=ctx.origin.via)
     return Response(status_code=204)
 
 

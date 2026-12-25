@@ -62,6 +62,7 @@ SIGNED_IN = {
         "index_max_age_days": None,
         "conversations": True,
         "inbox_subfolders": False,
+        "image_proxy": True,
         "shown_views": ["all_inboxes"],
         "undo_send_seconds": 10,
         "notification_actions": ["archive", "read"],
@@ -338,6 +339,23 @@ def test_the_user_picks_whether_lists_are_grouped_by_conversation(
     assert user_client.put(route, json={"conversations": True}).json()["conversations"] is True
     api_client.cookies.clear()
     assert api_client.put(route, json={"conversations": False}).status_code == 401
+
+
+def test_the_user_turns_the_image_proxy_off_and_on(
+    user_client: TestClient, api_client: TestClient, db_session: Session, user: User
+) -> None:
+    route = "/api/v1/auth/me/image-proxy"
+    response = user_client.put(route, json={"image_proxy": False})
+    assert (response.status_code, response.json()["image_proxy"]) == (200, False)
+    db_session.expire_all()
+    stored = db_session.get(User, user.id)
+    assert stored is not None
+    assert stored.image_proxy is False
+    for body in ({"image_proxy": "false"}, {"image_proxy": None}, {}):
+        assert user_client.put(route, json=body).status_code == 422
+    assert user_client.put(route, json={"image_proxy": True}).json()["image_proxy"] is True
+    api_client.cookies.clear()
+    assert api_client.put(route, json={"image_proxy": False}).status_code == 401
 
 
 def test_the_user_picks_whether_all_inboxes_takes_in_subfolders(

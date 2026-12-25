@@ -3,7 +3,7 @@ import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
 import type { ReactElement } from 'react'
 import { vi } from 'vitest'
 
-import { ALL_FEATURES, changeAppearance, changeConversations, changeInboxSubfolders, changeShownViews, changeUndoSend, changeNotificationActions, changeIndexMaxAge, changeLearning, changeMarkReadSubfolders, changeTimeZone, userSchema, type Feature, type UserJson } from '@/api/auth.ts'
+import { ALL_FEATURES, changeAppearance, changeConversations, changeImageProxy, changeInboxSubfolders, changeShownViews, changeUndoSend, changeNotificationActions, changeIndexMaxAge, changeLearning, changeMarkReadSubfolders, changeTimeZone, userSchema, type Feature, type UserJson } from '@/api/auth.ts'
 import { AuthContext } from '@/auth/auth-context.ts'
 import { setRouteFeatures } from '@/auth/feature-route.tsx'
 import { createQueryClient } from '@/lib/query-client.ts'
@@ -41,6 +41,9 @@ export function renderSignedIn(
         },
         changeConversations: async (conversations) => {
           await changeConversations(conversations)
+        },
+        changeImageProxy: async (proxied) => {
+          await changeImageProxy(proxied)
         },
         changeInboxSubfolders: async (included) => {
           await changeInboxSubfolders(included)
