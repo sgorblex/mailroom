@@ -182,6 +182,7 @@ function ScheduledDialog({ sends, failed, onClose }: { sends: ScheduledSend[] | 
           presetLabel={(kind) => t(`compose.later.${kind}`)}
           pickLabel={t('scheduled.movePick')}
           tooFar={t('compose.laterTooFar')}
+          zoneChoice
           onPick={(at) => {
             setMoving(null)
             void move(moving, at)

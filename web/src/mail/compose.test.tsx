@@ -4,10 +4,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { UserJson } from '@/api/auth.ts'
 import type { ScheduledSend, SendResult } from '@/api/mail.ts'
+import { formatDateTime } from '@/lib/format.ts'
 import { bodiesTo, fakeDraft, type FakeMailState, HOME, messageItem, messageView, plainTextsAsked, queriesTo, refusal, savesOf, stubMailApi, WORK } from '@/test/fake-mail-api.ts'
 import { expectNoAxeViolations } from '@/test/axe.ts'
 import { openMessageMenu, renderMailApp } from '@/test/mail-app.tsx'
+import { inTimeZone } from '@/test/time-zone.ts'
 
+import { addDays, wallTime } from './send-later.ts'
 import { PINNED_ALERT_ID, PINNED_STATUS_ID } from './toast.tsx'
 
 const inbox = [messageItem(WORK, 'INBOX', 2), messageItem(WORK, 'INBOX', 1)]
@@ -2731,6 +2734,34 @@ describe('sending', () => {
       expect(fake.delivered).toBeUndefined()
     })
 
+    it('schedules at a time of another zone, saying when that is here', async () => {
+      const user = userEvent.setup()
+      inTimeZone('Europe/Rome')
+      const fetchMock = stubMailApi(state())
+      renderMailApp('/mail')
+      const form = await ready(user)
+      await user.click(within(form).getByRole('button', { name: 'More ways to send' }))
+      await user.click(await screen.findByRole('menuitem', { name: 'Send later…' }))
+      const dialog = await screen.findByRole('dialog', { name: 'Send later' })
+      expect(within(dialog).getByText('Times are in Europe/Rome.')).toBeInTheDocument()
+      const zone = within(dialog).getByLabelText('Time zone')
+      expect(zone).toHaveValue('Europe/Rome')
+      expect(within(dialog).getByRole('status')).toBeEmptyDOMElement()
+
+      const day = addDays(wallTime(new Date(), 'Asia/Tokyo').date, 2)
+      fireEvent.change(within(dialog).getByLabelText('Date'), { target: { value: day } })
+      fireEvent.change(within(dialog).getByLabelText('Time'), { target: { value: '09:00' } })
+      await user.selectOptions(zone, 'Asia/Tokyo')
+      expect(within(dialog).getByText('The times below are in Europe/Rome, but for the one you pick.')).toBeInTheDocument()
+      // Tokyo is nine hours ahead of UTC all year.
+      const at = `${day}T00:00:00.000Z`
+      expect(within(dialog).getByRole('status')).toHaveTextContent(`That is ${formatDateTime('en', at, 'Europe/Rome')} for you.`)
+      await user.click(within(dialog).getByRole('button', { name: 'Schedule' }))
+
+      await screen.findByText(/^Scheduled for /, { selector: 'p' })
+      expect(schedulesOf(fetchMock)).toEqual([{ send_at: at }])
+    })
+
     it('moves a held send to another time from the list', async () => {
       const user = userEvent.setup()
       const fake = state()
@@ -2751,12 +2782,14 @@ describe('sending', () => {
       const picker = await screen.findByRole('dialog', { name: 'Send at another time' })
       const day = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10)
       fireEvent.change(within(picker).getByLabelText('Date'), { target: { value: day } })
+      fireEvent.change(within(picker).getByLabelText('Time'), { target: { value: '09:00' } })
+      await user.selectOptions(within(picker).getByLabelText('Time zone'), 'Asia/Tokyo')
       await user.click(within(picker).getByRole('button', { name: 'Send then' }))
 
       expect(await within(list).findByText(/^It now sends /)).toBeInTheDocument()
       const [moved] = Object.values(fake.scheduled ?? {})
       expect(moved?.send_at).not.toBe(before)
-      expect(moved?.send_at.slice(0, 10)).toBe(day)
+      expect(moved?.send_at).toBe(`${day}T00:00:00.000Z`)
       expect(fake.delivered).toBeUndefined()
     })
   })

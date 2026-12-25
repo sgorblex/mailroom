@@ -1585,15 +1585,16 @@ user next sends, so a direct send's `GET /sends/{id}` is `not_found` after a day
 - **Send later:** <a id="send-later"></a>the composer's **Send later…** (in the menu of Send's arrow) saves the draft, checks it
   as Send does, and offers *Later today* (18:00, until 17:00), *Tomorrow morning* and *Monday
   morning* (08:00; Monday unless tomorrow is Monday) and a date and time of the user's own, all in
-  the device's time zone, still to come and a year ahead at
-  most. `POST /drafts/{ref}/schedule` (`{"send_at"}`, an ISO 8601 time with its offset, still to
+  the device's time zone, still to come and a year ahead at most. The user's own date and time can
+  be in another zone picked beside them (the recipient's), and the dialog then says when that is
+  on the user's clock. `POST /drafts/{ref}/schedule` (`{"send_at"}`, an ISO 8601 time with its offset, still to
   come; else 400 `invalid_argument`, and 422 without the offset) holds it as a held send
   as the user and answers 201 with it; the composer closes on *Scheduled for …*, the draft staying
   in Drafts. The sidebar's **Scheduled** entry, with how many there are, lists the user's held
   sends of every account (`GET /scheduled`, soonest first, the ones that failed included with why,
   and an Undo's while it waits, gone from the count once undone): the subject, the addresses, the
   account and when it goes, with **Edit** (cancels it and opens the draft in the composer),
-  **Change time** (a held one: the same choices as Send later, `PATCH /scheduled/{id}` moving it
+  **Change time** (a held one: the same choices as Send later, the zone included, `PATCH /scheduled/{id}` moving it
   and its job, nothing else of it changed) and **Cancel send** (cancels it, the draft left in
   Drafts); one the worker has taken shows *Sending…* with none of them.
   The message list marks a held send too: the draft's own row (matched by its Message-ID, so a

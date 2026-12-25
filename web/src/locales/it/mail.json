@@ -828,6 +828,7 @@
     "heldTaken": "Questa bozza è già in invio: le modifiche qui non vengono salvate.",
     "heldCancelFailed": "Impossibile annullare l'invio programmato, quindi le modifiche non sono ancora salvate. Modifica di nuovo la bozza per riprovare.",
     "laterZone": "Gli orari sono nel fuso {{zone}}.",
+    "laterPresetsZone": "Gli orari qui sotto sono nel fuso {{zone}}, tranne quello che scegli tu.",
     "later": {
       "laterToday": "Più tardi oggi",
       "tomorrowMorning": "Domani mattina",
@@ -836,6 +837,8 @@
     "laterPick": "Scegli data e ora",
     "laterDate": "Data",
     "laterTime": "Ora",
+    "laterZoneChoice": "Fuso orario",
+    "laterOwnTime": "Per te: {{when}}.",
     "laterSchedule": "Programma",
     "laterInvalid": "Scegli una data e un'ora.",
     "laterPast": "Scegli un orario non ancora passato.",

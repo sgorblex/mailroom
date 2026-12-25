@@ -64,7 +64,8 @@ function offset(instant: number, timeZone: string | undefined): number {
 
 /**
  * The instant the clock in `timeZone` shows `date` (`YYYY-MM-DD`) at `time` (`HH:MM`); `null` for
- * text that is neither. A time a clock change skips is read with the offset from before it.
+ * text that is neither. A time a clock change skips is read with the offset from before it, so that
+ * it comes as much after the change; of one that comes twice, either.
  */
 export function zonedInstant(date: string, time: string, timeZone: string | undefined): Date | null {
   const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
@@ -77,7 +78,9 @@ export function zonedInstant(date: string, time: string, timeZone: string | unde
     return null
   }
   const first = asUtc - offset(asUtc, timeZone)
-  return new Date(asUtc - offset(first, timeZone))
+  const second = asUtc - offset(first, timeZone)
+  const skipped = offset(second, timeZone) !== offset(first, timeZone)
+  return new Date(skipped ? Math.max(first, second) : second)
 }
 
 /** `date` (`YYYY-MM-DD`) `days` later. */

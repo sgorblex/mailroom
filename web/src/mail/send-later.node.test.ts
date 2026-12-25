@@ -14,6 +14,14 @@ describe('send later times', () => {
     expect(addDays('2026-12-31', 1)).toBe('2027-01-01')
   })
 
+  it('read a time a clock change skips as much after the change, on either side of UTC', () => {
+    const skipped = (date: string, zone: string): unknown => wallTime(zonedInstant(date, '02:30', zone) ?? new Date(0), zone).time
+    expect(skipped('2027-03-28', ROME)).toBe('03:30')
+    expect(skipped('2027-03-14', 'America/New_York')).toBe('03:30')
+    expect(zonedInstant('2027-03-14', '01:30', 'America/New_York')?.toISOString()).toBe('2027-03-14T06:30:00.000Z')
+    expect(zonedInstant('2027-03-14', '03:30', 'America/New_York')?.toISOString()).toBe('2027-03-14T07:30:00.000Z')
+  })
+
   it('offer later today until the afternoon, tomorrow and Monday morning', () => {
     // Tuesday 1 December 2026, 10:00 in Rome.
     const morning = presets(new Date('2026-12-01T09:00:00Z'), ROME)
