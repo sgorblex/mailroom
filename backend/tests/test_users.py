@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 import pytest
@@ -13,15 +14,18 @@ from mailroom.auth.users import (
     UserError,
     create_user,
     list_users,
+    reader_time_zone,
     remove_user,
     set_admin,
     set_appearance,
     set_password,
+    set_time_zone,
     time_zone_of,
     user_by_username,
     user_count,
 )
 from mailroom.models import User, UserSession
+from mailroom_core.config import time_zone_name
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -115,6 +119,35 @@ def test_a_stored_zone_this_machine_no_longer_knows_reads_as_the_default(
     db_session.execute(update(User).where(User.id == user.id).values(time_zone="Mars/Base"))
     db_session.commit()
     assert time_zone_of(db_session, user.id) == DEFAULT_TIME_ZONE
+
+
+def test_the_readers_zone_is_the_device_in_use_else_their_home_zone(
+    db_session: Session, user: User
+) -> None:
+    set_time_zone(db_session, user, time_zone_name("Europe/Rome"))
+    now = datetime.now(UTC)
+
+    def session(zone: str | None, told: timedelta, *, live: bool = True) -> None:
+        db_session.add(
+            UserSession(
+                user_id=user.id,
+                token_hash=f"{zone}{told}",
+                expires_at=now + timedelta(days=1 if live else -1),
+                # A tab left open is seen all the time: the zone told last is what counts.
+                last_seen_at=now - timedelta(days=1) + told,
+                time_zone=zone,
+                time_zone_at=None if zone is None else now - told,
+            )
+        )
+        db_session.commit()
+
+    session(None, timedelta(0))  # a browser that never said
+    session("Asia/Tokyo", timedelta(0), live=False)
+    assert reader_time_zone(db_session, user.id) == "Europe/Rome"
+    session("America/New_York", timedelta(hours=2))
+    session("Asia/Bangkok", timedelta(hours=1))
+    assert reader_time_zone(db_session, user.id) == "Asia/Bangkok"
+    assert time_zone_of(db_session, user.id) == "Europe/Rome"
 
 
 def test_an_appearance_change_keeps_one_saved_since_the_user_was_read(db_session: Session) -> None:

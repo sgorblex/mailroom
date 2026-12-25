@@ -16,6 +16,7 @@ from mailroom.auth.api_tokens import token_access
 from mailroom.auth.password_sign_in import password_sign_in
 from mailroom.auth.sessions import SESSION_COOKIE_NAME, seen_session
 from mailroom.auth.sso import Sso
+from mailroom.auth.users import known_time_zone
 from mailroom.context import AppContext, app_context
 from mailroom.database import release_connection
 from mailroom.models import User, UserSession
@@ -162,7 +163,9 @@ def get_app_context(request: Request, caller: CurrentCaller) -> AppContext:
     context = app_context(request.app.state)
     if context is None:
         raise HTTPException(status_code=503, detail="Database unavailable")
-    return context.within(caller.reach, caller.origin)
+    session = caller.session
+    zone = None if session is None else known_time_zone(session.time_zone)
+    return context.within(caller.reach, caller.origin, zone)
 
 
 Context = Annotated[AppContext, Depends(get_app_context)]

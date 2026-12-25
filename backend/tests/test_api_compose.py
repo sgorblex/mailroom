@@ -306,6 +306,11 @@ def test_a_prefill_quotes_the_date_in_the_users_time_zone(
     assert started("reply").startswith("\n\nOn 2026-10-01 21:00, ")
     assert "Date: 2026-10-01 21:00" in started("forward")
 
+    # The zone the browser says it is in comes before the home zone.
+    device = {"time_zone": "America/New_York"}
+    assert composer.client.put("/api/v1/auth/me/device-time-zone", json=device).status_code == 200
+    assert started("reply").startswith("\n\nOn 2026-10-01 08:00, ")
+
 
 def test_a_forward_offers_the_attachments(composer: Composer) -> None:
     ref = composer.seed(

@@ -1173,8 +1173,8 @@ images, and the web composer writes either ([Web editor](#web-editor)).
   other recipients, minus the account's identities (every address it can send as, not just the one
   answering). A reply to one's own message, from Sent for example, has nobody left that way and
   goes to its To. The subject gets one `Re: `, the threading headers (`In-Reply-To`,
-  `References`) continue the thread, and the body quotes the original, its date in the user's
-  time zone (UTC until they set one), as a forward's header block has it. The original is read up to
+  `References`) continue the thread, and the body quotes the original, its date in the
+  user's time zone (their device's), as a forward's header block has it. The original is read up to
   2 MiB and its text is then cut to 20,000 characters, in a quote and in a forward alike; a longer
   one is cut, never refused. In HTML the quote is the attribution line, then a
   `<blockquote type="cite">` of the original's HTML, sanitised as a send is (its text when it has
@@ -1640,7 +1640,7 @@ user next sends, so a direct send's `GET /sends/{id}` is `not_found` after a day
 ([`../GLOSSARY.md`](../GLOSSARY.md)), as RFC 3834 asks of an automatic responder:
 
 - **Settings** (`app.vacation`, `mailroom.mail.vacation`), on the account's *Settings* page with
-  the mail client (a row saying whether it is on and until when, *Edit* opening the form): on or off, a first and a last day (either open; days in the user's time zone), the
+  the mail client (a row saying whether it is on and until when, *Edit* opening the form): on or off, a first and a last day (either open; days in the user's home time zone), the
   subject, the reply written in the composer's rich editor (kept sanitised as a message's HTML,
   images dropped), and the identity it goes from, or the one each message was addressed to.
   `GET /api/v1/accounts/{id}/vacation` answers `{enabled, starts_on, ends_on, subject, html, text,
@@ -2569,7 +2569,7 @@ folder off the index is read live, as before the index.
   whose All Mail is not listed over IMAP indexes nothing.
 - **Age limit.** The user's own (`index_max_age_days`, 1-36500 days, null for none), capped by
   the instance's `MAILROOM_INDEX_MAX_AGE_DAYS` (unset or not a whole number: no cap; clamped to
-  1-36500): the smaller of the two is in force, counted back from today in the user's time zone.
+  1-36500): the smaller of the two is in force, counted back from today in the user's home time zone.
   Older messages are not indexed and stay readable live.
 - **Sync.** The worker keeps the index (with the mail client; it runs without filters too). Every 5
   minutes it lists each account's folders, giving a new one its row and dropping the rows of one
@@ -2643,8 +2643,8 @@ folder off the index is read live, as before the index.
   keep their shape and order (by arrival, then folder and UID), with a cursor of
   version 3 that keeps that place. On the index `from`, `to` and `subject` match a substring of
   the sender's and To's names and addresses and of the subject, in any case; `since` and `before`
-  compare the arrival time with the start of that day in the user's time zone (UTC until they
-  set one); `has_attachment` is the message's structure (an attachment part), not the
+  compare the arrival time with the start of that day in the time zone the reader is in
+  ([time zones](nonfunctional-requirements.md#sign-in)); `has_attachment` is the message's structure (an attachment part), not the
   `multipart/mixed` approximation. A message's `date` keeps its Date header's UTC offset, as a
   live read gives it (a row indexed before this release has no offset and reads in UTC until its
   folder is indexed again). A folder indexed under an age limit holds only the mail since its

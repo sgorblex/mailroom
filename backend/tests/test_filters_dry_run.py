@@ -314,6 +314,10 @@ def test_older_than_days_counts_from_the_users_today(
         return len(dry_run_of(user_client, rule_set_id)["result"]["filters"][0]["matched"])
 
     assert matched("Pacific/Kiritimati") == 1
+    # The home zone's today, as the runs', whichever the browser is in.
+    device = {"time_zone": "Pacific/Kiritimati"}
+    path = "/api/v1/auth/me/device-time-zone"
+    assert user_client.put(path, json=device).status_code == 200
     assert matched("Pacific/Pago_Pago") == 0
 
 

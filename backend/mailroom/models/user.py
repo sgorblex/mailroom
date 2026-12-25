@@ -92,3 +92,8 @@ class UserSession(Base):
     device: Mapped[str | None] = mapped_column(String(64))
     # As much of it as the instance's ``session_ip`` let be recorded at sign-in.
     ip: Mapped[str | None] = mapped_column(String(45))
+    # The zone its device is in, an IANA name, as the web last told it; None: not told yet.
+    time_zone: Mapped[str | None] = mapped_column(String(64))
+    # When it did, which it does as the user comes back to it (``last_seen_at`` moves on its own
+    # while a tab is open).
+    time_zone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

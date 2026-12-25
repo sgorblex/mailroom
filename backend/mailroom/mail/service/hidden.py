@@ -6,7 +6,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from mailroom.auth.users import time_zone_of
 from mailroom.mail.index import reads as index_reads
 from mailroom.mail.service._shared import _accounts, _call, _usable
 from mailroom.mail.service.read import _indexed
@@ -35,7 +34,7 @@ def _hidden(
     """The rows of ``held`` matching ``query`` but not ``filtered`` (``query`` with the
     filter), or their conversations with ``group``."""
     with ctx.session_maker() as db:
-        zone = time_zone_of(db, user_id)
+        zone = ctx.time_zone_in(db, user_id)
         every = index_reads.count_held(db, user_id, held, query, zone=zone, conversations=group)
         kept = index_reads.count_held(db, user_id, held, filtered, zone=zone, conversations=group)
     return max(every - kept, 0)
