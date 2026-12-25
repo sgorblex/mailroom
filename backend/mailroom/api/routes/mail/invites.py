@@ -55,6 +55,9 @@ class InviteInfo(BaseModel):
     """An instant, or with ``all_day`` a day; null when its time could not be told."""
     end: str | None
     """Likewise; with ``all_day`` the last day."""
+    time_zone: str | None
+    """The zone the event was written in, an IANA name or an offset (``+07:00``); null when it
+    names none."""
     repeats: RepeatRule | None
     one_of_series: bool
     """About one date of a repeating event only."""
@@ -83,6 +86,7 @@ class InviteInfo(BaseModel):
             all_day=invite.all_day,
             start=_moment(invite.start, zone),
             end=_moment(end, zone),
+            time_zone=invite.time_zone,
             repeats=None
             if repeats is None
             else RepeatRule(frequency=repeats.frequency, every=repeats.every),

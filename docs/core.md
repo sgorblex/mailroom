@@ -298,7 +298,8 @@ X-Original-To. Deliberate choices:
 properties shown, each bounded and cleaned, from at most `MAX_INVITE_BYTES`, never raises, and
 expands no recurrence rule but a time zone's yearly one, around the one date asked. A time is put
 in UTC by its zone's IANA name, else by the message's VTIMEZONE (Outlook names zones as Windows
-does); in neither, it is None.
+does); in neither, it is None. `Invite.time_zone` keeps the zone the start was written
+in, the IANA name or else the offset the VTIMEZONE gives then.
 
 `invite_answer` composes the answer to one (`read_invite`): a message to its organizer from
 `answering_identity` with an `OutgoingCalendar`, the iCalendar REPLY a `MessageInput` carries beside

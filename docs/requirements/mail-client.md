@@ -471,6 +471,9 @@ what a later one changed.
 - All of it is the sender's text, shown as plain text. An event whose time zone can be told
   neither by name nor from the message's own description of it shows no time rather than a wrong
   one; a time that names no zone is the reader's own.
+- An event written in another time zone than the reader's shows its own time too, under theirs
+  (*4:00 – 5:30 PM in Asia/Bangkok*, or *in UTC+7* where only the message describes the zone), from
+  the read's `time_zone`: nothing more for whole days, or an event written in UTC or in no zone.
 - A series sent with the dates of it that differ shows the series.
 - A calendar part over 256 KiB (files inside the event) shows no card; it can still be downloaded.
 - An invitation is **answered** from the card with Accept, Maybe or Decline

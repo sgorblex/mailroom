@@ -836,6 +836,7 @@ def test_a_message_reads_with_the_invitation_it_carries(
         "all_day": False,
         "start": "2026-12-14T09:00:00+00:00",
         "end": "2026-12-14T10:30:00+00:00",
+        "time_zone": None,
         "repeats": {"frequency": "weekly", "every": 2},
         "one_of_series": False,
         "organizer": {"name": "Ana", "address": "ana@example.org", "answer": None},
@@ -849,6 +850,9 @@ def test_a_message_reads_with_the_invitation_it_carries(
         "answers_as": "work@example.org",
         "answered": None,
     }
+    mailbox.seed(INVITE.replace("DTSTART:", "DTSTART;TZID=Asia/Bangkok:").replace("<inv1", "<inv3"))
+    zoned = mailbox.get(f"/messages/{mailbox.refs()[0]}")["invite"]
+    assert (zoned["time_zone"], zoned["start"]) == ("Asia/Bangkok", "2026-12-14T03:00:00+00:00")
     todo = mailbox.get(f"/messages/{plain}")
     assert (todo["calendar"]["part"], todo["invite"]) == ("2", None)
 
