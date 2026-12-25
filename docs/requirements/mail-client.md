@@ -101,13 +101,18 @@ notifications](#desktop-notifications).
   Handled mark on one starred or marked in part). A source read live is listed message by message.
 - **Message view:** headers, the text body (quotes and signatures collapsed) and attachments; a **standalone HTML view** when the message has an HTML body; attachment download.
   The event of a [calendar invitation](#calendar-invitations) is a card above the body.
-  The headers are short, leaving the room to the body: the subject, the sender with a mark of
-  its authentication, to whom (summed up as below) and the date; **Details** opens every line in
-  full (From, Authentication, Sent to, To and Cc, Reply to, the full date). Beside the date Details
-  says what time it was for the sender (*15:42 their time (UTC+7)*), from the offset the Date header
-  carries: nothing for one in UTC, which many servers write wherever the sender is, for the reader's
-  own time, or on a message in Sent or Drafts. The sender mismatch and a failed
-  authentication stay shown closed, and so does the mailing list row. The Text and HTML switch sits with *Original colours* on one row above the body.
+  The headers are short, leaving the room to the body: the subject, the sender's name and
+  address, to whom (summed up as below) and the date; **Details** opens every line in
+  full (From, Authentication, Sent to, To and Cc, Reply to, the full date). The address is always
+  there, below the name where both do not fit on one line, wrapped and never cut, its domain
+  standing out (one with letters other than ASCII given in its `xn--` form too, as they can look just like
+  a known site's), and the mark of the authentication is beside it, not the name: the checks pass for
+  a domain, whatever name the sender chose. Beside the date Details says what time it was for the
+  sender (*15:42 their time (UTC+7)*), from the offset the Date header carries: nothing for one in
+  UTC, which many servers write wherever the sender is, for the reader's own time, or on a message
+  in Sent or Drafts. The sender mismatch and a failed authentication stay shown closed, and so does
+  the mailing list row. The Text and HTML switch sits with *Original colours* on one row above the
+  body.
 - **Sender checks** in the message view's headers, from the read's `sender_mismatch`, `sent_to` and
   `authentication` (below): a warning under From when the display name names another address or
   site, quoting the real address, never the name; the authentication verdict, *Verified* with the

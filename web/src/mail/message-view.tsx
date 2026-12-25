@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button.tsx'
 import { formatDateTime } from '@/lib/format.ts'
 import { useTimeZone } from '@/lib/time-zone.ts'
 import { useUnmountSignal } from '@/lib/use-unmount-signal.ts'
+import { cn } from '@/lib/utils.ts'
 
 import { Attachments } from './attachments.tsx'
 import { useCompose } from './compose-context.ts'
@@ -369,8 +370,8 @@ function MessageTags({ view }: { view: MessageData }): ReactElement | null {
 
 /**
  * The message's header, short: the subject (beside the way back, where the message takes the
- * list's place), the sender with a mark of its authentication, to whom, and the date. Details
- * opens every line in full (From, Authentication, Sent to, To and Cc, Reply to, the full date);
+ * list's place), the sender's name and address with a mark of its authentication, to whom, and the
+ * date. Details opens every line in full (From, Authentication, Sent to, To and Cc, Reply to, the full date);
  * the mailing list stays shown. What warns stays shown closed too: a sender's name hiding another address,
  * and a failed authentication.
  */
@@ -403,13 +404,11 @@ function MessageHeader({ view, own }: { view: MessageData; own: boolean }): Reac
       <MessageTags view={view} />
       <div className="flex items-start gap-2 text-sm">
         <div className="flex min-w-0 flex-1 flex-col">
-          <p className="flex min-w-0 items-center gap-1">
-            {/* A failure has its own line, closed, and Details's: the mark is for sight only then. */}
-            {state !== null && <AuthenticationMark state={state} authentication={view.authentication} worded={state !== 'fail'} />}
-            <span className="truncate font-medium" title={view.from === null ? undefined : view.from.address}>
-              {view.from === null ? t('message.noSender') : addressLabel(view.from)}
-            </span>
-          </p>
+          <Sender
+            from={view.from}
+            // A failure has its own line, closed, and Details's: the mark is for sight only then.
+            mark={state !== null && <AuthenticationMark state={state} authentication={view.authentication} worded={state !== 'fail'} />}
+          />
           <button
             type="button"
             aria-expanded={details}
@@ -483,7 +482,58 @@ function MessageHeader({ view, own }: { view: MessageData; own: boolean }): Reac
   )
 }
 
-/** The authentication's verdict as a mark before the sender's name, worded for a screen reader and on hover. */
+/**
+ * A domain in other letters than ASCII as the DNS has it (`xn--…`), `null` for any other: a letter of
+ * another alphabet can look just like a known site's.
+ */
+function asciiDomain(domain: string): string | null {
+  // eslint-disable-next-line no-control-regex -- ASCII is what it asks about
+  if (/^[\x00-\x7f]*$/.test(domain)) {
+    return null
+  }
+  try {
+    return new URL(`http://${domain}`).hostname
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The sender's name, then their address with the authentication's mark: on one line when both fit,
+ * else the address below. The name is the sender's own choice and the checks are for the address's
+ * domain, so the address wraps rather than being cut, and the mark stays with it. A domain in another
+ * alphabet's letters is given in ASCII too.
+ */
+function Sender({ from, mark }: { from: MailAddress | null; mark: ReactNode }): ReactElement {
+  const { t } = useTranslation(MAIL_NS)
+  const address = from?.address ?? ''
+  const at = address.lastIndexOf('@')
+  const ascii = asciiDomain(address.slice(at + 1))
+  const name = from === null || (from.name === '' && address === '') ? t('message.noSender') : from.name
+  const named = name !== '' && name.toLowerCase() !== address.toLowerCase()
+  return (
+    <p className="flex min-w-0 flex-wrap items-center gap-x-2">
+      {named && (
+        <span dir="auto" className="max-w-full truncate font-medium">
+          {name}
+        </span>
+      )}
+      <span className={cn('flex max-w-full min-w-0 items-start gap-1', named && 'text-xs')}>
+        {mark}
+        {address !== '' && (
+          <span dir="ltr" className="min-w-0 [overflow-wrap:anywhere]">
+            {at > 0 && <span className="text-muted-foreground">{address.slice(0, at)}</span>}
+            <wbr />
+            <span className="font-medium">{address.slice(Math.max(at, 0))}</span>
+            {ascii !== null && <span className="text-muted-foreground">{` (${ascii})`}</span>}
+          </span>
+        )}
+      </span>
+    </p>
+  )
+}
+
+/** The authentication's verdict as a mark before the sender's address, worded for a screen reader and on hover. */
 function AuthenticationMark({
   state,
   authentication,
