@@ -815,12 +815,14 @@ def import_draft(
 def _resync_drafts(
     ctx: AppContext, user_id: int, account_id: int, folder: str, replaced: MessageRef | None
 ) -> None:
-    """The mail index brought in step with a draft saved in ``folder`` over ``replaced``."""
+    """The mail index brought in step with a draft saved in ``folder`` over ``replaced``: its sync
+    announces it, once. An announcement now, before the index holds it, would only have each open
+    browser read the counts it already shows, at every autosave."""
     folders = {(account_id, folder)}
     if replaced is not None:
         folders.add((replaced.account, replaced.folder))
     for account, path in sorted(folders):
-        index_writes.resync(ctx.session_maker, user_id, account, [path])
+        index_writes.resync(ctx.session_maker, user_id, account, [path], announce=False)
 
 
 def draft_findings(
