@@ -29,7 +29,7 @@ from pydantic import AwareDatetime, Field, StrictBool
 
 from mailroom.errors import Refusal, mail_refusal
 from mailroom.mail import service
-from mailroom.mcp.tool import Arguments, Hints, Tool, text_result
+from mailroom.mcp.tool import Hints, Tool, ZonedArguments, text_result
 from mailroom.mcp.tools.files import Files, uploads_of
 from mailroom.mcp.tools.mail_read import (
     RefText,
@@ -94,7 +94,7 @@ SEND_AT: Final = Field(
 )
 
 
-class MessageSendArguments(Arguments):
+class MessageSendArguments(ZonedArguments):
     account_id: AccountId | None = None
     subject: Subject
     sender: Sender | None = SENDER
@@ -110,7 +110,7 @@ class MessageSendArguments(Arguments):
     send_at: AwareDatetime | None = SEND_AT
 
 
-class MessageReplyArguments(Arguments):
+class MessageReplyArguments(ZonedArguments):
     ref: RefText = Field(description="Ref of the message to answer.")
     text: Text | None = None
     html: Html | None = None
@@ -128,7 +128,7 @@ class MessageReplyArguments(Arguments):
     send_at: AwareDatetime | None = SEND_AT
 
 
-class MessageForwardArguments(Arguments):
+class MessageForwardArguments(ZonedArguments):
     ref: RefText = Field(description="Ref of the message to forward.")
     to: Addresses
     cc: Addresses | None = None
@@ -152,7 +152,7 @@ class MessageForwardArguments(Arguments):
     send_at: AwareDatetime | None = SEND_AT
 
 
-class InviteAnswerArguments(Arguments):
+class InviteAnswerArguments(ZonedArguments):
     ref: RefText = Field(description="Ref of the message with the invitation.")
     answer: Literal["accepted", "tentative", "declined"]
     comment: Annotated[str, Field(max_length=MAX_COMMENT_CHARS)] | None = Field(
@@ -160,7 +160,7 @@ class InviteAnswerArguments(Arguments):
     )
 
 
-class DraftSendArguments(Arguments):
+class DraftSendArguments(ZonedArguments):
     ref: RefText = Field(description="Ref of the draft.")
     send_at: AwareDatetime | None = Field(
         default=None,

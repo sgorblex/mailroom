@@ -230,7 +230,7 @@ def _limit_reached(deps: GateDeps, error: SendLimitReached) -> MailError:
     return MailError(
         "rate_limited",
         f"The limit is {deps.limits.send_per_hour} per hour; the next send is possible at "
-        f"{format_date(oldest + _HOUR, deps.time_zone)}.",
+        f"{format_date(oldest + _HOUR, deps.time_zone)} ({deps.time_zone}).",
     )
 
 

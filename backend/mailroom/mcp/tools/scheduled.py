@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Annotated, Any, Final
 from pydantic import AwareDatetime, Field
 
 from mailroom.mail import service
-from mailroom.mcp.tool import MAILBOX_READ, Arguments, Hints, Tool, text_result
+from mailroom.mcp.tool import MAILBOX_READ, Hints, Tool, ZonedArguments, text_result
 from mailroom_core.render import format_date, untrusted
 
 if TYPE_CHECKING:
@@ -42,15 +42,15 @@ _CHANGE: Final = (
 )
 
 
-class ScheduledListArguments(Arguments):
+class ScheduledListArguments(ZonedArguments):
     pass
 
 
-class ScheduledCancelArguments(Arguments):
+class ScheduledCancelArguments(ZonedArguments):
     scheduled_id: Annotated[str, _ID]
 
 
-class ScheduledRescheduleArguments(Arguments):
+class ScheduledRescheduleArguments(ZonedArguments):
     scheduled_id: Annotated[str, _ID]
     send_at: Annotated[AwareDatetime, _SEND_AT]
 

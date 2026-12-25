@@ -27,8 +27,8 @@ parentheses included, read as Gmail reads them (`a b OR c` is `a AND (b OR c)`),
 criterion at its top, the folder or the account another value than an argument does; its
 `account:` may name an account by name; its cursors go on with the same search only) and
 return mailroom-core's text, its hints naming the app's tools (`message_read`, `thread_read`,
-`attachment_read`): one line per message, dates in the user's time zone (UTC until they set
-one), each answer ending with the line that names it (`Dates are in Europe/Rome.`), a collapsed
+`attachment_read`): one line per message, dates in the call's [time zone](#time-zone), each
+answer ending with the line that names it (`Dates are in Europe/Rome.`), a collapsed
 quote as a marker line naming `include_quoted`, everything mail-derived inside the envelope.
 `message_read` shows the event of a [calendar invitation](mail-client.md#calendar-invitations) as text
 after the headers, and writes the REST read's checks after
@@ -203,7 +203,7 @@ that an edit cannot give it a new key or make a replay name recipients who never
 sends nothing now: it holds the draft as a [held send](mail-client.md#send-later) for the worker to
 send then as the agent, refused as `draft_send` is when the send mode would only draft it again
 (checked again when it goes), and `already_scheduled` while one is held; the answer says it is
-scheduled, not sent, to whom and when in the user's time zone, and that the user can cancel it.
+scheduled, not sent, to whom and when in the call's [time zone](#time-zone), and that the user can cancel it.
 It goes as the app that scheduled it, and only while the user's grant to that app still approves
 `mail_send` and the account: revoked or narrowed, the held send fails (`grant_revoked`,
 `not_approved`), and the grant's send ceiling is the one it has then.
@@ -280,7 +280,7 @@ service sees only what is in it:
 | | `muted_threads_list(account_id?)` | readOnly, idempotent |
 | | `thread_unmute(id)` | none |
 | | `messages_tag(refs, add?, remove?)`: the user's [tags](tags.md#mcp), by name, 10 at most together; the answer names each message's tags | idempotent, openWorld |
-| | `messages_snooze(ref, until, source_folder?)`: the message waits in its account's Snoozed folder until `until` (ISO 8601 with its offset, to come, a year ahead at most), when the worker brings it back unread ([snooze](mail-client.md#snooze)); the answer says until when, in the user's zone, and where it comes back | openWorld |
+| | `messages_snooze(ref, until, source_folder?)`: the message waits in its account's Snoozed folder until `until` (ISO 8601 with its offset, to come, a year ahead at most), when the worker brings it back unread ([snooze](mail-client.md#snooze)); the answer says until when, in the call's [zone](#time-zone), and where it comes back | openWorld |
 | `mail_transfer` (preview, off) | `messages_move_to_account(refs, account_id, folder)`, `messages_move_to_account_for_good(refs, account_id, folder)` | destructive, openWorld |
 | `mail_draft`, `mail_send` or `mail_signatures` | `signatures_list(account_id?, html?)`: the [signatures](mail-client.md#signatures) of each of the account's identities | readOnly, idempotent |
 | `mail_draft` (stable, on) | `draft_create`, `draft_import` | openWorld |
@@ -331,6 +331,29 @@ originals, the other deletes them for good, and says so as `folder_delete` does.
 - **A send that is not confirmed is never repeated** by the app, and the tool says "do not resend".
 - Everything else follows [`filters.md`](filters.md): the same checks, limits and ownership as the
   REST API, through the same service layer. A user only ever sees and changes their own data.
+
+### Time zone
+
+An agent often runs where the user is, so the tools that write or take a date
+(`messages_list`, `messages_search`, `view_messages`, `message_read`, `thread_read`,
+`messages_snooze`, the sends, `invite_answer`, `draft_create` and the `scheduled_*` ones) take an
+optional `time_zone`, an IANA name (`Asia/Bangkok`; any other is refused). A call's dates, and the
+days its search names where the index answers
+([a search read live](mail-client.md#search-syntax) uses the mail server's), are in the first of
+these there is:
+
+1. the call's `time_zone`;
+2. the zone the client says the user is in, `timezone` in `openai/userLocation` of the request's
+   `_meta` (ChatGPT sends it; the MCP standard has no such field). One that is no IANA name is
+   ignored;
+3. the zone of the device the user last used Mailroom on, while it is still signed in;
+4. the user's home time zone, or UTC while they have none
+   ([time zones](nonfunctional-requirements.md#sign-in)).
+
+An answer that shows dates names the zone; the one a reply's or a forward's quote has is the same,
+and the answer does not repeat it. A cursor keeps no zone: its next page is read in that of its own
+call. The `mail_read` instructions tell the model to give the user's whenever it knows it. A zone only says how dates are written and read: `send_at` and `until` always
+carry their own offset. Neither the argument nor the hint is stored.
 
 ### Tool contract
 

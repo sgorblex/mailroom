@@ -33,7 +33,7 @@ from starlette.responses import JSONResponse
 from mailroom.api.build_info import api_distribution_version
 from mailroom.errors import Refusal
 from mailroom.mcp.groups import group_names
-from mailroom.mcp.tool import UserSlots, call_tool
+from mailroom.mcp.tool import UserSlots, call_tool, hinted_time_zone
 from mailroom.mcp.tools import TOOLS
 from mailroom.mcp.verifier import approved_groups_of, user_id_of
 
@@ -143,12 +143,12 @@ def instructions(groups: Sequence[ToolGroup]) -> str:
             "messages_list and messages_search give one line per message, newest first, each "
             "starting with a ref; pass a ref to message_read, thread_read or attachment_read "
             "(with the part number message_read lists). More results continue with the "
-            "cursor the answer gives. Reading never marks mail as read. Dates are in the user's "
-            "time zone, which each answer states. views_list gives the user's views, which read "
-            "several accounts at once (all_inboxes: INBOX of every account); view_messages lists "
-            "or searches one, answering as messages_list does. tags_list gives the user's "
-            "tags: a line names those a message holds (tags: …), and tag:<name> in a search "
-            "finds them."
+            "cursor the answer gives. Reading never marks mail as read. Dates are in the time "
+            "zone each answer states: give the user's as time_zone whenever you know it. "
+            "views_list gives the user's views, which read several accounts at once "
+            "(all_inboxes: INBOX of every account); view_messages lists or searches one, "
+            "answering as messages_list does. tags_list gives the user's tags: a line "
+            "names those a message holds (tags: …), and tag:<name> in a search finds them."
         )
     if organizes:
         source = "from messages_list, messages_search or thread_read" if reads else "of messages"
@@ -254,6 +254,7 @@ def mcp_server(
         return types.ServerResult(types.ListToolsResult(tools=listed))
 
     async def call(request: types.CallToolRequest) -> types.ServerResult:
+        meta = request.params.meta
         result = await call_tool(
             by_name,
             request.params.name,
@@ -263,6 +264,7 @@ def mcp_server(
             served=served,
             limiter=limiter,
             slots=slots,
+            zone_hint=None if meta is None else hinted_time_zone(meta.model_extra or {}),
         )
         return types.ServerResult(result)
 

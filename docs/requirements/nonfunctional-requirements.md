@@ -628,7 +628,8 @@ bounded to one minor because the server relies on its handlers.
   `202612251100`; `PUT /api/v1/auth/me/device-time-zone`, same body, not null; answers
   `{"changed": …}`, on which the web reads again what it shows): a search's days, a reply's and a forward's dates, the
   print page, the send limit's refusal and the audit export's days are that zone's. A caller whose
-  zone is not known (an agent, an API token) gets that of the live session that told its zone last
+  zone is not known (an API token, an agent whose call [gives
+  none](mcp.md#time-zone)) gets that of the live session that told its zone last
   (`time_zone_at`), else the home zone (`AppContext.time_zone`). The web tells it when it opens and
   when the user comes back to it (at most every 5 minutes, or at once when the zone changed), so a
   tab left open on another computer does not count, though its live updates keep the session seen.
