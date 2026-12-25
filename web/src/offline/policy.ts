@@ -40,14 +40,14 @@ const MAX_DOCUMENT_BYTES = 5_000_000
 const MAX_READ_BYTES = 2_000_000
 
 /** The reads kept, and no other (`docs/requirements/offline.md`, *What is kept*): the user and
- * their accounts, folders, lists, views, quick views and tags, and each message's read, document,
- * attachments and conversation. Never a stream, a remote image, a source, the sessions, tokens or
- * any other setting the server keeps private. */
+ * their accounts, folders, lists, views, quick views and tags, and each message's read, whole text,
+ * document, attachments and conversation. Never a stream, a remote image, a source, the sessions,
+ * tokens or any other setting the server keeps private. */
 const KEPT = [
   /^\/api\/v1\/auth\/me$/,
   /^\/api\/v1\/accounts(\/keywords)?$/,
   /^\/api\/v1\/mail\/accounts\/[^/]+\/(folders|messages)$/,
-  /^\/api\/v1\/mail\/messages\/[^/]+(\/(html|thread|parts\/[^/]+))?$/,
+  /^\/api\/v1\/mail\/messages\/[^/]+(\/(html|text|thread|parts\/[^/]+))?$/,
   /^\/api\/v1\/mail\/views(\/[^/]+\/messages)?$/,
   /^\/api\/v1\/mail\/(quick-views|tags|sender-views)$/,
 ]
@@ -59,7 +59,7 @@ export function keptRead(path: string): boolean {
 
 const MESSAGE = /^\/api\/v1\/mail\/messages\/([^/]+)(?:\/(.*))?$/
 
-/** The ref of the message a read of `path` belongs to (its read, document, part, conversation). */
+/** The ref of the message a read of `path` belongs to (its read, text, document, part, conversation). */
 export function messageRefOf(path: string): string | null {
   const found = MESSAGE.exec(path)
   if (found?.[1] === undefined) {
@@ -154,6 +154,8 @@ export interface KeptMessage {
   date: number | null
   /** Its reads kept, by URL: their sizes. */
   reads: Record<string, number>
+  /** Whether its read left out some of its text (`leavesTextOut`); unset where that is not known. */
+  cut?: boolean
 }
 
 export function emptyIndex(): KeptIndex {
@@ -194,6 +196,37 @@ export function noteKept(index: KeptIndex, url: string, path: string, bytes: num
   const message = index.messages[ref] ?? { date: null, reads: {} }
   message.reads[url] = bytes
   index.messages[ref] = message
+}
+
+/** Whether a message's read leaves out some of its text: past its first window, or quoted. */
+export function leavesTextOut(text: { next_offset?: number | null; quoted_omitted?: boolean }): boolean {
+  return text.quoted_omitted === true || typeof text.next_offset === 'number'
+}
+
+/** Notes whether the read of `url` kept, the JSON `body`, left out some of its message's text: the
+ * read as a message opens, no later window of it nor one with its quotes. */
+export function noteCut(index: KeptIndex, url: string, body: unknown): void {
+  const { pathname, search } = new URL(url)
+  const ref = MESSAGE.exec(pathname)?.[2] === undefined ? messageRefOf(pathname) : null
+  const message = ref === null ? undefined : index.messages[ref]
+  const text = (body as { text?: Parameters<typeof leavesTextOut>[0] | null } | null)?.text ?? null
+  if (message !== undefined && search === '' && text !== null) {
+    message.cut = leavesTextOut(text)
+  }
+}
+
+/** The URL of the message's whole text, where it was kept. */
+export function keptText(message: KeptMessage): string | null {
+  return Object.keys(message.reads).find((url) => MESSAGE.exec(new URL(url).pathname)?.[2] === 'text') ?? null
+}
+
+/** The refs kept without their whole text, though their read left out some of it, or was kept
+ * before that was noted. */
+export function refsWithoutText(index: KeptIndex): string[] {
+  return keptRefs(index).filter((ref) => {
+    const message = index.messages[ref]
+    return message !== undefined && message.cut !== false && keptText(message) === null
+  })
 }
 
 /** How much is kept, as the index counts it. */
@@ -263,9 +296,10 @@ export function overLimit(index: KeptIndex, max = MAX_KEPT_BYTES, now = Date.now
   return urls
 }
 
-/** The refs the index holds a read of. */
+/** The refs whose own read is kept: one with its text or a part alone (kept as the limit dropped
+ * the rest) is to be read again. */
 export function keptRefs(index: KeptIndex): string[] {
   return Object.entries(index.messages)
-    .filter(([, message]) => Object.keys(message.reads).length > 0)
+    .filter(([, message]) => Object.keys(message.reads).some((url) => /\/messages\/[^/]+$/.test(new URL(url).pathname)))
     .map(([ref]) => ref)
 }

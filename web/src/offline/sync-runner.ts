@@ -2,12 +2,12 @@ import { useSyncExternalStore } from 'react'
 
 import { listAccountKeywords, listAccounts } from '@/api/accounts.ts'
 import { fetchSession } from '@/api/auth.ts'
-import { listMailFolders, listMessages, listTextSenders, listViews, messageHtmlUrl, messagePartUrl, readMessage, readThread, threadUrl, viewMessages } from '@/api/mail.ts'
+import { listMailFolders, listMessages, listTextSenders, listViews, messageHtmlUrl, messagePartUrl, messageTextUrl, readMessage, readThread, threadUrl, viewMessages } from '@/api/mail.ts'
 import { listQuickViews } from '@/api/quick-views.ts'
 import { listTags } from '@/api/tags.ts'
 
 import { KEEP_ONLY, OFFLINE_CACHE, OFFLINE_META, readConfig, type KeepOnly, type OfflineConfig } from './config.ts'
-import { INDEX_PATH, keptRefs, parseIndex } from './policy.ts'
+import { INDEX_PATH, keptRefs, parseIndex, refsWithoutText, type KeptIndex } from './policy.ts'
 import { changeConfig } from './offline-mail.ts'
 import { syncKept, type SyncReads } from './sync.ts'
 
@@ -78,6 +78,7 @@ function readsFor(choices: ListChoices): SyncReads {
     folderPage: (account, folder, cursor, signal) => listMessages(account, { folder, cursor, grouped: choices.grouped }, signal),
     viewPage: (view, cursor, signal) => viewMessages(view, cursor, signal, { grouped: choices.grouped, subfolders: choices.included }),
     message: (ref, signal) => readMessage(ref, {}, signal),
+    text: (ref, signal) => readFully(messageTextUrl(ref), signal),
     thread: (ref, signal) => readThread(ref, signal),
     keptThread: async (ref) => {
       const kept = await caches.match(threadUrl(ref), { cacheName: OFFLINE_CACHE })
@@ -89,10 +90,8 @@ function readsFor(choices: ListChoices): SyncReads {
     },
     document: (ref, signal) => readFully(messageHtmlUrl(ref, false, choices.dark).replace(/#.*$/, ''), signal),
     part: (ref, part, signal) => readFully(messagePartUrl(ref, part), signal),
-    keptRefs: async () => {
-      const kept = await caches.match(INDEX_PATH, { cacheName: OFFLINE_META })
-      return new Set(kept === undefined ? [] : keptRefs(parseIndex(await kept.json())))
-    },
+    keptRefs: async () => new Set(keptRefs(await keptIndex())),
+    refsWithoutText: async () => new Set(refsWithoutText(await keptIndex())),
     pause: (ms, signal) =>
       new Promise((resolve) => {
         const timer = setTimeout(resolve, ms)
@@ -106,6 +105,11 @@ function readsFor(choices: ListChoices): SyncReads {
         )
       }),
   }
+}
+
+async function keptIndex(): Promise<KeptIndex> {
+  const kept = await caches.match(INDEX_PATH, { cacheName: OFFLINE_META })
+  return parseIndex(kept === undefined ? null : await kept.json())
 }
 
 /** Reads `url` to its end, for the worker to keep. */

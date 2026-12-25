@@ -116,6 +116,7 @@ from mailroom.mail.service.read import (
     search_folders,
     thread,
     thread_key,
+    whole_text,
 )
 from mailroom.mail.service.receipts import decline_receipt, receipt_to_answer, send_receipt
 from mailroom.mail.service.refresh import (
@@ -301,4 +302,5 @@ __all__ = [
     "upload_place",
     "view_messages",
     "wake_now",
+    "whole_text",
 ]

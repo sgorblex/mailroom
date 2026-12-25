@@ -635,6 +635,11 @@ export function readMessage(
   return apiGetJson(path, { init: { signal }, schema: messageViewSchema })
 }
 
+/** Where the message's whole text is read, quotes included: what *Offline mail* keeps to search. */
+export function messageTextUrl(ref: string): string {
+  return `${getApiBaseUrl()}${messagePath(ref)}/text`
+}
+
 /**
  * Remote images in a message's HTML document: blocked (`false`), shown because the reader asked in
  * this tab (`true`), or shown only if the server finds the sender trusted as it answers

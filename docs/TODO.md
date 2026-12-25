@@ -587,8 +587,7 @@ Outbox and search.
       folders, no large attachments.
 - [x] **Offline actions** — queued and sent when back online; tags and notification buttons too.
 - [x] **Outbox** — mail sent offline waits on the device, then goes as a held send.
-- [x] **Search on the device** — over the offline mail (*Body search on the device* in
-      [`IDEAS.md`](IDEAS.md)).
+- [x] **Search on the device** — over the offline mail, the messages' whole text included.
 - [ ] **App feel** — to list after a first look on the owner's phones.
 - [ ] **Default email app on Android** — a Trusted Web Activity wrapper with a `mailto:` intent
       filter, as no Android browser lets a web app take those links; last, and only if wanted.

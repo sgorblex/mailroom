@@ -2529,6 +2529,13 @@ sandbox`, `Cache-Control: private, no-store`. Read under EXAMINE, never setting 
 capped at the user's `attachment_max_mb`: over it, 413 `too_large`, never cut. Errors as for
 `GET /messages/{ref}`.
 
+### `GET /messages/{ref}/text`
+
+`{ "to": […], "cc": […], "content": "…" }`: the message's recipients and its whole text, quoted
+history and signature included, up to 500,000 characters: what
+[Offline mail](offline.md#what-is-kept) keeps to search, in one read. Errors as for
+`GET /messages/{ref}`.
+
 ### `GET /messages/{ref}/print`
 
 A **standalone HTML page** for the browser's own print, opened in a tab of its own: the subject

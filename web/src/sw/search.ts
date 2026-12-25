@@ -9,12 +9,12 @@ import {
   type KeptSurroundings,
   type KeptView,
 } from '@/offline/device-search.ts'
-import { isListPath, type KeptIndex } from '@/offline/policy.ts'
+import { isListPath, keptText, type KeptIndex } from '@/offline/policy.ts'
 
 /**
  * What the worker reads of the mail it kept to search it on the device (`offline/device-search.ts`):
- * every row of the lists it kept, each with what its kept read adds (recipients, body), and the
- * tags, views, quick views and folders it kept.
+ * every row of the lists it kept, each with what its kept reads add (recipients, whole text), and
+ * the tags, views, quick views and folders it kept.
  */
 
 const FOLDERS = /^\/api\/v1\/mail\/accounts\/[^/]+\/folders$/
@@ -97,10 +97,11 @@ async function keptMail(index: KeptIndex): Promise<KeptMail[]> {
     }
   }
   return inTurn([...rows.values()], async ({ item, folders }) => {
-    const reads = index.messages[item.ref]?.reads
-    const url = reads === undefined ? null : readUrl(reads)
-    const read = (url === null ? null : await keptJson(url)) as { to?: unknown; cc?: unknown; text?: { content?: unknown } } | null
-    const body = read?.text?.content
+    const message = index.messages[item.ref]
+    // One kept answer a message: they take longest to read.
+    const url = message === undefined ? null : (keptText(message) ?? readUrl(message.reads))
+    const read = (url === null ? null : await keptJson(url)) as { to?: unknown; cc?: unknown; content?: unknown; text?: { content?: unknown } } | null
+    const body = read?.content ?? read?.text?.content
     return { item, folders: [...folders], to: [...addresses(read?.to), ...addresses(read?.cc)], body: typeof body === 'string' ? body : '' }
   })
 }
