@@ -2,7 +2,7 @@
 app (never mailroom-core) through ``safe_fetch``, so that the image's server sees the instance,
 never the reader, unless that user turned it off (``User.image_proxy``). It is never an open proxy:
 it fetches only a URL sealed in a token the HTML view made for that user (``image_token``), and
-keeps nothing.
+keeps only the images of mail fetched as it arrived (``mailroom.mail.arrival_images``).
 
 A token is the user's id in clear (nginx limits each user's requests by it), a dot, then the URL
 and its expiry sealed with AES-256-GCM, base64url, under a subkey of ``MAILROOM_SECRETS_KEY`` of
@@ -104,15 +104,19 @@ def _associated_data(user_id: int) -> bytes:
     return f"mailroom/v1/image/{user_id}".encode("ascii")
 
 
+def fits_token(url: str) -> bool:
+    """Whether ``url`` is short enough to be proxied (``MAX_URL_BYTES``)."""
+    return len(url.encode()) <= MAX_URL_BYTES
+
+
 def image_token(key: ImageKey, user_id: int, url: str, now: float) -> str | None:
     """The token for ``url`` (an ``http(s)`` image source the HTML view keeps) for ``user_id``,
     valid until the end of the hour ``TOKEN_HOURS`` after ``now`` (seconds since the epoch); None
     for a URL over ``MAX_URL_BYTES``."""
-    encoded = url.encode()
-    if len(encoded) > MAX_URL_BYTES:
+    if not fits_token(url):
         return None
     expires = (int(now) // 3600 + TOKEN_HOURS + 1) * 3600
-    sealed_text = expires.to_bytes(_EXPIRY_BYTES, "big") + encoded
+    sealed_text = expires.to_bytes(_EXPIRY_BYTES, "big") + url.encode()
     associated = _associated_data(user_id)
     # No NUL in the associated data: the HMAC's input splits one way only.
     nonce = hmac.digest(key.nonce, associated + b"\0" + sealed_text, hashlib.sha256)
@@ -176,11 +180,13 @@ def raster_type(data: bytes) -> str | None:
 
 
 class ImageError(Exception):
-    """The image cannot be served; ``code`` says why (``MESSAGES``)."""
+    """The image cannot be served; ``code`` says why (``MESSAGES``), and ``read`` how many bytes
+    its server had sent by then."""
 
-    def __init__(self, code: ImageProblem) -> None:
+    def __init__(self, code: ImageProblem, read: int = 0) -> None:
         super().__init__(MESSAGES[code])
         self.code: ImageProblem = code
+        self.read = read
 
 
 @dataclass(frozen=True, slots=True)
@@ -193,6 +199,12 @@ class ProxiedImage:
 async def fetch_image(url: str) -> ProxiedImage:
     """The image at ``url``, fetched through ``safe_fetch`` within the proxy's limits, or
     ``ImageError``. Only a 200 that is a raster image is one."""
+    read = 0
+
+    def noted(size: int) -> None:
+        nonlocal read
+        read += size
+
     try:
         fetched = await safe_fetch(
             url,
@@ -203,12 +215,13 @@ async def fetch_image(url: str) -> ProxiedImage:
             read_timeout=FETCH_SECONDS,
             deadline=FETCH_SECONDS,
             allow_http=True,
+            on_read=noted,
         )
     except FetchError as exc:
-        raise ImageError(_PROBLEMS[exc.problem]) from exc
+        raise ImageError(_PROBLEMS[exc.problem], read) from exc
     if fetched.status_code != 200:
-        raise ImageError("image_unavailable")
+        raise ImageError("image_unavailable", read)
     kind = raster_type(fetched.content)
     if kind is None:
-        raise ImageError("image_not_raster")
+        raise ImageError("image_not_raster", read)
     return ProxiedImage(kind, fetched.content)

@@ -1,10 +1,10 @@
 """The app's own rows about a user's accounts (schema ``app``), beside mailroom-core's: the Run
 filters switch, and forgetting all of it when an account or its user goes (the user's remembered
-remote-content senders and senders read as text, muted threads, ledger of copies moved between
-accounts, the app's own recent changes, the rule sets' folders' last status, mail index,
-notification folders, new mail waiting to be pushed, signatures, held sends, snoozes and vacation
-replies, its folders in the saved views and the saved searches reading it alone too, and its
-folders in the quick views)."""
+remote-content senders, images fetched on arrival and senders read as text, muted threads, ledger
+of copies moved between accounts, the app's own recent changes, the rule sets' folders' last
+status, mail index, notification folders, new mail waiting to be pushed, signatures, held sends,
+snoozes and vacation replies, its folders in the saved views and the saved searches reading it
+alone too, and its folders in the quick views)."""
 
 from __future__ import annotations
 
@@ -32,6 +32,7 @@ from mailroom.models import (
     PushCandidate,
     QuickView,
     RemoteContentSender,
+    RemoteImageCopy,
     RuleFolderStatus,
     RuleSet,
     RuleSetFolder,
@@ -223,6 +224,7 @@ def forget_user_accounts(db: Session, user_id: int) -> None:
     for learned in (TriageSignal, FilterSuggestion, SuggestionDismissal):
         db.execute(delete(learned).where(learned.user_id == user_id))
     db.execute(delete(RemoteContentSender).where(RemoteContentSender.user_id == user_id))
+    db.execute(delete(RemoteImageCopy).where(RemoteImageCopy.user_id == user_id))
     db.execute(delete(SenderViewPreference).where(SenderViewPreference.user_id == user_id))
     db.execute(delete(QuickView).where(QuickView.user_id == user_id))
     db.execute(delete(SavedView).where(SavedView.user_id == user_id))

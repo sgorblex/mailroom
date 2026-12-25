@@ -14,7 +14,7 @@ from mailroom.auth.app_access import revoke_app_access
 from mailroom.auth.appearance import valid_choices
 from mailroom.auth.password import MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, hash_password
 from mailroom.auth.sessions import end_user_sessions
-from mailroom.models import BlockedSignIn, ExternalIdentity, User, UserSession
+from mailroom.models import BlockedSignIn, ExternalIdentity, RemoteImageCopy, User, UserSession
 from mailroom_core.config import ConfigError, TimeZoneName, time_zone_name
 
 if TYPE_CHECKING:
@@ -164,9 +164,30 @@ def set_inbox_subfolders(db: Session, user: User, included: bool) -> None:
 
 
 def set_image_proxy(db: Session, user: User, proxied: bool) -> None:
-    """Keep whether the remote images ``user`` shows load through the image proxy."""
+    """Keep whether the remote images ``user`` shows load through the image proxy. Without it no
+    copy fetched on arrival is answered: they go."""
     user.image_proxy = proxied
+    if not proxied:
+        _forget_copies(db, user)
     db.commit()
+
+
+ImagesOnArrival = Literal["off", "trusted", "everyone"]
+"""Whose remote images are fetched as their mail arrives (``mailroom.mail.arrival_images``):
+``trusted``, the senders whose images the user always shows."""
+
+
+def set_images_on_arrival(db: Session, user: User, whose: ImagesOnArrival) -> None:
+    """Keep whose remote images are fetched as ``user``'s mail arrives; ``off`` drops the copies
+    there are."""
+    user.images_on_arrival = whose
+    if whose == "off":
+        _forget_copies(db, user)
+    db.commit()
+
+
+def _forget_copies(db: Session, user: User) -> None:
+    db.execute(delete(RemoteImageCopy).where(RemoteImageCopy.user_id == user.id))
 
 
 def set_learning(db: Session, user: User, from_triage: bool, *, from_agents: bool) -> None:

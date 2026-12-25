@@ -53,7 +53,7 @@ from mailroom.filters.own import (
     wake_found,
 )
 from mailroom.filters.transfers import ledger_message_ids, ledger_uids
-from mailroom.mail import vacation
+from mailroom.mail import arrival_images, vacation
 from mailroom.mail.connections import PASSWORD_MISSING, PasswordMissing
 from mailroom.mail.index import threads
 from mailroom.mail.index.rows import (
@@ -429,6 +429,7 @@ def _stored_batch(
     new = [message.uid for message in fresh]
     notify(db, user_id, account_id, folder_id, new=(min(new), max(new)) if new else None)
     _queue_replies(db, user_id, account_id, fresh)
+    _queue_images(db, user_id, account_id, row.role, fresh, now)
     if fresh:
         arrivals = partial(_arrivals, db, user_id, account_id, path, found.uid_validity, fresh)
         makers = _wake(db, user_id, account_id, found.uid_validity, arrivals)
@@ -450,6 +451,31 @@ def _queue_replies(
             "vacation_queue_failed",
             extra={
                 "event": "vacation_queue_failed",
+                "user_id": user_id,
+                "account_id": account_id,
+                "error_type": type(error).__name__,
+            },
+        )
+
+
+def _queue_images(
+    db: Session,
+    user_id: int,
+    account_id: int,
+    role: str | None,
+    fresh: Sequence[IndexedMessage],
+    now: datetime,
+) -> None:
+    """``arrival_images.queue_arrivals`` in a savepoint: one that fails costs those images their
+    fetch ahead, never the batch's rows."""
+    try:
+        with db.begin_nested():
+            arrival_images.queue_arrivals(db, user_id, account_id, role, fresh, now)
+    except Exception as error:
+        logger.warning(
+            "arrival_images_queue_failed",
+            extra={
+                "event": "arrival_images_queue_failed",
                 "user_id": user_id,
                 "account_id": account_id,
                 "error_type": type(error).__name__,

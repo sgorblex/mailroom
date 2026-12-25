@@ -27,6 +27,10 @@ a snooze's ``wake_snooze`` likewise with its ``app.snooze`` row (``mailroom.work
 An index sync's new rows in INBOX queue ``vacation_reply`` for each while the account's vacation
 reply answers (``mailroom.mail.vacation``), in the transaction storing them.
 
+It queues ``note_images`` likewise for each new message whose remote images the user has fetched
+on arrival, which writes them down; ``fetch_images``, one at a time for the whole instance and off
+every mailbox's lock, fetches those due in shares (``mailroom.mail.arrival_images``).
+
 ``send_push`` pushes a message to a user's devices (``mailroom.push.sender``), with the mail
 client: it takes no mailbox's lock, so a push never waits for mail nor mail for a push. Its
 arguments name what it pushes by ids (``mailroom.push.messages``): the payload is built when it
@@ -41,6 +45,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import time
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Final, Literal, cast
 
@@ -57,6 +62,9 @@ from mailroom.config.features import features_from_env
 from mailroom.filters.own import prune as prune_own
 from mailroom.filters.runs import RunCause, prune_runs
 from mailroom.filters.wake import MARK_WAIT, MAX_DEPTH, concerns
+from mailroom.mail.arrival_images import any_due as images_due
+from mailroom.mail.arrival_images import fetch_due as fetch_due_images
+from mailroom.mail.arrival_images import prune as prune_images
 from mailroom.models import (
     AccountFilterSettings,
     Filter,
@@ -76,6 +84,7 @@ from mailroom.push.sender import send_push as push_to_devices
 from mailroom.suggestions.signals import nightly as nightly_suggestions
 from mailroom.worker.app import PROCRASTINATE_SCHEMA, app, procrastinate_sql
 from mailroom.worker.context import worker_context
+from mailroom.worker.images import note_images as note_message_images
 from mailroom.worker.index import (
     account_folders_due,
     index_accounts,
@@ -133,6 +142,14 @@ WAKE_SNOOZE: Final = "wake_snooze"
 """The job bringing one snoozed message (its ``app.snooze`` row) back to its folder."""
 VACATION_REPLY: Final = "vacation_reply"
 """The job answering one new message (its ref) with its account's vacation reply."""
+NOTE_IMAGES: Final = "note_images"
+"""The job writing down one new message's remote images to fetch (``mailroom.worker.images``)."""
+FETCH_IMAGES: Final = "fetch_images"
+"""The job fetching the remote images due (``mailroom.mail.arrival_images``)."""
+IMAGES_SHARE_SECONDS: Final = 20.0
+"""How long ``fetch_images`` goes on before it leaves the rest to a later job."""
+NOTE_AGAIN: Final = timedelta(minutes=5)
+"""The wait before ``note_images`` reads a message once more."""
 SEND_PUSH: Final = "send_push"
 """The job pushing one message to a user's devices (``mailroom.push.sender``)."""
 SETTLE_NEW_MAIL: Final = "settle_new_mail"
@@ -219,14 +236,19 @@ def dispatch_scheduled(timestamp: int) -> None:
 @app.periodic(cron="*/5 * * * *")
 @app.task(name=DISPATCH_INDEX, queueing_lock=DISPATCH_INDEX)
 def dispatch_index(timestamp: int) -> None:
-    """Every 5 minutes, with the mail client: queue ``sync_account`` for every account, and forget
-    the new mail found for the push a day ago (``mailroom.push.new_mail``)."""
+    """Every 5 minutes, with the mail client: queue ``sync_account`` for every account, forget
+    the new mail found for the push a day ago (``mailroom.push.new_mail``) and the images fetched on
+    arrival past their time, and queue the fetch of those due again."""
     if not features_from_env().mail:
         return
     context = worker_context()
     with context.sessions() as db:
         queue_index_accounts(db, context.mailboxes.engine)
-        prune_candidates(db, datetime.fromtimestamp(timestamp, UTC))
+        now = datetime.fromtimestamp(timestamp, UTC)
+        prune_candidates(db, now)
+        prune_images(db, now)
+        if images_due(db, now):
+            queue_image_fetch(db)
         db.commit()
 
 
@@ -376,6 +398,38 @@ def vacation_reply(user_id: int, account_id: int, ref: str) -> None:
         return
     context = worker_context()
     reply_vacation(context.sessions, context.mailboxes, user_id, account_id, ref)
+
+
+@app.task(name=NOTE_IMAGES)
+def note_images(user_id: int, account_id: int, ref: str, again: bool = False) -> None:
+    """Write down the remote images of the new message ``ref`` and queue their fetch
+    (``mailroom.worker.images.note_images``); once more (``again``) after ``NOTE_AGAIN`` when the
+    mail server did not answer."""
+    if not features_from_env().mail:
+        return
+    context = worker_context()
+    noted = note_message_images(context.sessions, context.mailboxes, user_id, account_id, ref)
+    with context.sessions() as db:
+        if noted:
+            queue_image_fetch(db)
+        elif noted is None and not again:
+            _note_images_again(db, user_id, account_id, ref)
+        db.commit()
+
+
+@app.task(name=FETCH_IMAGES)
+def fetch_images() -> None:
+    """One share of the remote images due (``mailroom.mail.arrival_images.fetch_due``); the next
+    one queued when there are more."""
+    if not features_from_env().mail:
+        return
+    until = time.monotonic() + IMAGES_SHARE_SECONDS
+    with worker_context().sessions() as db:
+        while fetch_due_images(db, datetime.now(UTC)):
+            if time.monotonic() >= until:
+                queue_image_fetch(db)
+                db.commit()
+                return
 
 
 @app.task(name=SEND_PUSH)
@@ -798,6 +852,42 @@ def defer_vacation_reply(db: Session, *, user_id: int, account_id: int, ref: str
         user_id=user_id,
         account_id=account_id,
         ref=ref,
+    )
+
+
+def defer_note_images(db: Session, *, user_id: int, account_id: int, ref: str) -> bool:
+    """Queue ``note_images`` for the message ``ref`` (the caller commits), once while one waits,
+    behind the filter runs waiting on its mailbox; whether it was queued."""
+    return _defer_once(
+        db,
+        NOTE_IMAGES,
+        lock=mailbox_lock(user_id, account_id),
+        queueing_lock=f"images:{user_id}:{ref}",
+        priority=ROUTINE_PRIORITY,
+        user_id=user_id,
+        account_id=account_id,
+        ref=ref,
+    )
+
+
+def _note_images_again(db: Session, user_id: int, account_id: int, ref: str) -> None:
+    """Queue ``note_images`` for ``ref`` in ``NOTE_AGAIN`` (the caller commits). Without the
+    mailbox's lock, as ``queue_settle_later``."""
+    _defer(
+        db,
+        NOTE_IMAGES,
+        lock=None,
+        queueing_lock=None,
+        schedule_at=datetime.now(UTC) + NOTE_AGAIN,
+        arguments={"user_id": user_id, "account_id": account_id, "ref": ref, "again": True},
+    )
+
+
+def queue_image_fetch(db: Session) -> bool:
+    """Queue ``fetch_images`` (the caller commits), one waiting and one running at most; whether
+    it was queued."""
+    return _defer_once(
+        db, FETCH_IMAGES, lock=FETCH_IMAGES, queueing_lock=FETCH_IMAGES, priority=ROUTINE_PRIORITY
     )
 
 

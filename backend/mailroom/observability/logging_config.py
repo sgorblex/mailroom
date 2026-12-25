@@ -58,6 +58,8 @@ _EXTRA_LOG_KEYS = (
     "moved",
     "retry_after",
     "subscriptions_removed",
+    "kept",
+    "failed",
     # mailroom-core's mail and send loggers.
     "account",
     "folder",

@@ -21,6 +21,7 @@ export function SignedIn({ user, features, children }: { user: User; features: R
         changeIndexMaxAge: reject,
         changeConversations: reject,
         changeImageProxy: reject,
+        changeImagesOnArrival: reject,
         changeInboxSubfolders: async (included) => {
           setShown(await changeInboxSubfolders(included))
         },

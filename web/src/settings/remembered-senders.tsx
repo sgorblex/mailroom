@@ -16,14 +16,16 @@ import { useTimeZone } from '@/lib/time-zone.ts'
 import { useLoad } from '@/lib/use-load.ts'
 import { ALL_READS_KEY } from '@/mail/queries.ts'
 import { ImageProxyForm } from '@/settings/image-proxy-form.tsx'
+import { ImagesOnArrivalForm } from '@/settings/images-on-arrival-form.tsx'
 import { ROW_BUTTON, SettingRow, SettingRows } from '@/settings/setting-row.tsx'
 
-/** The remote images setting: the senders whose images always show, and how shown images load. */
+/** The remote images setting: the senders whose images always show, how shown images load, and whose are fetched ahead. */
 export function RemoteImages(): ReactElement {
   return (
     <SettingRows>
       <RemoteSenders />
       <ImageProxyForm />
+      <ImagesOnArrivalForm />
     </SettingRows>
   )
 }

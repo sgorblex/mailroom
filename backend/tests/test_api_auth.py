@@ -62,6 +62,7 @@ SIGNED_IN = {
         "conversations": True,
         "inbox_subfolders": False,
         "image_proxy": True,
+        "images_on_arrival": "trusted",
         "shown_views": ["all_inboxes"],
         "undo_send_seconds": 10,
         "notification_actions": ["archive", "read"],

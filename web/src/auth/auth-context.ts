@@ -1,6 +1,6 @@
 import { createContext, useContext, useMemo } from 'react'
 
-import { DEFAULT_APPEARANCE, type Appearance, type Feature, type Learning, type NotificationAction, type User } from '@/api/auth.ts'
+import { DEFAULT_APPEARANCE, type Appearance, type Feature, type ImagesOnArrival, type Learning, type NotificationAction, type User } from '@/api/auth.ts'
 import { ALL_INBOXES, isBuiltInView, type BuiltInView } from '@/api/mail.ts'
 
 export type AuthState =
@@ -26,6 +26,8 @@ export type AuthContextValue = AuthState & {
   changeConversations: (conversations: boolean) => Promise<void>
   /** Saves whether shown remote images load through Mailroom; rejects with the API error. */
   changeImageProxy: (proxied: boolean) => Promise<void>
+  /** Saves whose remote images are fetched as mail arrives; rejects with the API error. */
+  changeImagesOnArrival: (whose: ImagesOnArrival) => Promise<void>
   /** Saves whether *All inboxes* takes in INBOX's subfolders; rejects with the API error. */
   changeInboxSubfolders: (included: boolean) => Promise<void>
   /** Saves which built-in views the sidebar shows; rejects with the API error. */

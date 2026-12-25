@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Annotated
+from typing import Annotated, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
@@ -34,10 +34,12 @@ from mailroom.auth.users import (
     MAX_NOTIFICATION_ACTIONS,
     UNDO_SEND_SECONDS,
     BuiltInView,
+    ImagesOnArrival,
     NotificationAction,
     set_appearance,
     set_conversations,
     set_image_proxy,
+    set_images_on_arrival,
     set_inbox_subfolders,
     set_index_max_age,
     set_learning,
@@ -82,6 +84,8 @@ class UserOut(BaseModel):
     image_proxy: bool
     """Whether the remote images the user shows load through Mailroom's image proxy; false:
     straight from their servers."""
+    images_on_arrival: ImagesOnArrival
+    """Whose remote images are fetched as mail arrives, while ``image_proxy`` is on."""
     shown_views: list[str]
     """The built-in views the web's sidebar shows, in its order (``BUILT_IN_VIEWS``)."""
     undo_send_seconds: int
@@ -109,6 +113,7 @@ class UserOut(BaseModel):
             conversations=user.conversations,
             inbox_subfolders=user.inbox_subfolders,
             image_proxy=user.image_proxy,
+            images_on_arrival=cast("ImagesOnArrival", user.images_on_arrival),
             shown_views=shown_views(user),
             undo_send_seconds=user.undo_send_seconds,
             notification_actions=list(user.notification_actions),
@@ -154,6 +159,12 @@ class ImageProxyChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     image_proxy: StrictBool
+
+
+class ImagesOnArrivalChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    images_on_arrival: ImagesOnArrival
 
 
 class LearningChange(BaseModel):
@@ -294,6 +305,20 @@ def change_image_proxy(body: ImageProxyChange, db: DbSession, user: CurrentUser)
     their servers, which then see the reader's address. The answer is the user."""
     set_image_proxy(db, user, body.image_proxy)
     logger.info("image_proxy_changed", extra={"event": "image_proxy_changed", "user_id": user.id})
+    return UserOut.of(user)
+
+
+@auth_router.put("/me/images-on-arrival")
+def change_images_on_arrival(
+    body: ImagesOnArrivalChange, db: DbSession, user: CurrentUser
+) -> UserOut:
+    """Whose remote images are fetched as mail arrives, before the user opens it. The answer is
+    the user."""
+    set_images_on_arrival(db, user, body.images_on_arrival)
+    logger.info(
+        "images_on_arrival_changed",
+        extra={"event": "images_on_arrival_changed", "user_id": user.id},
+    )
     return UserOut.of(user)
 
 
