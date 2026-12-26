@@ -512,8 +512,8 @@ that press**, no setting answers for the user, and leaving the card alone tells 
 - The receipt is a small mail (`multipart/report`) saying that the message was opened, never that it
   was read or understood. It goes from the identity the message was sent to, else the default one,
   through the [send gate](#send-rules) as the user's own send, and is filed in Sent. Its SMTP
-  sender is empty, as the RFC asks, so that nothing bounces back; a server that refuses that gets
-  the identity instead.
+  sender is that identity, not the empty one the RFC asks for, which some relays refuse without
+  anyone being told: one that cannot be delivered bounces to the user, as any mail.
 - The card names where the receipt would go, and says so when that is not the sender's address: a
   receipt also confirms to whoever gets it that the address is read.
 - One answer per message, remembered on the message (the `$MDNSent` keyword, RFC 3503, which other

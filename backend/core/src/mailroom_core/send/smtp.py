@@ -194,24 +194,15 @@ class _Connection(smtplib.SMTP):
         if code != _LOGGED_IN:
             raise smtplib.SMTPAuthenticationError(code, b"")
 
-    def transmit(self, envelope: Envelope, raw: bytes) -> tuple[str, ...]:
-        """The message, by `sendmail`; the recipients refused among those who took it. A null sender
-        refused, at MAIL or, as Postfix does by default, at RCPT, gives way once to
-        `Envelope.sender_if_refused`: nothing of the message has left by then. Every line
+    def transmit(self, sender: str, recipients: list[str], raw: bytes) -> tuple[str, ...]:
+        """The message, by `sendmail`; the recipients refused among those who took it. Every line
         ends in CRLF first: smtplib fixes that for text only, and stuffs dots after an LF alone, so
         a bare LF would reach the wire and a bare CR would hide a dot. This is too late to go by for
         anything read out of the message: that is why `prepare_draft` does it too, before it
         strips."""
         wire = crlf_lines(raw)
         self._data_timeout = self._timeouts.for_data(len(wire))
-        recipients = list(dict.fromkeys(envelope.recipients))
-        try:
-            return tuple(self.sendmail(envelope.sender, recipients, wire))
-        except smtplib.SMTPSenderRefused, smtplib.SMTPRecipientsRefused:
-            # Without a socket, the server hung up (421).
-            if envelope.sender_if_refused is None or self.sock is None:
-                raise
-        return tuple(self.sendmail(envelope.sender_if_refused, recipients, wire))
+        return tuple(self.sendmail(sender, recipients, wire))
 
     def data(self, msg: Buffer | str) -> tuple[int, bytes]:
         self.entered_data = True
@@ -344,7 +335,9 @@ class SmtpSender:
             try:
                 connection.open_to(account.smtp, self._ssl_context, running)
                 connection.log_in(account, password)
-                refused = connection.transmit(envelope, raw)
+                refused = connection.transmit(
+                    envelope.sender, list(dict.fromkeys(envelope.recipients)), raw
+                )
             except Exception as error:
                 connection.close()
                 raise smtp_error(
