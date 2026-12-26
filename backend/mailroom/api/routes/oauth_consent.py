@@ -98,9 +98,14 @@ def _host(url: str) -> str:
     return urlsplit(url).netloc
 
 
+def _mcp_settings(request: Request) -> McpSettings | None:
+    settings: McpSettings | None = getattr(request.app.state, "mcp_settings", None)
+    return settings
+
+
 def _served(request: Request) -> tuple[ToolGroup, ...]:
     """The tool groups the instance serves: none with the MCP server off."""
-    settings: McpSettings | None = getattr(request.app.state, "mcp_settings", None)
+    settings = _mcp_settings(request)
     return () if settings is None else settings.groups
 
 
@@ -194,6 +199,8 @@ class ConnectedAppsOut(BaseModel):
     """How MCP clients get tokens: ``oidc`` is the built-in server signing users in through SSO;
     ``external`` means the identity provider manages access, and the grants listed are left from
     the built-in server."""
+    address: str | None
+    """The address a client connects to (``/mcp``); null with the MCP server off."""
     grants: list[ConnectedAppOut]
     groups: list[ToolGroupOut]
     """The tool groups the instance serves, which an app's can be chosen from; none unless the
@@ -202,21 +209,18 @@ class ConnectedAppsOut(BaseModel):
     """The user's accounts, which an app can be narrowed to."""
 
 
-def _auth_mode(request: Request) -> AuthMode:
-    settings: McpSettings | None = getattr(request.app.state, "mcp_settings", None)
-    return "off" if settings is None else settings.auth
-
-
 @grants_router.get("")
 def connected_apps(
     request: Request, ctx: Context, db: DbSession, user: CurrentUser
 ) -> ConnectedAppsOut:
     """The user's grants, whatever the mode: ones left from an earlier mode can still be revoked."""
     served = _served(request)
-    auth = _auth_mode(request)
+    settings = _mcp_settings(request)
+    auth: AuthMode = "off" if settings is None else settings.auth
     accounts = account_choices(ctx, user.id)
     return ConnectedAppsOut(
         auth=auth,
+        address=None if settings is None else settings.resource,
         grants=[
             ConnectedAppOut(
                 id=app.grant_id,

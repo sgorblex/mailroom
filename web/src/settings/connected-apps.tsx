@@ -14,6 +14,7 @@ import {
   type ToolGroup,
 } from '@/api/oauth.ts'
 import { ConfirmRemoval } from '@/components/confirm-removal.tsx'
+import { CopyField } from '@/components/copy-field.tsx'
 import { Button } from '@/components/ui/button.tsx'
 import { formatDateTime } from '@/lib/format.ts'
 import { useTimeZone } from '@/lib/time-zone.ts'
@@ -25,10 +26,10 @@ import { LimitChoices } from '@/oauth/limit-choices.tsx'
 import { SettingRow } from '@/settings/setting-row.tsx'
 
 /**
- * The apps (MCP clients) the user approved, with the tool groups each may use and its limits, which
- * the user changes here, and each revocable after a confirm. With an external issuer the identity provider
- * manages access instead; with the MCP server off the section shows only leftovers, and nothing
- * once it knows there are none.
+ * The address an app connects to, and the apps (MCP clients) the user approved, with the tool groups
+ * each may use and its limits, which the user changes here, and each revocable after a confirm. With
+ * an external issuer the identity provider manages access instead; with the MCP server off the
+ * section shows only leftovers, and nothing once it knows there are none.
  */
 export function ConnectedApps(): ReactElement | null {
   const { t, i18n } = useTranslation()
@@ -104,6 +105,7 @@ export function ConnectedApps(): ReactElement | null {
     )
   }
   const auth = state.kind === 'loaded' ? state.value.auth : null
+  const address = state.kind === 'loaded' ? state.value.address : null
   const grants = state.kind === 'loaded' ? state.value.grants : []
   const served = state.kind === 'loaded' ? state.value.groups : []
   const accounts = state.kind === 'loaded' ? state.value.accounts : []
@@ -118,6 +120,13 @@ export function ConnectedApps(): ReactElement | null {
           {t('connectedApps.external')}
           {grants.length > 0 && ` ${t('connectedApps.externalLeftovers')}`}
         </p>
+      )}
+      {address !== null && (
+        <CopyField
+          label={t('connectedApps.address')}
+          value={address}
+          hint={t('connectedApps.addressHint')}
+        />
       )}
       {(auth === 'builtin' || auth === 'oidc') && grants.length === 0 && (
         <p className="text-sm text-muted-foreground">{t('connectedApps.none')}</p>

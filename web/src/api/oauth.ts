@@ -78,6 +78,8 @@ export const connectedAppsSchema = z.object({
    * `external` means the identity provider manages access.
    */
   auth: z.enum(['builtin', 'oidc', 'external', 'off']),
+  /** The address a client connects to; `null` with the MCP server off. */
+  address: z.string().nullable().default(null),
   grants: z.array(connectedAppSchema),
   /** The tool groups served, which an app's are chosen from; none without the built-in server. */
   groups: z.array(toolGroupSchema),
