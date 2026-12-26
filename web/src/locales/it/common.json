@@ -1459,5 +1459,10 @@
     "install": "Installa",
     "stepShare": "Tocca Condividi, nella barra del browser o nel suo menu •••.",
     "stepAdd": "Scegli Aggiungi alla schermata Home."
+  },
+  "pushCard": {
+    "title": "Ricevi le notifiche della nuova posta su questo dispositivo",
+    "body": "La nuova posta arriva su questo dispositivo anche quando Mailroom è chiuso. Puoi cambiare idea quando vuoi nelle Impostazioni, in Notifiche.",
+    "turnOn": "Attiva"
   }
 }

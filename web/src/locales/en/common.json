@@ -1459,5 +1459,10 @@
     "install": "Install",
     "stepShare": "Tap Share, in the browser's bar or its ••• menu.",
     "stepAdd": "Choose Add to Home Screen."
+  },
+  "pushCard": {
+    "title": "Get new-mail notifications on this device",
+    "body": "New mail reaches this device even when Mailroom is closed. You can change this at any time in Settings, under Notifications.",
+    "turnOn": "Turn on"
   }
 }

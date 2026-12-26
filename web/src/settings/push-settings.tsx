@@ -24,8 +24,10 @@ import {
   rememberChoices,
   setPushWanted,
   subscribe,
+  turnPushOn,
   unsubscribe,
 } from '@/push/push.ts'
+import { pushFailure } from '@/push/push-failure.ts'
 import { runPushTest, type PushTestResult } from '@/push/push-test.ts'
 import { SETTING_DEFAULTS } from '@/settings/defaults.ts'
 import { DefaultHint } from '@/settings/setting-parts.tsx'
@@ -106,10 +108,7 @@ export function PushSettings({
     setFailure(null)
     try {
       if (wanted) {
-        const device = await subscribe()
-        if (username !== null) {
-          setPushWanted(username, true, { hide_content: device.hide_content, label: device.label })
-        }
+        await (username === null ? subscribe() : turnPushOn(username))
       } else {
         // Forgotten first: a failure half-way leaves the browser unsubscribed, never wanted again.
         if (username !== null) {
@@ -120,7 +119,7 @@ export function PushSettings({
     } catch (error) {
       // A refusal at the prompt shows as blocked, with what to do.
       if (!(error instanceof PushError && error.reason === 'denied')) {
-        setFailure(switchFailure(t, error, wanted))
+        setFailure(pushFailure(t, error, wanted))
       }
     } finally {
       onPermission()
@@ -572,38 +571,4 @@ function pushErrorText(t: TFunction, code: string): string {
     default:
       return t('pushSettings.errors.other', { code })
   }
-}
-
-/** Why the switch did not turn push on or off. */
-function switchFailure(t: TFunction, error: unknown, wanted: boolean): string {
-  if (error instanceof PushError) {
-    switch (error.reason) {
-      case 'denied':
-        return t('pushSettings.blocked')
-      case 'unsupported':
-        return t('pushSettings.unsupported')
-      case 'unavailable':
-        return t('pushSettings.unavailable')
-      case 'no_service_worker':
-        return t('pushSettings.noServiceWorker')
-    }
-  }
-  if (error instanceof DOMException) {
-    return t('pushSettings.subscribeFailed')
-  }
-  if (error instanceof ApiRequestError) {
-    switch (error.code) {
-      case 'push_service_unknown':
-        return t('pushSettings.refusedService')
-      case 'push_endpoint_invalid':
-      case 'push_endpoint_private':
-      case 'push_keys_invalid':
-        return t('pushSettings.refusedSubscription')
-      case 'too_many_push_devices':
-        return t('pushSettings.tooMany')
-      case 'secrets_key_missing':
-        return t('pushSettings.unavailable')
-    }
-  }
-  return apiErrorMessage(error, t(wanted ? 'pushSettings.onFailed' : 'pushSettings.offFailed'))
 }

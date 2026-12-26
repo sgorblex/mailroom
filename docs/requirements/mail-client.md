@@ -3039,7 +3039,8 @@ The Settings' *Notifications* section (`web/src/settings/notification-settings.t
 in `push-settings.tsx`), its own category:
 
 - **Push on this device**: one switch. Turning it on asks the browser's permission when not yet
-  answered (only from the switch), subscribes with the instance's key and keeps the subscription
+  answered (only from the switch, or the [suggestion card](../REQUIREMENTS.md)'s *Turn on*, which
+  does the same), subscribes with the instance's key and keeps the subscription
   as this session's device; off forgets the device and drops the subscription. Instead of the
   switch it says why push cannot be had here: on an iPhone or iPad not running Mailroom from the
   Home Screen, to add it there first and open it from there (Web Push reaches only a Home Screen
