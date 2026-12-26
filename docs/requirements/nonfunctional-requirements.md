@@ -1658,7 +1658,8 @@ clear (hash them, as mailroom-mcp's audit does).
 - **Under load:** a CI agent runs several pipelines at once, so no test measures wall time. A speed
   check measures CPU time (`time.process_time()`), with room for a slower agent. A test waits for
   what it expects (an event, a callback, `findBy*` / `waitFor`), never a fixed sleep, before
-  asserting that something happened. The web tests' waits share one limit, `asyncUtilTimeout` in
+  asserting that something happened; to show that nothing did, it moves a fake clock past the delay
+  (`pass` in `web/src/test/compose.ts`). The web tests' waits share one limit, `asyncUtilTimeout` in
   `src/test/setup.ts` (10 s), and `testTimeout` (60 s) only guards against a hang; neither is set
   per test. A file whose screens load code lazily loads it as it starts (the Settings
   categories: `await loadSettingsCode()`), so its first compile is not inside a test's wait.

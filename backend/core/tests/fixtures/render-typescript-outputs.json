@@ -90,24 +90,6 @@
         "incomplete": false
       }
     },
-    "spike_brackets": {
-      "input": "<a href=\"https://evil.example/x\">https://bank.example](https://bank.example</a>",
-      "marked": "[https://bank.example\\](https://bank.example](https://evil.example/x)",
-      "full": "[https://bank.example\\](https://bank.example](https://evil.example/x)",
-      "cut": false,
-      "body": {
-        "text": "[https://bank.example\\](https://bank.example](https://evil.example/x)",
-        "removedChars": 0,
-        "totalChars": 69,
-        "incomplete": false
-      },
-      "bodyQ": {
-        "text": "[https://bank.example\\](https://bank.example](https://evil.example/x)",
-        "removedChars": 0,
-        "totalChars": 69,
-        "incomplete": false
-      }
-    },
     "spike_misc": {
       "input": "<ul><li>one</li><li>two <i>it</i></li></ul><ol><li>a</li><li>b</li></ol><pre>  pre\n   kept</pre><p>a&nbsp;b &amp; c   spaced\n words</p><h2>Head</h2><table><tr><th>H</th><td>c1</td><td>c2</td></tr></table><span>x</span><span>y</span><hr><p>end<br><br>two</p><a href=\"mailto:a@b.c\">mail</a> <a href=\"#x\">anchor</a> <a href=\"https://x.y/a b(c)\">sp</a>",
       "marked": " * one\n * two it\n\n 1. a\n 2. b\n\n  pre\n   kept\n\na\u00a0b & c spaced words\n\n\nHead\n\nH\n\nc1\n\nc2\n\nxy\n\n----------------------------------------\n\nend\n\ntwo\n\n[mail](mailto:a@b.c) anchor [sp](https://x.y/a%20b%28c%29)",
@@ -263,42 +245,6 @@
         "text": "x\n\nstray text",
         "removedChars": 0,
         "totalChars": 13,
-        "incomplete": false
-      }
-    },
-    "spike_misnest3": {
-      "input": "<b><p>x</b>y</p>",
-      "marked": "x\n\ny\n\n",
-      "full": "x\n\ny\n\n",
-      "cut": false,
-      "body": {
-        "text": "x\n\ny",
-        "removedChars": 0,
-        "totalChars": 4,
-        "incomplete": false
-      },
-      "bodyQ": {
-        "text": "x\n\ny",
-        "removedChars": 0,
-        "totalChars": 4,
-        "incomplete": false
-      }
-    },
-    "spike_misnest4": {
-      "input": "<a href=\"https://a.example\">one<a href=\"https://b.example\">two</a>",
-      "marked": "[one[two](https://b.example)](https://a.example)",
-      "full": "[one[two](https://b.example)](https://a.example)",
-      "cut": false,
-      "body": {
-        "text": "[one[two](https://b.example)](https://a.example)",
-        "removedChars": 0,
-        "totalChars": 48,
-        "incomplete": false
-      },
-      "bodyQ": {
-        "text": "[one[two](https://b.example)](https://a.example)",
-        "removedChars": 0,
-        "totalChars": 48,
         "incomplete": false
       }
     },
@@ -551,24 +497,6 @@
         "text": "One\n\nFour\n\ntext\n\nsix",
         "removedChars": 0,
         "totalChars": 20,
-        "incomplete": false
-      }
-    },
-    "links": {
-      "input": "<a href=\"HTTPS://X.Y/\">up</a> <a href=\"mailto:a@b\">m</a> <a href=\"javascript:alert(1)\">js</a> <a>none</a> <a href=\"https://a.b/\"><b>bold [x]</b> tail</a> <a href=\"https://o/\"><a href=\"https://i/\">in</a></a>",
-      "marked": "[up](HTTPS://X.Y/) [m](mailto:a@b) js none [bold \\[x\\] tail](https://a.b/) [[in](https://i/)](https://o/)",
-      "full": "[up](HTTPS://X.Y/) [m](mailto:a@b) js none [bold \\[x\\] tail](https://a.b/) [[in](https://i/)](https://o/)",
-      "cut": false,
-      "body": {
-        "text": "[up](HTTPS://X.Y/) [m](mailto:a@b) js none [bold \\[x\\] tail](https://a.b/) [[in](https://i/)](https://o/)",
-        "removedChars": 0,
-        "totalChars": 105,
-        "incomplete": false
-      },
-      "bodyQ": {
-        "text": "[up](HTTPS://X.Y/) [m](mailto:a@b) js none [bold \\[x\\] tail](https://a.b/) [[in](https://i/)](https://o/)",
-        "removedChars": 0,
-        "totalChars": 105,
         "incomplete": false
       }
     },

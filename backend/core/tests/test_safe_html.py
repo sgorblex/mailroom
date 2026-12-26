@@ -271,13 +271,13 @@ def test_is_linear_on_deep_nesting():
 
 
 def test_stays_fast_on_a_wide_flat_body():
-    html = '<p class="c" style="color:red">x</p><a href="https://x/">l</a><br>' * 100_000
-    # CPU time, which other work on the machine does not stretch; about 5 s on a CI agent, while a
-    # quadratic pass over this much would take minutes.
+    html = '<p class="c" style="color:red">x</p><a href="https://x/">l</a><br>' * 20_000
+    # CPU time, which other work on the machine does not stretch; about 1 s, while a pass that asks
+    # each element for its place among its siblings takes about a minute.
     started = time.process_time()
     out = clean(html)
-    assert time.process_time() - started < 30.0
-    assert out.html.count("<p") == 100_000
+    assert time.process_time() - started < 6.0
+    assert out.html.count("<p") == 20_000
 
 
 def test_empty_input():
@@ -417,12 +417,12 @@ def test_a_title_cannot_come_through_markup_lxml_reads_as_text():
 
 
 def test_marks_links_on_a_wide_body_quickly():
-    html = '<a href="https://evil.example/">paypal.com</a> ' * 50_000
+    html = '<a href="https://evil.example/">paypal.com</a> ' * 10_000
     # CPU time, and room, as on the wide flat body above.
     started = time.process_time()
     out = link(html)
-    assert time.process_time() - started < 30.0
-    assert out.count("⚠ evil.example") == 50_000
+    assert time.process_time() - started < 6.0
+    assert out.count("⚠ evil.example") == 10_000
 
 
 def test_reads_only_the_start_of_a_link_s_text():
