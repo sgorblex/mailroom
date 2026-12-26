@@ -251,19 +251,19 @@ class TestActionExecution:
     @pytest.mark.parametrize(
         ("action", "changed"),
         [
-            (MoveTo(Path("Lists") / "Nerds"), {"INBOX", "Lists.Nerds"}),
-            (Trash(), {"INBOX", "Trash"}),
-            (Star(), {"INBOX"}),
-            (MarkAsUnread(), {"INBOX"}),
-            (Delete(), {"INBOX"}),
-            (Star() + Trash(), {"INBOX", "Trash"}),
-            (MoveTo(Path("INBOX")), set()),
-            (NoOp(), set()),
+            (MoveTo(Path("Lists") / "Nerds"), ["INBOX", "Lists.Nerds"]),
+            (Trash(), ["INBOX", "Trash"]),
+            (Star(), ["INBOX"]),
+            (MarkAsUnread(), ["INBOX"]),
+            (Delete(), ["INBOX"]),
+            (Star() + Trash(), ["INBOX", "Trash"]),
+            (MoveTo(Path("INBOX")), []),
+            (NoOp(), []),
         ],
         ids=repr,
     )
     def test_the_folders_an_action_changes_are_noted(
-        self, action: Action, changed: set[str]
+        self, action: Action, changed: list[str]
     ) -> None:
         on = selected("INBOX", ".", *FOLDERS)
         action.execute(on, [1])
