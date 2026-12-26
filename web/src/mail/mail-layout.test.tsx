@@ -1,7 +1,7 @@
-import { screen } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { messageItem, stubMailApi, WORK } from '@/test/fake-mail-api.ts'
+import { messageItem, messageView, stubMailApi, WORK } from '@/test/fake-mail-api.ts'
 import { renderMailApp } from '@/test/mail-app.tsx'
 
 afterEach(() => {
@@ -27,5 +27,22 @@ describe('the mail screen on the desktop layout', () => {
     for (const name of ['Messages', 'Message']) {
       expect(screen.getByRole('region', { name })).toHaveClass('desktop:overflow-y-auto')
     }
+  })
+
+  it('is marked while a message is open, which hides the suggestion cards', async () => {
+    const item = messageItem(WORK, 'INBOX', 1, { subject: 'Hello' })
+    stubMailApi({
+      accounts: [WORK],
+      folders: { [WORK]: [{ path: 'INBOX', role: 'inbox', unread: 0, total: 1 }] },
+      messages: { '1/INBOX': [item] },
+      views: { [item.ref]: messageView(item) },
+    })
+    renderMailApp('/mail?account=1')
+    const row = await screen.findByRole('link', { name: /Hello/ })
+    expect(screen.getByRole('main')).not.toHaveAttribute('data-mail-open')
+    fireEvent.click(row)
+    await waitFor(() => {
+      expect(screen.getByRole('main')).toHaveAttribute('data-mail-open')
+    })
   })
 })

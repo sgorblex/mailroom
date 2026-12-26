@@ -97,6 +97,14 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
   sheets at the foot of the screen that Back closes ([`requirements/mail-client.md`](requirements/mail-client.md)). The web app installs on a phone's home
   screen or as a desktop app, with Mailroom's icon (on staging, as *Mailroom staging* with the icon
   banded in amber); installed, it opens offline ([`requirements/offline.md`](requirements/offline.md)).
+- **Suggestion cards.** A few seconds after a signed-in page loads, a card at the foot of the window
+  may suggest something for this device, one card per load. It never takes focus, hides while a
+  message or a draft is open, and its answer is remembered per browser.
+  - *Install Mailroom*, on a phone or tablet not running it installed: an *Install* button where the
+    browser can be asked (Chromium), the two steps to follow on an iPhone or iPad, where
+    notifications need the installed app; no card in other browsers. *Not now*, or refusing the
+    browser's own question, hides it for 30 days, the third time for good. Safari cannot tell that
+    the app is already installed, so there the card may still show.
 - **Settings.** One category at a time (`/settings/<category>`): General (home time zone), Appearance,
   Reading (*Mark all as read*, conversations, remote images, read as text), Writing (Undo send,
   limits), Notifications, Accounts (the list, the index's age limit; choosing an account opens its

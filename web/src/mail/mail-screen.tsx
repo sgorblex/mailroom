@@ -358,6 +358,8 @@ function MailPanes({
     // message there scrolls with the page, as one. The split view's two panes scroll on their own.
     <main
       data-mail-layout={layout}
+      // No suggestion card shows over a message or a draft (`AppCard`).
+      data-mail-open={covered ? '' : undefined}
       className={cn('flex flex-1 flex-col desktop:min-h-0 desktop:basis-0 desktop:flex-row desktop:border-t', !taken && 'min-h-0 basis-0')}
     >
       <h1 className="sr-only">{t('mail.title')}</h1>
