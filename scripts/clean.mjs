@@ -19,11 +19,17 @@ function removeQuiet(absolutePath) {
   }
 }
 
+const testmonRecord = [".testmondata", ".testmondata-shm", ".testmondata-wal"];
+
 function cleanBackend() {
   const backendDirectory = path.join(repositoryRoot, "backend");
   const staticNames = [".venv", ".mypy_cache", ".ruff_cache", ".pytest_cache"];
   for (const name of staticNames) {
     removeQuiet(path.join(backendDirectory, name));
+  }
+  for (const name of testmonRecord) {
+    removeQuiet(path.join(backendDirectory, name));
+    removeQuiet(path.join(backendDirectory, "core", name));
   }
   // The mailroom-core workspace member keeps its own tool caches next to its pyproject.
   for (const name of [".mypy_cache", ".ruff_cache", ".pytest_cache"]) {

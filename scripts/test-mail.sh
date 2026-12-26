@@ -3,7 +3,8 @@
 # and two Mailpits (SMTP sinks, implicit TLS and STARTTLS) in podman. Each run starts its own
 # containers on free ports and removes them afterwards, so runs from several worktrees never share
 # or stop each other's servers. Adapted from mailroom-mcp's test-integration.sh.
-# `mise run test-core-mail` passes mailroom-core's pytest, `mise run test-backend-mail` the app's.
+# `mise run test-core-mail` passes mailroom-core's pytest, `mise run test-backend-mail` the app's and
+# core's.
 # Nothing signs these servers' certificates, so MAILROOM_MAIL_CA_FILE (the dev CA, from mise) is
 # cleared: the app's tests then trust them as core's do (backend/tests/support/mail.py).
 set -euo pipefail
