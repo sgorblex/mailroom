@@ -1631,12 +1631,13 @@ clear (hash them, as mailroom-mcp's audit does).
   (`scripts/test-mail.sh`), whose certificates they trust; against the dev mail backends
   (`MAILROOM_MAIL_CA_FILE` set) they verify TLS as production does. CI runs them on the same
   detached steps as mailroom-core's.
-- **mailroom-core** runs its own pytest from `backend/core`. Its mail tests need a Dovecot and two
-  Mailpits (implicit TLS, STARTTLS) and skip without them: `mise run test-core-mail` starts
-  throwaway ones (`scripts/test-mail.sh`), apart from the dev mail backends; CI runs them as
-  detached steps. Both test Dovecots take `dev/dovecot-test.conf`'s overrides (the special-use
-  folders, a login limit above what the parallel workers open, no delay after a failed login, IDLE's
-  recheck every second).
+- **mailroom-core** runs its own pytest from `backend/core`, on parallel workers: each has a
+  Postgres template of its own, and each test mailboxes of its own (`unique_user`). Its mail tests
+  need a Dovecot and two Mailpits (implicit TLS, STARTTLS) and skip without them: `mise run
+  test-core-mail` starts throwaway ones (`scripts/test-mail.sh`), apart from the dev mail backends;
+  CI runs them as detached steps. Both test Dovecots take `dev/dovecot-test.conf`'s overrides (the
+  special-use folders, a login limit above what the parallel workers open, no delay after a failed
+  login, IDLE's recheck every second).
 - **Web:** Vitest; `*.node.test.ts(x)` in bare Node, everything else in jsdom with
   `src/test/setup.ts`, which stands `src/test/fake-virtualizer.ts` in for TanStack Virtual (jsdom
   lays nothing out): every row is rendered, and `scrollListToEnd` reads the next page. It also
