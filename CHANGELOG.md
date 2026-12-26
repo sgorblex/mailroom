@@ -1,5 +1,42 @@
 # Changelog
 
+## [0.25.0](https://github.com/sgorblex/mailroom/compare/v0.24.0...v0.25.0) (2026-12-26)
+
+
+### Features
+
+* **auth:** keep the time zone each device is in, beside the home zone ([#431](https://github.com/sgorblex/mailroom/issues/431)) ([bbe971e](https://github.com/sgorblex/mailroom/commit/bbe971e9384d5f61211967c98e8bcd42af45127e))
+* **mail:** ask before sending a read receipt ([#447](https://github.com/sgorblex/mailroom/issues/447)) ([dbd2466](https://github.com/sgorblex/mailroom/commit/dbd2466fe4b17d93c0addf27f178a68d066a7260))
+* **mail:** ask for a read receipt from the composer ([#448](https://github.com/sgorblex/mailroom/issues/448)) ([a595e53](https://github.com/sgorblex/mailroom/commit/a595e53cef50b5aa293b589c478c249e7c9df58a))
+* **mail:** fetch remote images as mail arrives ([#446](https://github.com/sgorblex/mailroom/issues/446)) ([3424086](https://github.com/sgorblex/mailroom/commit/3424086bef2c98c8ffca2b64adaa2ae01a603535))
+* **mail:** let each user turn the image proxy off ([#441](https://github.com/sgorblex/mailroom/issues/441)) ([b48362a](https://github.com/sgorblex/mailroom/commit/b48362afaf83b08f2c86fbd2ca2a48cbee3025c6))
+* **mail:** move to another account from the one Move picker ([#443](https://github.com/sgorblex/mailroom/issues/443)) ([d5fefdb](https://github.com/sgorblex/mailroom/commit/d5fefdb7f6a9d81a99fda10a1149df6ac27bfc60))
+* **mail:** show an invitation's time in the zone it was written in ([#436](https://github.com/sgorblex/mailroom/issues/436)) ([20b34c6](https://github.com/sgorblex/mailroom/commit/20b34c69499cc818a47fa2636e337e3e6093776e))
+* **mail:** show read receipts sent and come back ([#453](https://github.com/sgorblex/mailroom/issues/453)) ([4daba9a](https://github.com/sgorblex/mailroom/commit/4daba9a82a2e369a792676332e4d8cf5cd118cd2))
+* **mail:** show the sender's address in the message view ([#442](https://github.com/sgorblex/mailroom/issues/442)) ([0161e52](https://github.com/sgorblex/mailroom/commit/0161e525087c546a19c54dd08e4d9b79723ff658))
+* **mail:** show what time it was for the sender ([#435](https://github.com/sgorblex/mailroom/issues/435)) ([c408b89](https://github.com/sgorblex/mailroom/commit/c408b89d19757e6bcfbaa17000cf9b554a751d46))
+* **mail:** warn of a sender whose domain imitates another ([#449](https://github.com/sgorblex/mailroom/issues/449)) ([626ceaf](https://github.com/sgorblex/mailroom/commit/626ceafcd6350d1490a026e9a58aa579be1657b8))
+* **mcp:** give agents dates in the time zone of where they run ([#433](https://github.com/sgorblex/mailroom/issues/433)) ([a4d08a9](https://github.com/sgorblex/mailroom/commit/a4d08a971ba071bdb75b2325c75f94349a6b1ec3))
+* **mcp:** let agents ask for read receipts, and send one when told to ([#454](https://github.com/sgorblex/mailroom/issues/454)) ([f4ff56d](https://github.com/sgorblex/mailroom/commit/f4ff56d31c7db45a20b544ddaa46e0b8cf7f4978))
+* **offline:** search the whole text of the mail kept on the device ([#450](https://github.com/sgorblex/mailroom/issues/450)) ([658801a](https://github.com/sgorblex/mailroom/commit/658801abd0037fb5f5ded4b6d3a79a21865e0e33))
+* **web:** schedule a send at a time of another zone ([#434](https://github.com/sgorblex/mailroom/issues/434)) ([a0f6947](https://github.com/sgorblex/mailroom/commit/a0f694778663d7a33249662e5ae5100ba401183a))
+* **web:** show the address to connect an assistant to ([#458](https://github.com/sgorblex/mailroom/issues/458)) ([be4306a](https://github.com/sgorblex/mailroom/commit/be4306abcc73490dd3513a361b7d0062a4129bab))
+* **web:** suggest installing the app on phones and tablets ([#456](https://github.com/sgorblex/mailroom/issues/456)) ([7e17c8c](https://github.com/sgorblex/mailroom/commit/7e17c8c3574c7836a7e7c2e52208c023ed217da5))
+* **web:** suggest new-mail notifications, once per browser ([#457](https://github.com/sgorblex/mailroom/issues/457)) ([71dfea8](https://github.com/sgorblex/mailroom/commit/71dfea872ae7df6357ec4e5c74ac9a809952f7ab))
+* **web:** tick all the tools that read, or all that make changes ([#459](https://github.com/sgorblex/mailroom/issues/459)) ([9fb30a5](https://github.com/sgorblex/mailroom/commit/9fb30a5af53af869ff13906aa06ac4ff53608c66))
+* **web:** use the time zone the device is in, not the saved one ([#432](https://github.com/sgorblex/mailroom/issues/432)) ([970ee4a](https://github.com/sgorblex/mailroom/commit/970ee4a8e1da0dd36ed68ad2f2eb7df3fb0c9225))
+
+
+### Bug Fixes
+
+* **mail:** send read receipts from the user's address ([#452](https://github.com/sgorblex/mailroom/issues/452)) ([58c72b3](https://github.com/sgorblex/mailroom/commit/58c72b374322d45731a289c34b03a021b0a5d998))
+* **mail:** show a message whole before its inlined images have come ([#440](https://github.com/sgorblex/mailroom/issues/440)) ([1248d52](https://github.com/sgorblex/mailroom/commit/1248d52cbd81076f52c79b3150c51ed69e3b134f))
+
+
+### Performance Improvements
+
+* **mail:** read the folders once per draft autosave ([#444](https://github.com/sgorblex/mailroom/issues/444)) ([faf4ccf](https://github.com/sgorblex/mailroom/commit/faf4ccf2ee22b8ec6fb83cfd484dff6a96c67523))
+
 ## [0.24.0](https://github.com/sgorblex/mailroom/compare/v0.23.0...v0.24.0) (2026-12-23)
 
 
