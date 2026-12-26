@@ -108,7 +108,7 @@ steps:
             else:
                 raise SystemExit(f"{host}:{port} did not open within 30 s")
         EOF
-      - uv run pytest -n auto -rs
+      - uv run pytest -n auto --dist worksteal -rs
 
   # mailroom-core's own tests, run from its directory with its own pytest config (see
   # backend/core/pyproject.toml).

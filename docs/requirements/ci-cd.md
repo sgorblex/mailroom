@@ -47,9 +47,9 @@ them: [`.agents/skills/woodpecker/SKILL.md`](../../.agents/skills/woodpecker/SKI
 
 | Pipeline | Runs | Local equivalent |
 | --- | --- | --- |
-| [`backend.yaml`](../../.woodpecker/backend.yaml) | `ruff check`, `ruff format --check`, `mypy` | `mise run check-backend` |
+| [`backend.yaml`](../../.woodpecker/backend.yaml) | `ruff check`, `ruff format --check`, `mypy` with its cache kept between runs | `mise run check-backend` |
 | [`backend-tests.yaml`](../../.woodpecker/backend-tests.yaml) | pytest against a detached Postgres step, the app's and mailroom-core's mail tests also against detached Dovecot and Mailpit steps, then the migration round trip | `mise run test-backend-mail`, `mise run test-core-mail`, `mise run check-migrations` |
-| [`web.yaml`](../../.woodpecker/web.yaml) | ESLint, i18n parity, production build | `mise run check-web` |
+| [`web.yaml`](../../.woodpecker/web.yaml) | ESLint (uncached: a cached file misses a type error that comes from another one), i18n parity, production build | `mise run check-web` |
 | [`web-tests.yaml`](../../.woodpecker/web-tests.yaml) | Vitest | `mise run test-web` |
 | [`scripts.yaml`](../../.woodpecker/scripts.yaml) | `node --test` over `scripts/lib`; version sync (also on Release Please PRs) | `mise run check-scripts`, `mise run check-version-sync` |
 
