@@ -170,6 +170,7 @@ export function useKeptFocus(): void {
     document.addEventListener('click', onClick, capture)
     document.addEventListener('scroll', onScroll, capture)
     return () => {
+      pointer = false
       clearTimeout(timer)
       observer.disconnect()
       document.removeEventListener('focusin', onFocus)
