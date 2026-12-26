@@ -15,12 +15,10 @@ steps:
     when:
       - event: push
         branch: main
-        path:
-          include: &web-paths ['web/**', 'mise.toml', '.woodpecker/web.yaml']
       - event: pull_request
         evaluate: 'not (CI_COMMIT_SOURCE_BRANCH startsWith "release-please--")'
         path:
-          include: *web-paths
+          include: ['web/**', 'mise.toml', '.woodpecker/web.yaml']
     commands:
       - npm install -g pnpm@12.10.1
       - mkdir -p /cache/mailroom-web-tscache && ln -sfn /cache/mailroom-web-tscache web/.tscache

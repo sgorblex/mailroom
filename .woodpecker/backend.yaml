@@ -13,16 +13,15 @@ steps:
     environment:
       UV_CACHE_DIR: /cache/uv
     # Filters on the step, not top-level, so a required check always reports; the
-    # Release Please skip must be an `evaluate` (see SKILL.md gotchas).
+    # Release Please skip must be an `evaluate` (see SKILL.md gotchas). Only PRs are path-filtered:
+    # a push to main cancels the previous one's run, so each has to check everything.
     when:
       - event: push
         branch: main
-        path:
-          include: &backend-paths ['backend/**', 'mise.toml', '.woodpecker/backend.yaml']
       - event: pull_request
         evaluate: 'not (CI_COMMIT_SOURCE_BRANCH startsWith "release-please--")'
         path:
-          include: *backend-paths
+          include: ['backend/**', 'mise.toml', '.woodpecker/backend.yaml']
     commands:
       - cd backend
       - uv sync --locked --all-groups

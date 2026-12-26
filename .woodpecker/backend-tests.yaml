@@ -14,8 +14,10 @@ steps:
     when: &backend-tests-when
       - event: push
         branch: main
+      - event: pull_request
+        evaluate: 'not (CI_COMMIT_SOURCE_BRANCH startsWith "release-please--")'
         path:
-          include: &backend-tests-paths
+          include:
             - 'backend/alembic/**'
             - 'backend/mailroom/**'
             - 'backend/tests/**'
@@ -29,10 +31,6 @@ steps:
             - 'dev/dovecot-test.conf'
             - 'mise.toml'
             - '.woodpecker/backend-tests.yaml'
-      - event: pull_request
-        evaluate: 'not (CI_COMMIT_SOURCE_BRANCH startsWith "release-please--")'
-        path:
-          include: *backend-tests-paths
     environment:
       POSTGRES_USER: mailroom
       POSTGRES_PASSWORD: mailroom

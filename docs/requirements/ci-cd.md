@@ -42,8 +42,8 @@ the tag must reach Woodpecker.
 ## Continuous integration (required quality gates)
 
 Woodpecker, one file per pipeline, path filters on the **steps** (so every pipeline always
-reports), Release Please branches skipped by `evaluate`. How to work on them:
-[`.agents/skills/woodpecker/SKILL.md`](../../.agents/skills/woodpecker/SKILL.md).
+reports) and for pull requests only, Release Please branches skipped by `evaluate`. How to work on
+them: [`.agents/skills/woodpecker/SKILL.md`](../../.agents/skills/woodpecker/SKILL.md).
 
 | Pipeline | Runs | Local equivalent |
 | --- | --- | --- |
@@ -52,6 +52,11 @@ reports), Release Please branches skipped by `evaluate`. How to work on them:
 | [`web.yaml`](../../.woodpecker/web.yaml) | ESLint, i18n parity, production build | `mise run check-web` |
 | [`web-tests.yaml`](../../.woodpecker/web-tests.yaml) | Vitest | `mise run test-web` |
 | [`scripts.yaml`](../../.woodpecker/scripts.yaml) | `node --test` over `scripts/lib`; version sync (also on Release Please PRs) | `mise run check-scripts`, `mise run check-version-sync` |
+
+**The `main` ruleset does not require branches to be up to date**, so merging one PR does not rerun
+CI on the others. Two PRs that pass apart but break together show up only in the pipelines on
+`main`. There a newer push cancels the previous one's run, so each push runs every check, whatever
+it changed.
 
 ## Release and deploy
 
@@ -124,7 +129,8 @@ only edits PR metadata: `pull_request_target` gives it a write token without a c
 
 Renovate (`renovate.json`): dashboard approval, a 7-day soak matching
 `web/pnpm-workspace.yaml`'s `minimumReleaseAge`, digest-pinned images and GitHub Actions, and one
-group per tool across its pin sites.
+group per tool across its pin sites; non-major updates share a few larger groups. It rebases a PR
+only on conflicts.
 
 ## Container images
 
