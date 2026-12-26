@@ -2460,6 +2460,15 @@ def receipt_asked(composer: Composer, ref: str) -> Any:
     return composer.client.get(f"{MAIL}/messages/{ref}").json()["receipt"]
 
 
+def receipt_answer(composer: Composer, ref: str) -> tuple[str | None, bool]:
+    """What the user answered, and whether it is known when."""
+    asked = receipt_asked(composer, ref)
+    return asked["answer"], asked["answered_at"] is not None
+
+
+UNANSWERED = (None, False)
+
+
 def test_a_read_receipt_goes_only_when_the_user_sends_it_and_once(
     composer: Composer, audited: Callable[[int], list[AuditRecord]], user: User
 ) -> None:
@@ -2471,8 +2480,9 @@ def test_a_read_receipt_goes_only_when_the_user_sends_it_and_once(
     assert smtp is not None
 
     # Reading it, as often as one likes, sends nothing.
-    assert receipt_asked(composer, ref) == {"to": sender, "answers_as": ALIAS}
-    assert receipt_asked(composer, ref) == {"to": sender, "answers_as": ALIAS}
+    asked = {"to": sender, "answers_as": ALIAS, "answer": None, "answered_at": None}
+    assert receipt_asked(composer, ref) == asked
+    assert receipt_asked(composer, ref) == asked
     composer.settled()
     assert smtp.delivered_to(sender) == []
 
@@ -2492,7 +2502,7 @@ def test_a_read_receipt_goes_only_when_the_user_sends_it_and_once(
     assert (record.actor, record.action, record.detail["to"]) == ("user", "send", [sender])
 
     # Answered: not asked again, and the button pressed again (a lost answer) is the same send.
-    assert receipt_asked(composer, ref) is None
+    assert receipt_answer(composer, ref) == ("sent", True)
     again = composer.client.post(f"{MAIL}/messages/{ref}/receipt")
     assert again.json()["send_id"] == response.json()["send_id"]
     composer.settled()
@@ -2508,9 +2518,11 @@ def test_a_declined_receipt_is_never_sent_nor_asked_again(
     sender = stranger()
     source = asking(sender)
     ref = composer.seed(source)
-    assert composer.client.post(f"{MAIL}/messages/{ref}/receipt/decline").status_code == 204
+    assert composer.client.post(f"{MAIL}/messages/{ref}/receipt/decline").json() == {
+        "answer": "declined"
+    }
     assert "$MDNSent" in composer.contents("INBOX")[0].flags
-    assert receipt_asked(composer, ref) is None
+    assert receipt_answer(composer, ref) == ("declined", True)
     [record] = [r for r in audited(user.id) if r.action == "receipt_decline"]
     assert (record.actor, record.result) == ("user", "ok")
     assert detail(composer.client.post(f"{MAIL}/messages/{ref}/receipt")) == (
@@ -2520,7 +2532,7 @@ def test_a_declined_receipt_is_never_sent_nor_asked_again(
 
     # The app remembers it by itself too, as on a server that keeps no keywords.
     copy = composer.seed(source)
-    assert receipt_asked(composer, copy) is None
+    assert receipt_answer(composer, copy) == ("declined", True)
     assert detail(composer.client.post(f"{MAIL}/messages/{copy}/receipt"))[0] == 400
     composer.settled()
     smtp = SmtpTestServer.from_env()
@@ -2529,7 +2541,8 @@ def test_a_declined_receipt_is_never_sent_nor_asked_again(
 
     # Answered in another mail client.
     elsewhere = composer.seed(asking(sender), flags=("$MDNSent",))
-    assert receipt_asked(composer, elsewhere) is None
+    assert receipt_answer(composer, elsewhere) == ("unknown", False)
+    assert detail(composer.client.post(f"{MAIL}/messages/{elsewhere}/receipt/decline"))[0] == 400
 
     assert composer.client.delete("/api/v1/accounts/1").status_code == 204
     assert db_session.scalars(select(ReceiptAnswered)).all() == []
@@ -2544,7 +2557,7 @@ def test_a_failed_receipt_may_be_sent_again(stubbed: Composer) -> None:
         first = stubbed.client.post(f"{MAIL}/messages/{ref}/receipt").json()["send_id"]
         stubbed.settled()
         assert stubbed.follow(first)["state"] == "failed"
-    assert receipt_asked(stubbed, ref) == {"to": sender, "answers_as": ALIAS}
+    assert receipt_answer(stubbed, ref) == UNANSWERED
     with SmtpStub() as stub:
         point_at(stubbed, stub)
         second = stubbed.client.post(f"{MAIL}/messages/{ref}/receipt").json()["send_id"]
@@ -2552,9 +2565,23 @@ def test_a_failed_receipt_may_be_sent_again(stubbed: Composer) -> None:
         assert stubbed.follow(second)["state"] == "sent"
         # Not the empty sender a receipt should have: a relay may refuse it, and nobody is told.
         assert any(command.startswith(f"mail from:<{ALIAS}>") for command in stub.commands)
-    assert receipt_asked(stubbed, ref) is None
+    assert receipt_answer(stubbed, ref) == ("sent", True)
     # It went: too late to decline.
     assert detail(stubbed.client.post(f"{MAIL}/messages/{ref}/receipt/decline"))[0] == 400
+
+
+@pytest.mark.usefixtures("audited")
+def test_a_receipt_that_may_have_gone_is_not_said_to_be_declined(stubbed: Composer) -> None:
+    ref = stubbed.seed(asking(stranger()))
+    with SmtpStub(end_reply=HANG_UP) as stub:
+        point_at(stubbed, stub)
+        first = stubbed.client.post(f"{MAIL}/messages/{ref}/receipt").json()["send_id"]
+        stubbed.settled()
+        assert stubbed.follow(first)["state"] == "unknown"
+    assert receipt_answer(stubbed, ref) == UNANSWERED
+    declined = stubbed.client.post(f"{MAIL}/messages/{ref}/receipt/decline")
+    assert declined.json() == {"answer": "unknown"}
+    assert receipt_answer(stubbed, ref) == ("unknown", True)
 
 
 @pytest.mark.usefixtures("audited")
@@ -2565,7 +2592,9 @@ def test_a_receipt_declined_after_it_failed_is_not_sent(stubbed: Composer) -> No
         point_at(stubbed, stub)
         stubbed.client.post(f"{MAIL}/messages/{ref}/receipt")
         stubbed.settled()
-    assert stubbed.client.post(f"{MAIL}/messages/{ref}/receipt/decline").status_code == 204
+    assert stubbed.client.post(f"{MAIL}/messages/{ref}/receipt/decline").json() == {
+        "answer": "declined"
+    }
     # Another tab still shows the question.
     with SmtpStub() as stub:
         point_at(stubbed, stub)

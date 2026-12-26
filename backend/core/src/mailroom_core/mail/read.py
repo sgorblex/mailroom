@@ -22,7 +22,7 @@ from mailroom_core.mail.message_headers import (
     authentication,
     parse_headers,
 )
-from mailroom_core.mail.receipts import ReceiptRequest, receipt_request
+from mailroom_core.mail.receipts import ReceiptRequest, receipt_request, receipts_asked_of
 from mailroom_core.mail.ref import MessageRef, check_fresh, format_ref, parse_ref
 from mailroom_core.mail.selected import (
     fetch_envelopes,
@@ -168,6 +168,9 @@ class MessageView:
     receipt: ReceiptRequest | None
     """The read receipt it asks for (`receipts.receipt_request`); None too when the read was not
     given the `account`."""
+    receipts_asked_of: tuple[str, ...] | None
+    """The addresses the account's own message asks for a read receipt, Bcc included
+    (`receipts.receipts_asked_of`); None when it asks none, or without the `account`."""
     headers: MessageHeaders
     """List links, authentication results and delivery addresses, parsed from at most
     `message_headers.MAX_BYTES` of those fields: unverified until a host checks them."""
@@ -339,6 +342,19 @@ def read_message(
                 addressed,
                 senders=[a.address for a in sender if a.address],
                 message_id=message_id,
+                flags=flag_names,
+            ),
+            receipts_asked_of=None
+            if account is None
+            else receipts_asked_of(
+                account,
+                headers,
+                senders=[a.address for a in sender if a.address],
+                recipients=[
+                    a.address
+                    for a in (*to, *cc, *addresses(getattr(envelope, "bcc", None)))
+                    if a.address
+                ],
                 flags=flag_names,
             ),
             headers=headers,

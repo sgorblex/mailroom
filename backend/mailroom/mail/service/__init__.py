@@ -118,7 +118,12 @@ from mailroom.mail.service.read import (
     thread_key,
     whole_text,
 )
-from mailroom.mail.service.receipts import decline_receipt, receipt_to_answer, send_receipt
+from mailroom.mail.service.receipts import (
+    ReceiptAnswer,
+    decline_receipt,
+    receipt_answer,
+    send_receipt,
+)
 from mailroom.mail.service.refresh import (
     REFRESHES_PER_MINUTE,
     admit_refresh,
@@ -208,6 +213,7 @@ __all__ = [
     "Prefill",
     "Printable",
     "Quotas",
+    "ReceiptAnswer",
     "RoleSources",
     "ScheduledMark",
     "ScheduledMarks",
@@ -269,7 +275,7 @@ __all__ = [
     "read_message",
     "read_scheduled",
     "read_send",
-    "receipt_to_answer",
+    "receipt_answer",
     "refresh",
     "refresh_limit",
     "refresh_running",

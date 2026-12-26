@@ -559,18 +559,35 @@
   },
   "receipt": {
     "label": "Conferma di lettura",
-    "asks": "{{name}} chiede di sapere che hai aperto questo messaggio.",
-    "asksNobody": "Il mittente chiede di sapere che hai aperto questo messaggio.",
-    "goes": "Andrebbe a {{to}}, da {{from}}.",
-    "goesElsewhere": "Andrebbe a {{to}}, che non è l'indirizzo del mittente, da {{from}}.",
+    "asks": "{{name}} chiede una conferma di lettura",
+    "asksNobody": "Il mittente chiede una conferma di lettura",
+    "goes": "Dice a {{to}} che hai aperto questo messaggio. Parte da {{from}}.",
+    "goesElsewhere": "Dice a {{to}}, che non è l'indirizzo del mittente, che hai aperto questo messaggio. Parte da {{from}}.",
     "send": "Invia conferma",
     "decline": "Non inviare",
     "sending": "Invio della conferma di lettura…",
-    "sent": "Conferma di lettura inviata.",
-    "declined": "Nessuna conferma di lettura inviata.",
     "notSent": "La conferma di lettura non è stata inviata.",
     "notDeclined": "La risposta non è stata salvata.",
-    "unknown": "Non è possibile confermare l'invio della conferma di lettura. Controlla in Inviati."
+    "unknown": "Non è possibile confermare l'invio della conferma di lettura. Controlla in Inviati.",
+    "answered": {
+      "sent": "Hai inviato una conferma di lettura a {{to}}",
+      "declined": "Hai scelto di non inviare la conferma di lettura",
+      "unknown": "Hai già risposto alla richiesta di conferma di lettura"
+    },
+    "asked": "Hai chiesto una conferma di lettura",
+    "backLabel": "Conferme di lettura",
+    "backHint": "Una conferma dice che il messaggio è stato aperto, non che è stato letto. Mailroom non può verificare chi l'ha inviata.",
+    "back": {
+      "opened": "{{name}} ha inviato una conferma di lettura",
+      "deleted": "{{name}} ha inviato una conferma: il messaggio è stato eliminato",
+      "notAsked": "Questo messaggio non è andato a quell'indirizzo.",
+      "count_one": "È arrivata {{count}} conferma di lettura",
+      "count_many": "Sono arrivate {{count}} conferme di lettura",
+      "count_other": "Sono arrivate {{count}} conferme di lettura",
+      "elsewhere_one": "{{count}} da un indirizzo a cui non è andato",
+      "elsewhere_many": "{{count}} da indirizzi a cui non è andato",
+      "elsewhere_other": "{{count}} da indirizzi a cui non è andato"
+    }
   },
   "attachments": {
     "label": "Allegati",

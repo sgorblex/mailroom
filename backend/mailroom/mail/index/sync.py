@@ -53,7 +53,7 @@ from mailroom.filters.own import (
     wake_found,
 )
 from mailroom.filters.transfers import ledger_message_ids, ledger_uids
-from mailroom.mail import arrival_images, vacation
+from mailroom.mail import arrival_images, returned_receipts, vacation
 from mailroom.mail.connections import PASSWORD_MISSING, PasswordMissing
 from mailroom.mail.index import threads
 from mailroom.mail.index.rows import (
@@ -428,6 +428,7 @@ def _stored_batch(
     fresh = [message for message in messages if start is not None and message.uid >= start]
     new = [message.uid for message in fresh]
     notify(db, user_id, account_id, folder_id, new=(min(new), max(new)) if new else None)
+    _record_receipts(db, user_id, account_id, row.role, messages)
     _queue_replies(db, user_id, account_id, fresh)
     _queue_images(db, user_id, account_id, row.role, fresh, now)
     if fresh:
@@ -436,6 +437,30 @@ def _stored_batch(
         _record_push(db, user_id, account_id, path, found.uid_validity, fresh, makers, now)
     db.commit()
     return "stored"
+
+
+def _record_receipts(
+    db: Session,
+    user_id: int,
+    account_id: int,
+    role: str | None,
+    messages: Sequence[IndexedMessage],
+) -> None:
+    """``returned_receipts.record_returned`` in a savepoint: one that fails costs those receipts,
+    never the batch's rows."""
+    try:
+        with db.begin_nested():
+            returned_receipts.record_returned(db, user_id, account_id, role, messages)
+    except Exception as error:
+        logger.warning(
+            "receipts_not_recorded",
+            extra={
+                "event": "receipts_not_recorded",
+                "user_id": user_id,
+                "account_id": account_id,
+                "error_type": type(error).__name__,
+            },
+        )
 
 
 def _queue_replies(

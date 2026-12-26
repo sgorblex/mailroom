@@ -7,7 +7,12 @@ import pytest
 from mailroom_core.config import AccountConfig
 from mailroom_core.mail import Addressed, Mailbox, ReceiptRequest, compose, read_receipt
 from mailroom_core.mail.message_headers import MAX_BYTES, parse_headers
-from mailroom_core.mail.receipts import receipt_request
+from mailroom_core.mail.receipts import (
+    ReturnedReceipt,
+    receipt_request,
+    receipts_asked_of,
+    returned_receipt,
+)
 from mailroom_core.mail.structure import analyse_structure
 
 ACCOUNT = AccountConfig.model_validate(
@@ -122,3 +127,42 @@ def test_a_message_id_that_is_none_is_left_out_of_the_notification() -> None:
     request = asked(message_id="<m 1> Disposition: x")
     assert request is not None
     assert b"Original-Message-ID" not in compose(read_receipt(request, "")).wire
+
+
+def test_a_receipt_that_came_back_says_which_message_was_opened_or_deleted() -> None:
+    request = asked()
+    assert request is not None
+    ours = compose(read_receipt(request, "")).wire
+    notification = message_from_bytes(ours, policy=policy.default).get_payload(1).get_payload()
+    text = notification if isinstance(notification, str) else str(notification[0])
+    assert returned_receipt(text.encode()) == ReturnedReceipt("<m1@example.org>", opened=True)
+
+    def said(
+        disposition: str, original: str = "Original-Message-ID:\r\n <m1@example.org>"
+    ) -> object:
+        return returned_receipt(f"{original}\r\nDisposition: {disposition}\r\n".encode())
+
+    assert said("automatic-action/MDN-sent-automatically; Deleted/error") == ReturnedReceipt(
+        "<m1@example.org>", opened=False
+    )
+    assert said("automatic-action/MDN-sent-automatically; processed") is None
+    assert said("displayed", original="X: y") is None
+    assert returned_receipt(b"") is None
+
+
+def test_only_the_accounts_own_message_asks_its_recipients() -> None:
+    def of(
+        headers: bytes = ASKED, sender: str = "Me@example.org", flags: tuple[str, ...] = ()
+    ) -> tuple[str, ...] | None:
+        return receipts_asked_of(
+            ACCOUNT,
+            parse_headers(headers),
+            senders=[sender],
+            recipients=["Ana@example.org", "bo@example.org", "ana@example.org"],
+            flags=flags,
+        )
+
+    assert of() == ("ana@example.org", "bo@example.org")
+    assert of(headers=b"") is None
+    assert of(sender="ana@example.org") is None
+    assert of(flags=("\\Seen", "\\Draft")) is None

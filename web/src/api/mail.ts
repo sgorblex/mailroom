@@ -232,10 +232,27 @@ const messageViewSchema = z.object({
   calendar: partSchema.nullable(),
   invite: inviteSchema.nullable(),
   /**
-   * The read receipt it asks for, until the user sent or declined it: where it would go, the
-   * sender's choice, and the identity it would go from.
+   * The read receipt it asks for: where it would go, the sender's choice, the identity it would go
+   * from, and the user's answer (`unknown`: given in another mail client), null until there is one.
    */
-  receipt: z.object({ to: z.string(), answers_as: z.string() }).nullable().default(null),
+  receipt: z
+    .object({
+      to: z.string(),
+      answers_as: z.string(),
+      answer: z.enum(['sent', 'declined', 'unknown']).nullable().default(null),
+      answered_at: z.string().nullable().default(null),
+    })
+    .nullable()
+    .default(null),
+  /**
+   * The read receipts that came back for the user's own message, first come first, null when it asked
+   * for none. Each is its sender's word: `asked` says whether the message went to that address,
+   * `opened` whether it says the message was opened, not deleted.
+   */
+  receipts_back: z
+    .array(z.object({ address: z.string(), asked: z.boolean(), opened: z.boolean(), received: z.string() }))
+    .nullable()
+    .default(null),
   headers: headerInfoSchema,
   /** The From display name names another address or domain than `from.address`. */
   sender_mismatch: z.boolean(),
@@ -1413,9 +1430,11 @@ export function sendReceipt(ref: string): Promise<{ send_id: string }> {
   return apiPostJson(`${messagePath(ref)}/receipt`, {}, { schema: z.object({ send_id: z.string() }) })
 }
 
-/** Sends no read receipt for the message `ref`, and has it ask no more. */
-export function declineReceipt(ref: string): Promise<null> {
-  return apiPostJson(`${messagePath(ref)}/receipt/decline`, {})
+const receiptDeclinedSchema = z.object({ answer: z.enum(['declined', 'unknown']) })
+
+/** Sends no read receipt for the message `ref`, and has it ask no more; `unknown`: one may have gone already. */
+export async function declineReceipt(ref: string): Promise<'declined' | 'unknown'> {
+  return (await apiPostJson(`${messagePath(ref)}/receipt/decline`, {}, { schema: receiptDeclinedSchema })).answer
 }
 
 /** Send later: the draft `ref` held for the worker to send at `sendAt`, which must still be to come. */

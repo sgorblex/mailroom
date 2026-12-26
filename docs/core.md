@@ -321,7 +321,10 @@ which the host sends through the gate once the user says so, and `mark_receipt_a
 keyword where the folder keeps keywords.
 
 The other way, `MessageInput.asks_receipt` has `compose` write `Disposition-Notification-To` with the
-sender identity's address, and `Draft.asks_receipt` reads it back.
+sender identity's address, and `Draft.asks_receipt` reads it back. `MessageView.receipts_asked_of`
+gives the addresses such a message of the account's own went to, and `IndexedMessage.receipt`
+(`ReturnedReceipt`) what a receipt that came back says: the message it names, and whether that was
+opened or deleted. Neither checks who wrote the receipt.
 
 ### Folder changes
 

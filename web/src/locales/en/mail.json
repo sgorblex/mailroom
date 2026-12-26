@@ -559,18 +559,33 @@
   },
   "receipt": {
     "label": "Read receipt",
-    "asks": "{{name}} asked to be told that you opened this message.",
-    "asksNobody": "The sender asked to be told that you opened this message.",
-    "goes": "It would go to {{to}}, from {{from}}.",
-    "goesElsewhere": "It would go to {{to}}, which is not the sender's address, from {{from}}.",
+    "asks": "{{name}} asks for a read receipt",
+    "asksNobody": "The sender asks for a read receipt",
+    "goes": "It tells {{to}} that you opened this message. It goes from {{from}}.",
+    "goesElsewhere": "It tells {{to}}, which is not the sender's address, that you opened this message. It goes from {{from}}.",
     "send": "Send receipt",
     "decline": "Don't send",
     "sending": "Sending the read receipt…",
-    "sent": "Read receipt sent.",
-    "declined": "No read receipt sent.",
     "notSent": "The read receipt was not sent.",
     "notDeclined": "Your answer was not saved.",
-    "unknown": "Can't confirm that the read receipt was sent. Look in Sent."
+    "unknown": "Can't confirm that the read receipt was sent. Look in Sent.",
+    "answered": {
+      "sent": "You sent a read receipt to {{to}}",
+      "declined": "You chose not to send a read receipt",
+      "unknown": "You already answered its request for a read receipt"
+    },
+    "asked": "You asked for a read receipt",
+    "backLabel": "Read receipts",
+    "backHint": "A receipt says that the message was opened, not that it was read. Mailroom can't check who sent it.",
+    "back": {
+      "opened": "{{name}} sent a read receipt",
+      "deleted": "{{name}} sent a receipt: the message was deleted",
+      "notAsked": "This message did not go to that address.",
+      "count_one": "{{count}} read receipt came back",
+      "count_other": "{{count}} read receipts came back",
+      "elsewhere_one": "{{count}} from an address it did not go to",
+      "elsewhere_other": "{{count}} from addresses it did not go to"
+    }
   },
   "attachments": {
     "label": "Attachments",

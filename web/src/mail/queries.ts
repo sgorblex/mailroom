@@ -278,12 +278,13 @@ export function senderChanged(
   })
 }
 
-/** The read receipt the message `ref` asks for was sent or declined: its cached reads ask no more. */
-export function receiptAnswered(queryClient: QueryClient, ref: string): void {
+/** The read receipt the message `ref` asks for was sent or declined: its cached reads say so, and ask no more. */
+export function receiptAnswered(queryClient: QueryClient, ref: string, answer: 'sent' | 'declined' | 'unknown'): void {
   for (const query of queryClient.getQueryCache().findAll({ queryKey: ALL_READS_KEY })) {
     const data = query.state.data as OpenedMessage | undefined
-    if (query.queryKey[2] === 0 && data?.view.ref === ref) {
-      queryClient.setQueryData<OpenedMessage>(query.queryKey, { ...data, view: { ...data.view, receipt: null } })
+    if (query.queryKey[2] === 0 && data?.view.ref === ref && data.view.receipt !== null) {
+      const receipt = { ...data.view.receipt, answer, answered_at: new Date().toISOString() }
+      queryClient.setQueryData<OpenedMessage>(query.queryKey, { ...data, view: { ...data.view, receipt } })
     }
   }
 }

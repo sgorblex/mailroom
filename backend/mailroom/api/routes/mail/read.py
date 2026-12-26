@@ -28,7 +28,7 @@ from mailroom.api.routes.mail._shared import (
     mail_router,
 )
 from mailroom.api.routes.mail.invites import InviteInfo
-from mailroom.api.routes.mail.receipts import ReceiptAsked
+from mailroom.api.routes.mail.receipts import ReceiptAsked, ReceiptBack
 from mailroom.api.token_access import open_to_tokens
 from mailroom.auth.users import BuiltInView
 from mailroom.database import release_connection
@@ -43,6 +43,7 @@ from mailroom.mail import (
     unsubscribe,
 )
 from mailroom.mail.print_page import printable_page
+from mailroom.mail.returned_receipts import returned
 from mailroom.mail.tags import ids_of, read_tags, tags_of
 from mailroom_core.config import MAX_SAFE_INTEGER
 from mailroom_core.mail import DISPLAYED_IMAGES, FORWARDED, SearchQuery
@@ -53,8 +54,9 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
     from mailroom.context import AppContext
+    from mailroom.mail.returned_receipts import Returned
     from mailroom.models import QuickView, Tag
-    from mailroom_core.mail import MessageSummary, MessageView, Page, PageFailure, ReceiptRequest
+    from mailroom_core.mail import MessageSummary, MessageView, Page, PageFailure
     from mailroom_core.render import Address
 
 PAGE_SIZE: Final = 25
@@ -465,7 +467,10 @@ class MessageDetail(BaseModel):
     calendar: MessagePart | None
     invite: InviteInfo | None
     receipt: ReceiptAsked | None
-    """The read receipt it asks for; null once the user sent or declined it."""
+    """The read receipt it asks for, and what the user answered."""
+    receipts_back: list[ReceiptBack] | None
+    """The read receipts that came back for the user's own message, first come first; null when it
+    asked for none."""
     headers: HeaderInfo
     sender_mismatch: bool
     """The From display name names another address or domain than ``from.address``."""
@@ -495,7 +500,8 @@ class MessageDetail(BaseModel):
         one_click_unsubscribe: bool,
         preferred_view: sender_views.View,
         tags: Sequence[Tag],
-        receipt: ReceiptRequest | None,
+        answer: service.ReceiptAnswer | None,
+        receipts_back: Sequence[Returned] | None,
     ) -> MessageDetail:
         body = view.body
         return cls(
@@ -533,7 +539,10 @@ class MessageDetail(BaseModel):
             invite=None
             if view.invite is None
             else InviteInfo.of(view.invite, view.answers_invite, zone),
-            receipt=None if receipt is None else ReceiptAsked.of(receipt),
+            receipt=None if view.receipt is None else ReceiptAsked.of(view.receipt, answer),
+            receipts_back=None
+            if receipts_back is None
+            else [ReceiptBack.of(back, view.receipts_asked_of or ()) for back in receipts_back],
             headers=HeaderInfo.model_validate(view.headers),
             sender_mismatch=view.sender_mismatch,
             lookalike=None
@@ -728,7 +737,8 @@ def message(
         one_click_unsubscribe=offered,
         preferred_view=sender_views.preferred_view(db, user.id, view),
         tags=tags_of(db, user.id),
-        receipt=service.receipt_to_answer(db, user.id, view),
+        answer=service.receipt_answer(db, user.id, view),
+        receipts_back=returned(db, user.id, view),
     )
 
 
