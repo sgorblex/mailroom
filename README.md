@@ -69,9 +69,10 @@ Defaults live in `mise.toml`'s `[env]`. To change one, set it in a gitignored `m
 | `check-migrations` | Upgrade → downgrade base → upgrade on a scratch database |
 | `check-version-sync` / `check-scripts` | Release Please version copies / `node --test scripts/lib` |
 | `check-all` | Every check (needs the dev database for `check-migrations`) |
-| `test-backend` / `test-web` / `test-all` | pytest, the app's then mailroom-core's (needs `dev-db`) / Vitest / both |
+| `test-backend` / `test-web` / `test-all` | pytest, the app's then mailroom-core's, the mail tests skipped (needs `dev-db`) / Vitest / `test-backend-mail` and `test-web` |
+| `test-backend-mail` | The whole pytest, as CI runs it: `test-backend` with throwaway Dovecot and Mailpits |
 | `test-core` / `test-core-mail` | mailroom-core's pytest alone, from `backend/core` / the same with throwaway Dovecot and Mailpits |
-| `test-backend-mail` | The app's pytest with throwaway Dovecot and Mailpits (needs `dev-db`) |
+| `test-backend-changed` / `test-web-changed` | Only the tests a change affects: `test-backend-mail`'s, since the task's last run (the first one is whole; not for migrations, models or the app's setup) / the web test files that import what the branch changes |
 | `fix` | Ruff and ESLint auto-fix, then mypy |
 | `build-containers` | Build `mailroom-api` and `mailroom-web` (`-- staging` for staging tags) |
 | `browser-check` | Report the browser chrome-devtools-mcp would drive |

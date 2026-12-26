@@ -51,9 +51,9 @@ Do **not** invoke **`uv`**, **`pnpm`**, **`pytest`**, **`ruff`**, **`mypy`**, or
 
 ## Local quality checks
 
-When verifying changes, run **`mise run fix`**, **`mise run check-backend`** / **`check-web`**, and **`mise run test-backend`** / **`test-web`** as scope dictates; **`check-migrations`** for a migration. Report work as done only once the relevant check has **actually run**, and say plainly which ones did not.
+When verifying changes, run **`mise run fix`**, **`mise run check-backend`** / **`check-web`**, and **`mise run test-backend`** / **`test-web`** as scope dictates; **`check-migrations`** for a migration. A machine runs one **`test-*`** task at a time: a second one, from any checkout, says whose it waits for and starts by itself, so leave it be (run it in the background) rather than calling **`pytest`** or **`vitest`** around it. Report work as done only once the relevant check has **actually run**, and say plainly which ones did not.
 
-**Cadence.** After each implementation pass, the fast ones only — **`mise run fix`**, plus **`check-web-types`** or **`check-backend`**. Add the scoped **`test-*`** before handing work over. The full set runs once, at the pre-PR review (**[`review-stack`](.agents/skills/review-stack/SKILL.md)**).
+**Cadence.** After each implementation pass, the fast ones only — **`mise run fix`**, plus **`check-web-types`** or **`check-backend`**. While iterating, **`test-backend-changed`** / **`test-web-changed`** run only the tests a change affects. Add the scoped **`test-*`** before handing work over. The full set runs once, at the pre-PR review (**[`review-stack`](.agents/skills/review-stack/SKILL.md)**).
 
 ## Manual / browser-based testing
 

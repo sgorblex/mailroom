@@ -157,47 +157,58 @@ description = "Run every check task (backend, web, migrations, scripts, version 
 depends = ["check-backend", "check-migrations", "check-scripts", "check-version-sync", "check-web"]
 run = "true"
 
+# Every test task goes through scripts/one-suite.sh: one suite at a time on a machine, whichever
+# checkout it is from.
 [tasks.test-backend]
-description = "Run the app's and mailroom-core's pytest against TEST_DATABASE_URL (needs `mise run dev-db`)"
+description = "Run the app's and mailroom-core's pytest without mail servers, whose tests skip (needs `mise run dev-db`)"
 depends = ["setup-python"]
-dir = "backend"
-run = [
-  "uv run --no-sync python -m mailroom.dev.wait_for_database --url-env TEST_DATABASE_URL && uv run --no-sync pytest -n auto --dist worksteal",
-  # Core's own run (its pytest config, no app conftest): see test-core.
-  "cd core && uv run --no-sync pytest -q -n auto --dist worksteal",
-]
+run = "scripts/one-suite.sh scripts/test-backend.sh"
+
+[tasks.test-backend-mail]
+description = "Run the app's and mailroom-core's whole pytest, as CI does, with throwaway Dovecot and Mailpits (scripts/test-mail.sh); needs `mise run dev-db`"
+depends = ["setup-python"]
+run = "scripts/one-suite.sh scripts/test-mail.sh scripts/test-backend.sh -rs"
+
+# testmon ties a test to the functions it ran, so it misses what runs once for many tests: a module
+# of declarations (a model, a constant) and a session fixture's work (`create_application`). Its record
+# is backend/.testmondata and backend/core/.testmondata, which `mise run clean` removes.
+[tasks.test-backend-changed]
+description = "test-backend-mail, but only the tests the Python code changed since this task's last run affects (the first run is whole); not for a migration, SQL, a fixture file, a model or the app's setup"
+depends = ["setup-python"]
+run = "scripts/one-suite.sh scripts/test-mail.sh scripts/test-backend.sh -rs --testmon"
 
 [tasks.test-core]
 description = "Run mailroom-core's pytest (backend/core) on its own; its store tests need `mise run dev-db`"
 depends = ["setup-python"]
 dir = "backend/core"
-run = "uv run --no-sync pytest -n auto --dist worksteal"
+run = "../../scripts/one-suite.sh uv run --no-sync pytest -n auto --dist worksteal"
 
 [tasks.test-core-mail]
 description = "Run mailroom-core's pytest with throwaway Dovecot and Mailpits (scripts/test-mail.sh); its store tests need `mise run dev-db`"
 depends = ["setup-python"]
-run = "scripts/test-mail.sh uv run --directory backend/core --no-sync pytest -q -rs -n auto --dist worksteal"
-
-[tasks.test-backend-mail]
-description = "Run the app's pytest with throwaway Dovecot and Mailpits (scripts/test-mail.sh); needs `mise run dev-db`"
-depends = ["setup-python"]
-run = "scripts/test-mail.sh uv run --directory backend --no-sync sh -c 'python -m mailroom.dev.wait_for_database --url-env TEST_DATABASE_URL && pytest -q -rs -n auto --dist worksteal'"
+run = "scripts/one-suite.sh scripts/test-mail.sh uv run --directory backend/core --no-sync pytest -q -rs -n auto --dist worksteal"
 
 [tasks.test-web]
 description = "Vitest for web (every project)"
 depends = ["setup-node-web"]
 dir = "web"
-run = "pnpm --silent run test:run"
+run = "../scripts/one-suite.sh pnpm --silent run test:run"
 
 [tasks.test-web-node]
 description = "Vitest for web, DOM-free files only (fast inner loop)"
 depends = ["setup-node-web"]
 dir = "web"
-run = "pnpm --silent run test:run:node"
+run = "../scripts/one-suite.sh pnpm --silent run test:run:node"
+
+[tasks.test-web-changed]
+description = "Vitest for web, only the test files that import what changed since the parent branch (`main` without Graphite), uncommitted changes included"
+depends = ["setup-node-web"]
+dir = "web"
+run = "../scripts/one-suite.sh pnpm --silent run test:run --changed \"$(git merge-base HEAD \"$(gt parent 2>/dev/null || echo main)\")\""
 
 [tasks.test-all]
-description = "Run every test task (backend, web)"
-depends = ["test-backend", "test-web"]
+description = "Run every test CI runs (backend with its mail servers, web)"
+depends = ["test-backend-mail", "test-web"]
 run = "true"
 
 [tasks.fix-backend]

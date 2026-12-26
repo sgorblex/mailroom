@@ -104,13 +104,13 @@ Then, bottom-up, run only what each branch's paths touch:
 | Changed | Run |
 | --- | --- |
 | anything | `mise run fix` |
-| `backend/**` | `mise run check-backend`, `mise run test-backend`, then `mise run test-backend-mail` (the mail tests CI runs) |
+| `backend/**` | `mise run check-backend`, then `mise run test-backend-mail` (every test CI runs, `test-backend`'s included) |
 | a migration | `mise run check-migrations` |
 | `web/**` | `mise run check-web-types` (seconds, the inner loop), then `mise run check-web`, `mise run test-web` |
 | `scripts/lib/**` | `mise run check-scripts` |
 | a version copy, `release-please-config.json` | `mise run check-version-sync` |
 
-`mise run check-all` / `test-all` cover the lot when a branch touches most areas. Independent tasks can run concurrently; `test-backend` and `check-migrations` share the database, so serialise those two. Never typecheck web with `tsc -p tsconfig.json` — that solution file has `"files": []` and exits 0 having checked nothing.
+`mise run check-all` / `test-all` cover the lot when a branch touches most areas. The `test-*` tasks take turns by themselves, with other checkouts' too; a check can run beside one. Two `check-migrations` cannot run together: they share a scratch database. Never typecheck web with `tsc -p tsconfig.json` — that solution file has `"files": []` and exits 0 having checked nothing.
 
 Traps that cost a whole pass if missed:
 
