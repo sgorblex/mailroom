@@ -1,8 +1,9 @@
 import { cleanup, configure } from '@testing-library/react'
-import { afterEach, vi } from 'vitest'
+import { afterEach, beforeEach, vi } from 'vitest'
 
 import '@testing-library/jest-dom/vitest'
 import i18n, { i18nReady } from '@/i18n/i18n.ts'
+import { resetConnection } from '@/lib/connection.ts'
 
 // jsdom lays nothing out, so a virtualised list would show no row.
 vi.mock('@tanstack/react-virtual', () => import('./fake-virtualizer.ts'))
@@ -41,8 +42,19 @@ Object.assign(Document.prototype, { elementFromPoint: () => null })
 // axe draws text on a canvas to tell icon fonts apart; jsdom has none, and says so on every run.
 Object.assign(HTMLCanvasElement.prototype, { getContext: () => null })
 
+// The files of a worker share its modules and its page (vitest.config.ts), so what a test leaves in
+// them does not leak into the next: a request that failed, even one that ended after its test, leaves
+// the app offline.
+beforeEach(() => {
+  resetConnection()
+})
+
 afterEach(() => {
   cleanup()
-  // What a screen keeps in the browser (the folder tree's open levels) does not leak into the next test.
+  // What a screen keeps in the browser (the folder tree's open levels), and the look it gave the page.
   window.localStorage.clear()
+  const root = document.documentElement
+  root.classList.remove('dark')
+  delete root.dataset['accent']
+  delete root.dataset['textSize']
 })

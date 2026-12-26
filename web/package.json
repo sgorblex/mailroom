@@ -16,7 +16,7 @@
     "test": "vitest",
     "test:watch": "vitest watch",
     "test:run": "vitest run --reporter=minimal --silent=passed-only",
-    "test:run:node": "vitest run --project node --reporter=minimal --silent=passed-only"
+    "test:run:node": "vitest run --project \"node*\" --reporter=minimal --silent=passed-only"
   },
   "dependencies": {
     "@fontsource-variable/figtree": "^5.3.0",

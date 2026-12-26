@@ -10,7 +10,7 @@ Engineering baseline for Mailroom. Product scope: [`../REQUIREMENTS.md`](../REQU
 | Worker | procrastinate (psycopg 3) on the app's database, `python -m mailroom.worker`; it also watches folders over IMAP IDLE and syncs the mail index |
 | Web | React 19 with React Compiler (Babel through `@rolldown/plugin-babel`; the message list opts out with `'use no memo'`, as TanStack Virtual's virtualizer changes in place, and so does `useBackCloses`, whose nested sheets' effects it mixed up), Vite, TanStack Router (code-based routes), TanStack Query (in-memory cache of the API's reads: the mail screen's, the Home summary, the accounts and the Filters lists), TanStack Virtual (the message list), Tailwind 4 + shadcn (`web/components.json`) with the app's own tokens (`web/src/index.css`), the Figtree font bundled from `@fontsource-variable/figtree`, Downshift (headless combobox: the command palette, the settings search), TipTap 3 (the composer's rich-text editor, loaded with it), i18next, Zod at the API boundary, ESLint `strictTypeChecked` (no Prettier) |
 | Database | PostgreSQL 18 |
-| Tests | pytest (+ xdist, one database per worker cloned from the migrated `mailroom_test`), Vitest (`node` and `jsdom` projects) with axe-core for accessibility |
+| Tests | pytest (+ xdist, one database per worker cloned from the migrated `mailroom_test`), Vitest (`node` and `jsdom` projects, each with an isolated twin for the files that mock modules) with axe-core for accessibility |
 | Containers | Podman, `mailroom-api` and `mailroom-web` images; Quadlet for deploy |
 | Component family | mailroom-core, the mail layer, as a uv workspace member in `backend/core` (its own tests run from there: `mise run test-core`), which reads hosts with `idna` (UTS #46, as browsers do); the filter engine inside it (`mailroom_core.filters`, imap-thingy until 2026-11-11); mailroom-mcp, retired, never was a dependency ([`../CONTEXT.md`](../CONTEXT.md)) |
 | MCP server | the `mcp` SDK's low-level server, Streamable HTTP session manager and bearer-auth middleware, bounded to one minor because the app uses them directly ([`mcp.md`](mcp.md)) |
@@ -1640,9 +1640,12 @@ clear (hash them, as mailroom-mcp's audit does).
   login, IDLE's recheck every second).
 - **Web:** Vitest; `*.node.test.ts(x)` in bare Node, everything else in jsdom with
   `src/test/setup.ts`, which stands `src/test/fake-virtualizer.ts` in for TanStack Virtual (jsdom
-  lays nothing out): every row is rendered, and `scrollListToEnd` reads the next page. It also
-  gives ranges and the document the empty measures ProseMirror asks for. Test by accessible role
-  and label.
+  lays nothing out): every row is rendered, and `scrollListToEnd` reads the next page. It also gives
+  ranges and the document the empty measures ProseMirror asks for. Test by accessible role and
+  label. Test files share their worker's modules and page, so a file undoes what it changes (stubbed
+  globals, fake timers, a store's state, `<html>`'s attributes); the ones that mock a module or
+  reset the registry get a module graph of their own (`ISOLATED_TEST_FILES` in
+  `web/vitest.config.ts`, found from their source).
 - **Under load:** a CI agent runs several pipelines at once, so no test measures wall time. A speed
   check measures CPU time (`time.process_time()`), with room for a slower agent. A test waits for
   what it expects (an event, a callback, `findBy*` / `waitFor`), never a fixed sleep, before
