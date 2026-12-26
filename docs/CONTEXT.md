@@ -112,8 +112,8 @@ mailroom-core             render, mail (IMAP, IDLE included), send, filters, cry
 - **Open: core without the database.** Moving the store, the send gate's claims and the config
   into the app, with core taking its accounts through an interface, pays off only if a core free
   of the database matters. Decided when the `run` command is designed.
-- **Command-line tools:**
-  - a client for a running instance, after personal API tokens exist;
+- **Command-line tools**, ideas since 2026-12-26 ([`IDEAS.md`](IDEAS.md)):
+  - a client for a running instance;
   - `run`, for filters with no server at all, over mailroom-core.
 
 ## Client scope

@@ -26,7 +26,7 @@ In order. The reasons are in [`CONTEXT.md`](CONTEXT.md) — *Where the family is
 - [x] **Go public:** the whole history audited and rewritten where it named private things, and
       the repository public since 2026-11-10 (the earlier one stays private as
       `mailroom-archive`, with its pull requests).
-- [ ] **One library under one app**, in this order:
+- [x] **One library under one app**, in this order:
   - [x] **Fold imap-thingy into mailroom-core** (2026-11-11): as `mailroom_core.filters`, with its
         history, its tests among core's and the app's imports moved over; the helpers only
         scripts used gone. Its last PyPI release, 0.8.1, says where it went; its repository is
@@ -46,14 +46,10 @@ In order. The reasons are in [`CONTEXT.md`](CONTEXT.md) — *Where the family is
   - [x] **Tidy-ups** (2026-11-13): mailroom-mcp's leftovers out of core (`STANDALONE_USER`,
         its config.toml load path, the docs that named it as running); `mailroom.mail.service`
         and `mailroom.api.routes.mail` split by concern into packages, the OpenAPI unchanged.
-- [ ] **Command-line tools:**
-  - [ ] a client for a running instance, after personal API tokens;
-  - [ ] `run`, for filters with no server, over mailroom-core; it settles whether core keeps the
-        database ([`CONTEXT.md`](CONTEXT.md) — *Where the family is heading*).
 
 ## Client
 
-- [ ] **Tier 1** (slice A, [`requirements/mail-client.md`](requirements/mail-client.md)):
+- [x] **Tier 1** (slice A, [`requirements/mail-client.md`](requirements/mail-client.md)):
   - [x] **Core mail read** — `render` and `mail` (with `mail.imap`) in mailroom-core 0.1.1, the
         app's pin.
   - [x] **REST** — folders, message list and search, message view, HTML document, part download.
@@ -73,8 +69,7 @@ In order. The reasons are in [`CONTEXT.md`](CONTEXT.md) — *Where the family is
 ## Next: milestones and batches
 
 In order. A batch is one stack, its items one branch each, in the order listed; a milestone is
-released and checked in production before the next one starts. Batch 16 is the roadmap's:
-*Suggestions*; the command-line tools follow the last one.
+released and checked in production before the next one starts.
 
 H became *Account sign-in* on 2026-12-03, as most accounts are Gmail's. The order after H,
 agreed on 2026-12-11: I integrations, J operations, K suggestions, L mobile app.
@@ -222,21 +217,13 @@ First, fixes carried over from 0.14.0 testing:
 - [x] **Snooze** — a time to bring a message back, run by the worker.
 - [x] **Vacation auto-reply** — on and off, with dates, once per sender, through the send gate.
 
-#### 9. HTML and templated mail
+#### 9. HTML mail
 
-- [ ] **HTML and templated mail** — two parts, sharing the send path:
-  - [x] **Designed HTML mail:** a ready-built message (HTML, its plain-text part, inline `cid:`
-    images, attachments) taken in as a draft, maybe later authored here from MJML. Previewed
-    at phone and desktop widths, light and dark; checked before sending (images without
-    `alt`, a `cid:` with no image or the reverse, over Gmail's 102 KB clip); a test send to
-    the user; sent from the account, so it lands in Sent and its thread.
-  - [ ] **Templates with variants per recipient** (a later milestone, to specify): logic-free
-    `{{ placeholders }}`, each value HTML-escaped, from the recipient (a contact) or typed per
-    recipient (a table, a CSV); a missing value holds back that recipient only. Rendered
-    once on the server, so the preview cannot drift from what is sent; sent one by one by the
-    worker, each recipient pending, sending (recorded before the server is called), then sent
-    or failed, so none gets it twice. A real sandboxed engine with autoescape only if
-    conditions are ever needed.
+- [x] **Designed HTML mail** — a ready-built message (HTML, its plain-text part, inline `cid:`
+      images, attachments) taken in as a draft, maybe later authored here from MJML. Previewed
+      at phone and desktop widths, light and dark; checked before sending (images without
+      `alt`, a `cid:` with no image or the reverse, over Gmail's 102 KB clip); a test send to
+      the user; sent from the account, so it lands in Sent and its thread.
 
 ### Milestone E: Layout and look
 
@@ -244,8 +231,6 @@ First, fixes carried over from 0.14.0 testing:
 
 - [x] **Theme and design pass** — palette, typography, light/dark switch: the Soft palette, the
       Figtree font, light, dark or as the device, six accents and three text sizes, on the Profile.
-  - [ ] **Themes** (later) — alternative palettes to choose beside Soft (Sand, Lilac, Moss and Ink
-        were proposed).
 - [x] **App shell** — a new header with icon nav and a user menu, and a bottom tab bar on phones.
 - [x] **Home page** — a real start page after sign-in instead of landing straight in a mail
       list, its content configurable (unread across accounts, flagged, recent filter runs, say):
@@ -527,7 +512,6 @@ Sign-in through the provider instead of an app password
 
 - [x] **Calendar invites** — an `.ics` invite shown as a card, with Accept, Tentative and Decline.
 - [x] **Filter import** — Sieve scripts and Thunderbird filters turned into rule sets.
-- [ ] **Contacts over CardDAV** (later) — the user's address book for autocomplete and sender names.
 - [x] **Remote image proxy** — shown remote images fetched through the server, so the sender
       never sees the user's address. Its security comes first: no request to private or loopback
       addresses (SSRF), images only, size and time limits, never an open proxy
@@ -589,9 +573,6 @@ Outbox and search.
 - [x] **Outbox** — mail sent offline waits on the device, then goes as a held send.
 - [x] **Search on the device** — over the offline mail, the messages' whole text included.
 - [ ] **App feel** — to list after a first look on the owner's phones.
-- [ ] **Default email app on Android** — a Trusted Web Activity wrapper with a `mailto:` intent
-      filter, as no Android browser lets a web app take those links; last, and only if wanted.
-      iPhone cannot: only a native App Store app may be the default mail app.
 
 ## Folders and moves across accounts
 
@@ -612,7 +593,7 @@ In this order, after *One IMAP stack* (*Family roadmap*): each builds on the one
 
 ## MCP and suggestions
 
-- [ ] **MCP server** ([`requirements/mcp.md`](requirements/mcp.md)), in this order:
+- [x] **MCP server** ([`requirements/mcp.md`](requirements/mcp.md)), in this order:
   - [x] **Filters service layer** — rule-set and filter logic out of the routes, so the API and the
         MCP share it.
   - [x] **Web SSO** — OIDC sign-in for existing users, linked sign-ins on the profile.

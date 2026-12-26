@@ -25,3 +25,19 @@ Exploratory, not scoped, not scheduled, no maturity. Promote to [`TODO.md`](TODO
 - **Invite links** (left out of milestone J on 2026-12-11) — a one-time link an admin sends, with
   which a person picks their own username and password. Sign-up through the identity provider covers
   those who have a sign-in there.
+- **Moved from the to-do list** (2026-12-26):
+  - **Command-line client** for a running instance, signing in with a personal API token.
+  - **`run`, filters from the command line** with no server, over mailroom-core; it settles whether
+    core keeps the database ([`CONTEXT.md`](CONTEXT.md) — *Where the family is heading*).
+  - **Mail templates with variants per recipient** (to specify): logic-free `{{ placeholders }}`,
+    each value HTML-escaped, from the recipient (a contact) or typed per recipient (a table, a
+    CSV); a missing value holds back that recipient only. Rendered once on the server, so the
+    preview cannot drift from what is sent; sent one by one by the worker, each recipient pending,
+    sending (recorded before the server is called), then sent or failed, so none gets it twice. A
+    real sandboxed engine with autoescape only if conditions are ever needed.
+  - **Contacts over CardDAV** — the user's address book for autocomplete and sender names.
+  - **More themes** — alternative palettes to choose beside Soft (Sand, Lilac, Moss and Ink were
+    proposed).
+  - **Default email app on Android** — a Trusted Web Activity wrapper with a `mailto:` intent
+    filter, as no Android browser lets a web app take those links; only if wanted. iPhone cannot:
+    only a native App Store app may be the default mail app.

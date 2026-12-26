@@ -1278,8 +1278,8 @@ images, and the web composer writes either ([Web editor](#web-editor)).
   field's limit. Every other field (`in-reply-to`, `from`, an attachment) is ignored, as RFC 6068
   has a client do with headers it does not trust, and so is what is not a
   [deliverable](#compose) address: the link only fills a message the user reads and sends. The
-  installed app on Android or an iPhone cannot take these links: an Android wrapper is planned with
-  the offline mobile app.
+  installed app on Android or an iPhone cannot take these links: an Android wrapper is
+  only an idea ([`../IDEAS.md`](../IDEAS.md)).
 - **Identity:** the composer's `From` is a choice among the [identities](../GLOSSARY.md) of every
   account that can send (send mode not `off`), under their account's name; an address is one
   account's only. A reply, reply all, forward or unsubscribe by mail preselects

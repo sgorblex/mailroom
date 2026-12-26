@@ -3,7 +3,7 @@
 Mailroom on a phone without a connection: the installed app opens, shows the mail kept on the
 device, and catches up once the connection is back. It stays the installed web app (PWA); a
 native wrapper comes in only where a PWA cannot do something (the Android default mail app,
-TODO's *Default email app on Android*).
+[`../IDEAS.md`](../IDEAS.md)'s *Default email app on Android*).
 
 **Maturity: Current** — built in two steps, agreed with the owner on 2026-12-15: step 1, *Opens
 offline* and *Offline reading*, then step 2, *Offline actions*, the *Outbox* and *Search on the
