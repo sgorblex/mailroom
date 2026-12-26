@@ -202,6 +202,7 @@ describe('ConnectScreen', () => {
         'mail_folders',
         'mail_organize',
         'mail_read',
+        'mail_receipts',
         'mail_send',
         'mail_signatures',
         'mail_transfer',

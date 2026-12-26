@@ -1,5 +1,5 @@
-"""The user's answer to a message that asks for a read receipt, for the signed-in user only: no
-token or MCP tool reaches it."""
+"""The user's answer to a message that asks for a read receipt: theirs, or a token's that holds
+``mail_receipts``."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from pydantic import AwareDatetime, BaseModel
 
 from mailroom.api.deps import Context, CurrentUser
 from mailroom.api.routes.mail._shared import Ref, mail_router
+from mailroom.api.token_access import open_to_tokens
 from mailroom.mail import service
 
 if TYPE_CHECKING:
@@ -69,12 +70,15 @@ class ReceiptDeclined(BaseModel):
 
 
 @mail_router.post("/messages/{ref}/receipt", status_code=202)
+@open_to_tokens("mail_receipts")
 def send_receipt(ref: Ref, ctx: Context, user: CurrentUser) -> ReceiptAccepted:
     """The read receipt the message asks for, sent by mail; the send is followed as any other.
     Asked again, it answers the send it made."""
-    return ReceiptAccepted(send_id=service.send_receipt(ctx, user.id, ref).send_id)
+    send = service.send_receipt(ctx, user.id, ref, origin=ctx.origin)
+    return ReceiptAccepted(send_id=send.send_id)
 
 
 @mail_router.post("/messages/{ref}/receipt/decline")
+@open_to_tokens("mail_receipts")
 def decline_receipt(ref: Ref, ctx: Context, user: CurrentUser) -> ReceiptDeclined:
-    return ReceiptDeclined(answer=service.decline_receipt(ctx, user.id, ref))
+    return ReceiptDeclined(answer=service.decline_receipt(ctx, user.id, ref, origin=ctx.origin))

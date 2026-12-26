@@ -18,6 +18,7 @@ from pydantic import AfterValidator, AnyUrl, Field, StrictBool
 
 from mailroom.errors import Refusal
 from mailroom.mail import service, tags
+from mailroom.mail.returned_receipts import returned
 from mailroom.mail.search_syntax import ParsedSearch, SearchSyntaxError, combined, parse_search
 from mailroom.mcp.tool import (
     MAILBOX_READ,
@@ -44,10 +45,16 @@ from mailroom_core.mail import (
     read_text,
     thread_text,
 )
-from mailroom_core.render import default_marker, untrusted
+from mailroom_core.render import default_marker, format_date, untrusted
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from mailroom.mail.returned_receipts import Returned
+    from mailroom.mail.service import ReceiptAnswer
     from mailroom.mcp.tool import ToolCall
+    from mailroom_core.mail import MessageView
+    from mailroom_core.store import SendState
 
 TOOL_NAMES: Final = ToolNames(
     read="message_read", thread="thread_read", attachment="attachment_read"
@@ -335,6 +342,52 @@ async def _messages_search(args: MessagesSearchArguments, call: ToolCall) -> typ
     return _dated(text, zone, await page_notes(call, page.messages, zone))
 
 
+def _receipt_note(
+    view: MessageView, answer: ReceiptAnswer | None, state: SendState | None, zone: str
+) -> str:
+    """What the read says of the receipt ``view`` asks for and the user's ``answer``, "" when it
+    asks for none, with the ``state`` of a receipt sent from here. Never an invitation to send
+    one."""
+    request = view.receipt
+    if request is None:
+        return ""
+    if answer is None and state not in (None, "failed"):
+        return (
+            "\nIts sender asked for a read receipt. One may have been sent: its delivery is not "
+            "confirmed. Do not send it again."
+        )
+    if answer is None:
+        return (
+            "\nIts sender asks for a read receipt, which would go "
+            f"{untrusted(f'to {request.to}')}. None was sent, and none is unless the user says "
+            "to send it for this message."
+        )
+    when = "" if answer.at is None else f" on {format_date(answer.at, zone)}"
+    said = {
+        "sent": f"a read receipt, sent{when}",
+        "declined": f"a read receipt, which the user declined{when}",
+        "unknown": "a read receipt, and the user answered already",
+    }
+    return f"\nIts sender asked for {said[answer.answer]}."
+
+
+def _returned_note(back: Sequence[Returned] | None, zone: str) -> str:
+    """What the read of the user's own message says of the read receipts it asked for."""
+    if back is None:
+        return ""
+    if not back:
+        return "\nIt asks for a read receipt; none came back so far."
+    lines = "; ".join(
+        f"{receipt.sender} {'opened' if receipt.opened else 'deleted'} it, "
+        f"{format_date(receipt.received, zone)}"
+        for receipt in back
+    )
+    return (
+        "\nIt asks for a read receipt. Those that came back, each its sender's word and no proof: "
+        f"{untrusted(lines)}"
+    )
+
+
 async def _message_read(args: MessageReadArguments, call: ToolCall) -> types.CallToolResult:
     view, zone = await call.thread(
         lambda: (
@@ -358,7 +411,15 @@ async def _message_read(args: MessageReadArguments, call: ToolCall) -> types.Cal
     )
     names = await call.thread(lambda: _tag_names(call, bool(view.tags)))
     text = read_text(view, offset=args.offset, time_zone=zone, tools=TOOL_NAMES, tag_names=names)
-    return _dated(text, zone, notes_text(notes, zone))
+    answer, back = await call.db(
+        lambda db: (
+            service.receipt_answer(db, call.user_id, view),
+            returned(db, call.user_id, view),
+        )
+    )
+    state = await call.thread(lambda: service.receipt_send_state(call.ctx, call.user_id, view))
+    receipts = f"{_receipt_note(view, answer, state, zone)}{_returned_note(back, zone)}"
+    return _dated(f"{text}{receipts}", zone, notes_text(notes, zone))
 
 
 async def _thread_read(args: ThreadReadArguments, call: ToolCall) -> types.CallToolResult:

@@ -348,7 +348,7 @@ the index and live updates; tier 3 items arrive one at a time.
 ## MCP server
 
 **Maturity: Partial** — as specified in [`requirements/mcp.md`](requirements/mcp.md): `/mcp`,
-the `filters_*`, `mail_read`, `mail_organize`, `mail_draft`, `mail_send`, `mail_signatures`,
+the `filters_*`, `mail_read`, `mail_organize`, `mail_draft`, `mail_send`, `mail_receipts`, `mail_signatures`,
 `mail_folders` and `audit_read` tools, `mail_transfer` in preview, the built-in
 authorization server with its `/connect` consent screen, connected apps in the settings and external issuer mode are in.
 

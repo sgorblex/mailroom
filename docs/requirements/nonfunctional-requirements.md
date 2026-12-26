@@ -334,8 +334,10 @@ and may try to run script, track the reader, phish, or — through the MCP — i
   and decided by the message's header fields only, never its text. Header values built from user
   input or mail have CR and LF stripped, and Bcc never goes in a transmitted header.
 - **No read receipt by itself.** A message that asks for one ([`mail-client.md`](mail-client.md),
-  *Read receipts*) has the user asked, and only the signed-in user's press sends it: no setting, job,
-  agent or API token does.
+  *Read receipts*) has the user asked, and only their press sends it, or a call of its own from an
+  agent or API token they approved for `mail_receipts`, a permission no other brings (with an external
+  issuer, which approves no groups, every client has it while the instance serves the group): no
+  setting or job does, nor does reading or triaging mail.
 - **Learning never acts** ([`../REQUIREMENTS.md`](../REQUIREMENTS.md) — *Filter suggestions*).
 - **Outbound HTTP to a host from input** (an email address's domain, a URL a document names, a
   client ID metadata document's URL, a one-click unsubscribe URL, a push endpoint, a remote image

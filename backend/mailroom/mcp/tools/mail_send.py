@@ -36,6 +36,7 @@ from mailroom.mcp.tools.mail_read import (
     named_account,
 )
 from mailroom.mcp.tools.outgoing import (
+    ASK_READ_RECEIPT,
     INCLUDE_SIGNATURE,
     SENDER,
     AccountId,
@@ -107,6 +108,7 @@ class MessageSendArguments(ZonedArguments):
     files: Files | None = None
     include_signature: StrictBool = INCLUDE_SIGNATURE
     signature: SignatureName | None = None
+    ask_read_receipt: StrictBool = ASK_READ_RECEIPT
     send_at: AwareDatetime | None = SEND_AT
 
 
@@ -125,6 +127,7 @@ class MessageReplyArguments(ZonedArguments):
     quote: StrictBool = Field(default=True, description="Quote the original under the text.")
     include_signature: StrictBool = INCLUDE_SIGNATURE
     signature: SignatureName | None = None
+    ask_read_receipt: StrictBool = ASK_READ_RECEIPT
     send_at: AwareDatetime | None = SEND_AT
 
 
@@ -149,6 +152,7 @@ class MessageForwardArguments(ZonedArguments):
     files: Files | None = None
     include_signature: StrictBool = INCLUDE_SIGNATURE
     signature: SignatureName | None = None
+    ask_read_receipt: StrictBool = ASK_READ_RECEIPT
     send_at: AwareDatetime | None = SEND_AT
 
 
@@ -173,7 +177,7 @@ class DraftSendArguments(ZonedArguments):
     )
 
 
-async def _settled(call: ToolCall, view: SendView) -> SendView:
+async def settled(call: ToolCall, view: SendView) -> SendView:
     """``view`` once its send is over (sent and settled, failed or unknown), or as it is when
     ``SEND_WAIT`` has passed or the send cannot be followed any further: a send on its way must
     not read as a failure, so the last view stands."""
@@ -197,7 +201,7 @@ async def _settled(call: ToolCall, view: SendView) -> SendView:
     return view
 
 
-def _outcome(view: SendView, sent: str) -> types.CallToolResult:
+def outcome(view: SendView, sent: str) -> types.CallToolResult:
     """What a send came to, as the model reads it; ``sent`` is the sentence for one that went."""
     if view.state == "failed":
         code = view.code or "server_error"
@@ -239,10 +243,10 @@ async def _answer(call: ToolCall, dispatched: Dispatched) -> types.CallToolResul
             f"Saved as a draft, NOT sent (account {dispatched.account}'s send mode is "
             f"{dispatched.send_mode}{why}): {who_text}. Draft: {where}."
         )
-    return _outcome(await _settled(call, dispatched.send), f"Sent {who_text}.")
+    return outcome(await settled(call, dispatched.send), f"Sent {who_text}.")
 
 
-async def _admitted[T](call: ToolCall, admit: Callable[[], T]) -> T | None:
+async def admitted[T](call: ToolCall, admit: Callable[[], T]) -> T | None:
     """``admit`` in a thread, None when it timed out, which reads as not confirmed: it is no proof
     nothing left, since an admission outlives its deadline and may still claim and deliver. A
     direct send has no key to stop a retry, and once an own draft is sent its key has no draft to
@@ -257,7 +261,7 @@ async def _admitted[T](call: ToolCall, admit: Callable[[], T]) -> T | None:
 
 async def _send(call: ToolCall, dispatch: Callable[[], Dispatched]) -> types.CallToolResult:
     """``dispatch``, and what it came to."""
-    dispatched = await _admitted(call, dispatch)
+    dispatched = await admitted(call, dispatch)
     if dispatched is None:
         return text_result(UNCONFIRMED)
     return await _answer(call, dispatched)
@@ -286,6 +290,7 @@ async def _message_send(args: MessageSendArguments, call: ToolCall) -> types.Cal
             attachments=keep,
             uploads=uploads,
             signature=choice,
+            ask_receipt=args.ask_read_receipt,
             origin=call.origin,
             send_at=args.send_at,
         ),
@@ -314,6 +319,7 @@ async def _message_reply(args: MessageReplyArguments, call: ToolCall) -> types.C
             uploads=uploads,
             quote=args.quote,
             signature=choice,
+            ask_receipt=args.ask_read_receipt,
             origin=call.origin,
             send_at=args.send_at,
         ),
@@ -342,6 +348,7 @@ async def _message_forward(args: MessageForwardArguments, call: ToolCall) -> typ
             attachments=keep,
             uploads=uploads,
             signature=choice,
+            ask_receipt=args.ask_read_receipt,
             origin=call.origin,
             send_at=args.send_at,
         ),
@@ -407,7 +414,7 @@ async def _draft_send(args: DraftSendArguments, call: ToolCall) -> types.CallToo
         stored = None
     # A replay delivered what the draft held then, which need not be what it holds now.
     already = stored is not None and stored.send is not None and stored.send.state == "sent"
-    send = await _admitted(
+    send = await admitted(
         call,
         lambda: service.send_draft(
             call.ctx, call.user_id, args.ref, by="agent", origin=call.origin
@@ -415,11 +422,11 @@ async def _draft_send(args: DraftSendArguments, call: ToolCall) -> types.CallToo
     )
     if send is None:
         return text_result(UNCONFIRMED)
-    settled = await _settled(call, send)
+    view = await settled(call, send)
     if stored is None or already:
-        return _outcome(settled, _SENT_EARLIER)
+        return outcome(view, _SENT_EARLIER)
     draft = stored.draft
-    return _outcome(settled, f"Sent {who(draft.sender, draft.to, draft.cc, draft.bcc)}.")
+    return outcome(view, f"Sent {who(draft.sender, draft.to, draft.cc, draft.bcc)}.")
 
 
 MAIL_SEND_TOOLS: Final[tuple[Tool[Any], ...]] = (

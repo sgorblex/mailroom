@@ -749,7 +749,7 @@ def read_compose_send(
 
 
 @mail_router.get("/sends/{send_id}")
-@open_to_tokens("mail_send")
+@open_to_tokens("mail_send", "mail_receipts")
 def read_send(
     send_id: Annotated[str, Path(max_length=64)], ctx: Context, user: CurrentUser
 ) -> SendAnswer:

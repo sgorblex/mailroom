@@ -8,7 +8,7 @@ export type Ceiling = (typeof CEILINGS)[number]
 export const NO_LIMITS: AppLimits = { account_ids: null, send_ceiling: null }
 
 /** The groups whose tools a send ceiling limits. */
-const SENDING = ['mail_draft', 'mail_send']
+const SENDING = ['mail_draft', 'mail_send', 'mail_receipts']
 
 /** Whether one of `groups` writes or sends mail. */
 export function anySends(groups: readonly string[]): boolean {
