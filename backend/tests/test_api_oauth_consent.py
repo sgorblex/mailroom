@@ -468,7 +468,7 @@ def test_connected_apps_list_their_groups_and_the_served_ones(flow: Flow, user: 
     assert app["groups"] == ["mail_read", "mail_organize"]
     served = [group["name"] for group in body["groups"]]
     assert served == [group.name for group in selected_groups(None)]
-    assert {"name", "description", "requires", "default"} <= set(body["groups"][0])
+    assert {"name", "description", "requires", "default", "reads_only"} <= set(body["groups"][0])
 
 
 def test_groups_approved_on_a_connected_app_reach_its_next_call(

@@ -46,6 +46,8 @@ class ToolGroup:
     asks_first: bool = False
     """Its tools send mail, change what every later message says or delete mail for good: the
     consent screen offers it unchecked."""
+    reads_only: bool = False
+    """Its tools change nothing: listed and ticked apart from those that do."""
     requires: tuple[GroupName, ...] = ()
     """The groups whose tools give the refs this one's take: approved only with them."""
 
@@ -58,6 +60,7 @@ GROUPS: Final[tuple[ToolGroup, ...]] = (
         "stable",
         "accounts, folders, rule sets, filters and runs",
         needs="filters",
+        reads_only=True,
     ),
     ToolGroup(
         "filters_write",
@@ -71,7 +74,7 @@ GROUPS: Final[tuple[ToolGroup, ...]] = (
         "dry runs, enabling rule sets, Run now, Run filters",
         needs="filters",
     ),
-    ToolGroup("mail_read", "stable", "list, search and read mail"),
+    ToolGroup("mail_read", "stable", "list, search and read mail", reads_only=True),
     ToolGroup("mail_organize", "stable", "move, trash and flag mail", requires=_READ),
     ToolGroup(
         "mail_transfer",
@@ -91,7 +94,7 @@ GROUPS: Final[tuple[ToolGroup, ...]] = (
         requires=_READ,
     ),
     ToolGroup("mail_signatures", "stable", "create and edit signatures", asks_first=True),
-    ToolGroup("audit_read", "stable", "the audit trail of what was done to mail"),
+    ToolGroup("audit_read", "stable", "the audit trail of what was done to mail", reads_only=True),
 )
 _BY_NAME: Final[dict[str, ToolGroup]] = {group.name: group for group in GROUPS}
 

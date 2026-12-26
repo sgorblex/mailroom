@@ -10,24 +10,26 @@ import { ConnectedApps } from './connected-apps.tsx'
 const ALICE = { username: 'alice', is_admin: false, time_zone: null, mark_read_subfolders: true, index_max_age_days: null, conversations: true, undo_send_seconds: 10 }
 
 const SERVED: Listing['groups'] = [
-  { name: 'mail_read', description: 'list, search and read mail', requires: [], default: true },
+  { name: 'mail_read', description: 'list, search and read mail', requires: [], default: true, reads_only: true },
   {
     name: 'mail_organize',
     description: 'move, trash and flag mail',
     requires: ['mail_read'],
     default: true,
+    reads_only: false,
   },
   {
     name: 'mail_transfer',
     description: "move mail to another of the user's accounts",
     requires: ['mail_read'],
     default: false,
+    reads_only: false,
   },
 ]
 
 const DRAFTING: Listing['groups'] = [
   ...SERVED,
-  { name: 'mail_draft', description: 'write drafts', requires: ['mail_read'], default: true },
+  { name: 'mail_draft', description: 'write drafts', requires: ['mail_read'], default: true, reads_only: false },
 ]
 
 const ADDRESS = 'https://mailroom.example/mcp'

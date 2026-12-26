@@ -29,6 +29,8 @@ class ToolGroupOut(BaseModel):
     default: bool
     """Whether the consent screen offers it checked: not for groups that send or delete mail for
     good."""
+    reads_only: bool
+    """Whether its tools change nothing."""
 
 
 class AccountChoice(BaseModel):
@@ -56,6 +58,7 @@ def group_out(group: ToolGroup) -> ToolGroupOut:
         description=group.description,
         requires=list(group.requires),
         default=not group.asks_first,
+        reads_only=group.reads_only,
     )
 
 

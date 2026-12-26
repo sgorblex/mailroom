@@ -15,9 +15,9 @@ const PATH = '/api/v1/me/api-tokens'
 const RAW = 'mrt_0a1b2c3d_the-secret'
 
 const GROUPS: Listing['groups'] = [
-  { name: 'mail_read', description: 'list, search and read mail', requires: [], default: true },
-  { name: 'mail_send', description: 'send mail', requires: ['mail_read'], default: false },
-  { name: 'mail_receipts', description: 'send read receipts', requires: ['mail_read'], default: false },
+  { name: 'mail_read', description: 'list, search and read mail', requires: [], default: true, reads_only: true },
+  { name: 'mail_send', description: 'send mail', requires: ['mail_read'], default: false, reads_only: false },
+  { name: 'mail_receipts', description: 'send read receipts', requires: ['mail_read'], default: false, reads_only: false },
 ]
 
 const ACCOUNTS: Listing['accounts'] = [

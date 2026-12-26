@@ -15,14 +15,22 @@ const REQUEST_PATH = '/api/v1/oauth/requests/req-1'
 const CALLBACK = 'https://claude.ai/api/mcp/auth_callback'
 
 const GROUPS: ConsentRequest['groups'] = [
-  { name: 'mail_read', description: 'list, search and read mail', requires: [], default: true },
+  { name: 'mail_read', description: 'list, search and read mail', requires: [], default: true, reads_only: true },
   {
     name: 'mail_organize',
     description: 'move, trash and flag mail',
     requires: ['mail_read'],
     default: true,
+    reads_only: false,
   },
-  { name: 'mail_send', description: 'send mail', requires: ['mail_read'], default: false },
+  { name: 'mail_send', description: 'send mail', requires: ['mail_read'], default: false, reads_only: false },
+  {
+    name: 'mail_receipts',
+    description: 'send the read receipts that messages ask for',
+    requires: ['mail_read'],
+    default: false,
+    reads_only: false,
+  },
 ]
 
 const CLAUDE: ConsentRequest = {
@@ -131,7 +139,7 @@ describe('ConnectScreen', () => {
     expect(organize).toBeChecked()
     expect(send).not.toBeChecked()
     expect(organize).toHaveAccessibleDescription('Move, trash and flag messages.')
-    expect(screen.getByText(/delete it for good start unchecked/)).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'To tick one by one' })).toContainElement(send)
   })
 
   it('unchecks and disables what needs a group unchecked, and approves the choice', async () => {
@@ -156,6 +164,34 @@ describe('ConnectScreen', () => {
         body: JSON.stringify({ decision: 'approve', groups: ['mail_read', 'mail_send'], account_ids: null, send_ceiling: null }),
       }),
     )
+  })
+
+  it('ticks all that read or all that change at once, never what asks first', async () => {
+    stubApi()
+    renderSignedIn(<ConnectScreen requestId="req-1" leave={vi.fn()} />, ALICE)
+    const reading = await screen.findByRole('checkbox', { name: 'All that only read' })
+    const changes = screen.getByRole('checkbox', { name: 'All that make changes' })
+    const send = screen.getByRole('checkbox', { name: 'Send mail' })
+    expect(reading).toBeChecked()
+    expect(changes).toBeChecked()
+
+    await userEvent.click(reading)
+    expect(screen.getByRole('checkbox', { name: 'Read mail' })).not.toBeChecked()
+    expect(changes).not.toBeChecked()
+
+    // What the changes need comes with them.
+    await userEvent.click(changes)
+    expect(changes).toBeChecked()
+    expect(reading).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Organize mail' })).toBeChecked()
+    expect(send).not.toBeChecked()
+    expect(send).toBeEnabled()
+    expect(screen.getByRole('checkbox', { name: 'Send read receipts' })).not.toBeChecked()
+
+    await userEvent.click(send)
+    await userEvent.click(changes)
+    expect(screen.getByRole('checkbox', { name: 'Organize mail' })).not.toBeChecked()
+    expect(send).toBeChecked()
   })
 
   it('approves within the limits chosen', async () => {

@@ -452,7 +452,9 @@ interface, not on the app's routes), so it can move to a shared package later.
   good or change signatures (`mail_send`, `mail_receipts`, `mail_folders`, `mail_transfer`,
   `mail_signatures`) start
   unchecked; a group that requires
-  another is approved only with it. **The grant records the groups approved, and the client sees
+  another is approved only with it. Two boxes tick or untick many at once: all that only read, and
+  all that make changes, with what those require. **Neither covers the groups that start
+  unchecked**, listed apart, each ticked by itself. **The grant records the groups approved, and the client sees
   and calls only those** (of the ones served): `tools/list` leaves the others out, and a call to
   one is refused with `not_approved`, naming where to approve it. A group served after the
   approval is not the client's until the user approves it on the connected app, or approves the
@@ -577,7 +579,7 @@ identity provider*).
 | `/.well-known/oauth-authorization-server/oauth` | Built-in AS metadata (RFC 8414); issuer `{MAILROOM_PUBLIC_URL}/oauth`. |
 | `/oauth/authorize`, `/oauth/token`, `/oauth/register`, `/oauth/revoke` | Built-in AS. |
 | `/connect?request=<id>` | Consent screen (web app). |
-| `/api/v1/oauth/requests/{id}` | `GET` the pending request, with the served tool groups (`name`, `description`, `requires`, `default`) and the user's `accounts` (`id`, `name`); `POST {"decision": "approve" \| "deny", "groups", "account_ids", "send_ceiling"}` (both limits null by default: none) answers `{"redirect_to"}`, the client's redirect URL (session, same origin; 404 for an unknown, expired or another user's request; 400 `groups_not_approvable` for an empty choice, a group not served, or one without a group it requires; 400 `accounts_not_approvable` for accounts that are not all the user's, or none). |
+| `/api/v1/oauth/requests/{id}` | `GET` the pending request, with the served tool groups (`name`, `description`, `requires`, `default`, `reads_only`) and the user's `accounts` (`id`, `name`); `POST {"decision": "approve" \| "deny", "groups", "account_ids", "send_ceiling"}` (both limits null by default: none) answers `{"redirect_to"}`, the client's redirect URL (session, same origin; 404 for an unknown, expired or another user's request; 400 `groups_not_approvable` for an empty choice, a group not served, or one without a group it requires; 400 `accounts_not_approvable` for accounts that are not all the user's, or none). |
 | `/api/v1/oauth/grants` | `GET` `{"auth", "address", "grants", "groups", "accounts"}`: the MCP auth mode, the address clients connect to (`{MAILROOM_PUBLIC_URL}/mcp`, null with the server off), the user's connected apps (client name, created, last used, the served `groups` it is approved for, `account_ids` and `send_ceiling`, null without), the user's accounts and, with the built-in server, the served tool groups; `PUT /{id}/groups {"groups"}` makes those the served groups approved (400 as for a decision); `PUT /{id}/limits {"account_ids", "send_ceiling"}` sets both limits (400 as for a decision); `DELETE /{id}` revokes one, its tokens with it (404 for another user's, for each). |
 | `/api/v1/auth/oidc/config`, `/start`, `/callback` | Web SSO: whether it is on, its label and whether passwords work, start (`intent` `login`, `link`, or `mcp` with `request`), callback. |
 | `/api/v1/me/identities` | `GET` the user's linked sign-ins; `DELETE /{id}` unlinks one. |

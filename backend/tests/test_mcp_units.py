@@ -458,6 +458,15 @@ def test_groups_that_send_sign_or_delete_for_good_ask_first() -> None:
     }
 
 
+def test_reading_groups_are_those_whose_tools_all_read() -> None:
+    reading = {group.name for group in groups.GROUPS if group.reads_only}
+    assert reading == {"filters_read", "mail_read", "audit_read"}
+    for group in groups.GROUPS:
+        hints = [tool.hints.read_only for tool in TOOLS if tool.group == group.name]
+        assert all(hints) is group.reads_only, group.name
+    assert not [group for group in groups.GROUPS if group.reads_only and group.asks_first]
+
+
 def test_existing_grants_were_recorded_as_approving_the_stable_groups() -> None:
     path = Path(__file__).parents[1] / "alembic/versions/202611141200_oauth_grant_tool_groups.py"
     spec = importlib.util.spec_from_file_location("grant_tool_groups", path)
