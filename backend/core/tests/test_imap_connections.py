@@ -1022,7 +1022,6 @@ def test_folder_names_round_trip_in_utf7(imap_server, connections) -> None:
     assert mail.with_mailbox(1, "Città", True, lambda ctx: ctx.exists) == 1
 
 
-# Dovecot delays every failed login by about 2 s.
 @pytest.mark.integration
 def test_maps_failures_to_fixed_messages(imap_server, connections) -> None:
     mail = connections(

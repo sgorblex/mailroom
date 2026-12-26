@@ -1635,7 +1635,8 @@ clear (hash them, as mailroom-mcp's audit does).
   Mailpits (implicit TLS, STARTTLS) and skip without them: `mise run test-core-mail` starts
   throwaway ones (`scripts/test-mail.sh`), apart from the dev mail backends; CI runs them as
   detached steps. Both test Dovecots take `dev/dovecot-test.conf`'s overrides (the special-use
-  folders, a login limit above what the parallel workers open, IDLE's recheck every second).
+  folders, a login limit above what the parallel workers open, no delay after a failed login, IDLE's
+  recheck every second).
 - **Web:** Vitest; `*.node.test.ts(x)` in bare Node, everything else in jsdom with
   `src/test/setup.ts`, which stands `src/test/fake-virtualizer.ts` in for TanStack Virtual (jsdom
   lays nothing out): every row is rendered, and `scrollListToEnd` reads the next page. It also

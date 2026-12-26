@@ -11,7 +11,7 @@ steps:
     # /cache is mounted into every step by the agents (WOODPECKER_BACKEND_DOCKER_VOLUMES), so the
     # repo needs no trust for it. A tscache miss costs a cold `tsc -b`, never a wrong result.
     environment:
-      npm_config_store_dir: /cache/pnpm-store
+      pnpm_config_store_dir: /cache/pnpm-store
     when:
       - event: push
         branch: main

@@ -27,4 +27,7 @@ steps:
       - uv sync --locked --all-groups
       - uv run ruff check . -q
       - uv run ruff format --check . -q
+      # A private copy of mypy's cache, swapped back in whole: two pipelines can share an agent.
+      - tar -xf /cache/mailroom-mypy.tar || rm -rf .mypy_cache
       - uv run mypy
+      - tar -cf /cache/mailroom-mypy.$CI_PIPELINE_NUMBER .mypy_cache && mv /cache/mailroom-mypy.$CI_PIPELINE_NUMBER /cache/mailroom-mypy.tar || rm -f /cache/mailroom-mypy.$CI_PIPELINE_NUMBER

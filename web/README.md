@@ -11,7 +11,7 @@ Zod-validated API calls (`src/api/http.ts`). ESLint `strictTypeChecked`, no Pret
   `http://127.0.0.1:5180` and proxies `/api` to the API on `127.0.0.1:8100`; both ports come from
   mise's `[env]` (`MAILROOM_VITE_PORT`, `MAILROOM_API_PORT`), overridable in a gitignored `mise.local.toml`.
 - **Checks:** `mise run check-web-types` (fast), `mise run check-web` (lint, i18n parity, build),
-  `mise run test-web`.
+  `mise run test-web`. `mise run fix` keeps an ESLint cache in `.tscache`; `check-web` does not.
 - **Tests:** a file named `*.node.test.ts(x)` runs in bare Node; every other test runs in jsdom
   with `src/test/setup.ts`.
 - **Locales:** `src/locales/<lng>/<namespace>.json`; English is the source, `i18n:check` keeps
