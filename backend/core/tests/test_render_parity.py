@@ -2,7 +2,10 @@
 
 `fixtures/render-typescript-outputs.json` holds what `src/render` (html-to-text, the reply parser,
 the sanitiser, the formatters) returned for each input there, generated under `TZ=UTC` with Node
-24. The large inputs are rebuilt here instead of stored.
+24. The large inputs are rebuilt here instead of stored. Left out are inputs the two render apart on
+purpose: misnested markup of which lxml and htmlparser2 build different trees (docs/core.md,
+*Render*: a block closing a <b> that holds it, an <a> inside an <a>), and a link whose text names
+another host, which only the Python marks (`render.hosts`).
 """
 
 import json
@@ -53,13 +56,9 @@ GENERATED = {
     "quoteDeep": f'<div class="gmail_quote">{_nested(1200, before="", inner="x")}</div>after',
 }
 
-# Where lxml and htmlparser2 build different trees from misnested markup (html.py says so): a
-# block closing a <b> that holds it, an <a> inside an <a>; and libxml2 turning CRLF into LF
-# inside <pre>, which only the unrendered text shows (render_body normalises it anyway).
-DIFFERENT_TREES = {"spike_misnest3", "spike_misnest4", "links"}
+# Only the unrendered text differs, and render_body normalises it: misnested markup's blank lines,
+# and libxml2 turning CRLF into LF inside <pre>.
 RAW_TEXT_DIFFERS = {"spike_misnest1", "crlf"}
-# A link whose text names another host is marked here (`render.hosts`); the TypeScript has no mark.
-MARKED_LINKS = {"spike_brackets"}
 
 
 def _marks(text: str) -> str:
@@ -86,10 +85,6 @@ def _body(text: str, format: str, include_quoted: bool) -> dict[str, Any]:  # no
 
 @pytest.mark.parametrize("name", sorted(OUTPUTS["html"]))
 def test_html_bodies(name: str):
-    if name in DIFFERENT_TREES:
-        pytest.skip("misnested markup: lxml's tree differs from htmlparser2's")
-    if name in MARKED_LINKS:
-        pytest.skip("a link whose text names another host is marked")
     expected = OUTPUTS["html"][name]
     html = GENERATED.get(name) or expected["input"]
     assert _body(html, "html", False) == expected["body"]
