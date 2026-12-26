@@ -1626,11 +1626,11 @@ clear (hash them, as mailroom-mcp's audit does).
   `MAILROOM_INTEGRATION_TESTS_ALLOW_ANY_DATABASE=1`). The coordinator migrates `mailroom_test`; each
   xdist worker clones it. A test that writes goes through the `db_session` fixture: one outer
   transaction rolled back afterwards, the code under test committing to savepoints; `api_client`
-  binds the routes to it. The mail tests (REST, MCP, dry runs, the worker's runs) need a Dovecot
-  and a Mailpit and skip without them: `mise run test-backend-mail` starts throwaway ones
-  (`scripts/test-mail.sh`), whose certificates they trust; against the dev mail backends
-  (`MAILROOM_MAIL_CA_FILE` set) they verify TLS as production does. CI runs them on the same
-  detached steps as mailroom-core's.
+  binds the routes to it. The mail tests (REST, MCP, dry runs, the worker's runs) need a Dovecot and
+  a Mailpit and skip without them: `mise run test-backend-mail`, which runs mailroom-core's tests
+  too, starts throwaway ones (`scripts/test-mail.sh`), whose certificates they trust; against the
+  dev mail backends (`MAILROOM_MAIL_CA_FILE` set) they verify TLS as production does. CI runs them
+  on the same detached steps as mailroom-core's.
 - **mailroom-core** runs its own pytest from `backend/core`, on parallel workers: each has a
   Postgres template of its own, and each test mailboxes of its own (`unique_user`). Its mail tests
   need a Dovecot and two Mailpits (implicit TLS, STARTTLS) and skip without them: `mise run
@@ -1646,6 +1646,15 @@ clear (hash them, as mailroom-mcp's audit does).
   globals, fake timers, a store's state, `<html>`'s attributes); the ones that mock a module or
   reset the registry get a module graph of their own (`ISOLATED_TEST_FILES` in
   `web/vitest.config.ts`, found from their source).
+- **One suite at a time:** the `mise run test-*` tasks go through `scripts/one-suite.sh`: one lock
+  per user of the machine, whichever checkout they run in (none on macOS, which has no `flock`), and
+  one core left free. On a host that also serves something, suites started together slow each other
+  and it.
+- **Only what a change affects:** `mise run test-backend-changed` (pytest-testmon, which records
+  what functions each test runs; it does not see migrations, SQL, fixture files, modules of
+  declarations such as the models, or what a session fixture runs, `create_application` above all)
+  and `mise run test-web-changed` (Vitest's import graph) are for the inner loop; the review and CI
+  run everything.
 - **Under load:** a CI agent runs several pipelines at once, so no test measures wall time. A speed
   check measures CPU time (`time.process_time()`), with room for a slower agent. A test waits for
   what it expects (an event, a callback, `findBy*` / `waitFor`), never a fixed sleep, before

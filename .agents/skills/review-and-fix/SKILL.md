@@ -51,13 +51,12 @@ Then, per finding:
 ## 4. Verify what changed
 
 ```bash
-mise run fix                                     # always
-mise run check-backend && mise run test-backend  # if backend/** changed
-mise run test-backend-mail                       # backend/**: the mail tests CI runs
-mise run check-web     && mise run test-web      # if web/** changed
+mise run fix                                          # always
+mise run check-backend && mise run test-backend-mail  # if backend/** changed: every test CI runs
+mise run check-web     && mise run test-web           # if web/** changed
 ```
 
-`test-backend` needs `mise run dev-db` running first. A local `.env` beats the ambient environment (mise's `[env] _.file`), so exporting a variable on the command line will not override it.
+`test-backend-mail` needs `mise run dev-db` running first. A local `.env` beats the ambient environment (mise's `[env] _.file`), so exporting a variable on the command line will not override it.
 
 ## 5. Fold the fixes in
 

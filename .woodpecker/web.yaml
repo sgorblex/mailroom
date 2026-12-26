@@ -5,6 +5,10 @@ when:
   - event: pull_request
     evaluate: 'not ("ci:pause" in split(CI_COMMIT_PULL_REQUEST_LABELS, ","))'
 
+# The slow agent (oci) takes two to three times as long over this, and serves production.
+labels:
+  pool: fast
+
 steps:
   - name: check
     image: node:26-slim@sha256:193fe51b64e77981119c98c2002c9e32a70e2f006fb4d25068ce0558998917f0

@@ -5,6 +5,10 @@ when:
   - event: pull_request
     evaluate: 'not ("ci:pause" in split(CI_COMMIT_PULL_REQUEST_LABELS, ","))'
 
+# The slow agent (oci) takes two to three times as long over this, and serves production.
+labels:
+  pool: fast
+
 steps:
   # A detached step, not a service, so it can share the path filter; keep it first and
   # without `depends_on` (see SKILL.md gotchas).
