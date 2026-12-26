@@ -23,14 +23,14 @@ steps:
     when:
       - event: push
         branch: main
-        path:
-          include: ['backend/**', 'mise.toml', '.woodpecker/backend.yaml']
       - event: pull_request
         evaluate: 'not (CI_COMMIT_SOURCE_BRANCH startsWith "release-please--")'
         path:
           include: ['backend/**', 'mise.toml', '.woodpecker/backend.yaml']
     commands: [...]
 ```
+
+Only `pull_request` entries carry a path filter: a push to `main` cancels the previous one's run, so each has to check everything.
 
 `when` is a list of OR'd condition-sets; keys within one entry are AND'd — the same shape works at both the pipeline level and the step level. Always include the pipeline's own filename in its `path.include` list (so editing the pipeline itself re-triggers it), and always carry the `release-please--*` `evaluate` on the `pull_request` entry — Release Please's integration branch shouldn't need this repo's full check suite to re-run per push. It has to be an `evaluate`; a `branch.exclude` cannot do this job (see the gotcha below). Always carry the `ci:pause` `evaluate` on the **top-level** `pull_request` entry too (see the gotcha below), so one label pauses the whole suite instead of all-but-yours. When a file has multiple steps that all need the same filter, define it once with a YAML anchor on the first step's `when:` and reference it (`when: *anchor-name`) on the rest, like `backend-tests.yaml` does.
 

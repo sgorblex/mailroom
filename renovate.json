@@ -6,12 +6,16 @@
   "automerge": true,
   "automergeStrategy": "squash",
   "platformAutomerge": true,
-  "dependencyDashboard": true,
+  "rebaseWhen": "conflicted",
+  "dependencyDashboard": {
+    "enabled": true
+  },
   "dependencyDashboardApproval": true,
   "description": [
     "`minimumReleaseAge` must match web/pnpm-workspace.yaml's: pnpm's `minimumReleaseAgeStrict` refuses a younger release, leaving the PR with a stale lock file.",
     "`dependencyDashboardApproval`, not `prCreation: \"approval\"`, which creates branches without PRs until they fill `branchConcurrentLimit`.",
-    "`platformAutomerge` waits only for the `main` ruleset's required checks, so every PR-reporting Woodpecker pipeline must stay required there."
+    "`platformAutomerge` waits only for the `main` ruleset's required checks, so every PR-reporting Woodpecker pipeline must stay required there.",
+    "`rebaseWhen: conflicted`: the default rebases every automerging PR each time `main` moves, rerunning its CI. It needs the `main` ruleset not to require up-to-date branches, or a PR left behind never merges."
   ],
   "minimumReleaseAge": "7 days",
   "vulnerabilityAlerts": {
@@ -103,11 +107,12 @@
     },
     {
       "matchFileNames": [
+        ".woodpecker/build-sha.yaml",
         ".woodpecker/release.yaml"
       ],
       "automerge": false,
-      "groupName": "Woodpecker release images",
-      "description": "release.yaml runs only on a `v*` tag, so nothing on a PR exercises its images; they never automerge, in a group of their own so the other pipeline images still do."
+      "groupName": "Woodpecker release and staging build images",
+      "description": "These run only on a `v*` tag or by hand, so nothing on a PR exercises their images; they never automerge, in a group of their own so the other pipeline images still do."
     },
     {
       "matchManagers": [
@@ -130,6 +135,13 @@
       ],
       "minimumReleaseAge": null,
       "description": "The soak exists for pnpm (npm-only); a digest update is the same tag rebuilt, usually for a CVE, so it is not held."
+    },
+    {
+      "matchUpdateTypes": [
+        "lockFileMaintenance"
+      ],
+      "minimumReleaseAge": null,
+      "description": "Renovate cannot age it (the package manager picks the versions), so `renovate/stability-days` would stay pending; pnpm's own soak still applies."
     },
     {
       "matchManagers": [
@@ -267,6 +279,65 @@
       "groupName": "mail test images (scripts/images.sh, CI)",
       "minimumReleaseAge": null,
       "description": "One group across scripts/images.sh and backend-tests.yaml, so CI tests mailroom-core against the same servers as dev; no soak on either side, as for the other docker images."
+    },
+    {
+      "matchManagers": [
+        "npm"
+      ],
+      "matchPackageNames": [
+        "@vitest/coverage-v8",
+        "vitest"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin"
+      ],
+      "groupName": "web Node dependencies (pnpm)",
+      "description": "This rule and the two below merge the groups above for non-major updates, so a batch costs fewer CI runs. They come last to override those names; majors keep the narrower groups. The lint toolchains and python stay out: their PRs often need a hand edit."
+    },
+    {
+      "matchManagers": [
+        "docker-compose",
+        "dockerfile",
+        "github-actions",
+        "mise"
+      ],
+      "matchPackageNames": [
+        "!docker.io/library/python",
+        "!python",
+        "!python/cpython"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "digest",
+        "pinDigest"
+      ],
+      "groupName": "toolchain and images",
+      "description": "The managers that never automerge."
+    },
+    {
+      "matchPackageNames": [
+        "astral-sh/uv",
+        "docker.io/library/node",
+        "docker.io/library/postgres",
+        "ghcr.io/astral-sh/uv",
+        "node",
+        "pnpm",
+        "postgres",
+        "uv"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "digest",
+        "pinDigest"
+      ],
+      "groupName": "toolchain and images",
+      "description": "The same tools where npm, Woodpecker or a regex manager pins them, so every pin site of a tool still moves in one PR."
     }
   ]
 }

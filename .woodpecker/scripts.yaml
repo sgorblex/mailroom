@@ -11,12 +11,10 @@ steps:
     when:
       - event: push
         branch: main
-        path:
-          include: &scripts-paths ['scripts/lib/**', 'mise.toml', '.woodpecker/scripts.yaml']
       - event: pull_request
         evaluate: 'not (CI_COMMIT_SOURCE_BRANCH startsWith "release-please--")'
         path:
-          include: *scripts-paths
+          include: ['scripts/lib/**', 'mise.toml', '.woodpecker/scripts.yaml']
     commands:
       - node --test 'scripts/lib/*.test.mjs'
 
@@ -26,8 +24,9 @@ steps:
     when:
       - event: push
         branch: main
+      - event: pull_request
         path:
-          include: &version-sync-paths
+          include:
             - 'version.txt'
             - '.release-please-manifest.json'
             - 'release-please-config.json'
@@ -36,8 +35,5 @@ steps:
             - 'web/package.json'
             - 'scripts/version-sync-validate.mjs'
             - '.woodpecker/scripts.yaml'
-      - event: pull_request
-        path:
-          include: *version-sync-paths
     commands:
       - node scripts/version-sync-validate.mjs
