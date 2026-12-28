@@ -10,8 +10,9 @@ New mail the index's sync stores (never in Junk, Trash, Sent or Drafts) queues `
 message, under the mailbox's lock and behind the filter runs its arrival woke: a message a filter
 moved is gone by then, and queued again where it went if that folder is one of these. The job reads
 the message and writes its images down as waiting (``want``); ``fetch_images`` fetches those due
-(``fetch_due``) through the image proxy's ``fetch_image``. Nothing of this shows an image: what is
-blocked stays blocked until the user shows it.
+(``fetch_due``) through the image proxy's ``fetch_image``. What is
+blocked stays blocked until the user shows it, but for a user who has ``everyone``'s fetched: a
+message whose images are all answered from here is shown with them unasked (``shown_unasked``).
 
 A copy is found by the user and its URL's hash (``copy_of``), so an image several messages share is
 fetched once. One that failed ``RETRIES`` over is a failure for good, answered as one: fetched when
@@ -29,8 +30,8 @@ from typing import TYPE_CHECKING, Final, cast
 from sqlalchemy import case, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 
-from mailroom.mail.image_proxy import ImageError, ProxiedImage, fetch_image
-from mailroom.models import RemoteContentSender, RemoteImageCopy, User
+from mailroom.mail.image_proxy import ImageError, ProxiedImage, fetch_image, fits_token
+from mailroom.models import MailIndexFolder, RemoteContentSender, RemoteImageCopy, User
 from mailroom_core.mail import format_ref
 
 if TYPE_CHECKING:
@@ -192,6 +193,35 @@ def copy_of(db: Session, user_id: int, url: str) -> Copy | None:
     if row.content is not None:
         return Copy(ProxiedImage(row.content_type, row.content), None)
     return Copy(None, cast("ImageProblem | None", row.problem))
+
+
+def shown_unasked(
+    db: Session, user_id: int, account_id: int, folder: str, urls: Sequence[str]
+) -> bool:
+    """Whether a message in ``folder`` shows its remote images, at ``urls``, without the user
+    asking: they have ``everyone``'s fetched on arrival, and not one would be fetched now, each
+    having a copy or a failure (``copy_of``). An image the proxy never serves (``fits_token``)
+    does not count. Never in Junk, nor in a folder whose role is not known. With ``trusted``, a
+    sender's images show by that trust alone: one forgotten since, or forged, is asked about."""
+    wanted = {_url_hash(url) for url in urls if fits_token(url)}
+    if not wanted or mode_of(db, user_id) != "everyone":
+        return False
+    known = db.execute(
+        select(MailIndexFolder.role).where(
+            MailIndexFolder.user_id == user_id,
+            MailIndexFolder.account_id == account_id,
+            MailIndexFolder.path == folder,
+        )
+    ).one_or_none()
+    if known is None or known.role == "junk":
+        return False
+    copy = RemoteImageCopy
+    answered = select(func.count()).where(
+        copy.user_id == user_id,
+        copy.url_hash.in_(wanted),
+        copy.content.is_not(None) | copy.problem.is_not(None),
+    )
+    return db.scalar(answered) == len(wanted)
 
 
 def keep(

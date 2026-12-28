@@ -467,6 +467,8 @@
     "remoteShown_other": "{{count}} remote images are shown for this message.",
     "remoteShownSender_one": "{{count}} remote image is shown: you always show this sender's.",
     "remoteShownSender_other": "{{count}} remote images are shown: you always show this sender's.",
+    "remoteShownHeld_one": "{{count}} remote image is shown: Mailroom already had it, so the sender cannot tell you opened this.",
+    "remoteShownHeld_other": "{{count}} remote images are shown: Mailroom already had them, so the sender cannot tell you opened this.",
     "trustSender": "Always for this sender",
     "trustSenderFailed": "Could not remember this sender.",
     "senderNotVerified": "This sender could not be verified, so it cannot be remembered.",

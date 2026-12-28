@@ -152,7 +152,8 @@ past libxml2's 2048 levels) the text can differ. Deliberate differences, all str
 `render.safe_html` is the app's (see *Stack*, HTML for display). Before nh3 cleans, an lxml pass
 counts the remote images (`remote_images`: `<img>` sources, `srcset` candidates, `background`
 attributes, CSS `url()`s; `loadable_remote_images`: the `<img>` sources alone, which `remote`
-shows) and rewrites each link's `title` to the host it goes to, in the IDNA form a browser
+shows, listed in `remote_sources`, each once, with `remote` or without) and rewrites each link's
+`title` to the host it goes to, in the IDNA form a browser
 computes (UTS #46, non-transitional, with the `idna` package: `ß` stays `ß`), and drops it when the
 host is none a browser would visit (a space, a `>`); nh3 keeps only titles that pass wrote. `render.hosts` decides when a link's text names another
 host than its own (neither it nor a parent or child of it, no public-suffix list):

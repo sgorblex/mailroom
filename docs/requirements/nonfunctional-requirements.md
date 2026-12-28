@@ -65,7 +65,8 @@ and may try to run script, track the reader, phish, or — through the MCP — i
   once: the read's remote check makes the view, and the frame's check and document, light or
   dark, take it. Keyed by the user and their accounts' revision, the message's account, folder,
   UIDVALIDITY and UID (whose content never changes), whether remote images are shown and whether
-  through the proxy: never answered to another user, nothing written to disk, gone with the process.
+  through the proxy, or its copies alone: never answered to another user, nothing written to disk,
+  gone with the process.
   With them, for ten minutes, each message's verified sender (DMARC passed for its one From) as its
   read found it, for `remote=sender` below; never whether the user trusts it, which is asked each
   time.
@@ -80,7 +81,10 @@ and may try to run script, track the reader, phish, or — through the MCP — i
   fire on open. A remembered sender's message asks `?remote=sender`: the server keeps remote
   images only if, as it serves that document, the user still remembers the message's verified
   sender, so a read the client kept (or another tab's) never shows remote content under a trust
-  since removed. The only thing remembered is a **sender** the user chose
+  since removed. For a user who has everyone's images fetched on arrival, a message whose images
+  Mailroom has all shows them unasked (`?remote=held`, checked again as it is served; never in
+  Junk): their tokens answer from the copies alone, so no server learns of the opening. The only
+  thing remembered is a **sender** the user chose
   (`app.remote_content_sender(user_id, address, created_at)`, one row per user and address), and
   only from a message whose DMARC passed at the account's own authentication server for its one
   From, which the server checks itself; it counts again only for such a message (`remote_trusted` in

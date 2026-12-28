@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Check } from 'lucide-react'
 
 import { ApiRequestError } from '@/api/http.ts'
-import { addRemoteSender, checkMessageHtml, messageHtmlUrl, type RemoteRequest } from '@/api/mail.ts'
+import { IMAGES_NOT_HELD, addRemoteSender, checkMessageHtml, messageHtmlUrl, type RemoteRequest } from '@/api/mail.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { useConnection } from '@/lib/connection.ts'
 import { useLoad } from '@/lib/use-load.ts'
@@ -58,9 +58,19 @@ function useFrameHeight(frame: HTMLIFrameElement | null): number | null {
  * Whether remote images are shown: `blocked`, for this `message` only (the choice dies with the
  * message view), or for its `sender`, whom the reader chose to remember just now; both asked in
  * this tab. `trusted`: the message's read says its sender is remembered, which the server checks
- * again as it serves the document (it may have been forgotten since, elsewhere).
+ * again as it serves the document (it may have been forgotten since, elsewhere). `held`: the read
+ * says Mailroom has them all already, so that showing them tells the sender nothing; checked again too.
  */
-export type RemoteChoice = 'blocked' | 'message' | 'sender' | 'trusted'
+export type RemoteChoice = 'blocked' | 'message' | 'sender' | 'trusted' | 'held'
+
+const REQUESTS: Record<RemoteChoice, RemoteRequest> = { blocked: false, message: true, sender: true, trusted: 'sender', held: 'held' }
+
+const SHOWN: Record<Exclude<RemoteChoice, 'blocked'>, string> = {
+  message: 'message.remoteShown',
+  sender: 'message.remoteShownSender',
+  trusted: 'message.remoteShownSender',
+  held: 'message.remoteShownHeld',
+}
 
 /**
  * The API's standalone, sanitised HTML document in a sandboxed iframe, framed once its check
@@ -84,6 +94,7 @@ export function HtmlBody({
   choice,
   canTrustSender,
   onChoose,
+  onNotHeld,
   original,
   onToggleOriginal,
   tools,
@@ -96,6 +107,8 @@ export function HtmlBody({
   choice: RemoteChoice
   canTrustSender: boolean
   onChoose: (choice: RemoteChoice) => void
+  /** Mailroom no longer has every image of a `held` message: they are blocked from now on. Stable. */
+  onNotHeld: () => void
   /** The reader asked for the message's own colours: kept by the message view, as `choice` is. */
   original: boolean
   onToggleOriginal: () => void
@@ -106,7 +119,7 @@ export function HtmlBody({
   const [frame, setFrame] = useState<HTMLIFrameElement | null>(null)
   const height = useFrameHeight(frame)
   const remote = choice !== 'blocked'
-  const request: RemoteRequest = choice === 'blocked' ? false : choice === 'trusted' ? 'sender' : true
+  const request = REQUESTS[choice]
   const darkTheme = useDark()
   const [trusting, setTrusting] = useState(false)
   const [trustFailure, setTrustFailure] = useState<string | null>(null)
@@ -119,10 +132,19 @@ export function HtmlBody({
       if (offline) {
         return { remote: false, kept: await keptDocument(messageRef, keptDark, signal) }
       }
-      await checkMessageHtml(messageRef, request, signal)
+      try {
+        await checkMessageHtml(messageRef, request, signal)
+      } catch (error) {
+        if (!(error instanceof ApiRequestError && error.code === IMAGES_NOT_HELD)) {
+          throw error
+        }
+        onNotHeld()
+        await checkMessageHtml(messageRef, false, signal)
+        return { remote: false, kept: null }
+      }
       return { remote: request, kept: null }
     },
-    [messageRef, request, offline, keptDark],
+    [messageRef, request, offline, keptDark, onNotHeld],
   )
   const { state, retry } = useLoad(check, (error) => mailErrorMessage(t, error, t('message.htmlFailed')))
   const kept = state.kind === 'loaded' ? state.value.kept : null
@@ -208,9 +230,7 @@ export function HtmlBody({
       )}
       {remote && loadableRemoteImages > 0 && !offline && (
         <p className="text-xs text-muted-foreground">
-          {t(choice === 'message' ? 'message.remoteShown' : 'message.remoteShownSender', {
-            count: loadableRemoteImages,
-          })}
+          {t(SHOWN[choice], { count: loadableRemoteImages })}
         </p>
       )}
       {state.kind === 'loading' && (

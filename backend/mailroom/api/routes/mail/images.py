@@ -74,13 +74,18 @@ def _keep(db: Session, user_id: int, url: str, outcome: ProxiedImage | ImageErro
         release_connection(db)
 
 
-async def _image(db: Session, user_id: int, url: str, copy: Copy | None) -> ProxiedImage:
+async def _image(
+    db: Session, user_id: int, url: str, copy: Copy | None, *, held: bool
+) -> ProxiedImage:
     """The copy fetched as the mail arrived, or why there is none, without asking the image's
-    server; else the image fetched now, and kept if its message's images are being fetched."""
+    server; else the image fetched now, and kept if its message's images are being fetched.
+    ``held``: never fetched now, also when the copy went since its document was made."""
     if copy is not None and copy.image is not None:
         return copy.image
     if copy is not None and copy.problem is not None:
         raise ImageError(copy.problem)
+    if held:
+        raise ImageError("image_unavailable")
     try:
         image = await fetch_image(url)
     except ImageError as exc:
@@ -105,12 +110,12 @@ async def proxied_image(
     opened = None if key is None else opened_token(key, token, time.time())
     if opened is None:
         raise refused(404, "not_found", _NOT_FOUND)
-    user_id, url = opened
+    user_id, url, held = opened
     exists, copy = await run_in_threadpool(_looked_up, db, user_id, url)
     if not exists:
         raise refused(404, "not_found", _NOT_FOUND)
     try:
-        image = await _image(db, user_id, url, copy)
+        image = await _image(db, user_id, url, copy, held=held)
     except ImageError as exc:
         logger.info(
             "mail_image_failed",

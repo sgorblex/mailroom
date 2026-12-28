@@ -10,7 +10,8 @@ its own, the user's id bound in as associated data. Sealed rather than only sign
 API log request paths, and a URL from mail must reach no log. The nonce is an HMAC of what is
 sealed, under a second subkey, and the expiry the end of the hour ``TOKEN_HOURS`` on, so that one
 image keeps one URL for an hour and the browser's cache answers it again; a nonce repeats only
-with what it seals."""
+with what it seals. A token can be ``held``: its image is answered from its copy alone, never
+fetched, for images shown without the user asking (``arrival_images.shown_unasked``)."""
 
 from __future__ import annotations
 
@@ -19,7 +20,7 @@ import hashlib
 import hmac
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final, Literal
+from typing import TYPE_CHECKING, Final, Literal, NamedTuple
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -45,14 +46,17 @@ MAX_REDIRECTS: Final = 3
 MAX_URL_BYTES: Final = 2048
 """A longer image source is not proxied: the HTML view removes it."""
 TOKEN_HOURS: Final = 24
-MAX_TOKEN_CHARS: Final = 20 + 4 * ((12 + 8 + MAX_URL_BYTES + 16 + 2) // 3)
-"""The longest token ``image_token`` makes: an id, a dot, the nonce, expiry, URL and tag."""
+MAX_TOKEN_CHARS: Final = 20 + 4 * ((12 + 8 + 1 + MAX_URL_BYTES + 16 + 2) // 3)
+"""The longest token ``image_token`` makes: an id, a dot, the nonce, expiry, held mark, URL
+and tag."""
 USER_AGENT: Final = "Mozilla/5.0 (compatible; Mailroom image proxy)"
 RASTER_IMAGES: Final = DISPLAYED_IMAGES | {"image/avif"}
 _ACCEPT: Final = "image/avif,image/webp,image/png,image/jpeg,image/gif"
 _NONCE_BYTES: Final = 12
 _EXPIRY_BYTES: Final = 8
 _TAG_BYTES: Final = 16
+_HELD: Final = b"\0"
+"""Before the URL a held token seals: no URL starts with it."""
 _USER_ID: Final = re.compile(r"[1-9][0-9]{0,17}")
 _SEALED: Final = re.compile(r"[A-Za-z0-9_-]+")
 _AVIF_BRANDS: Final = frozenset({b"avif", b"avis"})
@@ -109,14 +113,16 @@ def fits_token(url: str) -> bool:
     return len(url.encode()) <= MAX_URL_BYTES
 
 
-def image_token(key: ImageKey, user_id: int, url: str, now: float) -> str | None:
+def image_token(
+    key: ImageKey, user_id: int, url: str, now: float, *, held: bool = False
+) -> str | None:
     """The token for ``url`` (an ``http(s)`` image source the HTML view keeps) for ``user_id``,
     valid until the end of the hour ``TOKEN_HOURS`` after ``now`` (seconds since the epoch); None
-    for a URL over ``MAX_URL_BYTES``."""
+    for a URL over ``MAX_URL_BYTES``. ``held``: it never has the image fetched."""
     if not fits_token(url):
         return None
     expires = (int(now) // 3600 + TOKEN_HOURS + 1) * 3600
-    sealed_text = expires.to_bytes(_EXPIRY_BYTES, "big") + url.encode()
+    sealed_text = expires.to_bytes(_EXPIRY_BYTES, "big") + (_HELD if held else b"") + url.encode()
     associated = _associated_data(user_id)
     # No NUL in the associated data: the HMAC's input splits one way only.
     nonce = hmac.digest(key.nonce, associated + b"\0" + sealed_text, hashlib.sha256)
@@ -125,20 +131,29 @@ def image_token(key: ImageKey, user_id: int, url: str, now: float) -> str | None
     return f"{user_id}.{base64.urlsafe_b64encode(nonce + sealed).rstrip(b'=').decode('ascii')}"
 
 
-def proxied_images(key: ImageKey | None, user_id: int, now: float) -> RemoteImage:
+def proxied_images(
+    key: ImageKey | None, user_id: int, now: float, *, held: bool = False
+) -> RemoteImage:
     """What the HTML view serves for each remote image source the user shows: its proxy URL, a
     path on the instance's origin, or None (removed) for a URL over ``MAX_URL_BYTES`` or without
-    a key."""
+    a key. ``held`` as for ``image_token``."""
 
     def proxied(url: str) -> str | None:
-        token = None if key is None else image_token(key, user_id, url, now)
+        token = None if key is None else image_token(key, user_id, url, now, held=held)
         return None if token is None else f"{PROXY_PATH}{token}"
 
     return proxied
 
 
-def opened_token(key: ImageKey, token: str, now: float) -> tuple[int, str] | None:
-    """The user and URL ``token`` names, or None when it is malformed, not sealed under ``key``
+class OpenedToken(NamedTuple):
+    user_id: int
+    url: str
+    held: bool
+    """The image is answered from its copy alone, never fetched."""
+
+
+def opened_token(key: ImageKey, token: str, now: float) -> OpenedToken | None:
+    """What ``token`` names, or None when it is malformed, not sealed under ``key``
     for that user, or expired at ``now``."""
     user, _dot, sealed_text = token.partition(".")
     if _USER_ID.fullmatch(user) is None or _SEALED.fullmatch(sealed_text) is None:
@@ -158,8 +173,10 @@ def opened_token(key: ImageKey, token: str, now: float) -> tuple[int, str] | Non
         return None
     if int.from_bytes(opened[:_EXPIRY_BYTES], "big") <= now:
         return None
+    source = opened[_EXPIRY_BYTES:]
+    held = source.startswith(_HELD)
     try:
-        return user_id, opened[_EXPIRY_BYTES:].decode()
+        return OpenedToken(user_id, source.removeprefix(_HELD).decode(), held)
     except UnicodeDecodeError:
         return None
 

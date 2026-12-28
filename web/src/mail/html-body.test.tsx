@@ -34,6 +34,7 @@ describe('HtmlBody offline', () => {
         choice="message"
         canTrustSender
         onChoose={() => undefined}
+        onNotHeld={() => undefined}
         original={false}
         onToggleOriginal={() => undefined}
       />,

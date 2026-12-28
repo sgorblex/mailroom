@@ -155,6 +155,9 @@ def test_a_host_serves_each_remote_image_its_own_way():
     )
     assert len(seen) == 2
     assert "src=" not in blocked.html
+    # What it would be given, known without showing any.
+    assert blocked.remote_sources == shown.remote_sources == tuple(seen)
+    assert clean(html * 2).remote_sources == tuple(seen)
 
 
 def test_counts_every_remote_image_it_blocks():

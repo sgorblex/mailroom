@@ -60,7 +60,8 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
   Shown remote images load through the server's image proxy, so the sender's servers never see
   the reader's address, unless the user turns that off there (on by default). For the senders a
   user always shows, or for everyone if they choose, the images are fetched as mail arrives, so
-  the sender can't tell when it was opened.
+  the sender can't tell when it was opened. With everyone's, a message whose images Mailroom has
+  all shows them without asking, except in Junk.
 - **Read as text.** A message with HTML opens in it; choosing Text switches that message alone
   and offers to remember its sender (not on the user's own mail), whose mail then opens as text;
   choosing HTML there offers to forget it. Each user lists those senders in their *Settings*

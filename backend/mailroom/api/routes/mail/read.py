@@ -18,6 +18,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from mailroom.api.deps import AccountId, Context, CurrentUser, DbSession
+from mailroom.api.refusals import refused
 from mailroom.api.routes.mail._shared import (
     _NO_STORE,
     _PART,
@@ -42,6 +43,7 @@ from mailroom.mail import (
     service,
     unsubscribe,
 )
+from mailroom.mail.arrival_images import shown_unasked
 from mailroom.mail.print_page import printable_page
 from mailroom.mail.returned_receipts import returned
 from mailroom.mail.tags import ids_of, read_tags, tags_of
@@ -481,7 +483,10 @@ class MessageDetail(BaseModel):
     authentication: AuthenticationVerdict
     remote_trusted: bool
     """The user shows this sender's remote content without asking, and DMARC passed for the
-    message's one From: the client asks for the HTML with ``remote=1``."""
+    message's one From: the client asks for the HTML with ``remote=sender``."""
+    remote_held: bool
+    """Mailroom has all its remote images and may show them without asking
+    (``arrival_images.shown_unasked``): the client asks for the HTML with ``remote=held``."""
     one_click_unsubscribe: bool
     """``POST /messages/{ref}/unsubscribe`` would post: the account's server vouches for it."""
     preferred_view: sender_views.View
@@ -497,6 +502,7 @@ class MessageDetail(BaseModel):
         *,
         zone: str,
         remote_trusted: bool,
+        remote_held: bool,
         one_click_unsubscribe: bool,
         preferred_view: sender_views.View,
         tags: Sequence[Tag],
@@ -551,6 +557,7 @@ class MessageDetail(BaseModel):
             sent_to=view.sent_to,
             authentication=AuthenticationVerdict.model_validate(view.authentication),
             remote_trusted=remote_trusted,
+            remote_held=remote_held,
             one_click_unsubscribe=one_click_unsubscribe,
             preferred_view=preferred_view,
             tags=ids_of(tags, view.tags),
@@ -730,10 +737,12 @@ def message(
     offered = unsubscribe.offered(ctx, user.id, view)
     sender = remote_senders.verified_sender(view)
     trusted = sender is not None and remote_senders.remembered(db, user.id, sender)
+    sources = () if view.html_view is None else view.html_view.remote_sources
     return MessageDetail.of(
         view,
         zone=ctx.time_zone_in(db, user.id),
         remote_trusted=trusted,
+        remote_held=shown_unasked(db, user.id, view.account, view.folder, sources),
         one_click_unsubscribe=offered,
         preferred_view=sender_views.preferred_view(db, user.id, view),
         tags=tags_of(db, user.id),
@@ -835,16 +844,22 @@ def html_document(
     return _DOCUMENT.format(style=style, body=body, script=HEIGHT_SCRIPT, images=images)
 
 
-Remote = bool | Literal["sender"]
-"""The HTML view's ``remote``: shown (the user asked, here and now) or not, or ``sender``,
-shown only if the message's sender is trusted as the request is answered (``shows_remote``)."""
+Remote = bool | Literal["sender", "held"]
+"""The HTML view's ``remote``: shown (the user asked, here and now) or not; or, as the request is
+answered (``shows_remote``), ``sender``, shown only if the message's sender is trusted, or
+``held``, only if Mailroom has them all, and then from its copies alone."""
 
 
 def shows_remote(ctx: AppContext, db: Session, user_id: int, ref: str, remote: Remote) -> bool:
     """Whether the HTML view keeps remote images: ``remote`` as asked, or for ``sender``, whether
-    the user remembers the message's verified sender now, whatever a read the client kept said."""
+    the user remembers the message's verified sender now, whatever a read the client kept said;
+    for ``held``, whether Mailroom has them all now (``service.shows_held``)."""
     if isinstance(remote, bool):
         return remote
+    if remote == "held":
+        held = service.shows_held(ctx, db, user_id, ref, via=ctx.origin.via)
+        release_connection(db)
+        return held
     sender = service.checked_sender(ctx, user_id, ref, via=ctx.origin.via)
     shown = sender is not None and remote_senders.remembered(db, user_id, sender)
     release_connection(db)  # before the message is read
@@ -867,7 +882,15 @@ def message_html(
     (``html_document``)."""
     user_id, direct = user.id, not user.image_proxy
     shown = shows_remote(ctx, db, user_id, ref, remote)
-    safe = service.message_html(ctx, user_id, ref, remote=shown, direct=direct, via=ctx.origin.via)
+    safe = service.message_html(
+        ctx,
+        user_id,
+        ref,
+        remote=shown,
+        direct=direct,
+        held=remote == "held",
+        via=ctx.origin.via,
+    )
     return Response(
         content=html_document(
             safe.html,
@@ -887,10 +910,22 @@ def message_html_check(
 ) -> Response:
     """204 when ``/html`` would answer the document, else its refusal, as JSON: the client asks
     this before it frames the document, so that a refusal is its own words, never the frame's.
-    The view is kept (``service.message_html``), so the document then costs no second read."""
+    The view is kept (``service.message_html``), so the document then costs no second read.
+    ``remote=held`` is refused when Mailroom no longer has every image: the client then says
+    they are blocked."""
     user_id, direct = user.id, not user.image_proxy
     shown = shows_remote(ctx, db, user_id, ref, remote)
-    service.message_html(ctx, user_id, ref, remote=shown, direct=direct, via=ctx.origin.via)
+    if remote == "held" and not shown:
+        raise refused(409, "images_not_held", "Mailroom does not have all of its remote images.")
+    service.message_html(
+        ctx,
+        user_id,
+        ref,
+        remote=shown,
+        direct=direct,
+        held=remote == "held",
+        via=ctx.origin.via,
+    )
     return Response(status_code=204)
 
 

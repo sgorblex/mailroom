@@ -1150,6 +1150,47 @@ describe('MailScreen', () => {
     expect(screen.queryByRole('button', { name: 'Show remote images' })).not.toBeInTheDocument()
   })
 
+  it('shows remote images without asking when Mailroom has them all', async () => {
+    const fetchMock = stubMailApi(
+      state({ views: { [html.ref]: messageView(html, { has_html: true, remote_images: 3, loadable_remote_images: 2, remote_held: true }) } }),
+    )
+    renderMailApp(`/mail?message=${html.ref}`)
+
+    expect(await screen.findByTitle(`HTML version of ${html.subject}`)).toHaveAttribute(
+      'src',
+      `/api/v1/mail/messages/${html.ref}/html?remote=held`,
+    )
+    expect(queriesTo(fetchMock, `/api/v1/mail/messages/${html.ref}/html/check`).map((query) => query.get('remote'))).toEqual(['held'])
+    expect(
+      screen.getByText('2 remote images are shown: Mailroom already had them, so the sender cannot tell you opened this.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Show remote images' })).not.toBeInTheDocument()
+  })
+
+  it('blocks them and asks again when Mailroom no longer has them all', async () => {
+    const fetchMock = stubMailApi(
+      state({
+        views: { [html.ref]: messageView(html, { has_html: true, remote_images: 2, loadable_remote_images: 2, remote_held: true }) },
+        heldGone: [html.ref],
+      }),
+    )
+    renderMailApp(`/mail?message=${html.ref}`)
+
+    const show = await screen.findByRole('button', { name: 'Show remote images' })
+    const frame = await screen.findByTitle(`HTML version of ${html.subject}`)
+    expect(frame).toHaveAttribute('src', `/api/v1/mail/messages/${html.ref}/html`)
+    const checks = queriesTo(fetchMock, `/api/v1/mail/messages/${html.ref}/html/check`).map((query) => query.get('remote'))
+    expect(checks).not.toContain('1')
+
+    await userEvent.click(show)
+    await waitFor(() => {
+      expect(screen.getByTitle(`HTML version of ${html.subject}`)).toHaveAttribute(
+        'src',
+        `/api/v1/mail/messages/${html.ref}/html?remote=1`,
+      )
+    })
+  })
+
   it('never loads remote images from a kept read whose sender was forgotten elsewhere', async () => {
     const trusted = messageView(htmlOnly, {
       has_html: true,
