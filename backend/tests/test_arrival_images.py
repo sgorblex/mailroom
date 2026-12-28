@@ -5,13 +5,14 @@ and the image proxy answering from the copies without asking the sender's server
 
 from __future__ import annotations
 
+import re
 import time
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import httpx
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import delete, select, text
 from sqlalchemy.exc import OperationalError
 
 from mailroom.accounts.store import load_accounts, user_store
@@ -31,7 +32,7 @@ from mailroom.mail.arrival_images import (
 )
 from mailroom.mail.image_proxy import MAX_IMAGE_BYTES, PROXY_PATH, image_token
 from mailroom.mail.remote_senders import remember
-from mailroom.models import RemoteImageCopy, User
+from mailroom.models import MailIndexFolder, RemoteImageCopy, User
 from mailroom.worker import tasks
 from mailroom.worker.app import PROCRASTINATE_SCHEMA
 from mailroom.worker.context import WorkerContext
@@ -99,8 +100,9 @@ def show(
     """The user shows the image at a URL: the proxy's answer."""
     monkeypatch.setattr(application.state, "image_key", KEY)
 
-    def shown(url: str = URL) -> httpx.Response:
-        return api_client.get(f"{PROXY_PATH}{image_token(KEY, user.id, url, time.time())}")
+    def shown(url: str = URL, *, held: bool = False) -> httpx.Response:
+        token = image_token(KEY, user.id, url, time.time(), held=held)
+        return api_client.get(f"{PROXY_PATH}{token}")
 
     return shown
 
@@ -555,3 +557,123 @@ def test_old_mail_moved_in_is_no_new_mail(
     assert queue_arrivals(db_session, user.id, 1, None, found, now + timedelta(days=2)) == 0
     assert queue_arrivals(db_session, user.id, 1, "junk", found, now) == 0
     assert queue_arrivals(db_session, user.id, 1, None, found, now) == 1
+
+
+# Shown without asking
+
+
+def fetched(db: Session, monkeypatch: pytest.MonkeyPatch, content: bytes = GIF) -> None:
+    """Run the arrival jobs queued, every image's server answering ``content``."""
+    for job in noted(db):
+        tasks.note_images(**job)
+    offline(monkeypatch, answers(200, content)[1])
+    tasks.fetch_images()
+    offline(monkeypatch, unreachable)
+
+
+def html(mailbox: Mailbox, ref: str) -> tuple[int, httpx.Response]:
+    """The check's status and the document, as the client asks for a held message's."""
+    path = f"/api/v1/mail/messages/{ref}/html"
+    check = mailbox.client.get(f"{path}/check", params={"remote": "held"})
+    if check.status_code != 204:
+        assert (check.status_code, check.json()["detail"]["code"]) == (409, "images_not_held")
+    return check.status_code, mailbox.client.get(path, params={"remote": "held"})
+
+
+def held(mailbox: Mailbox, ref: str) -> bool:
+    return cast("bool", mailbox.get(f"/messages/{ref}")["remote_held"])
+
+
+def everyone(mailbox: Mailbox) -> None:
+    mailbox.client.put("/api/v1/auth/me/images-on-arrival", json={"images_on_arrival": "everyone"})
+
+
+def test_a_message_whose_images_are_all_held_shows_them_from_the_copies_alone(
+    mailbox: Mailbox,
+    db_session: Session,
+    user: User,
+    mailboxes: Mailboxes,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    everyone(mailbox)
+    synced(db_session, mailboxes, user, 1)
+    too_long = "https://e.org/" + "a" * 3000  # never shown by the proxy: not waited for
+    mailbox.seed(newsletter(URL, PIXEL, too_long, sender="stranger@else.example"))
+    [ref] = mailbox.refs()
+    synced(db_session, mailboxes, user, 1)
+    assert not held(mailbox, ref)
+    status, page = html(mailbox, ref)
+    assert (status, PROXY_PATH in page.text) == (409, False)
+    assert "img-src data:;" in page.headers["content-security-policy"]
+
+    fetched(db_session, monkeypatch)
+    assert held(mailbox, ref)
+    status, page = html(mailbox, ref)
+    assert status == 204
+    assert "img-src data: 'self';" in page.headers["content-security-policy"]
+    sources = re.findall(r'src="([^"]+)"', page.text)
+    assert len(sources) == 2
+    for source in sources:
+        assert mailbox.client.get(source).content == GIF
+
+    # Gone since the document was made: broken, and still nothing fetched (``unreachable``).
+    db_session.execute(delete(RemoteImageCopy))
+    db_session.flush()
+    answer = mailbox.client.get(sources[0])
+    assert (answer.status_code, answer.json()["detail"]["code"]) == (502, "image_unavailable")
+    assert not held(mailbox, ref)
+    assert html(mailbox, ref)[0] == 409
+
+
+def test_an_image_that_waits_is_missing_and_one_that_failed_is_not(
+    mailbox: Mailbox,
+    db_session: Session,
+    user: User,
+    mailboxes: Mailboxes,
+    show: Callable[..., httpx.Response],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    everyone(mailbox)
+    synced(db_session, mailboxes, user, 1)
+    mailbox.seed(newsletter(URL))
+    [ref] = mailbox.refs()
+    synced(db_session, mailboxes, user, 1)
+    want(db_session, user.id, [URL], NOW)
+    offline(monkeypatch, unreachable)
+    assert not held(mailbox, ref)
+    assert show(held=True).status_code == 502
+
+    fetched(db_session, monkeypatch, b"<html>no image</html>")
+    assert only(db_session, user).problem == "image_not_raster"
+    assert held(mailbox, ref)
+
+
+@pytest.mark.parametrize("why", ["junk", "unknown folder", "trusted", "off", "proxy off"])
+def test_held_images_are_still_asked_about(
+    mailbox: Mailbox,
+    db_session: Session,
+    user: User,
+    mailboxes: Mailboxes,
+    monkeypatch: pytest.MonkeyPatch,
+    why: str,
+) -> None:
+    everyone(mailbox)
+    synced(db_session, mailboxes, user, 1)
+    mailbox.seed(newsletter(URL))
+    [ref] = mailbox.refs()
+    synced(db_session, mailboxes, user, 1)
+    fetched(db_session, monkeypatch)
+    assert held(mailbox, ref)
+
+    folder = select(MailIndexFolder).where(MailIndexFolder.path == "INBOX")
+    if why == "junk":
+        db_session.scalars(folder).one().role = "junk"
+    elif why == "unknown folder":
+        db_session.delete(db_session.scalars(folder).one())
+    elif why == "proxy off":
+        mailbox.client.put("/api/v1/auth/me/image-proxy", json={"image_proxy": False})
+    else:
+        mailbox.client.put("/api/v1/auth/me/images-on-arrival", json={"images_on_arrival": why})
+    db_session.flush()
+    assert not held(mailbox, ref)
+    assert html(mailbox, ref)[0] == 409

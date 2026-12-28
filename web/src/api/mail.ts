@@ -273,6 +273,8 @@ const messageViewSchema = z.object({
   }),
   /** The user shows this sender's remote images without asking, and DMARC passed for its one From. */
   remote_trusted: z.boolean(),
+  /** Mailroom has all its remote images and may show them without asking; absent from an older API. */
+  remote_held: z.boolean().default(false),
   /** `unsubscribe` would post: the account's own authentication server vouches for the list's one-click fields. */
   one_click_unsubscribe: z.boolean(),
   /** The view it opens in: `html` when it has HTML, unless the user reads its sender as text. */
@@ -659,12 +661,16 @@ export function messageTextUrl(ref: string): string {
 
 /**
  * Remote images in a message's HTML document: blocked (`false`), shown because the reader asked in
- * this tab (`true`), or shown only if the server finds the sender trusted as it answers
- * (`'sender'`): a read kept from before the sender was forgotten elsewhere loads nothing remote.
+ * this tab (`true`), or shown only if, as the server answers, it finds the sender trusted
+ * (`'sender'`: a read kept from before the sender was forgotten elsewhere loads nothing remote) or
+ * has every image already (`'held'`: from its copies alone, never from the sender's servers).
  */
-export type RemoteRequest = boolean | 'sender'
+export type RemoteRequest = boolean | 'sender' | 'held'
 
-function remoteParam(remote: true | 'sender'): string {
+/** The code `checkMessageHtml` is refused with for `'held'` when the server lacks an image by now. */
+export const IMAGES_NOT_HELD = 'images_not_held'
+
+function remoteParam(remote: Exclude<RemoteRequest, false>): string {
   return remote === true ? '1' : remote
 }
 

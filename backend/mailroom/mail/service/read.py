@@ -25,6 +25,7 @@ from mailroom.accounts.service import require_subkey
 from mailroom.errors import Refusal, mail_refusal
 from mailroom.mail import remote_senders
 from mailroom.mail import tags as user_tags
+from mailroom.mail.arrival_images import shown_unasked
 from mailroom.mail.connections import PASSWORD_MISSING, PASSWORD_MISSING_TEXT, PasswordMissing
 from mailroom.mail.image_proxy import proxied_images
 from mailroom.mail.index import reads as index_reads
@@ -1334,6 +1335,14 @@ def checked_sender(ctx: AppContext, user_id: int, ref: str, *, via: Via = "web")
     return kept or None
 
 
+def shows_held(ctx: AppContext, db: Session, user_id: int, ref: str, *, via: Via = "web") -> bool:
+    """Whether the message shows its remote images unasked, as ``db`` says now
+    (``arrival_images.shown_unasked``)."""
+    message = _message_ref(ctx, user_id, _accounts(ctx, user_id), ref)
+    sources = message_html(ctx, user_id, ref, via=via).remote_sources
+    return shown_unasked(db, user_id, message.account, message.folder, sources)
+
+
 def _known_domains(ctx: AppContext, user_id: int, accounts: _Accounts) -> list[str]:
     """The user's own domains, then those they wrote to: what a sender's domain may be made to
     look like. Their own alone when the index cannot be read."""
@@ -1372,14 +1381,15 @@ def read_message(
     ``remote_check`` and ``marker`` (by default none where quotes were left out) as for
     mailroom-core's ``read_message``. The remote check's pass is ``message_html``'s without
     ``remote``, kept in ``ctx.html_views`` for the HTML view that follows the read, unless a
-    fresh one is there already."""
+    fresh one is there already; the message has it as its ``html_view`` either way."""
     accounts = _accounts(ctx, user_id)
     message = _message_ref(ctx, user_id, accounts, ref)
     body_chars = accounts.limits.body_chars
     account = accounts.config(message.account)
     key = HtmlKey.of(user_id, accounts.revision, message, remote=False)
     known = _known_domains(ctx, user_id, accounts)
-    keep = remote_check and ctx.html_views.get(key) is None
+    kept = ctx.html_views.get(key) if remote_check else None
+    keep = remote_check and kept is None
     view = _call(
         ctx,
         user_id,
@@ -1403,6 +1413,8 @@ def read_message(
     )
     if view.html_view is not None:
         ctx.html_views.put(key, view.html_view)
+    elif kept is not None:
+        view = replace(view, html_view=kept)
     _keep_sender(ctx, key, view)
     return view
 
@@ -1825,7 +1837,8 @@ class HtmlKey:
     """What a sanitised HTML view depends on: whose it is (the user, and the revision of their
     accounts, so that a changed account is read afresh), the message exactly (its ref's account,
     folder, UIDVALIDITY and UID, whose content never changes), whether remote images are kept,
-    and whether as their own servers' (``direct``) or the image proxy's."""
+    and whether as their own servers' (``direct``) or the image proxy's, then from the copies it
+    holds alone (``held``)."""
 
     user_id: int
     revision: int
@@ -1835,6 +1848,7 @@ class HtmlKey:
     uid: int
     remote: bool
     direct: bool = False
+    held: bool = False
 
     @classmethod
     def of(
@@ -1845,6 +1859,7 @@ class HtmlKey:
         *,
         remote: bool,
         direct: bool = False,
+        held: bool = False,
     ) -> HtmlKey:
         return cls(
             user_id,
@@ -1855,6 +1870,7 @@ class HtmlKey:
             message.uid,
             remote,
             remote and direct,
+            remote and held,
         )
 
 
@@ -1924,16 +1940,18 @@ def message_html(
     *,
     remote: bool = False,
     direct: bool = False,
+    held: bool = False,
     via: Via = "web",
 ) -> SafeHtml:
     """The message's HTML body sanitised (mailroom-core's ``safe_html``), its ``cid:`` images
     inlined up to ``INLINE_IMAGE_BYTES``, remote images kept only with ``remote``, each then
     through the image proxy (``image_proxy.proxied_images``), or, for a user who turned it off
-    (``direct``), from its own server; ``not_found`` without an HTML body. From
+    (``direct``), from its own server; ``held``, from the proxy's copies alone, never fetched
+    (``arrival_images.shown_unasked``); ``not_found`` without an HTML body. From
     ``ctx.html_views`` while it is fresh there, else read and kept there."""
     accounts = _accounts(ctx, user_id)
     message = _message_ref(ctx, user_id, accounts, ref)
-    key = HtmlKey.of(user_id, accounts.revision, message, remote=remote, direct=direct)
+    key = HtmlKey.of(user_id, accounts.revision, message, remote=remote, direct=direct, held=held)
     kept = ctx.html_views.get(key)
     if kept is not None:
         return kept
@@ -1949,7 +1967,9 @@ def message_html(
             message,
             remote=remote,
             max_inline_bytes=INLINE_IMAGE_BYTES,
-            remote_image=None if direct else proxied_images(ctx.image_key, user_id, time.time()),
+            remote_image=None
+            if direct
+            else proxied_images(ctx.image_key, user_id, time.time(), held=held),
         ),
     )
     ctx.html_views.put(key, found)

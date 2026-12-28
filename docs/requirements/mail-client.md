@@ -140,7 +140,9 @@ notifications](#desktop-notifications).
   removed either way is in the HTML route below. Shown remote images load through the server's
   [image proxy](#get-imagestoken); only a user who turned it off (`image_proxy`) loads them from
   the sender's servers directly. Images can be
-  [fetched on arrival](#images-on-arrival), which changes nothing about what is blocked.
+  [fetched on arrival](#images-on-arrival); a message Mailroom then has every image of
+  (`remote_held`) shows them unasked, loaded with `remote=held`, and the line says so. When the
+  check answers 409 `images_not_held`, the web blocks them and offers to show them as above.
 - **Mailing list** row in the message view's headers, from `headers.mailing_list`: the list's name
   (else its id) as plain text, and its archive as a link only when `https:` (new tab, `noopener
   noreferrer`).
@@ -2392,6 +2394,12 @@ a failure too, with the app's code `password_missing`.
 - `remote_trusted` is true when `dmarc_pass` is and the user remembers `from.address`
   ([remote content senders](#remote-content-senders)): the client then asks for the HTML view
   with `remote=sender` at once, which the HTML route decides again as it answers.
+- `remote_held` is true when showing the remote images would ask no server anything: the user has
+  everyone's [fetched on arrival](#images-on-arrival), and each image `remote=1` would show has a
+  copy, or failed for good or for now. Never in Junk, nor in a folder whose role the index has not
+  listed. With `trusted` it is false: those senders' images show by `remote_trusted`, and a forged
+  or since forgotten one's stay blocked. The client then asks with `remote=held`, decided again as
+  that answers.
 - `one_click_unsubscribe` is true when [`POST /messages/{ref}/unsubscribe`](#one-click-unsubscribe)
   would post rather than refuse: the client then offers one click. The route checks again.
 - `preferred_view` is the view the message opens in: `html` when it has HTML, unless the user
@@ -2400,7 +2408,9 @@ a failure too, with the app's code `password_missing`.
 
 ### `GET /messages/{ref}/html?remote=0`
 
-A **standalone HTML document**, not JSON: `remote=0|1|sender` (default `0`; `sender` keeps
+A **standalone HTML document**, not JSON: `remote=0|1|sender|held` (default `0`; `held` keeps
+remote images only when, as the request is answered, `remote_held` still holds, and its image URLs
+answer from Mailroom's copies alone; `sender` keeps
 remote images only when, as the request is answered, DMARC passed for the message's one From and
 the user remembers it, as `remote_trusted` says; the CSP follows that decision), and `dark=0|1` (default
 `0`), which adapts it to a dark theme with CSS in the document alone: HTML that sets no
@@ -2451,8 +2461,9 @@ document and a switch to `dark` that follow it are not read from the server agai
 
 ### `GET /messages/{ref}/html/check`
 
-`remote=0|1|sender` as for `…/html`: 204 with no body when that document would be served, else its
-refusal (the same JSON body and status). The client asks it before it frames the document, the
+`remote=0|1|sender|held` as for `…/html`: 204 with no body when that document would be
+served, else its refusal (the same JSON body and status); `held` is 409 `images_not_held` when an
+image is missing by now. The client asks it before it frames the document, the
 message view and the preview of designed mail alike; it never fetches the document itself.
 
 ### `GET /images/{token}`
@@ -2506,6 +2517,10 @@ proxy:
     answered as that failure, never fetched on opening: a server could otherwise refuse the first
     fetch to see the opening. An unavailable one is tried again after 5 and 30 minutes, 6 hours and
     a day, and at once when new mail shows it. One whose first fetch has not come yet is fetched as it is shown, and that copy kept.
+  - **Shown unasked:** with `everyone`, a message whose images are all answered this way opens with
+    them (`remote_held` in the [message](#get-messagesrefoffset0include_quotedfalse)). Its tokens
+    are marked as held: an image whose copy went meanwhile is 502 `image_unavailable`, never
+    fetched, so an automatic display never reaches the sender's servers.
   - **Kept** 30 days from the last message showing it, 500 MiB per user, the oldest fetched dropped
     first; 200 MiB a day are fetched for a user, failed fetches counted, the rest waiting. An image without a copy (past
     these limits, or of mail that came before) is fetched each time it is shown, as without this.

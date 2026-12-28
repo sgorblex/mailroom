@@ -93,7 +93,14 @@ def test_a_token_opens_to_its_user_and_url() -> None:
     token = image_token(KEY, 42, URL, NOW)
     assert token is not None
     assert token.startswith("42.")
-    assert opened_token(KEY, token, NOW) == (42, URL)
+    assert opened_token(KEY, token, NOW) == (42, URL, False)
+
+
+def test_a_held_token_says_so_and_is_another() -> None:
+    held = image_token(KEY, 42, URL, NOW, held=True)
+    assert held is not None
+    assert held != image_token(KEY, 42, URL, NOW)
+    assert opened_token(KEY, held, NOW) == (42, URL, True)
 
 
 def test_a_token_shows_no_part_of_its_url() -> None:
@@ -116,7 +123,7 @@ def test_a_token_lasts_until_the_end_of_the_hour_a_day_on() -> None:
     token = image_token(KEY, 42, URL, made_late)
     assert token is not None
     expires = NOW + 25 * 3600
-    assert opened_token(KEY, token, expires - 1) == (42, URL)
+    assert opened_token(KEY, token, expires - 1) == (42, URL, False)
     assert opened_token(KEY, token, expires) is None
 
 
@@ -135,7 +142,7 @@ def test_an_altered_token_does_not_open() -> None:
     for i in range(3, len(token)):
         flipped = "A" if token[i] != "A" else "B"
         altered = token[:i] + flipped + token[i + 1 :]
-        assert opened_token(KEY, altered, NOW) in (None, (42, URL)), i
+        assert opened_token(KEY, altered, NOW) in (None, (42, URL, False)), i
     assert opened_token(KEY, token[:-4], NOW) is None
     assert opened_token(KEY, token + "AAAA", NOW) is None
 
@@ -151,17 +158,17 @@ def test_a_malformed_token_does_not_open(token: str) -> None:
 def test_a_url_over_the_cap_makes_no_token_and_the_longest_fits_the_route() -> None:
     assert image_token(KEY, 42, "https://e.org/" + "a" * MAX_URL_BYTES, NOW) is None
     longest = "https://e.org/" + "a" * (MAX_URL_BYTES - len("https://e.org/"))
-    token = image_token(KEY, 2**53, longest, NOW)
+    token = image_token(KEY, 2**53, longest, NOW, held=True)
     assert token is not None
     assert len(token) <= MAX_TOKEN_CHARS
-    assert opened_token(KEY, token, NOW) == (2**53, longest)
+    assert opened_token(KEY, token, NOW) == (2**53, longest, True)
 
 
 def test_the_html_view_serves_each_image_from_the_proxy_or_not_at_all() -> None:
     proxied = proxied_images(KEY, 42, NOW)(URL)
     assert proxied is not None
     assert proxied.startswith(PROXY_PATH)
-    assert opened_token(KEY, proxied.removeprefix(PROXY_PATH), NOW) == (42, URL)
+    assert opened_token(KEY, proxied.removeprefix(PROXY_PATH), NOW) == (42, URL, False)
     assert proxied_images(KEY, 42, NOW)("https://e.org/" + "a" * MAX_URL_BYTES) is None
     assert proxied_images(None, 42, NOW)(URL) is None
 

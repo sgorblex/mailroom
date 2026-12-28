@@ -112,6 +112,9 @@ class SafeHtml:
     layout_width: int | None = None
     """The widest fixed pixel width what is kept declares, capped (`render._layout`); None when
     it declares none."""
+    remote_sources: tuple[str, ...] = ()
+    """The sources `remote` would show, each once, as `remote_image` is given them; the same with
+    `remote` or without."""
 
 
 class _Filter:
@@ -129,6 +132,7 @@ class _Filter:
         self.remote_image = remote_image
         self.budget = max_inline_bytes
         self.inlined: dict[str, str] = {}
+        self.remote_sources: dict[str, None] = {}
         self.sets_colours = False
         self.title_prefix = f"\ue000{secrets.token_hex(8)}\ue000"
         """What `_prepare` puts before a link title it wrote: any other title on a link is the
@@ -161,6 +165,7 @@ class _Filter:
         if _DATA_IMAGE.match(src):
             return src
         if _REMOTE.match(src):
+            self.remote_sources[src] = None
             if not self.remote:
                 return None
             return src if self.remote_image is None else self.remote_image(src)
@@ -300,4 +305,5 @@ def safe_html(
         normalised.loadable_remote_images,
         attribute_filter.sets_colours,
         normalised.layout_width,
+        tuple(attribute_filter.remote_sources),
     )

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
@@ -51,6 +51,11 @@ export function MessageView({
   const [includeQuoted, setIncludeQuoted] = useState(false)
   // The remote images choice lives as long as this message's view, whatever is shown in it.
   const [remote, setRemote] = useState<RemoteChoice>('blocked')
+  // Its images turned out not to be all held by Mailroom, whatever the read says.
+  const [notHeld, setNotHeld] = useState(false)
+  const onNotHeld = useCallback(() => {
+    setNotHeld(true)
+  }, [])
   // So does the choice of the HTML's original colours over its dark adaptation.
   const [original, setOriginal] = useState(false)
   // Each view says which choice it was read with: until the new one answers, the old one stays,
@@ -175,7 +180,8 @@ export function MessageView({
           onToggleQuoted={() => {
             setIncludeQuoted(!query.data.includeQuoted)
           }}
-          remote={remote === 'blocked' && query.data.view.remote_trusted ? 'trusted' : remote}
+          remote={remote === 'blocked' ? unaskedChoice(query.data.view, notHeld) : remote}
+          onNotHeld={onNotHeld}
           onChooseRemote={(choice) => {
             setRemote(choice)
             if (choice === 'sender') {
@@ -192,6 +198,14 @@ export function MessageView({
   )
 }
 
+/** What is shown of a message's remote images before the reader chooses. */
+function unaskedChoice(view: MessageData, notHeld: boolean): RemoteChoice {
+  if (view.remote_trusted) {
+    return 'trusted'
+  }
+  return view.remote_held && !notHeld ? 'held' : 'blocked'
+}
+
 function LoadedMessage({
   view,
   own,
@@ -201,6 +215,7 @@ function LoadedMessage({
   onToggleQuoted,
   remote,
   onChooseRemote,
+  onNotHeld,
   original,
   onToggleOriginal,
 }: {
@@ -216,6 +231,7 @@ function LoadedMessage({
   onToggleQuoted: () => void
   remote: RemoteChoice
   onChooseRemote: (choice: RemoteChoice) => void
+  onNotHeld: () => void
   original: boolean
   onToggleOriginal: () => void
 }): ReactElement {
@@ -337,6 +353,7 @@ function LoadedMessage({
           choice={remote}
           canTrustSender={view.authentication.dmarc_pass}
           onChoose={onChooseRemote}
+          onNotHeld={onNotHeld}
           original={original}
           onToggleOriginal={onToggleOriginal}
           tools={tools}

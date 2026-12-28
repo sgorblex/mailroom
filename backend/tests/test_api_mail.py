@@ -127,7 +127,7 @@ def proxied(page: str) -> list[str]:
     assert key is not None
     tokens = re.findall(rf'src="{PROXY_PATH}([^"]+)"', page)
     opened = [opened_token(key, token, time.time()) for token in tokens]
-    return [url for _user, url in filter(None, opened)]
+    return [one.url for one in opened if one is not None]
 
 
 class Mailbox:

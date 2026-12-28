@@ -61,6 +61,8 @@ export interface FakeMailState {
   searchResult?: MessagePage
   /** Requests (`"GET <path without query>"`, `"POST /api/v1/mail/search"`) answered with this status and body instead. */
   refuse?: Record<string, { status: number; body: unknown }>
+  /** The messages whose images Mailroom no longer has, whatever their view's `remote_held` says. */
+  heldGone?: string[]
   /** `"<account>/<folder path>"` → the code its group fails with in an organize batch. */
   groupFailures?: Record<string, string>
   /** Moves answer no `new_refs`, as from a server without COPYUID. */
@@ -319,6 +321,7 @@ export function messageView(item: MessageItem, fields: Partial<MessageView> = {}
       from_domain: null,
     },
     remote_trusted: false,
+    remote_held: false,
     one_click_unsubscribe: false,
     preferred_view: fields.has_html === true ? 'html' : 'text',
     ...fields,
@@ -1935,6 +1938,10 @@ export function stubMailApi(state: FakeMailState): Mock {
         return notFound()
       }
       if (match[2] !== undefined) {
+        const held = url.searchParams.get('remote') === 'held'
+        if (held && state.heldGone?.includes(ref) === true) {
+          return json(409, refusal(409, 'images_not_held').body)
+        }
         return new Response(null, { status: 204 })
       }
       return new Response('<!doctype html><p>HTML</p>', { status: 200, headers: { 'Content-Type': 'text/html' } })
