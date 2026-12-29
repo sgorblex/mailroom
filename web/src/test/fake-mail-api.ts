@@ -4,6 +4,7 @@ import { DEFAULT_APPEARANCE } from '@/api/auth.ts'
 import type { AccountId, AccountColour, Identity, Signature, SignatureChange, VacationChange, VacationReply } from '@/api/accounts.ts'
 import type { Filter, RuleSet } from '@/api/filters.ts'
 import type {
+  AnsweringDraft,
   Draft,
   DraftFields,
   Finding,
@@ -93,6 +94,8 @@ export interface FakeMailState {
   inline?: Record<string, ShownPart[]>
   /** Drafts as `GET /drafts/{ref}` reads them, newest last. */
   drafts?: Draft[]
+  /** What `POST /drafts/answering` finds those asked about in, by the Message-ID each answers; none unless it says otherwise. */
+  answering?: AnsweringDraft[]
   /** What an import and `GET /drafts/{ref}/findings` answer; none unless it says otherwise. */
   findings?: Finding[]
   /** An import is refused with this code (`invalid_argument` as 400, `too_large` as 413). */
@@ -957,6 +960,10 @@ function composeRoutes(state: FakeMailState, url: URL, init?: RequestInit): Resp
   const text = typeof init?.body === 'string' ? init.body : '{}'
   if (path === '/api/v1/mail/drafts/prefill' && method === 'POST') {
     return prefillAnswer(state, JSON.parse(text) as { ref: string; mode: string; quote?: string })
+  }
+  if (path === '/api/v1/mail/drafts/answering' && method === 'POST') {
+    const { message_ids: ids } = JSON.parse(text) as { message_ids: string[] }
+    return json(200, { drafts: (state.answering ?? []).filter((draft) => ids.includes(draft.answers)) })
   }
   if (path === '/api/v1/mail/drafts' && method === 'POST') {
     const form = init?.body as FormData

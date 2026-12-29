@@ -244,6 +244,7 @@ class MessageItem(BaseModel):
     date: datetime | None
     from_: MailAddress = Field(serialization_alias="from")
     subject: str
+    message_id: str | None = None
     flags: Flags
     has_attachments: bool
     preview: str
@@ -272,6 +273,7 @@ class MessageItem(BaseModel):
             date=summary.date,
             from_=MailAddress(name="", address="") if sender is None else MailAddress.of(sender),
             subject=summary.subject,
+            message_id=summary.message_id,
             flags=Flags.of(summary.flags, handled=summary.handled),
             has_attachments=summary.has_attachments,
             preview=summary.preview or "",

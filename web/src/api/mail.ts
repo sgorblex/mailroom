@@ -63,6 +63,8 @@ const messageItemSchema = z.object({
   date: z.string().nullable(),
   from: addressSchema,
   subject: z.string(),
+  /** Absent from an older API, or a list kept offline from before it was there. */
+  message_id: z.string().nullable().optional(),
   flags: flagsSchema,
   has_attachments: z.boolean(),
   preview: z.string(),
@@ -739,6 +741,38 @@ export async function chooseSenderView(ref: string, view: 'html' | 'text'): Prom
 
 export async function removeTextSender(address: string): Promise<void> {
   await apiPostJson(`${base}/sender-views/remove`, { address })
+}
+
+const answeringDraftSchema = z.object({
+  ref: z.string(),
+  account_id: accountIdSchema,
+  /** The Message-ID it answers. */
+  answers: z.string(),
+  message_id: z.string().nullable(),
+  saved_at: z.string(),
+  preview: z.string(),
+  /** Held to send later: when it goes, or `failed` when its held send will not. */
+  scheduled: scheduledMarkSchema.nullable(),
+})
+export type AnsweringDraft = z.infer<typeof answeringDraftSchema>
+
+/** The longest Message-ID the server takes, and how many at once. */
+const MAX_MESSAGE_ID = 900
+const MAX_ANSWERED = 50
+
+/** The user's drafts that answer one of these messages, by Message-ID, the last saved first: from the mail index alone. */
+export async function listAnsweringDrafts(messageIds: readonly string[], signal?: AbortSignal): Promise<AnsweringDraft[]> {
+  // An id is the sender's to write: one too long is no reason to refuse the others.
+  const ids = messageIds.filter((id) => id !== '' && id.length <= MAX_MESSAGE_ID).slice(0, MAX_ANSWERED)
+  if (ids.length === 0) {
+    return []
+  }
+  const answer = await apiPostJson(
+    `${base}/drafts/answering`,
+    { message_ids: ids },
+    { init: { signal }, schema: z.object({ drafts: z.array(answeringDraftSchema) }) },
+  )
+  return answer.drafts
 }
 
 const suggestedAddressSchema = addressSchema.extend({ sent: z.boolean() })

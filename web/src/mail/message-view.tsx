@@ -4,13 +4,22 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { useNavigate } from '@tanstack/react-router'
 import { ChevronDown, ChevronUp, ShieldAlert, ShieldCheck, ShieldQuestionMark, TriangleAlert } from 'lucide-react'
 
-import { chooseSenderView, readMessage, type MailAddress, type MessageView as MessageData } from '@/api/mail.ts'
+import {
+  chooseSenderView,
+  readMessage,
+  type AnsweringDraft,
+  type MailAddress,
+  type MessageItem,
+  type MessageView as MessageData,
+} from '@/api/mail.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { formatDateTime } from '@/lib/format.ts'
 import { useTimeZone } from '@/lib/time-zone.ts'
 import { useUnmountSignal } from '@/lib/use-unmount-signal.ts'
 import { cn } from '@/lib/utils.ts'
 
+import { useAnsweringDrafts } from './answering.ts'
+import { AnsweringDrafts } from './answering-drafts.tsx'
 import { Attachments } from './attachments.tsx'
 import { useCompose } from './compose-context.ts'
 import { addressFull, addressLabel, formatListDate } from './format.ts'
@@ -35,16 +44,19 @@ import { isSameFolder, loadedFolders, roleFolder, useTriage, type Target } from 
 /**
  * One message, mounted anew (by key) for each: its view choices are never carried over. Read as
  * the latest message of `conversation` (a row of the list), it stands for that row: its action
- * bar acts on the whole conversation, and opening it marks every message of it read. `leaving`:
+ * bar acts on the whole conversation, and opening it marks every message of it read. `within`: the
+ * conversation it is shown in, whose drafts it shows; alone, it asks for its own. `leaving`:
  * still shown while the next one loads (`ReadingView`), it is no longer the open message.
  */
 export function MessageView({
   messageRef,
   conversation,
+  within,
   leaving = false,
 }: {
   messageRef: string
   conversation?: Target
+  within?: Within
   leaving?: boolean
 }): ReactElement {
   const { t } = useTranslation(MAIL_NS)
@@ -70,6 +82,7 @@ export function MessageView({
   // What opening it marked read: nothing yet, the message alone (`ran`: a request went), or its conversation.
   const marked = useRef<{ whole: boolean; ran: boolean } | null>(null)
   const view = state === 'success' ? query.data.view : null
+  const ownDrafts = useAnsweringDrafts(within === undefined ? [view?.message_id] : [])
   const accountFolders = view === null ? undefined : folders[view.account_id]
   // The user's own mail: no server checked who sent it on the way in.
   const inRole = (role: 'sent' | 'drafts' | 'junk'): boolean => {
@@ -175,6 +188,7 @@ export function MessageView({
           view={query.data.view}
           own={own}
           junk={inRole('junk')}
+          within={within ?? { drafts: ownDrafts, messages: [] }}
           includeQuoted={query.data.includeQuoted}
           pending={pending}
           onToggleQuoted={() => {
@@ -198,6 +212,12 @@ export function MessageView({
   )
 }
 
+/** A conversation's messages, and the drafts that answer any of them. */
+interface Within {
+  drafts: readonly AnsweringDraft[]
+  messages: readonly MessageItem[]
+}
+
 /** What is shown of a message's remote images before the reader chooses. */
 function unaskedChoice(view: MessageData, notHeld: boolean): RemoteChoice {
   if (view.remote_trusted) {
@@ -210,6 +230,7 @@ function LoadedMessage({
   view,
   own,
   junk,
+  within,
   includeQuoted,
   pending,
   onToggleQuoted,
@@ -224,6 +245,8 @@ function LoadedMessage({
   own: boolean
   /** It is in Junk, where no receipt is asked about: one would tell a spammer that the address is read. */
   junk: boolean
+  /** The drafts to show with it, and the messages they may answer beside it. */
+  within: Within
   /** What `view` was read with. */
   includeQuoted: boolean
   /** A reload with the other choice is on its way. */
@@ -341,6 +364,7 @@ function LoadedMessage({
     <>
       <MessageActions view={view} />
       <MessageHeader view={view} own={own} />
+      <AnsweringDrafts drafts={within.drafts} messageId={view.message_id} messages={within.messages} />
       {!own && <ReceiptRequest key={view.ref} view={view} junk={junk} />}
       <ReceiptsBack view={view} />
       <InviteCard view={view} />

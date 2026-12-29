@@ -37,6 +37,8 @@ export interface Announcement {
 
 export interface Compose {
   session: ComposeSession | null
+  /** The `compose_id` of the draft open, once loaded. */
+  editing: string | null
   /** The editor is what the third pane shows; else it waits, mounted, behind a message. */
   shown: boolean
   /** Opens a composer, leaving the one open if it can be left. */

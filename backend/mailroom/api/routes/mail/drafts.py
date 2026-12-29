@@ -1,7 +1,8 @@
 """Drafts and sends: the prefill of a reply, a forward or an unsubscribe by mail, saving a draft
 with its uploads (multipart, bounded before it is read), importing a message built elsewhere or
-converting its HTML to text, finding, reading, checking and deleting one, sending it (held for an
-Undo, if asked) or scheduling it for later, and reading the send, or the held sends."""
+converting its HTML to text, finding a draft or those that answer a message, reading, checking and
+deleting one, sending it (held for an Undo, if asked) or scheduling it for later, and reading the
+send, or the held sends."""
 
 from __future__ import annotations
 
@@ -23,7 +24,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 from starlette.exceptions import HTTPException
 
-from mailroom.api.deps import Context, CurrentUser
+from mailroom.api.deps import Context, CurrentUser, DbSession
 from mailroom.api.routes.mail._shared import (
     _COMPOSE_ID,
     _PART,
@@ -33,9 +34,11 @@ from mailroom.api.routes.mail._shared import (
     Ref,
     mail_router,
 )
+from mailroom.api.routes.mail.read import MAX_PAGE_SIZE, ScheduledMarkOut
 from mailroom.api.token_access import open_to_tokens
 from mailroom.errors import mail_refusal
 from mailroom.mail import service
+from mailroom.mail.index.answering import answering_drafts as read_answering
 from mailroom_core.config import MAX_SAFE_INTEGER
 from mailroom_core.mail import (
     MAX_HTML_BYTES,
@@ -57,6 +60,8 @@ if TYPE_CHECKING:
 _MAX_KEPT: Final = 50
 _MAX_ADDRESS: Final = 1024
 _MAX_NAME: Final = 1024
+_MAX_MESSAGE_ID: Final = 900
+"""As long as the index keeps one."""
 _MAX_FILE_NAME: Final = 200
 """As much of a name as a message carries."""
 _UPLOAD_TYPE: Final = "application/octet-stream"
@@ -645,6 +650,58 @@ async def save_draft(
             service.save_draft, ctx, user.id, fields, uploads, origin=ctx.origin
         )
     return SavedDraftAnswer.of(saved)
+
+
+class AnsweringRequest(BaseModel):
+    """In a body, as a search is, so that Message-IDs stay out of access logs."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    message_ids: Annotated[
+        list[Annotated[str, StringConstraints(min_length=1, max_length=_MAX_MESSAGE_ID)]],
+        Field(min_length=1, max_length=MAX_PAGE_SIZE),
+    ]
+    """A message's, or those of a conversation's messages (a page of them at most)."""
+
+
+class AnsweringDraftItem(BaseModel):
+    ref: str
+    account_id: int
+    answers: str
+    """The Message-ID it answers, one of those asked about."""
+    message_id: str | None
+    saved_at: datetime
+    preview: str
+    scheduled: ScheduledMarkOut | None
+    """It is held to send later (or its held send failed)."""
+
+
+class AnsweringDrafts(BaseModel):
+    drafts: list[AnsweringDraftItem]
+
+
+@mail_router.post("/drafts/answering")
+def answering_drafts(
+    request: AnsweringRequest, ctx: Context, db: DbSession, user: CurrentUser
+) -> AnsweringDrafts:
+    """The user's drafts that answer these messages, the last saved first, from the mail index
+    alone: no mail server is asked."""
+    return AnsweringDrafts(
+        drafts=[
+            AnsweringDraftItem(
+                ref=draft.ref,
+                account_id=draft.account,
+                answers=draft.answers,
+                message_id=draft.message_id,
+                saved_at=draft.saved_at,
+                preview=draft.preview,
+                scheduled=None
+                if draft.send_at is None
+                else ScheduledMarkOut(send_at=draft.send_at, failed=draft.send_failed),
+            )
+            for draft in read_answering(db, user.id, ctx.reach, request.message_ids)
+        ]
+    )
 
 
 # Ahead of /drafts/{ref}, which would take "find" as a ref.

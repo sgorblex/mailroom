@@ -559,6 +559,12 @@
     "notSent": "Your answer was not sent.",
     "unknown": "Can't confirm that your answer was sent. Look in Sent before you answer again."
   },
+  "answering": {
+    "label": "Draft replies",
+    "draft": "Draft reply",
+    "answers": "Answers {{name}}, {{when}}",
+    "continue": "Continue"
+  },
   "receipt": {
     "label": "Read receipt",
     "asks": "{{name}} asks for a read receipt",
