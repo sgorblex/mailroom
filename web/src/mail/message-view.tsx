@@ -4,6 +4,7 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { useNavigate } from '@tanstack/react-router'
 import { ChevronDown, ChevronUp, ShieldAlert, ShieldCheck, ShieldQuestionMark, TriangleAlert } from 'lucide-react'
 
+import { AccountName } from '@/accounts/account-name.tsx'
 import {
   chooseSenderView,
   readMessage,
@@ -18,6 +19,7 @@ import { useTimeZone } from '@/lib/time-zone.ts'
 import { useUnmountSignal } from '@/lib/use-unmount-signal.ts'
 import { cn } from '@/lib/utils.ts'
 
+import { useAccountToName } from './account-on-screen.ts'
 import { useAnsweringDrafts } from './answering.ts'
 import { AnsweringDrafts } from './answering-drafts.tsx'
 import { Attachments } from './attachments.tsx'
@@ -418,9 +420,9 @@ function MessageTags({ view }: { view: MessageData }): ReactElement | null {
 
 /**
  * The message's header, short: the subject (beside the way back, where the message takes the
- * list's place), the sender's name and address with a mark of its authentication, to whom, and the
- * date. Details opens every line in full (From, Authentication, Sent to, To and Cc, Reply to, the full date);
- * the mailing list stays shown. What warns stays shown closed too: a sender's name hiding another address,
+ * list's place), the sender's name and address with a mark of its authentication, the date, to whom,
+ * and the account it is in where the screen does not name it (`AccountOnScreen`). Details opens
+ * every line in full (From, Authentication, Sent to, To and Cc, Reply to, the full date); the mailing list stays shown. What warns stays shown closed too: a sender's name hiding another address,
  * a sender's domain that looks like another, and a failed authentication.
  */
 function MessageHeader({ view, own }: { view: MessageData; own: boolean }): ReactElement {
@@ -441,6 +443,7 @@ function MessageHeader({ view, own }: { view: MessageData; own: boolean }): Reac
         ? t('message.youAndOthers', { count: summary.others })
         : t('message.recipientCount', { count: summary.others })
   const DetailsIcon = details ? ChevronUp : ChevronDown
+  const account = useAccountToName(view.account_id)
   return (
     <header className="flex flex-col gap-1.5">
       <div className="flex items-start gap-1">
@@ -450,17 +453,26 @@ function MessageHeader({ view, own }: { view: MessageData; own: boolean }): Reac
         </h2>
       </div>
       <MessageTags view={view} />
-      <div className="flex items-start gap-2 text-sm">
-        <div className="flex min-w-0 flex-1 flex-col">
-          <Sender
-            from={view.from}
-            // A failure has its own line, closed, and Details's: the mark is for sight only then.
-            mark={state !== null && <AuthenticationMark state={state} authentication={view.authentication} worded={state !== 'fail'} />}
-          />
+      <div className="flex flex-col text-sm">
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <Sender
+              from={view.from}
+              // A failure has its own line, closed, and Details's: the mark is for sight only then.
+              mark={state !== null && <AuthenticationMark state={state} authentication={view.authentication} worded={state !== 'fail'} />}
+            />
+          </div>
+          {view.date !== null && (
+            <time dateTime={view.date} className="shrink-0 text-xs text-muted-foreground tabular-nums">
+              {formatListDate(i18n.language, view.date, timeZone, today)}
+            </time>
+          )}
+        </div>
+        <div className="flex items-center justify-between gap-3">
           <button
             type="button"
             aria-expanded={details}
-            className="flex min-w-0 items-center gap-0.5 self-start rounded-sm text-left text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-8"
+            className="flex min-w-0 items-center gap-0.5 rounded-sm text-left text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-8"
             onClick={() => {
               setDetails(!details)
             }}
@@ -471,12 +483,13 @@ function MessageHeader({ view, own }: { view: MessageData; own: boolean }): Reac
             <DetailsIcon aria-hidden="true" className="size-3.5 shrink-0" />
             <span className="sr-only">{details ? t('message.hideDetails') : t('message.details')}</span>
           </button>
+          {account !== null && (
+            <p className="flex max-w-1/2 shrink-0 text-xs text-muted-foreground">
+              <span className="sr-only">{`${t('message.account')}: `}</span>
+              <AccountName account={account} />
+            </p>
+          )}
         </div>
-        {view.date !== null && (
-          <time dateTime={view.date} className="shrink-0 text-xs text-muted-foreground tabular-nums">
-            {formatListDate(i18n.language, view.date, timeZone, today)}
-          </time>
-        )}
       </div>
       {view.sender_mismatch && view.from !== null && (
         <p className="flex items-start gap-1 text-sm text-destructive">

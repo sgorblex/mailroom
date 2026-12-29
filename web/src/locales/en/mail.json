@@ -429,6 +429,7 @@
     "authResults": "SPF {{spf}}, DKIM {{dkim}}, DMARC {{dmarc}}",
     "authNone": "none",
     "authDmarcNotThisFrom": "pass, but not for this From",
+    "account": "Account",
     "sentTo": "Sent to",
     "recipients": "Recipients",
     "youAndOthers_one": "You and {{count}} other",

@@ -41,6 +41,12 @@ notifications](#desktop-notifications).
   *All* (the list whole) or one of the user's, each a filter, an order and what rows show under a
   name, made with the + beside them ([below](#quick-views)). A folder or a view may open with one.
 - **Scheduled** below the views in the sidebar: the user's [scheduled sends](#send-later).
+- **The account's name is always on the screen**, for a user of several accounts: a folder's list
+  has it in the sidebar's account switcher (below) and beside the search box (*Searching in: Inbox ·
+  work*), and off the desktop layout under the folder's name in the [Mail header](#mail-header); a
+  view's and a search's rows each name theirs, but under a quick view that hides it. An open
+  message names its own, on the line of its recipients, where none of these shows beside it: on a
+  phone, opened from a view or a search, or over the list with the sidebar folded. A long name is cut with an ellipsis.
 - **Account switcher** at the top of the sidebar: a button with the account shown, its name and
   colour, opening a menu of the user's accounts (the ARIA menu pattern, the one shown checked).
   The sidebar's tree lists that account's folders only. Choosing another shows its inbox, or keeps
@@ -104,7 +110,8 @@ notifications](#desktop-notifications).
   the [read receipt](#read-receipts) its sender asked for. The user's
   [drafts that answer it](#drafts-that-answer-a-message) are listed above those.
   The headers are short, leaving the room to the body: the subject, the sender's name and
-  address, to whom (summed up as below) and the date; **Details** opens every line in
+  address, to whom (summed up as below), the date and, where nothing else on the screen says it, the
+  account; **Details** opens every line in
   full (From, Authentication, Sent to, To and Cc, Reply to, the full date). The address is always
   there, below the name where both do not fit on one line, wrapped and never cut, its domain
   standing out (one with letters other than ASCII given in its `xn--` form too, as they can look just like
@@ -206,8 +213,8 @@ message 320 px), so it holds as the device turns. Folding the device leaves the 
 screen, with Back; unfolding it brings the list back beside it.
 
 **On a phone** (or any window below `lg`, 1024 px, or a wider tablet, with no split view) the list takes the
-whole width, edge to edge, under a **Mail header**: ☰ (*Folders*), the name of what the list shows (the folder, the
-view, or *Search results*), *Search mail*, which shows the search form and puts the cursor in it
+whole width, edge to edge, under a <a id="mail-header"></a>**Mail header**: ☰ (*Folders*), the name of what the list shows (the folder, its
+account's name below it for a user of several, the view, or *Search results*), *Search mail*, which shows the search form and puts the cursor in it
 (shown anyway while a search is, when it only puts the cursor there), *Compose*, and a *More
 options* menu with what stood above the list: *Select* (as a long press on a row), *Refresh*
 and *Import*. Under it only the quick views and the quick filters remain, on one row scrolled sideways when it
