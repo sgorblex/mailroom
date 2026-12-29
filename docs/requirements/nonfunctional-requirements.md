@@ -113,7 +113,7 @@ and may try to run script, track the reader, phish, or — through the MCP — i
   kept in it (100 KB together) until a message carries them as parts. The web composer's editor
   (TipTap) parses only `cid:` images (in *Settings*, for a signature, only `data:` ones), so a paste
   fetches nothing; it never renders mail HTML as HTML in the SPA's document, only the nodes of its
-  own schema. A signature its schema cannot hold is shown in an `<iframe
+  own schema, a table's `style` cut to an allowlist without colours, positions or `url()`. A signature its schema cannot hold is shown in an `<iframe
   sandbox="allow-same-origin">` (no scripts; the same origin only lets the page read its height),
   and its HTML, the server's own sanitised one, goes back in the body as it is; a pasted block
   the schema cannot hold loses its mark, so no other HTML can come in that way.

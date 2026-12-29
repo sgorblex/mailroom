@@ -380,6 +380,19 @@
   .rich-body div.ProseMirror-selectednode {
     @apply rounded-sm outline-2 outline-ring;
   }
+  .rich-body :is(td, th) {
+    @apply min-w-4 px-1.5 py-0.5;
+  }
+  .rich-body table[border]:not([border='0']) > tbody > tr > :is(td, th) {
+    @apply border;
+  }
+  /* A message's lines are drawn for white paper. */
+  .rich-body :is(table, td, th) {
+    border-color: currentColor !important;
+  }
+  .rich-body .selectedCell {
+    @apply bg-accent;
+  }
   .rich-body p.is-editor-empty:first-child::before {
     @apply pointer-events-none float-left h-0 text-muted-foreground;
     content: attr(data-placeholder);

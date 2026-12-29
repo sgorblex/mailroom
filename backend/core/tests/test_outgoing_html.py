@@ -6,7 +6,7 @@ from html import escape
 
 import pytest
 
-from mailroom_core.render import outgoing_html
+from mailroom_core.render import html_to_text, outgoing_html
 
 PNG = b"\x89PNG\r\n\x1a\nfake"
 DATA_PNG = f"data:image/png;base64,{base64.b64encode(PNG).decode()}"
@@ -21,6 +21,18 @@ def test_keeps_the_editors_formatting() -> None:
         '<p><b>b</b> <i>i</i> <u>u</u> <s>s</s> <a href="https://x.org/a">l</a></p>'
         '<ul><li>one</li></ul><ol><li>two</li></ol><blockquote type="cite">q</blockquote>'
     )
+
+
+def test_keeps_a_table_whole_and_its_cells_apart_in_text() -> None:
+    table = (
+        '<table border="1" cellpadding="4" style="border-collapse:collapse"><tbody>'
+        '<tr><th>Domain</th><th align="right">Cost</th></tr>'
+        '<tr><td rowspan="2" style="border:1px solid #333">example.org</td><td>10</td></tr>'
+        "<tr><td>12</td></tr></tbody></table>"
+    )
+    html = outgoing_html(table).html
+    assert html == table
+    assert html_to_text(html, False).text.split() == ["Domain", "Cost", "example.org", "10", "12"]
 
 
 def test_drops_what_runs_submits_frames_or_styles_the_page() -> None:

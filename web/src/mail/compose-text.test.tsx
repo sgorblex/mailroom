@@ -224,6 +224,41 @@ describe('rich text', () => {
     const editor = await body(await composer('Draft'))
     expect(editor.querySelector('strong')).toHaveTextContent('there')
   })
+
+  it('keeps the tables of a draft that is opened, edited and saved', async () => {
+    const user = userEvent.setup()
+    const table =
+      '<table border="1" cellpadding="4"><tbody><tr><th>Domain</th><th>Extension</th><th align="right">Cost</th></tr>' +
+      '<tr><td style="border: 1px solid;" rowspan="2">example.org</td><td>.net</td><td align="right">10</td></tr>' +
+      '<tr><td>.eu</td><td align="right">12</td></tr></tbody></table>'
+    const draft = fakeDraft(WORK, 41, { html: `${table}${table}<p>Bye</p>`, text: 'Bye' })
+    const fetchMock = stubMailApi(state({ drafts: [draft] }))
+    renderMailApp(`/mail?compose=${draft.ref}`)
+    const form = await composer('Draft')
+    const editor = await body(form)
+    expect(within(editor).getAllByRole('table')).toHaveLength(2)
+    await expectNoAxeViolations(form)
+
+    await user.click(within(editor).getByText('Bye'))
+    await user.keyboard('now ')
+    const save = await savedLast(form, fetchMock)
+    expect(save?.fields.html).toMatch(/now/)
+    expect(save?.fields.html).toContain(`${table}${table}<p>`)
+  })
+
+  it('keeps the cells of a pasted table', async () => {
+    const user = userEvent.setup()
+    const fetchMock = stubMailApi(state())
+    renderMailApp('/mail')
+    const form = await compose(user)
+    const html = '<table><tr><td colspan="2" style="border:1px solid;position:fixed">Both</td></tr><tr><td>A</td><td>B</td></tr></table>'
+    const getData = (type: string) => (type === 'text/html' ? html : '')
+    fireEvent.paste(await body(form), { clipboardData: { files: [], types: ['text/html'], getData } })
+    const save = await savedLast(form, fetchMock)
+    expect(save?.fields.html).toContain(
+      '<table><tbody><tr><td style="border: 1px solid;" colspan="2">Both</td></tr><tr><td>A</td><td>B</td></tr></tbody></table>',
+    )
+  })
 })
 
 describe('address suggestions', () => {
