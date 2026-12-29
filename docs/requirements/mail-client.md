@@ -1385,8 +1385,13 @@ images, and the web composer writes either ([Web editor](#web-editor)).
   parse, so nothing pasted makes the composer fetch anything; an upload shows from the file
   itself (a `data:` URL), a kept part from its download. A reply or forward opens on the prefill's
   `html` (its quote, a forward's block with its inline images), a draft on its saved HTML; the
-  editor holds only what its schema has, so formatting outside it (tables, colours, fonts) is
-  flattened, but in the user's own [signature](#signatures). A save carries `html` (and an empty `text`). A per-message switch goes to plain
+  editor holds only what its schema has, so formatting outside it (colours, fonts, headings) is
+  flattened, but in the user's own [signature](#signatures). A table, a draft's, a quote's or a
+  pasted one, keeps its rows and cells, merged ones too, with their borders, alignment, spacing
+  and sizes, its columns' widths and its caption's text; its cells' text is edited as any other,
+  Tab going to the next, but nothing adds or removes rows and columns. One whose rows differ in
+  length, as in a mail's layout, stays so, and its cells are not selected several at a time. A signature written in
+  *Settings* takes no table. A save carries `html` (and an empty `text`). A per-message switch goes to plain
   text, after a warning that the formatting, links and images go: the text is the server's
   conversion of the HTML (`POST /drafts?convert=text`, `render.html_to_text` over the sanitised
   HTML, the text part the message would be sent with; refused, and the composer stays in rich

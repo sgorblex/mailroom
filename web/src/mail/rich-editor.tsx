@@ -19,6 +19,7 @@ import { MAIL_NS } from './i18n.ts'
 import { KeptSignature, pastedHtml } from './kept-signature.ts'
 import { linkTarget, SAFE_LINK, SHOWN_IMAGES } from './rich-text.ts'
 import { SIGNATURE_MARK } from './signature.ts'
+import { tableNodes, withPlainCells } from './table-nodes.ts'
 
 export interface RichEditorHandle {
   focus: (where?: 'start') => void
@@ -283,8 +284,8 @@ function LinkDialog({ editor, onClose }: { editor: Editor; onClose: () => void }
 }
 
 /**
- * The body in rich text (TipTap): bold, italic, underline, links, lists and quotes, with images
- * pasted or dropped in going in place as inline parts. Its HTML is the editor's own; the server
+ * The body in rich text (TipTap): bold, italic, underline, links, lists and quotes, the tables it
+ * opens with or a paste brings, and images pasted or dropped in going in place as inline parts. Its HTML is the editor's own; the server
  * sanitises it again before anything is stored or sent.
  */
 export function RichEditor({
@@ -360,6 +361,8 @@ export function RichEditor({
       InlineImage.configure({ inline: true, resolve: (contentId) => shown.get(contentId), embedded: embedImages }),
       SignatureBlock,
       KeptSignature.configure({ resolve: (contentId) => shown.get(contentId) }),
+      // Not in a signature's editor: one with a table is kept as it is, never opened again (`isEditable`).
+      ...(embedImages ? [] : tableNodes),
       Placeholder.configure({ placeholder: placeholder ?? t('compose.bodyPlaceholder') }),
       // A reply's quote stays a cite, as mail clients mark one.
       Extension.create({
@@ -415,7 +418,7 @@ export function RichEditor({
       // The text only says whether anything was written: the server derives the text part from
       // the HTML. A signature alone is nothing written, so a message left with only it is discarded.
       const text = changed.getText({ blockSeparator: '\n', textSerializers: { signature: () => '', keptSignature: () => '' } })
-      latest.current.onChange(changed.getHTML(), text.trim() === '' ? '' : text)
+      latest.current.onChange(withPlainCells(changed.getHTML()), text.trim() === '' ? '' : text)
     },
   })
 
