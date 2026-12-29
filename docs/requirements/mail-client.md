@@ -1490,6 +1490,10 @@ composer to server.
   Gmail lists its drafts by their All Mail copy: a draft opened there opens in the composer too,
   as `GET /drafts/{ref}` finds the same message in Drafts by its Gmail id and answers that ref.
   An account in send mode `off` cannot save one, so there it reads as any other message.
+- **A Gmail draft's All Mail ref** works wherever a route or an MCP tool takes a draft's ref (save,
+  send, send later, test, delete): the draft is found in Drafts first, and its send is held under
+  that ref. A message of All Mail that is no draft is refused. Once a draft written elsewhere has
+  gone, only its Drafts ref still answers with its send: the All Mail one is `not_found`.
 - **One composer** is open at a time, above the panes: sidebar and list links leave it alone, and
   opening a message puts it behind that message until the user goes back to the draft. The URL's
   `compose` param names it by `compose_id` and account, not by ref, so a reload brings it back

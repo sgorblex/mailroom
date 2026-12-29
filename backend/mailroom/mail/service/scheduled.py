@@ -331,7 +331,7 @@ def schedule_send(
         row = ScheduledSend(
             user_id=user_id,
             account_id=account.id,
-            ref=core.format_ref(message),
+            ref=core.format_ref(draft.ref),
             send_key=key,
             subject=subject,
             recipients=list(addresses),

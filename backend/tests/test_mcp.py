@@ -66,7 +66,7 @@ from mailroom_core.testing import (
     seed,
 )
 from tests.conftest import PASSWORD
-from tests.support.mail import mail_servers_ssl_context, settle_sends
+from tests.support.mail import GmailMailbox, mail_servers_ssl_context, settle_sends
 from tests.test_api_accounts import MAILBOX_PASSWORD, new_account
 from tests.test_api_compose import PNG as FAKE_PNG
 from tests.test_api_compose import parsed, related
@@ -3804,6 +3804,126 @@ def test_a_gone_draft_written_elsewhere_with_an_unknown_send_goes_no_further(
         assert refused.value.code == "not_found"
         assert writer.contents("Drafts") == []
         assert len(stub.messages) == 1
+
+
+def test_a_gmail_draft_is_changed_by_its_all_mail_ref(
+    mcp: Mcp, token: str, writer: Writer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Gmail's drafts are listed from the index by their All Mail copy."""
+    gmail = GmailMailbox(writer.mail.server, writer.login, monkeypatch)
+    mcp.text(token, "draft_create", to=[stranger()], subject="One", text="x")
+
+    updated = mcp.text(token, "draft_update", ref=gmail.listed(), subject="Two")
+
+    assert updated.endswith("The previous version was removed.")
+    assert [m.subject for m in writer.contents("Drafts")] == ["Two"]
+
+
+def test_a_gmail_draft_is_deleted_by_its_all_mail_ref(
+    mcp: Mcp, token: str, writer: Writer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gmail = GmailMailbox(writer.mail.server, writer.login, monkeypatch)
+    mcp.text(token, "draft_create", to=[stranger()], subject="One", text="x")
+
+    assert mcp.text(token, "draft_delete", ref=gmail.listed()) == "Draft deleted."
+
+    assert writer.contents("Drafts") == []
+
+
+def test_a_gmail_draft_is_sent_by_its_all_mail_ref_once(
+    mcp: Mcp, token: str, writer: Writer, smtp_server: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gmail = GmailMailbox(writer.mail.server, writer.login, monkeypatch)
+    cy = stranger()
+    mcp.text(token, "draft_create", to=[cy], subject="Go", text="x")
+    ref = gmail.listed()
+
+    assert mcp.text(token, "draft_send", ref=ref).startswith("Sent ")
+
+    assert writer.contents("Drafts") == []
+    mcp.error(token, "draft_send", ref=ref)
+    assert len(smtp_server.delivered_to(cy)) == 1
+
+
+def test_a_gmail_draft_scheduled_by_its_all_mail_ref_is_held_as_its_drafts_copy(
+    mcp: Mcp,
+    token: str,
+    writer: Writer,
+    ctx: AppContext,
+    user: User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The composer looks a held send up by the Drafts ref, and the worker sends that one."""
+    gmail = GmailMailbox(writer.mail.server, writer.login, monkeypatch)
+    ref = draft_ref(mcp.text(token, "draft_create", to=[stranger()], subject="Later", text="x"))
+    listed = gmail.listed()
+    send_at = (datetime.now(UTC) + timedelta(hours=2)).isoformat()
+
+    answer = mcp.text(token, "draft_send", ref=listed, send_at=send_at)
+
+    assert answer.startswith("Scheduled, NOT sent yet: ")
+    held = mail_service.scheduled_for(ctx, user.id, ref)
+    assert held is not None
+    assert held.ref == ref
+    assert "already" in mcp.error(token, "draft_send", ref=listed, send_at=send_at)
+
+
+def test_a_message_of_all_mail_that_is_no_draft_is_refused_by_the_draft_tools(
+    mcp: Mcp, token: str, writer: Writer, smtp_server: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gmail = GmailMailbox(writer.mail.server, writer.login, monkeypatch)
+    cy = stranger()
+    mcp.text(token, "draft_create", to=[cy], subject="Archived", text="x")
+    ref = gmail.listed()
+    with raw_client(writer.mail.server, writer.login) as raw:
+        raw.select_folder("Drafts")
+        raw.delete_messages(raw.search("ALL"))
+        raw.expunge()
+    mcp.text(token, "draft_create", to=[stranger()], subject="Another", text="x")
+    send_at = (datetime.now(UTC) + timedelta(hours=2)).isoformat()
+
+    for tool, arguments in (
+        ("draft_update", {"text": "y"}),
+        ("draft_send", {}),
+        ("draft_send", {"send_at": send_at}),
+        ("draft_delete", {}),
+    ):
+        assert "not in Drafts" in mcp.error(token, tool, ref=ref, **arguments)
+
+    assert [m.subject for m in writer.contents("All Mail")] == ["Archived"]
+    assert [m.subject for m in writer.contents("Drafts")] == ["Another"]
+    assert smtp_server.delivered_to(cy) == []
+
+
+def test_a_send_holds_a_gmail_draft_written_elsewhere_under_either_ref(
+    mcp: Mcp,
+    token: str,
+    stubbed_writer: tuple[MailAccounts, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    ctx: AppContext,
+    user: User,
+) -> None:
+    """Its send key is its Drafts ref: under the All Mail one it would be free to go again."""
+    mail, _context = stubbed_writer
+    with SmtpStub(end_reply=HANG_UP) as stub:
+        writer = Writer(mail, stub.smtp())
+        gmail = GmailMailbox(mail.server, writer.login, monkeypatch)
+        by_hand = mime("By hand", sender=writer.me, to=stranger())
+        mail.seed(writer.login, by_hand, folder="Drafts", flags=("\\Draft",))
+        listed = gmail.listed()
+        ref = format_ref(mail_service.read_draft(ctx, user.id, listed).draft.ref)
+        assert mcp.text(token, "draft_send", ref=listed) == mail_send.UNCONFIRMED
+
+        for each in (listed, ref):
+            assert "may already have gone out" in mcp.error(token, "draft_send", ref=each)
+            assert "cannot be changed" in mcp.error(token, "draft_update", ref=each, text="fixed")
+            # Past the tool's own check too: the service refuses it.
+            fields = mail_service.DraftFields(account=1, compose_id="new", ref=each, text="fixed")
+            with pytest.raises(Refusal) as refused:
+                mail_service.save_draft(ctx, user.id, fields)
+            assert refused.value.code == "draft_not_editable"
+        assert len(stub.messages) == 1
+    assert [m.subject for m in writer.contents("Drafts")] == ["By hand"]
 
 
 def test_a_gone_own_draft_is_just_gone(mcp: Mcp, token: str, writer: Writer) -> None:

@@ -455,14 +455,15 @@ def _replaced(
     *,
     importing: bool = False,
 ) -> Draft | None:
-    """The version a save replaces. Its ``compose_id`` is the send key, so a new one would forget
-    how the draft's send went and deliver it again. A draft written elsewhere has none: the
-    client gives it one, which ``_not_held`` allows only while no send stands under its ref. That
-    send is why such a draft is normally gone, so a ref that holds nothing is asked about it too.
-    One imported as built is replaced only by ``importing`` another: no save composes it again.
-    In ``account_id`` an own draft moved from another account has another key, so it is asked
-    about in every account (``sent_elsewhere``), by a first version too: the client that saw its
-    draft go saves one."""
+    """The version a save replaces. Its ``ref`` is the one in Drafts, which its send is held
+    under, also when ``replaces`` names Gmail's All Mail copy. Its ``compose_id`` is the send key,
+    so a new one would forget how the draft's send went and deliver it again. A draft written
+    elsewhere has none: the client gives it one, which ``_not_held`` allows only while no send
+    stands under its ref. That send is why such a draft is normally gone, so a ref that holds
+    nothing is asked about it too. One imported as built is replaced only by ``importing``
+    another: no save composes it again. In ``account_id`` an own draft moved from another account
+    has another key, so it is asked about in every account (``sent_elsewhere``), by a first
+    version too: the client that saw its draft go saves one."""
     _refuse_held(sent_elsewhere(ctx.store(user_id), account_id, compose_id))
     if replaces is None:
         return None
@@ -475,7 +476,7 @@ def _replaced(
     if previous.designed and not importing:
         raise MailError("invalid_argument", DESIGNED_KEPT)
     if previous.compose_id is None:
-        _not_held(ctx, user_id, replaces)
+        _not_held(ctx, user_id, previous.ref)
     elif previous.compose_id != compose_id:
         raise MailError("invalid_argument", "A draft keeps its compose_id across versions.")
     return previous
@@ -672,7 +673,7 @@ def save_draft(
             cap=core.attachment_cap(limits),
             note=note,
             compose_id=fields.compose_id,
-            replaces=replaces,
+            replaces=None if previous is None else previous.ref,
             keep=keep,
         )
 
@@ -769,8 +770,8 @@ def import_draft(
             *uploads,
             *(replace(a, content_id=k.content_id) for a, k in zip(kept, fields.keep, strict=True)),
         )
-        if replaces is not None and as_stored:
-            built = core.stored_design(connections, replaces, limits)
+        if previous is not None and as_stored:
+            built = core.stored_design(connections, previous.ref, limits)
         elif fields.eml is not None:
             built = core.import_eml(fields.eml, cap)
         else:
@@ -801,7 +802,7 @@ def import_draft(
             cap=cap,
             note=note,
             compose_id=fields.compose_id,
-            replaces=replaces,
+            replaces=None if previous is None else previous.ref,
         )
 
     done = _stoppable_call(

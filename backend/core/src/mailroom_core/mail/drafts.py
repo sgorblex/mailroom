@@ -231,9 +231,9 @@ def check_in_drafts(connections: MailConnections, ref: MessageRef) -> None:
 
 
 def draft_source(connections: MailConnections, ref: MessageRef, max_bytes: int) -> bytes:
-    """A draft exactly as stored, for sending it: `too_large` over `max_bytes` rather than cut,
-    since a truncated message must never go out."""
-    check_in_drafts(connections, ref)
+    """A draft exactly as stored, found as `read_draft` finds it, for sending it: `too_large` over
+    `max_bytes` rather than cut, since a truncated message must never go out."""
+    ref = drafts_copy(connections, ref)
 
     def run(context: MailboxContext) -> bytes:
         check_fresh(ref, context.uid_validity)
@@ -417,10 +417,10 @@ def check_removable(connections: MailConnections, ref: MessageRef) -> None:
 
 
 def remove_draft(connections: MailConnections, ref: MessageRef, note: Note) -> Removal:
-    """Removes a draft and notes it. One mailroom wrote is expunged by its UID alone, which
-    leaves another message marked `\\Deleted` where it is and needs UIDPLUS; any other is moved
-    to Trash. Returns which of the two it was; raises when it is still there, however that came
-    about, having noted it as `removed="failed"`."""
+    """Removes a draft, found as `read_draft` finds it, and notes it. One mailroom wrote is
+    expunged by its UID alone, which leaves another message marked `\\Deleted` where it is and
+    needs UIDPLUS; any other is moved to Trash. Returns which of the two it was; raises when it is
+    still there, however that came about, having noted it as `removed="failed"`."""
     envelope: object = None
 
     def run(context: MailboxContext) -> bool:
@@ -441,7 +441,7 @@ def remove_draft(connections: MailConnections, ref: MessageRef, note: Note) -> R
         return True
 
     try:
-        check_in_drafts(connections, ref)
+        ref = drafts_copy(connections, ref)
         if connections.with_mailbox(ref.account, ref.folder, False, run):
             return "expunged"
         result = trash_messages(connections, [format_ref(ref)], removed="trashed")
@@ -492,6 +492,7 @@ def save_draft(
     an APPEND error the message may be saved all the same: `find_drafts` tells. The old version
     goes only once the new one is confirmed, and failing to remove it does not fail the save.
 
+    `replaces` is a ref in Drafts, as `Draft.ref` always is: nothing looks for it elsewhere here.
     A host has checked the caps of `check_fields`, the recipient count and the identity, and
     that every ref in `replaces`, `keep`, `message.answers` and `message.forwards` is the
     caller's. `send_disabled` when the account's `send_mode` is `off`.
