@@ -13,6 +13,7 @@ import {
   suppression,
   type Look,
   type WindowLike,
+  withAccount,
   withPreview,
 } from './notifications.ts'
 
@@ -42,15 +43,24 @@ describe('what a push shows', () => {
     expect(withPreview('Plans', '   ')).toBe('Plans')
   })
 
-  it('names the account after the title, when the server tells it', () => {
+  it('names the account before the title, when the server tells it', () => {
     const data = { account: 3, folder: 'INBOX', account_name: 'Work', account_colour: 'teal' }
     const mail = parsePayload(raw({ title: 'Ann', body: 'Quarterly report', url, data }))
     expect(payloadAccount(mail)).toEqual({ name: 'Work', colour: 'teal' })
-    expect(notificationFor(mail, look).title).toBe('Ann · Work')
+    expect(notificationFor(mail, look).title).toBe('Work · Ann')
     const summary = notificationFor(parsePayload(raw({ kind: 'new_mail_summary', url, data: { ...data, count: 7 } })), look)
-    expect([summary.title, summary.options.body]).toEqual(['7 new messages · Work', 'Inbox'])
+    expect([summary.title, summary.options.body]).toEqual(['Work · 7 new messages', 'Inbox'])
     expect(payloadAccount(parsePayload(raw({ hidden: true, url, data })))).toBeNull()
     expect(payloadAccount(parsePayload(raw({ url })))).toBeNull()
+  })
+
+  it("cuts a long account's name, leaving room for the sender", () => {
+    expect(withAccount('Ann', 'Sixteen letters!')).toBe('Sixteen letters! · Ann')
+    expect(withAccount('Ann', 'ada.lovelace@example.org')).toBe('ada.lovelace@ex… · Ann')
+    expect(withAccount('Ann', 'Mathematics and engines')).toBe('Mathematics and… · Ann')
+    // Never within an emoji's two halves.
+    expect(withAccount('Ann', '📬'.repeat(17))).toBe(`${'📬'.repeat(15)}… · Ann`)
+    expect(withAccount('Ann', null)).toBe('Ann')
   })
 
   it('offers Archive and Mark read on new mail, acting on its ref where it is shown', () => {

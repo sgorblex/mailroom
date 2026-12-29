@@ -29,7 +29,7 @@ function pageOf(account: number, folder: string, message?: string): string {
  * and preview only, and "N new messages" when there were more; none for the folder the focused
  * tab shows, this one or another (`useFocusedViewing`), and none while pushes reach this browser
  * (`pushHere`), whose service worker shows them; a user of several accounts sees the account's
- * name after the title, and its icon (`accountIcon`); where this browser's device hides content, they
+ * name before the title, and its icon (`accountIcon`); where this browser's device hides content, they
  * say only that mail came. Shown through the service worker where there is
  * one (whose click opens the page), else as the page's own.
  * Clicking one focuses the tab and opens the message (the folder, for the summary).
