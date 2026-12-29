@@ -50,7 +50,7 @@ from mailroom_core.testing import (
     seed,
 )
 from tests.conftest import PASSWORD
-from tests.support.mail import mail_servers_ssl_context, settle_sends
+from tests.support.mail import GmailMailbox, mail_servers_ssl_context, settle_sends
 from tests.test_api_accounts import new_account
 
 if TYPE_CHECKING:
@@ -1344,6 +1344,29 @@ def test_an_imported_draft_is_addressed_again_as_built(composer: Composer) -> No
         "Spring news, again",
         True,
     )
+
+
+def test_a_gmail_draft_imported_is_checked_tested_and_kept_by_its_all_mail_ref(
+    composer: Composer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gmail = GmailMailbox(composer.server, composer.login, monkeypatch)
+    compose_id = str(uuid.uuid4())
+    eml = ("eml", ("news.eml", designed_eml("ada@example.org"), "message/rfc822"))
+    first = post_import(composer, "eml", {"compose_id": compose_id}, eml).json()
+    ref = gmail.listed()
+
+    findings = composer.client.get(f"{MAIL}/drafts/{ref}/findings")
+    assert findings.status_code == 200, findings.text
+    assert findings.json()["findings"] == first["findings"]
+    test = composer.client.post(f"{MAIL}/drafts/{ref}/test", json={"test_id": str(uuid.uuid4())})
+    assert test.status_code == 202, test.text
+    composer.settled()
+
+    kept = post_import(composer, "kept", {"compose_id": compose_id, "ref": ref, "subject": "Again"})
+
+    assert kept.status_code == 201, kept.text
+    assert kept.json()["replaced"] is True
+    assert [message.subject for message in composer.contents("Drafts")] == ["Again"]
 
 
 def test_only_an_imported_draft_is_kept_as_built(composer: Composer) -> None:

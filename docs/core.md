@@ -672,6 +672,10 @@ choices:
   and a save may replace a draft of another account, which moves it. The header is only as
   trustworthy as whoever wrote the draft, so the host checks that the account is the caller's
   before a send marks the original.
+- Gmail's drafts are in All Mail too, and an index lists them by that copy. `read_draft`,
+  `draft_source` and `remove_draft` take its ref and find the message in Drafts by its Gmail id
+  (`drafts_copy`); one not in Drafts is `invalid_argument`. `Draft.ref` is the ref in Drafts: what
+  a save's `replaces` takes, and what a host derives a send key from.
 - `remove_draft` tags a failed removal `removed: "failed"`, for an expunge and for a move to Trash,
   however it failed, a refusal before either included. `try_remove_draft` answers `failed` instead
   of raising, for a save that went through or a message delivered.
