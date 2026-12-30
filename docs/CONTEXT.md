@@ -58,7 +58,7 @@ the backend's tests; core's own tests run separately, from `backend/core` (`mise
 
 ### Where the family is heading
 
-Decided on 2026-11-09, in this order ([`TODO.md`](TODO.md) — *Family roadmap*):
+Decided on 2026-11-09, in this order:
 
 - **mailroom-core folds into this repository** as a workspace package, since the app is now its
   only consumer. That ends the step of releasing core and then bumping the app's pin. Done:
@@ -71,7 +71,8 @@ Decided on 2026-11-09, in this order ([`TODO.md`](TODO.md) — *Family roadmap*)
   disabled feature runs nothing: no routes, worker or screens. Every edition uses Postgres. Done:
   the API, the worker and the web app.
 - **This repository is public** since 2026-11-10, after an audit of its whole history, rewritten
-  where it named private things.
+  where it named private things; the earlier one stays private as `mailroom-archive`, with its pull
+  requests.
 
 Decided on 2026-11-11: **one library under one app.**
 

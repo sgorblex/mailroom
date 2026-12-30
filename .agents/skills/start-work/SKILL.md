@@ -14,7 +14,7 @@ pwd                    # under .claude/worktrees/ ?
 git branch --show-current
 ```
 
-- **Inside `.claude/worktrees/<something>`** — the harness placed you there; that worktree is yours. Continue below. Do **not** `git worktree remove` it when you finish, and do not `cd` out to the main checkout.
+- **Inside `.claude/worktrees/<something>`** — the harness placed you there; that worktree is yours. Continue below. Do **not** `git worktree remove` it when you finish, only once its pull request is merged ([`AGENTS.md`](../../../AGENTS.md) — *Git worktrees*), and do not `cd` out to the main checkout.
 - **In the shared main checkout** — feature-sized work belongs in its own worktree, and so does any work while another session uses this checkout: create one with `git worktree add .claude/worktrees/<short_name>`, no need to ask. A small self-contained edit can stay where it is; that is the exception, not the default.
 
 ## 2. Pick the parent

@@ -3571,7 +3571,7 @@ says the password would go to them, and asks **Use** (fill it, then focus the pa
 
 ## Sign-in through the provider
 
-**Maturity: Done** (milestone H).
+**Maturity: Done**
 
 An account whose provider offers it connects by signing in on the provider's own page (OAuth2),
 instead of an app password: Mailroom never sees the password, and the user can revoke the access

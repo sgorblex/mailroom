@@ -1,7 +1,6 @@
 # Operations
 
-What an [admin](../GLOSSARY.md) sees and does about the instance. Agreed on 2026-12-11 (milestone J
-in [`../TODO.md`](../TODO.md)).
+What an [admin](../GLOSSARY.md) sees and does about the instance. Agreed on 2026-12-11.
 
 ## Admin area
 

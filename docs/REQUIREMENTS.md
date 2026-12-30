@@ -26,7 +26,7 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
 
 **Maturity: Done** — sign-in, managing users and each user's mail accounts.
 
-- **Users** sign in with a username and password (passkeys later). Every route except health,
+- **Users** sign in with a username and password. Every route except health,
   readiness, version, sign-in, sign-out and the signed-in check requires a
   [user session](GLOSSARY.md); the web app shows the sign-in form in place of any page until then.
   How: [`requirements/nonfunctional-requirements.md`](requirements/nonfunctional-requirements.md)
@@ -343,7 +343,7 @@ the index and live updates; tier 3 items arrive one at a time.
 
 ## Filter suggestions (learning)
 
-**Maturity: Done** — as specified in [`requirements/filters.md`](requirements/filters.md#suggestions) (milestone K).
+**Maturity: Done** — as specified in [`requirements/filters.md`](requirements/filters.md#suggestions).
 
 - Observes each user's own triage (moves, archive, trash, reports of spam, the star and Handled;
   an agent's only when they allow it) and proposes **filters** that would have done the same: the
