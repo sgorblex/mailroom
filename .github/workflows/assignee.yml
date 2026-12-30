@@ -1,7 +1,10 @@
 name: Assign PR author
 
+# Not `pull_request_target`: GitHub refuses it on a public repository unless an Actions policy
+# allows it. `pull_request` gives a branch of this repository the write token it needs; a fork's gets
+# a read-only one, so the job skips forks. It never checks out the pull request's code.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened]
 
 permissions:
@@ -19,7 +22,9 @@ env:
 jobs:
   assign:
     name: Assign author
-    if: ${{ !startsWith(github.head_ref, 'release-please--') }}
+    if: >-
+      ${{ github.event.pull_request.head.repo.full_name == github.repository
+      && !startsWith(github.head_ref, 'release-please--') }}
     runs-on: ubuntu-latest
     steps:
       - name: Assign author
