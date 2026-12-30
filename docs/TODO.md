@@ -2,7 +2,7 @@
 
 The next phases, roughly in order. Not a requirements document — see
 [`REQUIREMENTS.md`](REQUIREMENTS.md) for scope and maturity, and [`IDEAS.md`](IDEAS.md) for
-exploratory work. Once an item is done, remove it.
+exploratory work. Once an item is done, remove it. Nothing is open as of 2026-12-30.
 
 ## Across the family
 
@@ -572,7 +572,6 @@ Outbox and search.
 - [x] **Offline actions** — queued and sent when back online; tags and notification buttons too.
 - [x] **Outbox** — mail sent offline waits on the device, then goes as a held send.
 - [x] **Search on the device** — over the offline mail, the messages' whole text included.
-- [ ] **App feel** — to list after a first look on the owner's phones.
 
 ## Folders and moves across accounts
 
