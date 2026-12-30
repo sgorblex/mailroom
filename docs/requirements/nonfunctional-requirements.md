@@ -197,8 +197,8 @@ and may try to run script, track the reader, phish, or — through the MCP — i
 - **The service worker** (`web/src/sw/sw.ts`, [`mail-client.md`](mail-client.md) —
   *Service worker*): pushed notifications, and the build's files kept for opening offline
   (`web/src/sw/shell.ts`, [`offline.md`](offline.md)). Its fetch handler answers the app's pages
-  and kept files only, and, while *Offline mail* is on, the reads it keeps (below); every other
-  request goes as it would without it. Built as a
+  and kept files only, and, while *Offline mail* is on, the reads it keeps (below), searches,
+  and the mail actions, queued while offline; every other request goes as it would without it. Built as a
   classic script (an IIFE, not a module worker, which not every browser registers) by a Vite
   plugin of its own (`web/vite.config.ts`): a second, small build bundling it with the locales'
   `push.json`, written as `dist/sw.js` under a name that never changes; the dev server bundles it
@@ -215,7 +215,7 @@ and may try to run script, track the reader, phish, or — through the MCP — i
   assets, are served with `Cache-Control: no-cache` and neither an ETag nor an answer to
   `If-Modified-Since`: nginx makes both from the file's time and size, which the image build
   repeats across builds, so a revalidation would keep an old worker or page (same test). The CSP needs nothing more: the worker is a same-origin
-  script, and fetches nothing but the app's own API when its push service renews a subscription
+  script, and fetches from the app's own origin only, as when its push service renews a subscription
   (`pushsubscriptionchange`: `GET /api/v1/me/push` for the key when the browser gives none, `POST
   …/devices` with the session cookie, a same-origin request the CSRF check takes). A pushed text
   reaches a notification only, as plain text; a page it opens is a path of the app's as the URL
@@ -228,7 +228,7 @@ and may try to run script, track the reader, phish, or — through the MCP — i
   audit or other setting), whatever their `no-store`, which is the point of keeping them. It is
   deleted on sign-out, on the server ending the session, as another user signs in, when turned
   off and after 30 days without the server seeing the device signed in. Nothing of it reaches
-  another origin; the worker answers same-origin reads only, and none while it is off.
+  another origin; the worker answers same-origin requests only, and none of these while it is off.
 - **Staging installs as Mailroom staging.** `web/public/manifest-staging.webmanifest` is the same
   manifest named *Mailroom staging*, its icons the same mark with a band of the deploy banner's
   amber along the bottom (`*-staging*` beside each production file, rendered by the same
@@ -559,8 +559,9 @@ bounded to one minor because the server relies on its handlers.
   cookie `mailroom_session` carries a random token; the database keeps only its SHA-256. An absolute
   lifetime of `MAILROOM_SESSION_TTL_DAYS` (default 14), no sliding renewal; signing out deletes the
   row, and a login sweeps expired ones. Every route but health, readiness, version, login, logout
-  (idempotent, so an expired tab can still sign out), `auth/me` (which answers `{"user": …, "features": […]}`) and
-  SSO's `auth/oidc/*` depends on `require_caller` (`backend/mailroom/api/deps.py`) and answers 401 without a valid
+  (idempotent, so an expired tab can still sign out), `auth/me` (which answers `{"user": …, "features": […]}`),
+  SSO's `auth/oidc/*`, the mail accounts' sign-in callback (`accounts/oauth/callback`) and the image
+  proxy (`mail/images/{token}`, authorised by its token) depends on `require_caller` (`backend/mailroom/api/deps.py`) and answers 401 without a valid
   session, or a personal API token where the route is open to them (below).
 - **Sessions list** (`GET /api/v1/auth/sessions`, `DELETE …/{id}`, `POST …/end-others`; the cookie
   only, the user's own only; revision `202611241100`): each live session's `device`, `ip`,
@@ -699,7 +700,7 @@ bounded to one minor because the server relies on its handlers.
   (`mailroom.auth.appearance`); `home` is the page the app opening on `/` shows (`all_inboxes`, `mail`, `filters`,
   `accounts` or `activity`; another where the instance does not offer it); `row_actions` is a list of at most three distinct actions, empty for none, and
   `touch_row_actions` one of at most two; `quick_actions` orders the actions on an open message,
-  on selected messages and on a row, each once, those left out coming last; `single_key_shortcuts`, a JSON boolean, says
+  on selected messages and on a row, each once, one left out going where the default order has it; `single_key_shortcuts`, a JSON boolean, says
   whether the web's shortcuts of one character alone work. `app.user.appearance` (JSONB) keeps only the choices the user
   made, merged over the earlier ones, so a later change of a default reaches whoever never chose;
   `auth/me`'s `user` carries every choice, a default where none was made or where a stored one is
@@ -963,7 +964,7 @@ What it does and the routes: [`mail-client.md`](mail-client.md). How:
   account leave the user's places to their other accounts. Only then does it take one of the pool's 16
   shared threads, so one user's slow server or burst of requests holds neither the shared threads
   nor more than a few request threads. A gate opens again when the work ends.
-- **Deadline:** a call answers 504 `timeout` after 30 s, and the account's connections in use are
+- **Deadline:** a call answers 504 `timeout` after 30 s (55 s for a move to another account), and the account's connections in use are
   cut then (mailroom-core's `interrupt`), which ends the work at once and frees them; a call of
   the same user on that account at that moment fails as well (10 s to connect, 30 s for any one
   server reply). An all-accounts search gives each account 12 s to list its folders (and, for
@@ -977,8 +978,8 @@ What it does and the routes: [`mail-client.md`](mail-client.md). How:
   page's `server_error`.
 - **Errors** are mailroom-core's codes with their fixed messages, never the server's wording
   (statuses: [`mail-client.md`](mail-client.md), *Errors*).
-- Every answer under `/api/v1/mail/` carries `Cache-Control: private, no-store`, whatever its
-  status: a refusal, a 422, the 401 of a missing session and the cross-site 403 too (a middleware
+- Every answer under `/api/v1/mail/` but an image the image proxy serves (`private,
+  max-age=86400`) carries `Cache-Control: private, no-store`, whatever its status: a refusal, a 422, the 401 of a missing session and the cross-site 403 too (a middleware
   outside the cross-site check, `mailroom.api.routes.mail.NotStored`).
 - **Live updates** ([`mail-client.md`](mail-client.md), *Live updates*; `mailroom.mail.events`):
   each API process opens one psycopg async connection at startup, LISTENs on `mailroom_index`
@@ -1423,7 +1424,8 @@ What they do and the route list: [`filters.md`](filters.md). How:
 - **Queueing a run** — Run now (`POST /rule-sets/{id}/run`, 202), the scheduled dispatcher, new
   mail — inserts a queued `filter_run` (no `started_at`) and, in the same transaction, the
   procrastinate job `run_rule_set(run_id)` with `lock` `mailbox:<user id>:<account id>` (one job
-  per mailbox at a time) and `queueing_lock` `rule_set:<id>` (one waiting run per rule set: a
+  per mailbox at a time) and `queueing_lock` `rule_set:<id>:<account id>`, with the folder's key for a rule set
+  on chosen folders (one waiting run per rule set and mailbox, or folder: a
   trigger meeting a waiting run adds nothing, as that run will see the same mail).
 - **The worker** (`mailroom/worker/`) runs nothing for an account whose Run filters is off, nor for
   a disabled rule set:
@@ -1454,8 +1456,8 @@ What they do and the route list: [`filters.md`](filters.md). How:
   - `dispatch_scheduled`, a procrastinate periodic task every minute, queues each runnable
     `scheduled` rule set whose last scheduled run was queued at least `interval_minutes` ago
     (30 s early, for the minute's start), or never, and deletes the expired `own_change` rows.
-  - `dispatch_rule_folders`, a periodic task every 5 minutes with `filters` (with or without
-    `mail`), queues `check_rule_folders(user_id, account_id, idle)` for each account with a
+  - `dispatch_rule_folders`, a periodic task every 5 minutes with `filters` or `mail`, queues
+    `check_rule_folders(user_id, account_id, idle)`, with `filters` for each account with a
     runnable `automatic` rule set, and with `mail` for each account with notification folders of a
     user with a push device whose session is live (the check watches those off the index for the
     push: *Web Push*, *New mail*), with the mailbox's `lock`, the `queueing_lock`
@@ -1733,7 +1735,7 @@ WCAG 2.2 AA is the aim; what is enforced:
 
 English is the source language; Italian is kept in parity (`mise run check-web` runs `i18n:check`).
 Locales live in `web/src/locales/<lng>/<namespace>.json`. Shared strings are in `common`; a feature
-whose screens load lazily keeps its own namespace (`filters`), added when they load and falling
+whose screens load lazily keeps its own namespace (`filters`, `mail`, `activity`), added when they load and falling
 back to `common`, so its strings stay out of the first load.
 
 ## CI/CD and releases

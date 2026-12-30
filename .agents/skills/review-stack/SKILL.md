@@ -1,6 +1,6 @@
 ---
 name: review-stack
-description: Use before submitting a branch — or a whole Graphite stack — as PRs in this repository, or when asked to review the current branch's or stack's own changes for quality, architecture, naming, bugs, convention adherence, and scope, then apply the safe fixes. Covers per-branch diff scoping across a stack, parallel per-branch review, this repo's review dimensions and doc-update obligations, and the bottom-up mise verification sweep. Successor to `review-and-fix`.
+description: Use before submitting a branch — or a whole Graphite stack — as PRs in this repository, or when asked to review the current branch's or stack's own changes for quality, architecture, naming, bugs, convention adherence, and scope, then apply the safe fixes. Covers per-branch diff scoping across a stack, parallel per-branch review, this repo's review dimensions and doc-update obligations, and the bottom-up mise verification sweep.
 ---
 
 # Review and fix a branch or stack (pre-PR pass)

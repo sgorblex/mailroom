@@ -244,8 +244,8 @@ are listed inside the envelope, since they are mail-derived text.
 Tools are registered in [tool groups](../GLOSSARY.md). `MAILROOM_MCP_TOOL_GROUPS` chooses which
 groups are registered: by default the `stable` ones; a `preview` group only when named; a
 `planned` group never (an unknown or `planned` name is skipped with a warning in the log).
-A group that requires another (`mail_organize`, `mail_transfer`, `mail_draft` and `mail_send` require
-`mail_read`) is served without it with a warning too: no served tool then gives the refs they
+A group that requires another (`mail_organize`, `mail_transfer`, `mail_draft`, `mail_send` and
+`mail_receipts` require `mail_read`) is served without it with a warning too: no served tool then gives the refs they
 take. The `filters_*` groups need `filters` in
 `MAILROOM_FEATURES` ([`../REQUIREMENTS.md`](../REQUIREMENTS.md) — *Editions*): without it they are
 left out, with a warning when named. Which tools a client gets is the instance's config and, with
@@ -282,12 +282,12 @@ service sees only what is in it:
 | `filters_read` (stable, on) | `filter_schema`, `rule_sets_list` (`account_id` an id or `all`, the rule sets for all accounts), `rule_set_get` (with its `disabled_reason`, its `automatic_misses_marks` and its filters, each with `matches_30d` and `updated_at`, [`filters.md`](filters.md)), `runs_list` (each run with the `account_id` it ran on and its [cause](filters.md#behaviour), `woken_by_rule_set`, `depth`, `chain_stopped`) | readOnly, idempotent |
 | | `suggestions_list`: the user's open [suggestions](filters.md#suggestions), each with its plain-words parts, counts and evidence (senders in the envelope; no spec, which would hold them bare: `suggestion_accept` works by id) | readOnly, idempotent |
 | `filters_write` (stable, on) | `rule_set_create` (`account_id` `all`: a [rule set for all accounts](filters.md), on INBOX only, or with `sources` in place of `folder` a rule set on chosen folders), `rule_set_update` (`sources` for one on chosen folders; both take `trigger`: `automatic`, `scheduled` or `manual`, and `new_mail`, the former name, as `automatic`; and `marker`: `none`, `handled` or `starred`, Handled refused as `handled_unsupported` where the account's server cannot keep it; their descriptions tell the agent to pick Handled for "only marked"), `filter_add`, `filter_update` (each refusing the actions on Handled, or the former To sort keyword, the same way, a sender criterion on a public mail provider's whole domain as `public_provider_domain`, and `in_thread` as `hidden_criterion`, [`filters.md`](filters.md#filter-drafts)), `filters_reorder` | none |
-| | `suggestion_accept(id, rule_set_id?)`: into a disabled rule set only, or a new disabled one on its folder; `extend` and `disable` on a disabled rule set only (`rule_set_enabled`); `suggestion_dismiss(id, every_action?)` | none |
+| | `suggestion_accept(suggestion_id, rule_set_id?)`: into a disabled rule set only, or a new disabled one on its folder; `extend` and `disable` on a disabled rule set only (`rule_set_enabled`); `suggestion_dismiss(suggestion_id, every_action?)` | none |
 | | `rule_set_disable` | idempotent |
 | | `rule_set_delete`, `filter_delete` | destructive |
 | `filters_run` (stable, on) | `dry_run` (`account_id` for a rule set for all accounts; `account_id` and `folder` for one on chosen folders with several) | readOnly, openWorld |
-| | `rule_set_enable`, `run_now` (answers the queued run; for a rule set for all accounts, an optional `account_id`, and `{"runs": [...]}`, a run per account without one; on chosen folders, an optional `account_id` and `folder`, a run per folder named), `account_run_filters(account_id, on)` | destructive |
-| `mail_read` (stable, on) | `messages_list`, `messages_search`, `message_read`, `thread_read`, `attachment_read`, `views_list`, `view_messages` | readOnly, idempotent, openWorld |
+| | `rule_set_enable`, `run_now` (answers the queued run; for a rule set for all accounts, an optional `account_id`, and `{"runs": [...]}`, a run per account without one; on chosen folders, an optional `account_id` and `folder`, a run per folder named), `account_run_filters(account_id, on)` | destructive (all but `run_now` also idempotent) |
+| `mail_read` (stable, on) | `messages_list`, `messages_search`, `message_read`, `thread_read`, `attachment_read`, `views_list`, `view_messages` | readOnly, idempotent, openWorld (but `views_list`) |
 | | `tags_list`: the user's [tags](tags.md#mcp) | readOnly, idempotent |
 | `mail_organize` (stable, on) | `messages_move(refs, folder, source_folder?)`, `messages_flag(refs, seen?, flagged?, handled?)` | openWorld (flag also idempotent) |
 | | `messages_trash(refs, source_folder?)` | destructive, openWorld |
@@ -301,6 +301,7 @@ service sees only what is in it:
 | `mail_draft` (stable, on) | `draft_create`, `draft_import` | openWorld |
 | | `draft_update`, `draft_delete` | destructive, openWorld |
 | `mail_send` (stable, on) | `message_send`, `message_reply`, `message_forward`, `invite_answer(ref, answer, comment?)`, `draft_send` | destructive, openWorld |
+| | `scheduled_list`, `scheduled_cancel`, `scheduled_reschedule` (above) | readOnly, idempotent, openWorld; idempotent; idempotent, openWorld |
 | `mail_receipts` (stable, on) | `receipt_send(ref)` | destructive, openWorld |
 | | `receipt_decline(ref)` | destructive, idempotent, openWorld |
 | `mail_signatures` (stable, on) | `signature_create(account_id?, address, name, html)` | none |

@@ -4,8 +4,8 @@
 
 Mail for a few people, each kept separate, on one instance they run themselves: a **web mail
 client** over each user's IMAP/SMTP accounts, a **filters UI** for the rules that sort that mail on the server, its **own MCP
-server** that lets Claude work with it, and **suggestions** for new filters learned from
-how each user files mail by hand. The filters UI comes first; the client follows.
+server** that lets assistants such as Claude work with it, and **suggestions** for new filters
+learned from how each user files mail by hand.
 
 ## Audience
 
@@ -27,11 +27,9 @@ mailroom-mcp              standalone MCP server for mail (repo mailroom-mcp, ret
 ```
 
 - **The app has its own MCP server** (`mailroom-app`, [`requirements/mcp.md`](requirements/mcp.md)),
-  written in the app, over the app's own services, for each user's own data. It starts with
-  filters (rule sets, dry runs, runs), which mailroom-mcp lacks, plus the accounts and folders
-  listing they need. It writes its own mail tools over mailroom-core, turning them on group by
-  group ([`requirements/mcp.md`](requirements/mcp.md)), `mail_read` first, `mail_draft` and
-  `mail_send` with the compose slice.
+  written in the app, over the app's own services, for each user's own data: filters
+  (rule sets, dry runs, runs), and mail tools of its own over mailroom-core, in groups an instance
+  turns on.
 - **mailroom-mcp is retired** (decided on 2026-11-09, done on 2026-11-10): the app's MCP covers what
   it was used for, the audit trail included; its deployment is gone and its repository is archived.
   The app never embedded or imported it. mailroom-core started there, as the Python port's shared
@@ -60,7 +58,7 @@ the backend's tests; core's own tests run separately, from `backend/core` (`mise
 
 ### Where the family is heading
 
-Decided on 2026-11-09, in this order ([`TODO.md`](TODO.md) — *Family roadmap*):
+Decided on 2026-11-09, in this order:
 
 - **mailroom-core folds into this repository** as a workspace package, since the app is now its
   only consumer. That ends the step of releasing core and then bumping the app's pin. Done:
@@ -73,7 +71,8 @@ Decided on 2026-11-09, in this order ([`TODO.md`](TODO.md) — *Family roadmap*)
   disabled feature runs nothing: no routes, worker or screens. Every edition uses Postgres. Done:
   the API, the worker and the web app.
 - **This repository is public** since 2026-11-10, after an audit of its whole history, rewritten
-  where it named private things.
+  where it named private things; the earlier one stays private as `mailroom-archive`, with its pull
+  requests.
 
 Decided on 2026-11-11: **one library under one app.**
 
@@ -119,8 +118,8 @@ mailroom-core             render, mail (IMAP, IDLE included), send, filters, cry
 ## Client scope
 
 Between **tier 2** and **tier 3** of [`REQUIREMENTS.md`](REQUIREMENTS.md) — *Mail client*: reading
-and triage plus composing (plain or rich text, with the send mode limiting what agents send), over a **local index** with **live updates** (IMAP IDLE), first. Tier 3
-features come later, one by one, when they earn their place.
+and triage plus composing (plain or rich text, with the send mode limiting what agents send), over a **local index** with **live updates** (IMAP
+IDLE). Tier 3 features come one by one, when they earn their place.
 
 ## Reversed non-goals
 

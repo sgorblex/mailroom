@@ -10,7 +10,7 @@ Exploratory, not scoped, not scheduled, no maturity. Promote to [`TODO.md`](TODO
   Within one folder is the easy case (the same `Message-ID`, or the same sender, date and
   body); across folders, and across accounts (the same mail received by several mailboxes), is
   the hard one. Mailroom's filters look at one message at a time today.
-- **Provider sign-in beyond Google and Microsoft** (raised 2026-12-03 with milestone H):
+- **Provider sign-in beyond Google and Microsoft** (raised 2026-12-03):
   - **Generic OAuth2 for self-hosted mail** — a server such as Dovecot or Stalwart that accepts
     `OAUTHBEARER` (RFC 7628) tokens from the instance's own OIDC provider (Authentik, Keycloak):
     the operator configures the issuer and scopes, and accounts there sign in through it.
@@ -26,9 +26,12 @@ Exploratory, not scoped, not scheduled, no maturity. Promote to [`TODO.md`](TODO
   [composer's editor](requirements/mail-client.md#web-editor) lacks and what is worth adding. For
   example, table editing: inserting a table, adding and removing rows and columns. Known gaps: the
   colours of a table's cells are dropped, and the signature editor flattens a pasted table to text.
-- **Invite links** (left out of milestone J on 2026-12-11) — a one-time link an admin sends, with
+- **Invite links** (left out on 2026-12-11) — a one-time link an admin sends, with
   which a person picks their own username and password. Sign-up through the identity provider covers
   those who have a sign-in there.
+- **Passkeys** — signing in to Mailroom with one instead of a password.
+- **Designed mail written here** — authored in Mailroom from MJML, not only imported ready-built
+  ([designed mail](GLOSSARY.md)).
 - **Moved from the to-do list** (2026-12-26):
   - **Command-line client** for a running instance, signing in with a personal API token.
   - **`run`, filters from the command line** with no server, over mailroom-core; it settles whether

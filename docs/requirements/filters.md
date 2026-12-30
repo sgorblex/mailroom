@@ -102,8 +102,8 @@ in the browser, tried with a dry run, and run by the worker. Product scope:
   the [filter engine](../GLOSSARY.md) serialises it and validated with its `load_filter`, its JSON
   Schema, and every `pattern` compiled as a regular expression (with `regex`, which the engine
   matches with). A rule set holds at most 100 filters. Every action of the engine is
-  allowed, `delete` (*Delete for good*) too: a filter is the one place Mailroom removes mail
-  permanently, because the user wrote it, saw its dry run and enabled it (on a server with
+  allowed, `delete` (*Delete for good*) too: a filter may remove mail permanently,
+  because the user wrote it, saw its dry run and enabled it (on a server with
   UIDPLUS, which expunges exactly those messages; elsewhere the action fails `unsupported`).
   **What a criterion reads**: the first of each address field, the subject as the reader sees it
   (whitespace collapsed), and as the body every inline plain-text part, else the HTML's visible

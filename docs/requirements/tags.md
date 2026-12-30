@@ -4,7 +4,7 @@ A **tag** is a coloured label the user puts on messages: the same tag across fol
 kept on the mail server so other clients see it. It is kept the way [Handled](filters.md#handled)
 can be: an IMAP keyword where the server keeps keywords, a Gmail label on Gmail.
 
-**Maturity: Current** — specified here, being built.
+**Maturity: Done**
 
 ## The user's tags
 

@@ -1,13 +1,14 @@
 # Mailroom
 
 A self-hosted mail app for a few separate users: a web mail client (read, triage, compose, over a local index
-with live updates), a web UI for filters that sort mail on the server, its own
-**MCP server**, and — later — filter **suggestions** learned
-from how each user files mail. Its mail layer and filter engine are mailroom-core, a library in this
+with live updates; installable on a phone, where it also works offline), a web UI for filters that
+sort mail on the server, its own **MCP server** for assistants such as Claude and ChatGPT, and filter
+**suggestions** learned from how each user files mail. Its mail layer and filter engine are mailroom-core, a library in this
 repository: [`docs/CONTEXT.md`](docs/CONTEXT.md).
 
-**Status:** scaffold. The API answers `/api/v1/health` and the web app shows it; everything else is
-in [`docs/TODO.md`](docs/TODO.md).
+**Status:** in production on its author's server since October 2026, still before 1.0. What it does, area by
+area: [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md); what each release changed:
+[`CHANGELOG.md`](CHANGELOG.md). **Running it yourself:** [`docs/deploy.md`](docs/deploy.md).
 
 ## Stack
 
@@ -40,7 +41,7 @@ try SSO, run `mise run dev-idp` and put `MAILROOM_PUBLIC_URL=http://127.0.0.1:51
 origin. With `MAILROOM_PUBLIC_URL` set, the MCP server answers at `http://127.0.0.1:5180/mcp`
 ([`docs/deploy.md`](docs/deploy.md) — *MCP server and OAuth*).
 
-Then open <http://127.0.0.1:5180>. Ports are fixed so other local dev stacks and mailroom-mcp can run alongside:
+Then open <http://127.0.0.1:5180>. Ports are fixed so other local dev stacks can run alongside:
 
 | Service | Address |
 | --- | --- |
@@ -71,6 +72,7 @@ Defaults live in `mise.toml`'s `[env]`. To change one, set it in a gitignored `m
 | `check-all` | Every check (needs the dev database for `check-migrations`) |
 | `test-backend` / `test-web` / `test-all` | pytest, the app's then mailroom-core's, the mail tests skipped (needs `dev-db`) / Vitest / `test-backend-mail` and `test-web` |
 | `test-backend-mail` | The whole pytest, as CI runs it: `test-backend` with throwaway Dovecot and Mailpits |
+| `test-web-node` | Vitest for the DOM-free test files only |
 | `test-core` / `test-core-mail` | mailroom-core's pytest alone, from `backend/core` / the same with throwaway Dovecot and Mailpits |
 | `test-backend-changed` / `test-web-changed` | Only the tests a change affects: `test-backend-mail`'s, since the task's last run (the first one is whole; not for migrations, models or the app's setup) / the web test files that import what the branch changes |
 | `fix` | Ruff and ESLint auto-fix, then mypy |
