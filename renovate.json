@@ -79,7 +79,7 @@
         "mise"
       ],
       "automerge": false,
-      "description": "Nothing on a PR exercises these (workflows run from `main`), so they never automerge; a group automerges only if every member may."
+      "description": "A PR exercises these in part at most (releases run from `main` or a tag), so they never automerge; a group automerges only if every member may."
     },
     {
       "matchManagers": [

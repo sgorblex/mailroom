@@ -148,8 +148,10 @@ release PR is merged; release tags never deploy to staging.
 
 **Every PR has an assignee:** [`assignee.yml`](../../.github/workflows/assignee.yml) assigns the
 author when a PR opens. It is a **GitHub Actions** workflow, not a Woodpecker pipeline, because it
-only edits PR metadata: `pull_request_target` gives it a write token without a checkout. It is
-**not a required check**, and it skips Release Please branches.
+only edits PR metadata, without a checkout. It runs on `pull_request`, since GitHub refuses
+`pull_request_target` on public repositories by default, so a PR from a fork, whose token is
+read-only, is left for the maintainer to assign. It is **not a required check**, and it skips
+Release Please branches.
 
 ## Dependency updates
 
