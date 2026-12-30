@@ -904,7 +904,7 @@
     "folderPane": "Riduci o apri il riquadro delle cartelle",
     "refresh": "Aggiorna l'elenco",
     "refreshKey": "Maiusc+R",
-    "escape": "Chiudi la scelta della cartella, altrimenti termina la selezione, altrimenti torna all'elenco da un messaggio aperto al suo posto",
+    "escape": "Chiudi la scelta della cartella, altrimenti torna all'elenco da un messaggio aperto al suo posto, altrimenti termina la selezione",
     "escapeKey": "Esc",
     "sheet": "Mostra queste scorciatoie",
     "star": "Aggiungi a Speciali o rimuovi",

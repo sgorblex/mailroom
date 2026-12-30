@@ -127,7 +127,7 @@ def sso_settings_from_env(public_url: PublicUrl | None) -> SsoSettings | None:
     elif raw_claim:
         logger.warning(
             "%s=%r is ignored: it is preferred_username or unset. Sign-ins link from the "
-            "profile only.",
+            "settings only.",
             LINK_CLAIM_ENV,
             raw_claim,
         )

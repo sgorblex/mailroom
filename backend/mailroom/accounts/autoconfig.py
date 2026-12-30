@@ -34,7 +34,7 @@ LoginForm = Literal["address", "local_part"]
 Source = Literal["autoconfig", "srv", "mx", "ispdb", "preset"]
 Note = Literal["app_password", "oauth_required"]
 """``app_password``: the provider wants a password made for the app, not the account's own.
-``oauth_required``: it only lets in an OAuth2 sign-in, which Mailroom does not do yet."""
+``oauth_required``: it lets in no password, only an OAuth2 sign-in."""
 
 LOOKUPS_PER_MINUTE = 20
 """Per user."""

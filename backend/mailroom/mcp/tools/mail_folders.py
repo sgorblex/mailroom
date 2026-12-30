@@ -1,8 +1,8 @@
 """An account's folders: create, rename and delete, over ``mailroom.mail.service`` (never over
 mailroom-core directly), as the REST folder routes are (``docs/requirements/mail-client.md``,
-*Folder management*). ``folder_delete`` is the one MCP tool whose own call deletes mail for good
-(a filter's ``delete`` action does too, once its rule set runs): only with the message count the
-user confirmed, refused when it changed.
+*Folder management*). ``folder_delete`` deletes mail for good (as
+``messages_move_to_account_for_good`` does, and a filter's ``delete`` action once its rule set
+runs): only with the message count the user confirmed, refused when it changed.
 
 The answers are JSON like ``folders_list``'s, the paths as the server names them. A refusal's text
 is the service's: mailroom-core's fixed messages, and ``folder_in_use`` naming the user's own rule

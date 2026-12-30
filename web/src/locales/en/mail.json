@@ -902,7 +902,7 @@
     "folderPane": "Fold or open the folder pane",
     "refresh": "Refresh the list",
     "refreshKey": "Shift+R",
-    "escape": "Close the picker, else stop selecting, else go back to the list from a message open in its place",
+    "escape": "Close the picker, else go back to the list from a message open in its place, else stop selecting",
     "escapeKey": "Esc",
     "sheet": "Show these shortcuts",
     "star": "Star or unstar",

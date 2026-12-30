@@ -119,7 +119,7 @@ def test_a_page_following_a_first_sync_counts_only_the_folders_waiting(
     mailbox: Mailbox, db_session: Session, user: User
 ) -> None:
     """``totals=waiting``: STATUS of the folders waiting for or in their sync only, and no row
-    for a folder first seen (the Profile page's read gives it)."""
+    for a folder first seen (the read behind Settings gives it)."""
     create_folders(mailbox.server, mailbox.login, "Projects")
     mailbox.seed("Subject: one\r\n\r\nbody\r\n")
     assert _by_path(mailbox.get("/index/accounts/1", totals="waiting"))["INBOX"]["enabled"] is False

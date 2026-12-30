@@ -238,7 +238,7 @@
         "docker.io/library/python"
       ],
       "groupName": "python (mise, .python-version, images)",
-      "description": "`python/cpython` is what mise's entry resolves to; the python3.14 in the uv image tag is not covered."
+      "description": "`python/cpython` is what mise's entry resolves to; the python3.15 in the uv image tag is not covered: change it by hand with them."
     },
     {
       "matchPackageNames": [

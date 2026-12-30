@@ -1,6 +1,6 @@
 """The signed-in user's personal API tokens (``mailroom.auth.api_tokens``): made, listed and
-revoked on the Profile. With the session cookie only, as every route is that a token could widen
-itself through."""
+revoked in *Settings*, *Apps and data*. With the session cookie only, as every route is that a
+token could widen itself through."""
 
 from __future__ import annotations
 

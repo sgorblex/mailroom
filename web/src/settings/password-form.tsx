@@ -18,7 +18,7 @@ type Outcome =
   | { kind: 'failed'; message: string; field: Field }
 
 /**
- * The Profile's password change: the current password, then the new one twice. `onChanged` hears of
+ * The password change in Settings: the current password, then the new one twice. `onChanged` hears of
  * one, which signed the user's other sessions out, and whether it revoked their API tokens and apps.
  * Hidden while passwords are off.
  */
