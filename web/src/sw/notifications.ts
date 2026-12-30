@@ -75,9 +75,20 @@ export function payloadAccount(payload: PushPayload): { name: string; colour: st
   return { name, colour: typeof colour === 'string' ? colour : null }
 }
 
-/** A title with the account's name after it, where there is one to tell. */
+/** How much of an account's name a title shows: about half of the 35 characters or so a phone gives
+ * a title on one line, the rest being the sender's. */
+const ACCOUNT_LIMIT = 16
+
+/** An account's name cut to `ACCOUNT_LIMIT`, its ellipsis included. */
+function shortAccount(name: string): string {
+  const characters = Array.from(name)
+  return characters.length <= ACCOUNT_LIMIT ? name : `${characters.slice(0, ACCOUNT_LIMIT - 1).join('').trimEnd()}…`
+}
+
+/** A title with the account's name, where there is one to tell, before it: a phone cuts a long
+ * title at its end. */
 export function withAccount(title: string, account: string | null): string {
-  return account === null ? title : `${title} · ${account}`
+  return account === null ? title : `${shortAccount(account)} · ${title}`
 }
 
 const APP_ORIGIN = 'https://mailroom.invalid'
@@ -153,7 +164,7 @@ export interface Look {
 /**
  * The notification `payload` shows. A hidden one (a device that hides content) says only that
  * mail came; an unexpected one says something came, as every push must show something. A
- * `new_mail` that is not hidden shows the sender (then the account, for a user of several), and
+ * `new_mail` that is not hidden shows the sender (after the account, for a user of several), and
  * the subject above the message's preview,
  * and gets the buttons the user chose (`actions.ts`), shown where the browser supports
  * notification actions (Chromium-based: Chrome and Edge on the desktop and Android); Firefox,

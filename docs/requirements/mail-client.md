@@ -3132,8 +3132,9 @@ on the device when the network fails ([`offline.md`](offline.md)).
   body (*(unknown sender)*, *(no subject)*), the payload's `data.preview` on a line below it when
   there is one;
   `new_mail_summary`, *N new messages in <folder>* (INBOX as *Inbox*); for a user of several
-  accounts both name the account (`data.account_name`, its login when unnamed) after the title,
-  *Ada Lovelace · Work* and *N new messages · Work* with the folder as the body, and their icon
+  accounts both name the account (`data.account_name`, its login when unnamed) before the title,
+  which a phone cuts at its end: *Work · Ada Lovelace* and *Work · N new messages* with the folder
+  as the body, a name longer than 16 characters cut to leave room for the sender; and their icon
   is the account's initial on its colour (`data.account_colour`), drawn by the worker, instead of
   the app's (kept where the browser cannot draw one): Chrome itself adds the site's address, and
   Android the app's name, so the app's icon would only repeat them; a hidden one (a device

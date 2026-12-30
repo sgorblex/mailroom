@@ -114,8 +114,8 @@ describe('desktop notifications', () => {
     send(source, newMail())
     await waitFor(() => {
       expect(shown()).toEqual([
-        { title: 'Sender 12 · work', body: 'Message 12\nSee you', tag: `mailroom:${fresh[0]?.ref ?? ''}` },
-        { title: 'Sender 11 · work', body: 'Message 11', tag: `mailroom:${fresh[1]?.ref ?? ''}` },
+        { title: 'work · Sender 12', body: 'Message 12\nSee you', tag: `mailroom:${fresh[0]?.ref ?? ''}` },
+        { title: 'work · Sender 11', body: 'Message 11', tag: `mailroom:${fresh[1]?.ref ?? ''}` },
       ])
     })
   })
@@ -154,8 +154,8 @@ describe('desktop notifications', () => {
     send(source, { account: WORK, folder: 'INBOX', count: 7, messages: [{ ref: fresh[0]?.ref, sender: '', subject: '' }] })
     await waitFor(() => {
       expect(shown().map(({ title, body }) => [title, body])).toEqual([
-        ['(unknown sender) · work', '(no subject)'],
-        ['7 new messages · work', undefined],
+        ['work · (unknown sender)', '(no subject)'],
+        ['work · 7 new messages', undefined],
       ])
     })
   })
@@ -257,7 +257,7 @@ describe('desktop notifications', () => {
     })
     send(source, { ...newMail(), account: HOME, messages: [{ ref: 'home-ref', sender: 'Someone', subject: 'Hi' }], count: 1 })
     await waitFor(() => {
-      expect(shown().at(-1)?.title).toBe('Someone · home')
+      expect(shown().at(-1)?.title).toBe('home · Someone')
     })
   })
 
@@ -339,7 +339,7 @@ describe('desktop notifications', () => {
         expect(showNotification).toHaveBeenCalledTimes(2)
       })
       const ref = fresh[0]?.ref ?? ''
-      expect(showNotification).toHaveBeenNthCalledWith(1, 'Sender 12 · work', {
+      expect(showNotification).toHaveBeenNthCalledWith(1, 'work · Sender 12', {
         body: 'Message 12\nSee you',
         tag: `mailroom:${ref}`,
         data: { url: `/mail?account=1&folder=INBOX&message=${encodeURIComponent(ref)}` },
