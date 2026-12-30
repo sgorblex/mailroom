@@ -1,0 +1,65 @@
+# Mailroom with its own PostgreSQL, for one machine: docs/self-hosting.md. Docker Compose, or Podman
+# with podman-compose. Its settings are in .env beside this file (copy .env.example).
+name: mailroom
+
+services:
+  postgres:
+    image: docker.io/library/postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: mailroom
+      POSTGRES_DB: mailroom
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+    volumes:
+      # The volume root, not .../data: PostgreSQL 18 keeps the cluster in a subdirectory of its own.
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      # Over TCP: while a new database is being set up, PostgreSQL answers on its socket alone.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U mailroom -d mailroom"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # nginx: the web app, and the way to the API, which it reaches at 127.0.0.1:8000. That is why the
+  # API shares this container's network, and why only this one publishes a port, on loopback for the
+  # reverse proxy.
+  web:
+    image: ${MAILROOM_REGISTRY:-ghcr.io/sgorblex}/mailroom-web:${MAILROOM_VERSION:?set it in .env}
+    restart: unless-stopped
+    ports:
+      - 127.0.0.1:${MAILROOM_PORT:-8080}:8080
+
+  # Migrates the database when it starts.
+  api:
+    image: ${MAILROOM_REGISTRY:-ghcr.io/sgorblex}/mailroom-api:${MAILROOM_VERSION:?set it in .env}
+    restart: unless-stopped
+    network_mode: service:web
+    depends_on:
+      web:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+    env_file: .env
+    environment: &environment
+      DATABASE_URL: postgresql://mailroom:${POSTGRES_PASSWORD}@postgres:5432/mailroom
+    healthcheck:
+      test: [CMD, .venv/bin/python, -c, "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  # Filters, new mail, the mail index, scheduled sends: the API's image, one instance only. It waits
+  # for the API's migrations.
+  worker:
+    image: ${MAILROOM_REGISTRY:-ghcr.io/sgorblex}/mailroom-api:${MAILROOM_VERSION:?set it in .env}
+    command: [.venv/bin/python, -m, mailroom.worker]
+    restart: on-failure
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: .env
+    environment: *environment
+
+volumes:
+  postgres:

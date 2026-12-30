@@ -78,6 +78,7 @@ Update documentation in the **same change**. Prefer **links** over duplicating a
 | CI pipelines, versioning, changelog, release automation | **`docs/requirements/ci-cd.md`** |
 | **Containerfile**s, **`.dockerignore`**, **`deploy/quadlet/`** | **`docs/deploy.md`**, **`deploy/quadlet/README.md`** |
 | A task in **`mise.toml`**, a dev port, or a dev service | Root **`README.md`** (task and port tables); this file if an agent rule changes |
+| **`deploy/compose/`**, or anything that changes how an instance is installed, updated, backed up or restored | **`docs/self-hosting.md`** |
 | A new **`MAILROOM_*`** / **`VITE_*`** environment variable | **`.env.example`**; **`deploy/quadlet/mailroom-api.env.example`** when operator-facing |
 | Browser-verification tooling (**`.mcp.json`**, **`scripts/browser-mcp.mjs`**) | **Manual / browser-based testing** above; the **browser-verification** skill |
 | A convention agreed with the user **in conversation** | This file, the matching **`docs/`** file, or a skill — in the same change |

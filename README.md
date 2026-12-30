@@ -8,7 +8,7 @@ repository: [`docs/CONTEXT.md`](docs/CONTEXT.md).
 
 **Status:** in production on its author's server since October 2026, still before 1.0. What it does, area by
 area: [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md); what each release changed:
-[`CHANGELOG.md`](CHANGELOG.md). **Running it yourself:** [`docs/deploy.md`](docs/deploy.md).
+[`CHANGELOG.md`](CHANGELOG.md). **Running it yourself:** [`docs/self-hosting.md`](docs/self-hosting.md).
 
 ## Stack
 
@@ -17,7 +17,7 @@ area: [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md); what each release changed:
 | `backend/` | Python 3.14+, FastAPI, SQLAlchemy 2 + psycopg 3, Alembic (schema `app`), procrastinate worker, uv; mailroom-core (the mail layer and the filter engine, in `backend/core`) |
 | `web/` | React 19, Vite, TanStack Router, Tailwind 4 + shadcn, i18next, Zod, Vitest |
 | Database | PostgreSQL 18 (`compose.yml` for dev) |
-| Images | `mailroom-api`, `mailroom-web` (Podman or Docker; Quadlet sketch in `deploy/quadlet/`), published at `ghcr.io/sgorblex/` with each release |
+| Images | `mailroom-api`, `mailroom-web` (Podman or Docker; Compose file in `deploy/compose/`, Quadlet sketch in `deploy/quadlet/`), published at `ghcr.io/sgorblex/` with each release |
 | CI | Woodpecker (`.woodpecker/`), GitHub Actions for the public images, Release Please, Renovate |
 
 [`AGENTS.md`](AGENTS.md) is the working guide: conventions, layout and tooling.
