@@ -90,6 +90,7 @@ if TYPE_CHECKING:
         Note,
         OutgoingAttachment,
     )
+    from mailroom_core.net import InternalHosts
     from mailroom_core.send import Transfer
     from mailroom_core.store import AccountStore, Json, SendState
 
@@ -131,7 +132,10 @@ def _runner(ctx: AppContext) -> SendRunner:
 
 
 def smtp_sender(
-    store: AccountStore, subkey: SecretsSubkey | None, ssl_context: ssl.SSLContext
+    store: AccountStore,
+    subkey: SecretsSubkey | None,
+    ssl_context: ssl.SSLContext,
+    internal_hosts: InternalHosts,
 ) -> gate.SmtpSender:
     """The SMTP sender for the store user's accounts, as they stand at each send."""
 
@@ -149,11 +153,11 @@ def smtp_sender(
         except PasswordMissing:
             raise MailError("auth_failed", PASSWORD_MISSING_TEXT) from None
 
-    return gate.SmtpSender(account, secret, ssl_context=ssl_context)
+    return gate.SmtpSender(account, secret, ssl_context=ssl_context, internal=internal_hosts)
 
 
 def _smtp(ctx: AppContext, user_id: int) -> gate.SmtpSender:
-    return smtp_sender(ctx.store(user_id), ctx.subkey, ctx.ssl_context)
+    return smtp_sender(ctx.store(user_id), ctx.subkey, ctx.ssl_context, ctx.internal_hosts)
 
 
 def sent_result(sent: gate.SentMessage, filed: bool, notes: Sequence[gate.SendNote]) -> Json:

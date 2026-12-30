@@ -356,12 +356,13 @@ def test_an_account_that_cannot_be_watched_is_logged_once(
     watches: Watches,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    from mailroom.config.internal_mail_hosts import internal_mail_hosts
     from mailroom.mail.connections import mail_ssl_context
     from mailroom.worker.context import Mailboxes
 
     add_account(user_client)
     add_rule_set(user_client, 1, trigger="automatic")
-    keyless = Mailboxes(migrated_engine, None, mail_ssl_context())
+    keyless = Mailboxes(migrated_engine, None, mail_ssl_context(), internal_mail_hosts())
     supervisor = IdleSupervisor(sessions, keyless, start_watch=watches)
     caplog.set_level(logging.WARNING, logger="mailroom.worker.idle")
     try:

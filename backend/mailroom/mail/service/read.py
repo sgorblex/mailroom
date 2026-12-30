@@ -1588,7 +1588,7 @@ WRITTEN_DOMAINS_SECONDS: Final = 300.0
 KEYWORD_FAILURE_SECONDS: Final = 300.0
 """How long ``account_keywords`` leaves alone an account whose server refused the login or could
 not be reached (``KeywordFailures``)."""
-_KEPT_KEYWORD_FAILURES: Final = frozenset({"auth_failed", "unreachable"})
+_KEPT_KEYWORD_FAILURES: Final = frozenset({"auth_failed", "unreachable", "internal_host"})
 
 
 class KeywordFailures:

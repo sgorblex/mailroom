@@ -90,8 +90,9 @@ if TYPE_CHECKING:
     from starlette.testclient import TestClient
 
     from mailroom.models import AuditRecord, User
-    from mailroom.net.safe_fetch import Fetched, IpAddress
+    from mailroom.net.safe_fetch import Fetched
     from mailroom_core.mail import Folder
+    from mailroom_core.net import IpAddress
     from mailroom_core.testing import ImapTestServer
 
 MAIL = "/api/v1/mail"

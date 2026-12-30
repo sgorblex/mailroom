@@ -3,7 +3,8 @@ settings, a user's connections built from their account store, and the app's own
 cannot log in before any connection is tried.
 
 Every connection verifies TLS: against the system CAs, plus the one ``MAILROOM_MAIL_CA_FILE`` names
-(the dev mail backends' CA, ``dev/.state/certs/ca.pem``).
+(the dev mail backends' CA, ``dev/.state/certs/ca.pem``). None reaches an internal address that
+``MAILROOM_ALLOWED_INTERNAL_MAIL_HOSTS`` does not list (``mailroom.config.internal_mail_hosts``).
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ if TYPE_CHECKING:
     from mailroom_core.config import AccountConfig
     from mailroom_core.crypto import SecretsSubkey
     from mailroom_core.mail import HandledMark, Tag, Timeouts
+    from mailroom_core.net import InternalHosts
     from mailroom_core.store import AccountStore
 
 logger = logging.getLogger(__name__)
@@ -77,6 +79,11 @@ class MailSource(Protocol):
     @property
     def ssl_context(self) -> ssl.SSLContext: ...
 
+    @property
+    def internal_hosts(self) -> InternalHosts:
+        """The mail servers that may be at an internal address."""
+        ...
+
 
 def user_connections(
     source: MailSource, user_id: int, *, pool_size: int, timeouts: Timeouts
@@ -113,6 +120,7 @@ def user_connections(
         timeouts=timeouts,
         handled=handled,
         tags=tags,
+        internal=source.internal_hosts,
     )
 
 

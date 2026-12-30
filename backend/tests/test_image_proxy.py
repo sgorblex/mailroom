@@ -27,7 +27,7 @@ from mailroom.mail.image_proxy import (
     proxied_images,
     raster_type,
 )
-from mailroom.net.safe_fetch import IpAddress, safe_fetch
+from mailroom.net.safe_fetch import safe_fetch
 from tests.support.http import streamed
 
 if TYPE_CHECKING:
@@ -38,6 +38,7 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
     from mailroom.models import User
+    from mailroom_core.net import IpAddress
 
 KEY = image_key(bytes(range(32)))
 OTHER_KEY = image_key(bytes(range(1, 33)))

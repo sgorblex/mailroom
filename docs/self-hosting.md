@@ -83,6 +83,43 @@ Don't publish port 8080 itself: the last address in `X-Forwarded-For` is trusted
 Open the address, sign in, and add your mailbox in *Settings › Accounts*. Many providers, Google
 among them, want an *app password* there rather than your own.
 
+### A mail server of your own network
+
+Mailroom refuses to connect to a mail server at an internal address, since any user could otherwise
+point it at whatever runs in your network. If yours is on a LAN, a VPN, the same machine or a
+container network, list in `.env` the server names your accounts use, exactly as entered there:
+
+```bash
+MAILROOM_ALLOWED_INTERNAL_MAIL_HOSTS=mail.example.lan
+```
+
+Then run `docker compose up -d --force-recreate`: the setting is read at start, and
+`podman-compose` does not notice a changed `.env` by itself. Several are separated by commas or
+spaces, and an IP address or a network (`192.168.1.0/24`) works too. Users can reach every port of
+what you list, so list no more than the mail server. A name that resolves to a public address needs
+nothing.
+
+- **On the same machine:** `localhost` and `127.0.0.1` are the container itself, not the machine. Use
+  a name or address of the machine that containers can reach, such as its LAN one (with rootless
+  Podman, `host.containers.internal`), and list that.
+- **In a container:** put `web` (whose network the API shares) and `worker` on the mail server's
+  network, use its name there as the server, and list that name. In a `compose.override.yml` beside
+  `compose.yml`, for a network called `mail`:
+
+  ```yaml
+  services:
+    web:
+      networks: [default, mail]
+    worker:
+      networks: [default, mail]
+  networks:
+    default: {}
+    mail:
+      external: true
+  ```
+
+Either way its certificate must be valid for the name the account uses.
+
 To connect an assistant, *Settings › Apps and data* shows the address to give it.
 
 ## Updating
@@ -137,6 +174,8 @@ This replaces what is in the database now.
 - **Signing in does nothing:** the page is open over plain HTTP. Use the HTTPS address.
 - **An assistant cannot connect:** `MAILROOM_PUBLIC_URL` must be exactly the address you open, and
   the proxy must pass `Host` on unchanged.
+- **"at an internal address, which is not allowed here":** list the mail server (*A mail server of
+  your own network*, above). `docker compose logs api worker` names the address it has.
 - **New mail does not appear, filters do not run:** the worker is not running. One is needed, and
   only one.
 - **Password forgotten:** an admin sets a new one in *Admin › Users*.

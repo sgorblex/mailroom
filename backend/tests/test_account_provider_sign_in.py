@@ -372,13 +372,17 @@ def test_a_send_after_a_refused_refresh_failed(
 ) -> None:
     import ssl
 
+    from mailroom.config.internal_mail_hosts import internal_mail_hosts
     from mailroom.mail.service.send import smtp_sender
     from mailroom_core.mail import Envelope, MailError
 
     account_id = signed_in(user_client)
     provider.revoked.add("rt-1")
     sender = smtp_sender(
-        user_store(migrated_engine, user.id), secrets_subkey, ssl.create_default_context()
+        user_store(migrated_engine, user.id),
+        secrets_subkey,
+        ssl.create_default_context(),
+        internal_mail_hosts(),
     )
     with pytest.raises(MailError) as raised:
         sender.send(account_id, Envelope(ADDRESS, (ADDRESS,)), b"Subject: hi\r\n\r\nhi\r\n")

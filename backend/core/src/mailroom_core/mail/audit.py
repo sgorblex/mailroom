@@ -49,6 +49,8 @@ REFUSALS: Final[frozenset[AuditResult]] = frozenset(
         "count_changed",
         "too_many",
         "not_as_built",
+        # Refused before any connection.
+        "internal_host",
         # The mailbox lock was never acquired, so nothing was written.
         "busy",
     }

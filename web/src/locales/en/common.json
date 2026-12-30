@@ -300,6 +300,7 @@
       "reasons": {
         "auth_failed": "Its server refuses the login",
         "unreachable": "Its server cannot be reached",
+        "internal_host": "Its server is at an internal address: allow it in MAILROOM_ALLOWED_INTERNAL_MAIL_HOSTS",
         "timeout": "Its server does not answer in time",
         "password_missing": "Needs its password, or its sign-in, again",
         "secrets_key_missing": "This server cannot open its password: the secrets key is missing",
@@ -1094,6 +1095,7 @@
     "tokenRevoked": "The API token that scheduled it was revoked or has expired.",
     "authFailed": "The mail server rejected the login for this account. Check its password in Accounts.",
     "unreachable": "The mail server for this account could not be reached.",
+    "internalHost": "The mail server for this account is at an internal address, which is not allowed here. An administrator can allow it in MAILROOM_ALLOWED_INTERNAL_MAIL_HOSTS.",
     "certificateUnverified": "Its TLS certificate did not verify.",
     "timeout": "The mail server did not answer in time.",
     "mailboxMissing": "That folder does not exist on this account.",

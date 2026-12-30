@@ -16,7 +16,7 @@ import { PANEL } from '@/settings/setting-row.tsx'
 export const REFRESH_MS = 15_000
 
 /** The reasons an account fails that have words of their own, under `admin.health.reasons`. */
-const REASONS = new Set(['auth_failed', 'unreachable', 'timeout', 'password_missing', 'secrets_key_missing', 'folders'])
+const REASONS = new Set(['auth_failed', 'unreachable', 'internal_host', 'timeout', 'password_missing', 'secrets_key_missing', 'folders'])
 
 /** A tick every `REFRESH_MS` while the tab is shown, and one as soon as it is shown again. */
 function useRefreshTick(): number {

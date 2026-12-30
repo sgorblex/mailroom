@@ -29,6 +29,8 @@ TEST_DATABASE_URL = "postgresql://mailroom:mailroom@127.0.0.1:5434/mailroom_test
 MAILROOM_SECRETS_KEY = "f682911c860520aafaa850db9dd3633e4a87c6f93c6aeadc822c87a1bd9476c7"
 # The dev mail backends' CA (`mise run dev-mail` creates it in the checkout that runs it).
 MAILROOM_MAIL_CA_FILE = "{{config_root}}/dev/.state/certs/ca.pem"
+# Where the dev mail backends listen.
+MAILROOM_ALLOWED_INTERNAL_MAIL_HOSTS = "127.0.0.1"
 _.file = ".env"
 
 [tasks.setup-python]
