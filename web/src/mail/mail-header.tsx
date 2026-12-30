@@ -2,6 +2,7 @@ import { createElement, useEffect, useRef, useState, type ReactElement } from 'r
 import { useTranslation } from 'react-i18next'
 import { Columns2, EllipsisVertical, FileUp, ListChecks, RefreshCw, Search } from 'lucide-react'
 
+import { AccountName } from '@/accounts/account-name.tsx'
 import type { Account, AccountId } from '@/api/accounts.ts'
 import type { ViewKey } from '@/api/mail.ts'
 import { AppPages } from '@/auth/app-pages.tsx'
@@ -10,6 +11,7 @@ import { Button } from '@/components/ui/button.tsx'
 import { Drawer } from '@/components/ui/drawer.tsx'
 import { Menu, type MenuItem } from '@/components/ui/menu.tsx'
 import { titleWithKey, useKeyName } from '@/lib/single-keys.ts'
+import { cn } from '@/lib/utils.ts'
 import { PaletteButton } from '@/palette/palette-host.tsx'
 
 import { useComposeAction } from './compose-action.ts'
@@ -24,11 +26,13 @@ import { useTriage } from './triage-context.ts'
 
 /**
  * The Mail header off the desktop layout (a phone, or the split view, where the folder pane is no
- * column): ☰ opening the folders drawer, the name of what the list shows, a button showing the
- * search form (`searchId`), one opening the command palette, one starting a message, and a menu of
- * what stood above the list (Select, Refresh, Import) and the split view's switch, leaving the room
- * to its rows. `hidden` while a message or the composer takes the screen, which closes the drawer too (Edit in its Scheduled list opens the composer, for one). It sticks
- * to the top of the page, standing in for the app header, which hides while this one is there.
+ * column): ☰ opening the folders drawer, the name of what the list shows (a folder's over its
+ * account's, for a user of several), a button showing the search form (`searchId`), one opening the
+ * command palette, one starting a message, and a menu of what stood above the list (Select, Refresh,
+ * Import) and the split view's switch, leaving the room to its rows. `hidden` while a message or the
+ * composer takes the screen, which closes the drawer too (Edit in its Scheduled list opens the
+ * composer, for one). It sticks to the top of the page, standing in for the app header, which hides
+ * while this one is there.
  */
 export function MailHeader({
   accounts,
@@ -68,6 +72,8 @@ export function MailHeader({
     }
   }, [drawer])
   const title = useShownTitle(accountId, folder, view, searching)
+  // A view's or a search's rows name their own.
+  const owner = folder !== null && accounts.length > 1 ? accounts.find((each) => each.id === accountId) : undefined
   // Left open, the modal drawer would keep the screen that took its place out of reach.
   if (hidden && drawer) {
     setDrawer(false)
@@ -83,7 +89,10 @@ export function MailHeader({
           setDrawer(true)
         }}
       />
-      <h2 className="min-w-0 flex-1 truncate px-1 text-base font-semibold">{title}</h2>
+      <div className="flex min-w-0 flex-1 flex-col px-1">
+        <h2 className={cn('truncate text-base font-semibold', owner !== undefined && 'leading-5')}>{title}</h2>
+        {owner !== undefined && <AccountName account={owner} className="text-xs text-muted-foreground" />}
+      </div>
       <Button
         type="button"
         variant="ghost"

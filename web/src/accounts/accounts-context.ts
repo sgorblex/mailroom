@@ -33,6 +33,11 @@ export function useAccountLabel(): (id: AccountId) => AccountLabel {
   )
 }
 
+/** How many accounts the user has: with one, its name tells nothing. None until they are loaded. */
+export function useAccountsCount(): number {
+  return useContext(AccountsContext)?.length ?? 0
+}
+
 /** An account's name by its id, for text: a string, an option, an aria label. */
 export function useAccountName(): (id: AccountId) => string {
   const label = useAccountLabel()

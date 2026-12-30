@@ -30,10 +30,12 @@ import { focusLost } from '@/lib/keep-focus.ts'
 import { usePageTitle } from '@/lib/page-title.ts'
 import { cn } from '@/lib/utils.ts'
 
+import { AccountOnScreen } from './account-on-screen.ts'
 import { ComposeBar } from './compose-bar.tsx'
 import { useCompose } from './compose-context.ts'
 import { ComposeProvider } from './compose-provider.tsx'
 import { Composer } from './composer.tsx'
+import { useFolderPane } from './folder-pane.ts'
 import { FolderPane } from './folder-pane-view.tsx'
 import { findNode, folderTree, hasListedSubfolders } from './folder-tree.ts'
 import { MAIL_NS } from './i18n.ts'
@@ -336,6 +338,9 @@ function MailPanes({
   // Off the desktop layout the search form shows on request, and while a search is shown.
   const searchShown = wide || searchOpen || search.q !== undefined
   const shownFolder = showsFolder ? folder : null
+  const { collapsed } = useFolderPane()
+  // Named by the folder pane, by the header, or by the search's scope above the list.
+  const accountOnScreen = showsFolder && !taken && !(overlaid && collapsed) ? accountId : null
   const shownTitle = useShownTitle(accountId, shownFolder, view ?? null, search.q !== undefined)
   const owner = shownFolder !== null && accounts.length > 1 ? accounts.find((each) => each.id === accountId)?.display_name : undefined
   usePageTitle(shownTitle, ...(owner === undefined ? [] : [owner]))
@@ -507,7 +512,9 @@ function MailPanes({
                 <p className="m-auto text-sm text-muted-foreground">{t('message.none')}</p>
               ) : (
                 <ReadingBack value={fullView ? <BackToList /> : null}>
-                  <ReadingView message={open} thread={search.thread} />
+                  <AccountOnScreen value={accountOnScreen}>
+                    <ReadingView message={open} thread={search.thread} />
+                  </AccountOnScreen>
                 </ReadingBack>
               ))}
           </section>
