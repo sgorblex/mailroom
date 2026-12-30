@@ -178,7 +178,7 @@ describe('InstanceSettingsForm', () => {
     stubApi(undefined, { external_sign_in: 'not_linked' })
     render(<InstanceSettingsForm />)
     expect(await screen.findByLabelText('External sign-in only')).toBeDisabled()
-    expect(screen.getByText(/Link your own sign-in on your profile first/)).toBeInTheDocument()
+    expect(screen.getByText(/Link your own sign-in in Settings first/)).toBeInTheDocument()
     await expectNoAxeViolations()
   })
 

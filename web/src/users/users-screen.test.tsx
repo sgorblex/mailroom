@@ -162,7 +162,7 @@ describe('UsersScreen', () => {
       expect.stringContaining('alice'),
       expect.stringContaining('root'),
     ])
-    // Their own row offers nothing: their password changes on their profile.
+    // Their own row offers nothing: their password changes in their Settings.
     expect(within(list).queryByRole('button', { name: 'Remove root' })).not.toBeInTheDocument()
     expect(
       within(list).queryByRole('button', { name: 'Reset the password of root' }),

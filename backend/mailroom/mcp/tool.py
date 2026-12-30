@@ -240,11 +240,11 @@ def _not_approved(tool: Tool[Any], served: Collection[str], token: AccessToken |
     if token is not None and token_id_of(token) is not None:
         return (
             f"This API token does not allow the {groups} tools. The user can make another under "
-            "Profile, API tokens, in Mailroom."
+            "Settings, Apps and data, API tokens, in Mailroom."
         )
     return (
         f"This app is not approved for the {groups} tools. The user can approve them under "
-        "Profile, Connected apps, in Mailroom."
+        "Settings, Apps and data, Connected apps, in Mailroom."
     )
 
 

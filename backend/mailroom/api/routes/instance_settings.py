@@ -68,7 +68,7 @@ _NOT_OFFERED: Final[dict[ExternalSignIn, tuple[str, str]]] = {
     ),
     "not_linked": (
         "external_sign_in_not_linked",
-        "Link your own sign-in on your profile first, or you could not sign in again.",
+        "Link your own sign-in in Settings first, or you could not sign in again.",
     ),
 }
 

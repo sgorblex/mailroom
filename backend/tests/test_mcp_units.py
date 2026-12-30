@@ -527,7 +527,7 @@ def test_a_call_to_a_tool_the_grant_did_not_approve_is_refused(
     result = anyio.run(call)
     assert result.isError
     assert "not approved for the mail_organize tools" in result.content[0].text
-    assert "Connected apps" in result.content[0].text
+    assert "Settings, Apps and data, Connected apps, in Mailroom" in result.content[0].text
     assert not ran
     logged = next(r for r in caplog.records if r.getMessage() == "mcp_tool_called")
     assert (logged.__dict__["outcome"], logged.__dict__["code"]) == ("refused", "not_approved")

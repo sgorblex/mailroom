@@ -1,16 +1,21 @@
 from __future__ import annotations
 
+import ast
 import io
 import json
 import logging
 import sys
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import procrastinate
 import pytest
 from procrastinate.testing import InMemoryConnector
 
+import mailroom
+import mailroom_core
 from mailroom.observability.logging_config import (
+    _EXTRA_LOG_KEYS,
     configure_logging,
     reset_logging_configuration_for_tests,
 )
@@ -144,3 +149,90 @@ def test_an_unknown_procrastinate_level_is_refused(monkeypatch: pytest.MonkeyPat
     with pytest.raises(ValueError, match="MAILROOM_PROCRASTINATE_LOG_LEVEL"):
         configure_logging(force=True)
     reset_logging_configuration_for_tests()
+
+
+_LOGGERS = {"logger", "_log", "log"}
+
+
+def _calls(node: ast.AST) -> list[ast.Call]:
+    return [each for each in ast.walk(node) if isinstance(each, ast.Call)]
+
+
+def _is_log_call(call: ast.Call) -> bool:
+    of = call.func
+    return (
+        isinstance(of, ast.Attribute) and isinstance(of.value, ast.Name) and of.value.id in _LOGGERS
+    )
+
+
+def _names(node: ast.expr) -> set[str]:
+    """The keys a dict display writes out."""
+    if not isinstance(node, ast.Dict):
+        return set()
+    return {str(key.value) for key in node.keys if isinstance(key, ast.Constant)}
+
+
+def _fields_in(function: ast.AST) -> set[str]:
+    """The ``extra`` fields one function gives its log calls: written in the call, in the dict it
+    names (``extra``, or ``logged``, which ``_logged_folder_call`` yields), or as keywords of a
+    module's ``_log`` helper."""
+    fields: set[str] = set()
+    named = {"logged"}
+    for call in _calls(function):
+        keywords = {keyword.arg: keyword.value for keyword in call.keywords if keyword.arg}
+        if _is_log_call(call) and "extra" in keywords:
+            given = keywords["extra"]
+            fields |= _names(given)
+            named |= {each.id for each in ast.walk(given) if isinstance(each, ast.Name)}
+        elif (isinstance(call.func, ast.Name) and call.func.id == "_log") or (
+            isinstance(call.func, ast.Attribute)
+            and call.func.attr == "update"
+            and isinstance(call.func.value, ast.Name)
+            and call.func.value.id == "logged"
+        ):
+            fields |= set(keywords)
+    for node in ast.walk(function):
+        if isinstance(node, ast.AnnAssign):
+            targets: list[ast.expr] = [node.target]
+        elif isinstance(node, ast.Assign):
+            targets = node.targets
+        else:
+            continue
+        for target in targets:
+            if isinstance(target, ast.Name) and target.id in named and node.value is not None:
+                fields |= _names(node.value)
+            elif (
+                isinstance(target, ast.Subscript)
+                and isinstance(target.value, ast.Name)
+                and target.value.id in named
+                and isinstance(target.slice, ast.Constant)
+            ):
+                fields.add(str(target.slice.value))
+    return fields
+
+
+def test_every_logged_field_is_written() -> None:
+    """A field that is not in ``_EXTRA_LOG_KEYS`` is dropped without a word: whoever logs a new one
+    adds it there, having checked that it holds nothing private."""
+    dropped: dict[str, set[str]] = {}
+    seen: set[str] = set()
+    for package in (mailroom, mailroom_core):
+        root = Path(str(package.__file__)).parent
+        for path in root.rglob("*.py"):
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                    fields = _fields_in(node)
+                    seen |= fields
+                    if missing := fields - set(_EXTRA_LOG_KEYS):
+                        dropped.setdefault(str(path.relative_to(root)), set()).update(missing)
+    assert dropped == {}
+    # One of each way to give a field, so that the scan cannot go blind.
+    assert {"woken_by", "push_host", "tag_id", "rule_sets_updated", "messages"} <= seen
+
+
+def test_a_listed_field_is_written_and_any_other_dropped(json_logs: io.StringIO) -> None:
+    extra = {"event": "run_queued", "woken_by": 7, "depth": 0}
+    logging.getLogger("mailroom.worker").info("run_queued", extra={**extra, "unlisted": "x"})
+    [line] = _lines(json_logs)
+    assert (line["woken_by"], line["depth"]) == (7, 0)
+    assert "unlisted" not in line

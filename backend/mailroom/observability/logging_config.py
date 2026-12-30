@@ -12,6 +12,10 @@ from mailroom.database import load_local_environment
 _CONFIGURED = False
 
 _EXTRA_LOG_KEYS = (
+    # The ``extra`` fields the formatters write; any other is dropped, so that a field of a
+    # library's (procrastinate's job arguments) never gets in by itself. Ids, counts, flags and
+    # fixed words only: never an address, a subject, a name the user gave, a token or any mail.
+    # ``test_every_logged_field_is_written`` fails when a log call gives a field missing here.
     "event",
     "http_method",
     "http_path",
@@ -60,6 +64,50 @@ _EXTRA_LOG_KEYS = (
     "subscriptions_removed",
     "kept",
     "failed",
+    "call",
+    "cause",
+    "woken_by",
+    "depth",
+    "count",
+    "records",
+    "accounts",
+    "folders",
+    "messages",
+    "rule_sets",
+    "filters",
+    "rule_sets_updated",
+    "expected",
+    "done",
+    "remaining",
+    "deleted",
+    "enabled",
+    "folder_id",
+    "rebuilt",
+    "fetched",
+    "removed",
+    "flags_changed",
+    "more",
+    "snooze_id",
+    "scheduled_id",
+    "tag_id",
+    "view_id",
+    "quick_view_id",
+    "muted_thread_id",
+    "follows",
+    "order",
+    "signals",
+    "provider",
+    "new",
+    "settings",
+    "added",
+    "tool_groups",
+    "send_ceiling",
+    "push_host",
+    "cleared",
+    "settled",
+    "stale",
+    "pushed",
+    "waiting",
     # mailroom-core's mail and send loggers.
     "account",
     "folder",
@@ -69,6 +117,7 @@ _EXTRA_LOG_KEYS = (
     "smtp_code",
     "aborted",
     "entered_data",
+    "subscribe",
 )
 
 

@@ -284,7 +284,7 @@ def reset_password(
     """An admin sets ``user``'s password and signs them out everywhere. Not their own, which needs
     the current password like anyone else's."""
     if user.id == by.id:
-        msg = "Change your own password on your profile."
+        msg = "Change your own password in Settings."
         raise UserError(msg, "cannot_reset_self")
     set_password(db, user, password, revoke_access=revoke_access)
 
@@ -294,7 +294,7 @@ def sign_out_user(db: Session, user: User, *, by: User, revoke_access: bool = Fa
     ``revoke_access`` their API tokens and connected apps. Not their own, which they end on their
     profile."""
     if user.id == by.id:
-        msg = "End your own sessions on your profile."
+        msg = "End your own sessions in Settings."
         raise UserError(msg, "cannot_sign_out_self")
     end_user_sessions(db, user)
     log_revoked = revoke_app_access(db, user.id) if revoke_access else None

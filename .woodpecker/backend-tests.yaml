@@ -80,7 +80,7 @@ steps:
       MP_SMTP_TLS_KEY: sans:mailpit-starttls
 
   - name: test
-    image: ghcr.io/astral-sh/uv:0.13.1-python3.14-trixie-slim@sha256:112f89760bd54b63c84d140151ea5f3d849278e54f6f939f2c40a57f3e33d895
+    image: ghcr.io/astral-sh/uv:0.13.1-python3.15-trixie-slim@sha256:0b0de4f8931fd2f61fb7708b1326e50838767c8f9e7ced92fcf72ec60ae6c457
     environment:
       UV_CACHE_DIR: /cache/uv  # mounted by the agents
       TEST_DATABASE_URL: postgresql://mailroom:mailroom@database:5432/mailroom_test
@@ -117,7 +117,7 @@ steps:
   # mailroom-core's own tests, run from its directory with its own pytest config (see
   # backend/core/pyproject.toml).
   - name: core-test
-    image: ghcr.io/astral-sh/uv:0.13.1-python3.14-trixie-slim@sha256:112f89760bd54b63c84d140151ea5f3d849278e54f6f939f2c40a57f3e33d895
+    image: ghcr.io/astral-sh/uv:0.13.1-python3.15-trixie-slim@sha256:0b0de4f8931fd2f61fb7708b1326e50838767c8f9e7ced92fcf72ec60ae6c457
     environment:
       UV_CACHE_DIR: /cache/uv  # mounted by the agents
       TEST_DATABASE_URL: postgresql://mailroom:mailroom@database:5432/mailroom_test
@@ -139,7 +139,7 @@ steps:
       - uv run --no-sync pytest -q -rs -n auto --dist worksteal
 
   - name: migration-roundtrip
-    image: ghcr.io/astral-sh/uv:0.13.1-python3.14-trixie-slim@sha256:112f89760bd54b63c84d140151ea5f3d849278e54f6f939f2c40a57f3e33d895
+    image: ghcr.io/astral-sh/uv:0.13.1-python3.15-trixie-slim@sha256:0b0de4f8931fd2f61fb7708b1326e50838767c8f9e7ced92fcf72ec60ae6c457
     environment:
       TEST_DATABASE_URL: postgresql://mailroom:mailroom@database:5432/mailroom_test
     when: *backend-tests-when
