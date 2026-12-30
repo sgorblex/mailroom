@@ -27,7 +27,10 @@ opens without a connection, on every browser that runs it, whether or not *Offli
   network. Nothing else passes through the worker but what *Offline reading* answers.
 - **A new version**: the new worker waits while a page of the app's is open; the page shows *A new
   version of Mailroom is ready* with *Reload*, which lets the new worker take over and loads
-  every open page again (the page pressed on at least, should the old files be gone already). The previous version's files stay kept until the new worker takes over, so
+  every open page again (the page pressed on at least, should the old files be gone already). The
+  *Reload* beside *This page is an older build than the server's* (staging's banner, the foot of
+  the settings) first asks for the new version and installs it, then does the same: loading the
+  page alone would open the kept one again. The previous version's files stay kept until the new worker takes over, so
   a page still open on it can load the parts it has not loaded yet.
 - **Offline banner**: while the browser says it is offline, or Mailroom cannot be reached (no
   answer, or the proxy's `502` while the API is down), a line

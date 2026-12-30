@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -53,7 +53,7 @@ describe('BuildInfo', () => {
     render(<BuildInfo />)
     expect(await screen.findByText(/This page is an older build than the server's\./)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Reload' }))
-    expect(reload).toHaveBeenCalled()
+    await waitFor(() => { expect(reload).toHaveBeenCalled(); })
   })
 
   it('shows the version alone when the server does not know its commit', async () => {
