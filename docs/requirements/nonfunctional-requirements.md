@@ -1079,6 +1079,7 @@ What it does and the routes: [`mail-client.md`](mail-client.md). How:
     `mail_send_finished`, each with `user_id`, `account_id`, `via` (`web` or `mcp`), `outcome`
     (`ok`, the state or the code) and `duration_ms`, and a finished send's `send_id`, `state`, `filed`, `recipient_count` and
     `rejected_count`; `mail_send_not_filed` and `mail_send_not_settled` with their `code`;
+    mailroom-core's `server_copy_not_found` with the `account`;
     `mail_receipt_declined` like a read, and `receipt_not_marked` (with `error_type`). Never an
     address, a subject, a body, a filename, a `Message-ID`, a ref or the server's wording.
     mailroom-core produces an audit item for each draft and send (recipients, and a `removed` tag

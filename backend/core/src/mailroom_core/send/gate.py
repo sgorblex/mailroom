@@ -17,6 +17,7 @@ host's deadline left running behind it then has nothing to overwrite.
 
 import logging
 import threading
+import time
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Final, Literal, NoReturn, SupportsIndex
@@ -50,8 +51,9 @@ from mailroom_core.mail.identity import from_identity
 from mailroom_core.mail.outgoing import check_sendable
 from mailroom_core.mail.recipients import check_recipient_count, deliverable_address, matches_rule
 from mailroom_core.mail.reply import mark_answered, mark_forwarded
+from mailroom_core.mail.search import sent_copy
 from mailroom_core.mail.selected import FORWARDED
-from mailroom_core.render import format_date
+from mailroom_core.render import clean_header, format_date
 from mailroom_core.send.smtp import Transfer, watched
 from mailroom_core.store import SEND_CEILING, SendLimitReached, SendsBusy
 
@@ -72,6 +74,11 @@ _log = logging.getLogger("mailroom_core.send")
 _HOUR: Final = timedelta(hours=1)
 _SENT_FLAGS: Final = ("\\Seen",)
 _SEAL: Final = object()
+_COPY_WAITS: Final = (1.0, 1.0, 2.0, 3.0, 4.0, 4.0)
+"""Seconds before each look for the server's own copy in Sent. Outlook.com's was seen to arrive
+between one and two seconds after it took the message."""
+SERVER_COPY_WAIT: Final = sum(_COPY_WAITS)
+"""How much longer than another `file_sent` may take where the server may file the message."""
 
 type SendNoteCode = Literal[
     "draft_not_removed", "draft_kept", "original_not_marked", "original_not_marked_forwarded"
@@ -406,32 +413,68 @@ def deliver(
     return SentMessage(admitted, delivery.rejected)
 
 
+def server_may_file(account: AccountConfig) -> bool:
+    """Whether the account's server saves what it is sent by SMTP in Sent, unless told not to:
+    Microsoft's, whose administrator can turn that off for a mailbox
+    (`MessageCopyForSMTPClientSubmissionEnabled`). No capability says so, over IMAP or SMTP, so
+    this goes by the sign-in, the only way into those servers."""
+    return account.auth.type == "xoauth2" and account.auth.provider == "microsoft"
+
+
+def _server_copy(deps: GateDeps, sent: SentMessage, folder: str) -> str | None:
+    """The Message-ID of the server's own copy, waited for up to `SERVER_COPY_WAIT`; None when it
+    did not show, a look that failed counting as one that found nothing."""
+    account = sent.admitted.account.id
+    since = (sent.admitted.send.at - timedelta(days=1)).date()  # SINCE is in the server's days
+    for wait in _COPY_WAITS:
+        time.sleep(wait)
+        try:
+            found = sent_copy(
+                deps.connections, account, folder, sent.admitted.composed.message_id, since
+            )
+        except Exception as error:
+            mail_error(error, account)  # logged
+            continue
+        if found is not None:
+            return found
+    _log.warning(
+        "server_copy_not_found", extra={"event": "server_copy_not_found", "account": account}
+    )
+    return None
+
+
 def file_sent(deps: GateDeps, sent: SentMessage, note: Note) -> bool:
     """Files the delivered message in Sent, except where the server does that itself (Gmail, by
-    capability), and audits the send. Returns whether the copy is there: failing here, at any
-    step, never undoes the delivery. It leaves the send's row alone: a host that stopped waiting
-    for it may have written the final result by now."""
+    capability; Microsoft, `server_may_file`, once its copy is seen there), and audits the send,
+    under the Message-ID the copy in Sent has. Returns whether the copy is there: failing here, at
+    any step, never undoes the delivery. It leaves the send's row alone: a host that stopped
+    waiting for it may have written the final result by now."""
     admitted = sent.admitted
     account = admitted.account.id
     composed = admitted.composed
+    item = admitted.item
     filed = True
     try:
         if not deps.connections.capabilities(account).gmail:
             folder = deps.connections.special_folder(account, "sent").path
-            append_message(
-                deps.connections,
-                account,
-                folder,
-                composed.stored,
-                _SENT_FLAGS,
-                composed.message_id,
-            )
+            copy = _server_copy(deps, sent, folder) if server_may_file(admitted.account) else None
+            if copy is not None:
+                item = replace(item, message_id=clean_header(copy, 300))
+            else:
+                append_message(
+                    deps.connections,
+                    account,
+                    folder,
+                    composed.stored,
+                    _SENT_FLAGS,
+                    composed.message_id,
+                )
     except Exception as error:
         mail_error(error, account)  # logged
         filed = False
     note(
         replace(
-            admitted.item,
+            item,
             delivery="sent",
             filed=filed,
             rejected=sent.rejected or None,

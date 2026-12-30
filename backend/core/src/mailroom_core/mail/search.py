@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING, Final, Literal
 
-from mailroom_core.mail._mime import header_text, text_value
+from mailroom_core.mail._mime import header_text, header_values, text_value
 from mailroom_core.mail.errors import MailError
 from mailroom_core.mail.folders import with_subfolders
 from mailroom_core.mail.handled import HandledKey
@@ -27,6 +27,9 @@ ALL_FOLDERS: Final = "*"
 """A search's folder (or account) meaning all of them."""
 _MAX_THREAD_IDS: Final = 20
 """References beyond this many (the most recent ones) are ignored: the OR query grows with each."""
+_COPY_CANDIDATES: Final = 50
+_ORIGINAL_ID: Final = "X-Microsoft-Original-Message-ID"
+_COPY_FIELDS: Final = f"BODY.PEEK[HEADER.FIELDS (MESSAGE-ID {_ORIGINAL_ID.upper()})]"
 _MESSAGE_ID: Final = re.compile(r"<[!-;=?-~]+>")
 """A Message-ID as it can be searched for: printable ASCII, no space or angle bracket inside."""
 _HEADERS: Final = ("Message-ID", "References", "In-Reply-To")
@@ -415,6 +418,30 @@ def fetched_fields(data: Mapping[bytes, object]) -> bytes:
 def _header_block(data: Mapping[bytes, object]) -> str:
     """The `BODY[HEADER.FIELDS (...)]` a FETCH answered, as text."""
     return text_value(fetched_fields(data))
+
+
+def sent_copy(
+    connections: MailConnections, account: int, sent: str, message_id: str, since: date
+) -> str | None:
+    """The Message-ID of the copy the server itself made in `sent` of the message submitted as
+    `message_id`, None while there is none. Exchange gives a message a Message-ID of its own and
+    keeps the submitted one in `X-Microsoft-Original-Message-ID`, so either names it. The headers
+    of the newest `_COPY_CANDIDATES` that arrived from `since` on are read, not searched: a server
+    may not have indexed a message just added."""
+
+    def find(context: MailboxContext) -> str | None:
+        newest = sorted(search_uids(context, ["SINCE", since]))[-_COPY_CANDIDATES:]
+        if not newest:
+            return None
+        fetched = context.client.fetch(newest, [_COPY_FIELDS])
+        for uid in reversed(newest):
+            headers = _header_block(fetched.get(uid, {}))
+            own = header_values(headers, "Message-ID")
+            if message_id in (*own, *header_values(headers, _ORIGINAL_ID)):
+                return own[0] if own else message_id
+        return None
+
+    return connections.with_mailbox(account, sent, True, find, reselect=True)
 
 
 def _members(context: MailboxContext, ids: Sequence[str], subject: str, own: int | None) -> str:
