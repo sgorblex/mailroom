@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.26.0](https://github.com/sgorblex/mailroom/compare/v0.25.0...v0.26.0) (2026-12-30)
+
+
+### Features
+
+* **ci:** publish the images for others to run with each release ([#485](https://github.com/sgorblex/mailroom/issues/485)) ([5a9180b](https://github.com/sgorblex/mailroom/commit/5a9180b1942af1d4aafa4861e10a40d07896bba2))
+* **mail:** keep the account's name on the screen, in the list and on messages ([#480](https://github.com/sgorblex/mailroom/issues/480)) ([d151ac3](https://github.com/sgorblex/mailroom/commit/d151ac3400a24b9942724a2f6622b1788e2840cf))
+* **mail:** refuse mail servers at internal addresses unless listed ([#489](https://github.com/sgorblex/mailroom/issues/489)) ([6bc8363](https://github.com/sgorblex/mailroom/commit/6bc8363d0e338f60199a6d73750e5a22a9968c25))
+* **mail:** show remote images unasked when Mailroom already has them all ([#473](https://github.com/sgorblex/mailroom/issues/473)) ([19dd6a7](https://github.com/sgorblex/mailroom/commit/19dd6a7c705babb2cc2f71f39567c36f8a88a309))
+* **mail:** show the drafts that answer a message when it is open ([#478](https://github.com/sgorblex/mailroom/issues/478)) ([29e597a](https://github.com/sgorblex/mailroom/commit/29e597a3c309e97eb0c078c0d7d9dd0c4b8abec1))
+
+
+### Bug Fixes
+
+* **logs:** write every logged field, and correct stale texts ([#484](https://github.com/sgorblex/mailroom/issues/484)) ([9d0897e](https://github.com/sgorblex/mailroom/commit/9d0897e3ce25cc64043f75c8507b06155402ee1f))
+* **mail:** act on a Gmail draft by its All Mail ref ([#476](https://github.com/sgorblex/mailroom/issues/476)) ([bc7ce67](https://github.com/sgorblex/mailroom/commit/bc7ce67843ad4e4dcd5d33c8cf947c1afebb243b))
+* **mail:** keep the tables of a message in the rich editor ([#475](https://github.com/sgorblex/mailroom/issues/475)) ([1081698](https://github.com/sgorblex/mailroom/commit/1081698633a983d12cc09c164ce3db5249968bf1))
+* **push:** put the account's name before the sender in notifications ([#479](https://github.com/sgorblex/mailroom/issues/479)) ([7f66c8b](https://github.com/sgorblex/mailroom/commit/7f66c8b8bc8694714cfbe7ff245e6afb5c47cc70))
+* **web:** get the new version from the older build's Reload ([#481](https://github.com/sgorblex/mailroom/issues/481)) ([4a30a8e](https://github.com/sgorblex/mailroom/commit/4a30a8e0071fa3fd66c4f69cb705f2b0fa670440))
+
 ## [0.25.0](https://github.com/sgorblex/mailroom/compare/v0.24.0...v0.25.0) (2026-12-26)
 
 
