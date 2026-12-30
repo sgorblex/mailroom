@@ -30,6 +30,9 @@ and **pushes** `$MAILROOM_REGISTRY/mailroom-{api,web}` — a remote action, run 
 releases do it from CI, with the buildx plugin rather than this script (`ci-cd.md`, *Release and deploy*). `build-containers` (`scripts/containers-both.sh`) pushes only once both
 images have built, the moving tags last.
 
+Releases are also published for others to run, at `ghcr.io/sgorblex/mailroom-{api,web}:<version>`
+([`requirements/ci-cd.md`](requirements/ci-cd.md) — *Public images*).
+
 ## Runtime
 
 Quadlet sketch: [`../deploy/quadlet/README.md`](../deploy/quadlet/README.md) — one pod (api, web,
