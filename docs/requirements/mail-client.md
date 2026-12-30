@@ -5,11 +5,10 @@ mailbox: not even `\Seen` is set by opening a message through the API or MCP. **
 (organize)** changes flags and folders, and never deletes, but for
 [a move to another account](#moving-to-another-account) asked to delete the originals for good. **Slice C (drafts and send)** writes
 mail: compose, reply, forward, drafts and sending. [**Folder management**](#folder-management)
-creates, renames and deletes folders: Mailroom deletes mail only deliberately, and a folder's
-delete is the one in the mail client. Product scope:
+creates, renames and deletes folders. Mailroom deletes mail only deliberately: in the mail client,
+by a folder's delete or by such a move. Product scope:
 [`../REQUIREMENTS.md`](../REQUIREMENTS.md) — *Mail client*. Rendering and IMAP come from
-**mailroom-core** (`render` and `mail`, connections in `mail.imap`; 0.1.2 for slices A and B, the
-0.1.3 for slice C's compose, drafts and send), over IMAP directly. Lists, searches without a
+**mailroom-core** (`render` and `mail`, connections in `mail.imap`), over IMAP directly. Lists, searches without a
 body's text and folder counts read the [index](#index) where it holds every folder they involve,
 and the server otherwise; the web client keeps them up to date from the
 [live updates](#live-updates), and shows new mail as [desktop
@@ -244,8 +243,7 @@ a tap opens them, as does a send they stop. The phone has no
 rail and no shortcut button; the desktop layout is unchanged.
 
 Below `md` (768 px) **every menu is a sheet** at the foot of the screen,
-the app's seven alike (the drawer's *More*, the user menu, *More actions*, a row's, the account
-switcher, a folder's and a view's): the menu's name on top, an icon and a 44 px target for each
+all alike (the user menu, *More actions*, a row's, a folder's and the others): the menu's name on top, an icon and a 44 px target for each
 entry, the destructive ones marked as on desktop, scrolling inside the sheet when long, clear of the home
 indicator. Back, a tap on the scrim or Escape closes it, and the keys work as in the desktop's
 menu; an entry's action follows once the sheet and its Back entry are gone, so Back from a page it
@@ -502,8 +500,8 @@ what a later one changed.
   invitation answered. The card says who answers: the identity invited, else the one the message
   was sent to, else the default one.
 - No answer is offered for a cancelled event, an invitation that asks for none, one without an
-  organizer an answer can reach, or the account's own event; nor, as for any mail, in an account
-  whose send mode is `off`.
+  organizer an answer can reach, or the account's own event. In an account whose send mode is `off`
+  the answers are greyed out, with the reason.
 - Nothing is answered without the user asking, and the answer given is not kept: opened again, the
   card shows only what the invitation itself says the user answered. Another answer can always be
   sent; the organizer's calendar keeps the last.
@@ -1105,7 +1103,7 @@ is pushed to the user's devices once ([*Push notifications*](#push-notifications
   later. A job lost with a stopped worker is queued again when the next one starts; snoozes go
   with their account and their user, the messages staying in Snoozed. Renaming Snoozed, the
   folder a message came from, or a folder above either, in Mailroom carries the snoozes along.
-- **The web:** the message's *Snooze* (beside reply, print and mute; and in a row's menu) asks
+- **The web:** the message's *Snooze* (one of its quick actions; and in a row's menu) asks
   until when: later today (18:00, until 17:00), tomorrow (08:00), next week (Monday 08:00), or a
   date and time, all in the device's time zone. The message leaves the list, its pane closes, and a
   toast says until when, with Undo, which brings it back now. The sidebar's *Snoozed* entry, with
@@ -1550,7 +1548,8 @@ draft's own row there is marked *Draft*.
 **exactly its UID** (needs `UIDPLUS`), so another message already marked `\Deleted` is left
 alone. Without `UIDPLUS` that removal is not made, which is why such an account answers
 `autosave: false`. A draft written elsewhere is **moved to Trash**, never expunged, and a draft
-the user deletes is subject to the same rule. Nothing else is ever expunged. The reason is
+the user deletes is subject to the same rule. Nothing else is expunged but what
+[*Never expunge*](#never-expunge) names. The reason is
 practical: an edited draft is a new message, and keeping every version in Trash would bury the
 user's own Trash.
 
@@ -2043,10 +2042,10 @@ and in HTML), unless `include_signature` is false; `draft_update` and `draft_sen
 
 ## REST contract
 
-Every route is under `/api/v1/mail`, needs a [user session](../GLOSSARY.md), and sees only the
-signed-in user's accounts. Reads are `GET` but search, a `POST` with a JSON body so that search
+Every route is under `/api/v1/mail`, needs a [user session](../GLOSSARY.md) or, where it is open to
+them, a personal API token (`GET /images/{token}` neither), and sees only that user's accounts. Reads are `GET` but search, a `POST` with a JSON body so that search
 terms (addresses, subjects, words of a body) are never in an API URL, and so are the count and
-bulk action over what a search matches; the four organize routes (slice B) and the folder writes
+bulk action over what a search matches; the organize routes (slice B) and the folder writes
 ([folder management](#folder-management)) are `POST` too.
 Every response, the `401` of a missing or expired session included, carries `Cache-Control:
 private, no-store`. The SPA does keep a search
@@ -2586,12 +2585,12 @@ redirects), `image_unavailable` (no answer in time, a host that does not resolve
 connection, or a status other than 200), `image_too_large` (over 5 MiB) or `image_not_raster`.
 The app's nginx limits the requests here per user and client address (the id before the dot
 and the address together, so that a token forged with someone's id spends only its sender's
-share): 20 a second with bursts of 200; past that, 429. Nothing is stored on the server and nothing is
-audited (it writes and sends nothing); a failure logs `mail_image_failed` with `user_id` and the
+share): 20 a second with bursts of 200; past that, 429. Nothing is stored on the server but the
+[copies fetched on arrival](#images-on-arrival), and nothing is audited; a failure logs `mail_image_failed` with `user_id` and the
 code, never the URL or its host.
 
-The sender still learns that the message was opened, and when: fetching the images when the mail
-arrives would hide that too ([`../IDEAS.md`](../IDEAS.md)).
+For an image not [fetched on arrival](#images-on-arrival), the sender still learns that the message
+was opened, and when.
 
 ### `GET /messages/{ref}/parts/{part}`
 
@@ -2832,7 +2831,7 @@ folder off the index is read live, as before the index.
   compare the arrival time with the start of that day in the time zone the reader is in
   ([time zones](nonfunctional-requirements.md#sign-in)); `has_attachment` is the message's structure (an attachment part), not the
   `multipart/mixed` approximation. A message's `date` keeps its Date header's UTC offset, as a
-  live read gives it (a row indexed before this release has no offset and reads in UTC until its
+  live read gives it (a row indexed before 0.15.0 has no offset and reads in UTC until its
   folder is indexed again). A folder indexed under an age limit holds only the mail since its
   day (the server's, taken as UTC's): once a list or search has shown that, it goes on live,
   `BEFORE` that day, unless the search's own `since` starts no earlier than that day. That live
@@ -2852,8 +2851,7 @@ folder off the index is read live, as before the index.
   refused as such (`invalid_argument`); trash and spam move it out of All Mail. Flags act on All
   Mail, where Gmail gives them the same effect; other accounts ignore `source_folder`. A read of
   every folder (`*`) leaves out, off Gmail, a virtual folder off the index (where mailroom-core
-  reads `\All` alone, the index reads the folders it repeats). A label folder's counts are still
-  STATUS's. MCP reads
+  reads `\All` alone, the index reads the folders it repeats). MCP reads
   through the same service. When the index cannot be read at all, a first page and the counts go
   live (logged as `mail_index_read_failed`, with the exception's type only).
 - **Web.** With the mail client, the *Settings*' Accounts page sets the age limit (empty: none),
@@ -2913,7 +2911,7 @@ never a folder's path.
 The index's changes reach the signed-in user's open browsers as server-sent events, while a
 Mailroom tab is open: no push service.
 
-- `GET /api/v1/mail/events?account=3&folder=Archive` (a user session, as every mail route; 401
+- `GET /api/v1/mail/events?account=3&folder=Archive` (a user session, never a token; 401
   without) answers `200 text/event-stream` with `Cache-Control: private, no-store` and
   `X-Accel-Buffering: no`, and stays open until the browser goes or its session ends (checked at
   each heartbeat): a comment `: open` first, a comment `: heartbeat` every 25 s, and the events.
@@ -3039,9 +3037,9 @@ do.
 
 ### Push notifications
 
-Under way (milestone G): the same folders' new mail pushed to a [device](../GLOSSARY.md) with no
+The same folders' new mail is pushed to a [device](../GLOSSARY.md) with no
 Mailroom tab open, through its browser vendor's push service, opt-in per device, the sender and
-subject unless the device hides them. In so far: the instance's key, the devices
+subject unless the device hides them. Its parts: the instance's key, the devices
 (`/api/v1/me/push`: the status and public key, `GET`/`POST …/devices`, `PATCH`/`DELETE
 …/devices/{id}`), the sender, with a test push to a device (`POST …/devices/{id}/test`), new
 mail pushed ([`nonfunctional-requirements.md`](nonfunctional-requirements.md) — *Web Push*),
@@ -3292,7 +3290,8 @@ labels are All Mail's.
   failure of the page for that folder. A cursor whose folder changed is 409 `stale_reference`.
   Each Gmail row names the folder it was listed under (`listed_folder`), which an action on it
   sends back (`source_folders`), so it leaves that folder's label only. `group=thread` groups it
-  [by conversation](#conversations), every folder of the view together. MCP has no views.
+  [by conversation](#conversations), every folder of the view together. MCP lists and
+  reads them with `views_list` and `view_messages` ([`mcp.md`](mcp.md)).
 - A cursor names the view it was read in: another view refuses it (400 `invalid_argument`).
 - A [search in a view](#search-scope) of folders (one keeping a search too: its folders, the web's
   box starting from its search) reads the folders the index holds from it and
@@ -3510,11 +3509,12 @@ either. It asks, in this order, and answers with the first that gives both serve
    `_submissions._tcp` (implicit), else `_submission._tcp` (STARTTLS). The lowest priority wins,
    then the highest weight; a target `.` means the service is not offered. Login: the address.
 3. The domain's MX against known providers: Google (Google Workspace) suggests Gmail; Microsoft
-   (`*.protection.outlook.com`) suggests Outlook, marked unsupported.
+   (`*.protection.outlook.com`) suggests Microsoft, unsupported unless the instance has a client
+   for it ([Sign-in through the provider](#sign-in-through-the-provider)).
 4. Thunderbird's ISPDB, `https://autoconfig.thunderbird.net/v1.1/<domain>`, which learns only the
    domain.
 5. Built-in presets by domain: Gmail, iCloud, Fastmail and Yahoo (each wanting an app password),
-   Outlook and the other Microsoft domains (unsupported until OAuth2).
+   Outlook and the other Microsoft domains (unsupported likewise).
 
 A provider's `authserv_id` is the authserv-id its Authentication-Results fields carry (RFC 8601),
 for the account's own (*Sender authentication* in [`GLOSSARY.md`](../GLOSSARY.md)). Only Gmail has
@@ -3562,7 +3562,7 @@ came from (the document's URL, the DNS records, the provider
 the MX points to, Thunderbird's database, Mailroom's own presets) and when the provider wants an
 app password; everything stays editable. Nothing found, or a failed lookup, offers the supported
 presets (Gmail, iCloud, Fastmail, Yahoo, as the web's own copy of the API's list). An unsupported
-provider (Microsoft) is named as not supported yet and fills nothing. Entering the settings by
+provider (Microsoft, without a client) is named as not supported yet and fills nothing. Entering the settings by
 hand drops a lookup still running, and changing the address forgets what the last one found
 (the fields it filled stay). Editing an account does not look anything up. A suggestion with an
 endpoint `outside_domain` fills nothing at first: the form names the hosts outside the domain,
@@ -3571,7 +3571,7 @@ says the password would go to them, and asks **Use** (fill it, then focus the pa
 
 ## Sign-in through the provider
 
-**Maturity: Current** (milestone H in [`../TODO.md`](../TODO.md)).
+**Maturity: Done** (milestone H).
 
 An account whose provider offers it connects by signing in on the provider's own page (OAuth2),
 instead of an app password: Mailroom never sees the password, and the user can revoke the access
@@ -3585,8 +3585,7 @@ from the provider. IMAP and SMTP stay the protocols; only the login changes, to 
 2. **Microsoft** (Outlook.com, Hotmail and Microsoft 365): scopes
    `https://outlook.office.com/IMAP.AccessAsUser.All`, `https://outlook.office.com/SMTP.Send` and
    `offline_access`, through an Entra app registration (multi-tenant and personal accounts). A
-   personal account must have IMAP turned on in Outlook's settings; the account form says so when
-   the first login fails.
+   personal account must have IMAP turned on in Outlook's settings.
 
 Not planned: Yahoo and AOL (their OAuth2 for IMAP is granted only to approved commercial
 applications), iCloud and Fastmail (no OAuth2 for IMAP offered to clients such as Mailroom). They
@@ -3658,7 +3657,7 @@ signed in to that address, of this user or another, would stop. The user removes
 from their Google or Microsoft account if they want.
 Tokens never reach a log line, an error or a tool result.
 
-**In mailroom-core:** `AccountAuth` becomes the union it was meant to be, `PasswordAuth` or an
+**In mailroom-core:** `AccountAuth` is a union, `PasswordAuth` or an
 `OAuth2Auth` (`type: xoauth2`, `provider`; the login is the account's) whose access token comes from a callable the
 app passes; core never talks to a provider's token endpoint.
 
@@ -3666,11 +3665,7 @@ app passes; core never talks to a provider's token endpoint.
 
 The same service layer backs the `mail_read` tool group
 ([`mcp.md`](mcp.md)): `messages_list`, `messages_search`, `message_read`, `thread_read`,
-`attachment_read`. The REST routes carry the structured shapes above; the tools return
+`attachment_read`, `views_list`, `view_messages`, `tags_list`. The REST routes carry the structured shapes above; the tools return
 mailroom-core's text inside the untrusted envelope, its hints naming the app's tools, its dates
 in the call's [time zone](mcp.md#time-zone) (named on the answer's last line), and a collapsed quote as a marker line
 that says how to read it. The web reads a thread over REST ([Conversations](#conversations)).
-
-## Later slices
-
-- Threaded list view ([`../REQUIREMENTS.md`](../REQUIREMENTS.md)).

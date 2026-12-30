@@ -5,7 +5,7 @@ device, and catches up once the connection is back. It stays the installed web a
 native wrapper comes in only where a PWA cannot do something (the Android default mail app,
 [`../IDEAS.md`](../IDEAS.md)'s *Default email app on Android*).
 
-**Maturity: Current** — built in two steps, agreed with the owner on 2026-12-15: step 1, *Opens
+**Maturity: Done** — built in two steps, agreed with the owner on 2026-12-15: step 1, *Opens
 offline* and *Offline reading*, then step 2, *Offline actions*, the *Outbox* and *Search on the
 device*.
 
@@ -131,8 +131,6 @@ seven days, and the setting says so on an iPhone that is not.
 
 ## Offline actions
 
-**Maturity: Current** — step 2.
-
 Read and unread, flag, move, archive, junk, trash, Handled, snooze, mute and tag, done offline, show
 at once on the kept mail and wait in a queue on the device, marked *Waiting to sync* on the row;
 the queue is replayed in order once the server answers, through the same routes as online (so the
@@ -169,8 +167,6 @@ replayed only while the app is open.
 
 ## Outbox
 
-**Maturity: Current** — step 2.
-
 A message sent offline (from the composer or a `mailto:` link) waits in an *Outbox* on the device,
 editable and deletable there. Once the server answers it is sent as the composer sends online: a
 [held send](mail-client.md#send-later), with the same mark in the list and the account's Undo
@@ -203,8 +199,6 @@ window.
   the message while it was being sent.
 
 ## Search on the device
-
-**Maturity: Current** — step 2.
 
 Offline, the search box searches the kept mail on the device, bodies included (the server never
 indexes bodies); online it searches as before. The syntax's fields that the kept mail carries

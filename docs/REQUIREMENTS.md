@@ -74,7 +74,7 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
   without each message's opening, or one line each where the list is wide enough) and where an open message shows on a wide screen (right of the
   list, below it, or off: in the list's place; a foldable or a tablet has the
   [split view](requirements/mail-client.md#split-view) instead), and what swiping a message row left or right does on
-  a touch screen (trash and archive by default; mark read, star, Handled, the row's actions or nothing) and which
+  a touch screen (trash and archive by default; mark read, star, Handled, move, snooze, the row's actions or nothing) and which
   actions, up to three, a row shows on hover (star and Handled by default) —
   [`requirements/mail-client.md`](requirements/mail-client.md); a choice shows at once and is the same on every device they sign in
   on. How: [`requirements/nonfunctional-requirements.md`](requirements/nonfunctional-requirements.md)
@@ -110,9 +110,9 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
     until answered once (*Not now*, or the browser's own question), and only where push can be had
     and the browser's notification permission was never asked. Installing comes first; the other
     card waits for a later load.
-- **Settings.** One category at a time (`/settings/<category>`): General (home time zone), Appearance,
-  Reading (*Mark all as read*, conversations, remote images, read as text), Writing (Undo send,
-  limits), Notifications, Accounts (the list, the index's age limit; choosing an account opens its
+- **Settings.** One category at a time (`/settings/<category>`): General (home time zone, filter
+  suggestions), Appearance, Reading (*Mark all as read*, conversations, tags, remote images, read as
+  text, offline mail), Writing (Undo send, email links, limits), Notifications, Accounts (the list, the index's age limit; choosing an account opens its
   own page, `/settings/accounts/<id>`, under an *Accounts / <name>* breadcrumb: name, colour and
   addresses, signatures, server and password, *Run filters*, Handled, indexed folders, vacation
   reply, usage), Security (password, linked sign-ins, sessions) and Apps and data (connected apps,
@@ -187,14 +187,14 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
   (named by a rule set or an audit record) shows as *Removed account*. A name another of the
   user's accounts has is refused on the name field.
   The API suggests an address's IMAP and SMTP servers (the domain's own autoconfig, DNS SRV, its
-  MX against known providers, Thunderbird's ISPDB, then presets; Microsoft marked unsupported until
-  OAuth2), storing nothing, and flags a host the domain's autoconfig or SRV names outside the
+  MX against known providers, Thunderbird's ISPDB, then presets; Microsoft marked unsupported where
+  the instance has no client for it), storing nothing, and flags a host the domain's autoconfig or SRV names outside the
   domain. Adding an account on the *Accounts* page starts from the address:
   *Find settings* fills the servers and login from it and says where they came from, asking first
   when a server is outside the domain; when nothing is found it offers the presets, and the
   settings can always be entered by hand
   ([`requirements/mail-client.md`](requirements/mail-client.md) — *Account autoconfiguration*).
-  **Current:** Google and Microsoft accounts connected by signing in on the provider's page
+  Google and Microsoft accounts can connect by signing in on the provider's page
   (OAuth2) instead of an app password, through an OAuth client each instance's operator registers
   ([`requirements/mail-client.md`](requirements/mail-client.md) — *Sign-in through the provider*).
   The API gives each account's storage and message quota as its server reports it (IMAP `QUOTA`),
@@ -253,8 +253,8 @@ own writes, and lists, searches and counts read from it), kept fresh over IMAP I
 the folder being viewed, its changes pushed as server-sent events
 ([`requirements/mail-client.md`](requirements/mail-client.md) — *Live updates*), which the web
 client's counts, lists, flags and indexing line follow, and desktop notifications of new mail
-in the folders each user chooses (*Desktop notifications* there; push notifications to devices
-with no tab open are under way, *Push notifications*: new mail is pushed once filters ran, the
+in the folders each user chooses (*Desktop notifications* there), and push notifications to devices
+with no tab open (*Push notifications*: new mail is pushed once filters ran, the
 web's service worker shows it, with the message's preview and the buttons the user chose
 (*Archive* and *Mark read* by default), closes it once the message is read, moved or Handled
 anywhere, and the Settings' *Notifications* section turns each device on and off, tests it and
@@ -290,7 +290,7 @@ the index and live updates; tier 3 items arrive one at a time.
 
 ## Tags
 
-**Maturity: Current** — as specified in [`requirements/tags.md`](requirements/tags.md).
+**Maturity: Done** — as specified in [`requirements/tags.md`](requirements/tags.md).
 
 - Coloured labels the user makes in *Settings › Tags* and puts on messages, the same tag across
   folders and accounts: kept as an IMAP keyword (as Thunderbird names its own) or, on Gmail, a
@@ -301,7 +301,7 @@ the index and live updates; tier 3 items arrive one at a time.
 
 ## Offline
 
-**Maturity: Current** — as specified in [`requirements/offline.md`](requirements/offline.md).
+**Maturity: Done** — as specified in [`requirements/offline.md`](requirements/offline.md).
 
 - The installed app opens without a connection: the service worker keeps the app's files.
 - *Offline mail*, per device: 30 days of INBOX and chosen folders kept on the device, read when the
