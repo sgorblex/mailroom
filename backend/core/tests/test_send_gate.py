@@ -269,6 +269,48 @@ def test_leaves_sent_to_gmail_which_files_it_itself(make_gate: Callable[..., Gat
     assert gate.connections.appended == []
 
 
+MICROSOFT = {"type": "xoauth2", "provider": "microsoft"}
+
+
+def microsoft() -> AccountConfig:
+    return AccountConfig.model_validate({**account().model_dump(), "auth": MICROSOFT})
+
+
+def test_leaves_sent_to_microsoft_once_its_copy_is_there(
+    make_gate: Callable[..., Gate], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    looks = iter([MailError("unreachable"), None, "<theirs@prod.outlook.com>"])
+    asked: list[str] = []
+
+    def look(_connections: object, _account: int, folder: str, *_rest: object) -> str | None:
+        asked.append(folder)
+        found = next(looks)
+        if isinstance(found, Exception):
+            raise found
+        return found
+
+    monkeypatch.setattr(gate_module, "_COPY_WAITS", (0.0,) * 5)
+    monkeypatch.setattr(gate_module, "sent_copy", look)
+    gate = make_gate()
+    assert gate.run(microsoft(), message(["ana@x.org"])).filed is True
+    assert asked == ["Sent"] * 3
+    assert gate.connections.appended == []
+    [item] = gate.items
+    assert (item.filed, item.message_id) == (True, "<theirs@prod.outlook.com>")
+
+
+@pytest.mark.parametrize("append_fails", [False, True])
+def test_files_the_copy_itself_when_microsoft_made_none(
+    make_gate: Callable[..., Gate], monkeypatch: pytest.MonkeyPatch, append_fails: bool
+) -> None:
+    monkeypatch.setattr(gate_module, "_COPY_WAITS", (0.0,) * 2)
+    monkeypatch.setattr(gate_module, "sent_copy", lambda *_args: None)
+    gate = make_gate(append_fails=append_fails)
+    result = gate.run(microsoft(), message(["ana@x.org"]))
+    assert (result.outcome, result.filed) == ("sent", not append_fails)
+    assert len(gate.connections.appended) == (0 if append_fails else 1)
+
+
 def test_drafts_instead_of_sending_in_drafts_mode(make_gate: Callable[..., Gate]) -> None:
     gate = make_gate()
     result = gate.run(account("drafts"), message(["ana@x.org"]))

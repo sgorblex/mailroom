@@ -1449,9 +1449,9 @@ composer to server.
   an app's reach; a stored draft naming one outside it reads without it, and an edit keeps it. The
   account of what a draft answers or forwards need not be usable for a save, nor still exist for
   the save of a later version.
-- **Fields:** the draft keeps `From`, To, Cc, Bcc (Bcc is kept in the draft and in the Sent copy,
-  never on the wire), subject, the plain text or the HTML with its inline images, and the
-  attachments, and whether it asks for a [read receipt](#read-receipts). A header
+- **Fields:** the draft keeps `From`, To, Cc, Bcc (Bcc is kept in the draft and in the Sent copy
+  Mailroom files, never on the wire, so a copy the server files itself may lack it), subject, the
+  plain text or the HTML with its inline images, and the attachments, and whether it asks for a [read receipt](#read-receipts). A header
   `X-Mailroom-Draft: 1` marks a draft Mailroom wrote; when the draft answers a message it reads
   `X-Mailroom-Draft: 1; answers=<ref>`, when it forwards one `X-Mailroom-Draft: 1; forwards=<ref>`.
   The header is stripped before the message is sent.
@@ -1597,6 +1597,9 @@ These bind every code path that sends.
   delivered message into a failure, and none is retried in a way that could send again. A draft
   that did not reach Sent stays in Drafts, as the only copy in the account, with a note; its key
   still stops it going twice.
+- **One copy in Sent.** Gmail and Microsoft save what is sent through them themselves, so Mailroom
+  files no copy there; Microsoft's is checked for first, since an administrator can turn it off, and
+  Mailroom files its own when none shows within 15 s ([`../core.md`](../core.md)).
 - **MCP direct sends** (`message_send`, `message_reply`, `message_forward`, `invite_answer`) have no `compose_id`
   and use a fresh `Message-ID`, so an agent's repeated call is not guarded: the tool texts tell the
   agent not to resend ([`mcp.md`](mcp.md)).
@@ -1733,15 +1736,16 @@ user next sends, so a direct send's `GET /sends/{id}` is `not_found` after a day
   scheduled with a personal API token keeps that (`token_id`) instead, the same, and fails with
   `token_revoked` once it is revoked or expired.
 - **The result** (`GET /sends/{id}`): `state`; `code` (the refusal's code for `failed`, else
-  `null`); `filed` (the Sent copy was stored; `null` until known, and known only after `sent`, together with
-  the notes); `rejected` (recipients the
+  `null`); `filed` (the copy is in Sent, stored by Mailroom or by the server; `null` until
+  known, and known only after `sent`, together with the notes); `rejected` (recipients the
   server refused while accepting others: delivered to the rest); `notes` (fixed English texts such
   as "Sent, but not filed in Sent."); `note_codes` (stable codes of the notes, for a client that
   words them itself: `draft_not_removed`, `draft_kept`, `original_not_marked`,
   `original_not_marked_forwarded`; not being filed has
   none, `filed` says it); `settled` (filing and what follows it are over, so `filed` and the notes
   are final: `sent` comes earlier, and a restart can leave it false, so a client stops waiting
-  after 70 s, past the two 30 s calls that follow a delivery).
+  after 80 s, past the two 30 s calls that follow a delivery and the 15 s a server's own Sent copy
+  may take).
   Another user's `send_id` is 404.
 
 ### Vacation reply
@@ -1808,7 +1812,7 @@ In meaning (the strings are in the `mail` namespace, English and Italian, the sa
   it can never deliver the version before. A save whose answer was lost and that is then found
   there is not written twice, but another writer's version may have taken that ref, so Send saves
   the form over it first, and refuses the same way if it cannot.
-- **Sending:** "Sending…"; on `sent`, once `settled` or after 70 s without it, "Sent" (with "not
+- **Sending:** "Sending…"; on `sent`, once `settled` or after 80 s without it, "Sent" (with "not
   filed in Sent" when `filed` is false, who the server refused when `rejected` is not empty, and
   the notes worded from `note_codes`, never the server's English); on `failed`, that the message
   was **not sent** and stays in Drafts, with the reason of the code. More recipients than

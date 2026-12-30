@@ -1903,6 +1903,32 @@ def test_a_deadline_after_delivery_only_loses_the_filing(
     assert len(smtp_server.delivered_to(to)) == 1
 
 
+def test_filing_may_wait_past_the_deadline_for_the_servers_own_copy(
+    composer: Composer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ref = composer.save(to=[address(stranger())], subject="Once", text="Hello")["ref"]
+    pool = composer.application.state.mail_pool
+    real_deliver = gate.deliver
+
+    def delivered(*args: Any) -> Any:
+        sent = real_deliver(*args)
+        monkeypatch.setattr(pool, "deadline_seconds", 0.05)
+        return sent
+
+    def slow_filing(*_args: Any) -> bool:
+        time.sleep(0.3)
+        monkeypatch.setattr(pool, "deadline_seconds", 30.0)
+        return True
+
+    monkeypatch.setattr(gate, "server_may_file", lambda _account: True)
+    monkeypatch.setattr(gate, "deliver", delivered)
+    monkeypatch.setattr(gate, "file_sent", slow_filing)
+    response = composer.post_send(ref)
+    assert response.status_code == 202
+    composer.settled()
+    assert composer.follow(response.json()["send_id"])["filed"] is True
+
+
 def test_a_stale_sending_reads_unknown_and_resends_only_when_confirmed(
     composer: Composer, smtp_server: SmtpTestServer, migrated_engine: Engine, user: User
 ) -> None:

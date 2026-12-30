@@ -4,12 +4,13 @@ adds a Bcc header of its own for a recipient in no other, so `SmtpStub` shows th
 
 import base64
 import re
+from dataclasses import replace
 from email import message_from_bytes, policy
 from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 
-from mailroom_core.config import AccountConfig, Limits
+from mailroom_core.config import AccountConfig, Limits, OAuth2Auth
 from mailroom_core.mail import (
     MAX_DRAFT_BYTES,
     AttachmentSource,
@@ -33,6 +34,7 @@ from mailroom_core.mail import (
     reply_recipients,
     reply_subject,
     save_draft,
+    thread_page,
 )
 from mailroom_core.mail import drafts as drafts_module
 from mailroom_core.mail import threading as thread_of
@@ -69,7 +71,8 @@ if TYPE_CHECKING:
 
     from sqlalchemy import Engine
 
-    from mailroom_core.mail import AuditItem, Draft
+    from mailroom_core.mail import AuditItem, Draft, Envelope
+    from mailroom_core.send import Delivery, Sender, Transfer
 
 pytestmark = pytest.mark.integration
 
@@ -641,6 +644,61 @@ def test_a_sent_draft_marks_what_it_forwards(
     flags = folder_contents(imap_server, user, "INBOX")[0].flags
     assert "$Forwarded" in flags
     assert "\\Answered" not in flags
+
+
+class Exchange:
+    """Submits as Microsoft's server does: the copy it makes in Sent, and what the recipient gets,
+    have a Message-ID of its own, the submitted one kept in a header."""
+
+    def __init__(self, smtp: Sender, server: ImapTestServer, user: str) -> None:
+        self._smtp = smtp
+        self._server = server
+        self._user = user
+
+    def send(
+        self, account_id: int, envelope: Envelope, raw: bytes, transfer: Transfer | None = None
+    ) -> Delivery:
+        delivery = self._smtp.send(account_id, envelope, raw, transfer)
+        stamped = b"Message-ID: <theirs@prod.outlook.com>\r\n" + raw.replace(
+            b"Message-ID:", b"X-Microsoft-Original-Message-ID:", 1
+        )
+        seed(self._server, self._user, "Sent", stamped, ["\\Seen"])
+        return delivery
+
+
+def test_a_draft_sent_through_microsoft_leaves_its_servers_copy_alone_in_sent(
+    live: Callable[..., Live],
+    imap_server: ImapTestServer,
+    user: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(gate_module, "_COPY_WAITS", (0.0, 0.0))
+    seed(imap_server, user, "Sent", mime("Older"))
+    password = direct(imap_server, user)
+    microsoft = password.model_copy(
+        update={"auth": OAuth2Auth(type="xoauth2", provider="microsoft")}
+    )
+    gate = live(password)  # the test servers only take the password
+    gate.deps = replace(gate.deps, smtp=Exchange(gate.deps.smtp, imap_server, user))
+    saved = save_draft(
+        gate.mail,
+        password,
+        from_user(user, [f"{user}-to@example.org"], subject="Dinner"),
+        cap=1024,
+        note=lambda _item: None,
+    )
+    assert saved.ref is not None
+    gate.send_draft(microsoft, saved.ref)
+
+    assert folder_contents(imap_server, user, "Drafts") == []
+    assert len(folder_contents(imap_server, user, "Sent")) == 2
+    [item] = [i for i in gate.items if i.delivery == "sent"]
+    assert item.message_id == "<theirs@prod.outlook.com>"
+
+    answer = mime("Re: Dinner", in_reply_to="<theirs@prod.outlook.com>")
+    uid = seed(imap_server, user, "INBOX", answer)
+    page = thread_page(gate.mail, ref_to(imap_server, user, "INBOX", uid))
+    assert {row.folder for row in page.messages} == {"INBOX", "Sent"}
 
 
 def test_a_draft_that_could_not_be_filed_stays_and_cannot_go_twice(

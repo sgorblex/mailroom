@@ -765,6 +765,16 @@ checks again, as any draft's, when it goes.
   `original_not_marked_forwarded`), a `SendNote` with a stable `code` beside its English `text`,
   so a host can word it itself. If the store cannot be reached to record the outcome, the row stays
   `sending` and reads `unknown` past the ceiling, and the send's result stands.
+- **The server's own copy.** Gmail files what it is sent by SMTP, and so does Microsoft, Outlook.com
+  and Microsoft 365 alike, unless an administrator turned it off for the mailbox
+  ([`MessageCopyForSMTPClientSubmissionEnabled`](https://learn.microsoft.com/powershell/module/exchangepowershell/set-mailbox)).
+  No capability tells Microsoft's servers, so `server_may_file` goes by the account's sign-in, and
+  `file_sent` looks for the copy (`sent_copy`), which arrives a second or two after the delivery,
+  for up to `SERVER_COPY_WAIT` (15 s); not seen by then, Mailroom files its own
+  (`server_copy_not_found` logged): two copies, should the server's come later still, rather than
+  none. Microsoft gives the message a Message-ID of its own, which is what recipients get and
+  their replies and receipts name, and keeps Mailroom's in `X-Microsoft-Original-Message-ID`: the
+  copy is found by either, and the audit item takes the copy's.
 - **A draft that was not filed stays.** It is then the only copy in the account, so `settle_draft`
   takes `filed`, still marks the original, and notes `draft_kept`. The send's key keeps a retry from
   delivering it again while its row is kept, at least 30 days.

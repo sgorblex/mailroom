@@ -247,10 +247,13 @@ def _after_delivery[T](
     used: Sequence[int],
     work: Callable[[MailConnections], T],
     fallback: T,
+    *,
+    longer: float = 0.0,
 ) -> T:
-    """One step after the server took a message, as its own call: cut at the deadline, refused
-    by the gates, or broken, it comes back ``fallback``, which only ever words what did not
-    happen. The message has gone whatever happens here."""
+    """One step after the server took a message, as its own call: cut at the deadline
+    (``longer`` seconds past the pool's), refused by the gates, or broken, it comes back
+    ``fallback``, which only ever words what did not happen. The message has gone whatever
+    happens here."""
     stop = threading.Event()
     try:
         return _run(
@@ -261,6 +264,7 @@ def _after_delivery[T](
             used,
             lambda connections: work(cast("MailConnections", _Stoppable(connections, stop))),
             on_deadline=stop.set,
+            deadline=ctx.mail_pool.deadline_seconds + longer,
         )
     except Refusal as refusal:
         logger.warning(event, extra={"event": event, "user_id": user_id, "code": refusal.code})
@@ -297,6 +301,7 @@ def _run_send(
                 replace(deps, connections=connections), sent, trail.note
             ),
             False,
+            longer=gate.SERVER_COPY_WAIT if gate.server_may_file(admitted.account) else 0.0,
         ),
         settle=lambda filed: _after_delivery(
             ctx,

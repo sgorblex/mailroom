@@ -6,6 +6,7 @@ from mailroom_core.send.gate import (
     DRAFT_NOT_REMOVED,
     ORIGINAL_NOT_MARKED,
     ORIGINAL_NOT_MARKED_FORWARDED,
+    SERVER_COPY_WAIT,
     TEST_PREFIX,
     Admitted,
     Drafted,
@@ -27,6 +28,7 @@ from mailroom_core.send.gate import (
     prepare_test,
     send_through_gate,
     sends_now,
+    server_may_file,
     settle_draft,
 )
 from mailroom_core.send.smtp import (
@@ -44,6 +46,7 @@ __all__ = [
     "DRAFT_NOT_REMOVED",
     "ORIGINAL_NOT_MARKED",
     "ORIGINAL_NOT_MARKED_FORWARDED",
+    "SERVER_COPY_WAIT",
     "TEST_PREFIX",
     "Admitted",
     "Delivery",
@@ -70,6 +73,7 @@ __all__ = [
     "prepare_test",
     "send_through_gate",
     "sends_now",
+    "server_may_file",
     "settle_draft",
     "smtp_error",
     "verify_smtp",

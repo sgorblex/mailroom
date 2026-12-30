@@ -8,8 +8,11 @@ const RETRY_MS = 1_000
 const POLL_MS = [1_000, 1_000, 2_000, 3_000]
 /** Past the server's 360 s ceiling, by when a send can only read as finished. */
 const GIVE_UP_MS = 400_000
-/** Past the two 30 s calls after delivery, by when a `sent` send is `settled`; a restart can leave it false. */
-const SETTLE_MS = 70_000
+/**
+ * Past the two 30 s calls after delivery and the 15 s the server's own Sent copy may take, by when a
+ * `sent` send is `settled`; a restart can leave it false.
+ */
+const SETTLE_MS = 80_000
 
 export type SendEnd =
   | { kind: 'sent'; result: SendResult }
