@@ -1,5 +1,8 @@
 # Deploy
 
+To set up an instance of your own from nothing, start with [`self-hosting.md`](self-hosting.md); this
+page is the reference behind it.
+
 **Runs in production since 0.2.0** (28 October 2026), on the operator's host, from the Quadlet units
 below adapted to it. Staging runs the same images from Gitea's `staging` branch
 ([`requirements/ci-cd.md`](requirements/ci-cd.md) — *Staging*); its web container is given
