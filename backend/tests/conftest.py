@@ -38,6 +38,13 @@ BACKEND_ROOT = Path(__file__).resolve().parents[1]
 # mise.toml sets a dev key; CI sets none. Set at import, so every application a test builds has
 # one, not only the shared one.
 os.environ.setdefault("MAILROOM_SECRETS_KEY", os.urandom(32).hex())
+# The mail test servers: on this machine, or CI's by name.
+os.environ["MAILROOM_ALLOWED_INTERNAL_MAIL_HOSTS"] = " ".join(
+    [
+        "127.0.0.1",
+        *(os.environ[name] for name in ("IMAP_TEST_HOST", "SMTP_TEST_HOST") if name in os.environ),
+    ]
+)
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -346,9 +353,12 @@ def silent_server() -> Iterator[int]:
 @pytest.fixture
 def mailboxes(migrated_engine: Engine, secrets_subkey: SecretsSubkey) -> Iterator[Mailboxes]:
     """The worker's way to the test users' mailboxes, its pool closed after the test."""
+    from mailroom.config.internal_mail_hosts import internal_mail_hosts
     from mailroom.worker.context import Mailboxes
     from tests.support.mail import mail_servers_ssl_context
 
-    found = Mailboxes(migrated_engine, secrets_subkey, mail_servers_ssl_context())
+    found = Mailboxes(
+        migrated_engine, secrets_subkey, mail_servers_ssl_context(), internal_mail_hosts()
+    )
     yield found
     found.close()

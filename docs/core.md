@@ -38,6 +38,7 @@ the tools answer with, and the app's MCP writes thin tools over it. The filter e
 | `crypto` | Sealed secrets |
 | `store` | `AccountStore` and core's migrations, in schema `core` |
 | `render` | Bodies to text, quotes, the untrusted-content envelope, `safe_html`, `outgoing_html`, what designed mail's checks read in HTML (`render.html_checks`) |
+| `net` | The one way to connect to a mail server (`connect`), refusing internal addresses the host does not list (`InternalHosts`) |
 | `mail` | Connections (`mail.imap`), operations on a selected folder (`mail.selected`), a folder's UIDs and flag changes (`mail.changes`), what an index keeps per message (`mail.index`), IDLE (`mail.idle`), refs, read, organize, snooze (`mail.snooze`), the vacation reply's checks (`mail.vacation`), calendar invitations (`mail.invites`), read receipts (`mail.receipts`), folders (`mail.folders`), messages parsed for the filters (`mail.parsed`), compose, drafts, designed mail (`mail.designed`), the tools' text, audit items |
 | `send` | SMTP and the send gate |
 | `filters` | The filter engine: criteria, actions, rules as data (specs), runs, the runner and IDLE monitor, reports |
@@ -961,6 +962,11 @@ share of the defence:
   temporary failure (RFC 5530's `[UNAVAILABLE]`, as Dovecot answers a login while its auth backend
   restarts) is `unreachable`, not `auth_failed`, so an IDLE watch reconnects instead of ending.
   Secrets never reach a log line, an error or a tool's text.
+- **Internal addresses:** given an `InternalHosts` (`MailConnections`, `SmtpSender` and
+  `verify_smtp`'s `internal`), a connection goes only to a public address or one it lists, checked
+  on every connection, else fails with `internal_host` before anything is connected to; the error
+  names the host's setting, the log the addresses too. Without one, as for plain config's own
+  accounts, any address is reached.
 
 ## Compatibility
 

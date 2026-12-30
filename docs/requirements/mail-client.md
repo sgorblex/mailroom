@@ -2081,13 +2081,14 @@ malformed request (bad query value, wrong type) is FastAPI's 422 with its `detai
 elsewhere.
 
 Mailbox failures carry the 14 codes of mailroom-mcp, plus `delivery_unknown` (`src/imap/errors.ts`),
-and mailroom-core's `folder_exists`, `folder_changed`, `count_changed`, `too_many` and
+and mailroom-core's `internal_host`, `folder_exists`, `folder_changed`, `count_changed`, `too_many` and
 `not_as_built`:
 
 | Code | Status | Message |
 | --- | --- | --- |
 | `auth_failed` | 409 | The mail server rejected the login for this account. (The user fixes the password.) |
 | `unreachable` | 502 | The mail server for this account could not be reached. |
+| `internal_host` | 502 | The mail server for this account is at an internal address, which is not allowed here. An administrator can allow it in MAILROOM_ALLOWED_INTERNAL_MAIL_HOSTS. |
 | `timeout` | 504 | The mail server did not answer in time. |
 | `mailbox_missing` | 404 | That folder does not exist on this account. |
 | `unsupported` | 502 | The mail server does not support this operation. |

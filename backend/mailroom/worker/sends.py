@@ -218,7 +218,7 @@ def _send(
     try:
         return send_held(
             store,
-            smtp_sender(store, mailboxes.subkey, mailboxes.ssl_context),
+            smtp_sender(store, mailboxes.subkey, mailboxes.ssl_context, mailboxes.internal_hosts),
             partial(mailboxes.lease, held.user_id),
             note,
             account_id=held.account_id,

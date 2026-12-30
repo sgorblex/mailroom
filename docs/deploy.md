@@ -65,6 +65,17 @@ the worker reads the same environment file as the API, its `MAILROOM_SECRETS_KEY
 must be the API's. The web image serves the service worker that shows them at `/sw.js` with
 `Cache-Control: no-cache`, and `index.html` the same way: a host's proxy that caches must not keep
 either longer, or browsers keep an old worker or an old page.
+
+**A mail server at an internal address** (the same machine, a container network, a LAN or a VPN) is
+refused unless `MAILROOM_ALLOWED_INTERNAL_MAIL_HOSTS` lists it, or any user could have Mailroom
+connect inside the operator's network: host names (allowed whatever they resolve to), IP addresses
+and networks (`192.168.1.0/24`), comma or space separated. What counts is the address the name
+resolves to from inside the API and worker containers. An entry opens every port there to every
+user's accounts, so name the mail server alone. **When upgrading** an instance from before this
+setting, list such servers first: their accounts otherwise stop syncing and sending with "is at an
+internal address", and the API's and the worker's logs name each refused host with its address
+(`internal_host`). Both read the setting at start.
+
 Operator environment, `MAILROOM_SECRETS_KEY` included:
 [`../deploy/quadlet/mailroom-api.env.example`](../deploy/quadlet/mailroom-api.env.example).
 `MAILROOM_FEATURES` chooses what the instance runs ([`REQUIREMENTS.md`](REQUIREMENTS.md) —

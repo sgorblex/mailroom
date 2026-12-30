@@ -48,6 +48,7 @@ from mailroom.auth.sso import MCP_START_PATH, Sso, sso_from_env, sso_start_limit
 from mailroom.auth.throttle import LoginThrottle, client_key
 from mailroom.auth.users import user_count
 from mailroom.config.features import FEATURES_ENV, features_from_env
+from mailroom.config.internal_mail_hosts import internal_mail_hosts
 from mailroom.config.public_url import public_url_from_env
 from mailroom.context import app_context
 from mailroom.database_connectivity import CONNECTIVITY_ERRORS
@@ -216,6 +217,7 @@ async def _lifespan(application: FastAPI) -> AsyncIterator[None]:
     application.state.push_subkey = push_subkey_from_env()
     application.state.image_key = image_key_from_env()
     application.state.mail_ssl_context = mail_ssl_context()
+    application.state.internal_mail_hosts = internal_mail_hosts()
     # Test login is the base's and the folder picker the filters': the pool is always there.
     application.state.mail_pool = MailPool()
     application.state.send_runner = SendRunner() if features.mail_layer else None

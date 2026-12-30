@@ -359,6 +359,17 @@ and may try to run script, track the reader, phish, or — through the MCP — i
   fetch and a cap on the body, which is asked for (`Accept-Encoding: identity`) and taken only
   unencoded, so no compressed answer grows past the cap. The caller judges the status and the
   content type. Tested on a mock transport and resolver.
+- **Mail servers at internal addresses.** A user names their account's IMAP and SMTP servers, so
+  every connection to one, the API's and the worker's, is made by `mailroom_core.net.connect`: it
+  resolves the name once, connects only to addresses that are public (`is_public_address`, which
+  `safe_fetch` uses too; one behind a NAT64 prefix counts as the IPv4 one it reaches) or that
+  `MAILROOM_ALLOWED_INTERNAL_MAIL_HOSTS` lists, and checks the certificate against the name. Unlike
+  `safe_fetch`, a name with both kinds is reached at those allowed. With none, nothing is connected
+  to and the account fails with `internal_host`, whose message names the setting; the addresses go
+  to the log alone. The user does learn that the name resolves to an internal address, which the
+  message is for. The setting holds host names (exact, allowed whatever they resolve to), IP
+  addresses and networks, comma or space separated; unset, none; another entry is left out with a
+  warning.
 
 ### Editions
 
@@ -912,7 +923,8 @@ Code: `mailroom.auth.api_tokens`, `mailroom.api.deps`, `mailroom.api.token_acces
   check finds their changes); a server that caps an account's connections
   (Gmail 15, Dovecot's default 10 per user and IP) leaves room for the user's other clients. TLS is verified against the system CAs plus
   `MAILROOM_MAIL_CA_FILE` (the dev mail CA in dev). A failure carries mailroom-core's mail error
-  code and fixed message (`auth_failed`, `unreachable`, `timeout`, `busy`, `mailbox_missing`,
+  code and fixed message (`auth_failed`, `unreachable`, `internal_host`, `timeout`, `busy`,
+  `mailbox_missing`,
   `server_error`, …; an `unreachable` whose certificate did not verify ends with core's fixed
   `CERTIFICATE_DETAIL`, which the web says in the reader's language), or the app's own
   `password_missing` or `secrets_key_missing`; never the server's wording. A folder listing
@@ -1317,7 +1329,7 @@ keeps it, with `mail`:
   it, ahead of those there, and `refreshes` keeps which folders each refresh still awaits. The id
   comes from the folders, so asking for the same ones again goes on with the same refresh; it runs
   while a job awaiting folders for it waits or runs. A folder that fails on its account
-  (`unreachable`, `timeout`, `auth_failed`, or the app's own codes) ends the account's share of it. Its limit, 12 a minute per user, is in memory, per process. Logged as `mail_refresh_asked`
+  (`unreachable`, `internal_host`, `timeout`, `auth_failed`, or the app's own codes) ends the account's share of it. Its limit, 12 a minute per user, is in memory, per process. Logged as `mail_refresh_asked`
   (`user_id`, how many accounts and folders).
 - All of these take the mailbox's `lock`, so one folder of an account syncs at a time, between its
   rule set runs. The routine ones (`sync_account`, the turn, a folder's later jobs) are queued at

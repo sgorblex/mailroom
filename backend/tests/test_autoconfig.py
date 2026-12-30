@@ -20,7 +20,7 @@ from mailroom.accounts.autoconfig import (
     address_domain,
     parse_config,
 )
-from mailroom.net.safe_fetch import IpAddress, safe_fetch
+from mailroom.net.safe_fetch import safe_fetch
 from tests.support.http import streamed
 
 if TYPE_CHECKING:
@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from starlette.testclient import TestClient
 
     from mailroom.net.safe_fetch import Fetched
+    from mailroom_core.net import IpAddress
 
 OWN = "https://autoconfig.example.org/mail/config-v1.1.xml"
 WELL_KNOWN = "https://example.org/.well-known/autoconfig/mail/config-v1.1.xml"

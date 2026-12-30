@@ -23,10 +23,13 @@ from typing import TYPE_CHECKING, Final, Literal
 import anyio
 import httpx
 
+from mailroom_core.net import is_public_address
+
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Mapping
 
-type IpAddress = ipaddress.IPv4Address | ipaddress.IPv6Address
+    from mailroom_core.net import IpAddress
+
 type Resolver = Callable[[str], Awaitable[list[IpAddress]]]
 
 FetchProblem = Literal["url", "address", "unresolved", "redirect", "timeout", "too_large", "failed"]
@@ -60,25 +63,6 @@ class Fetched:
     content: bytes
     retry_after: str | None = None
     """The ``Retry-After`` header as the server gave it (a 429 or 503 may carry one)."""
-
-
-def is_public_address(address: IpAddress) -> bool:
-    """Whether ``address`` may be fetched from: a global one, no IPv4 address hiding inside an
-    IPv6 one (mapped or 6to4) that is not."""
-    if isinstance(address, ipaddress.IPv6Address):
-        embedded = address.ipv4_mapped or address.sixtofour
-        if embedded is not None and not is_public_address(embedded):
-            return False
-        if address.is_site_local:
-            return False
-    return address.is_global and not (
-        address.is_private
-        or address.is_loopback
-        or address.is_link_local
-        or address.is_multicast
-        or address.is_reserved
-        or address.is_unspecified
-    )
 
 
 async def resolve(host: str) -> list[IpAddress]:

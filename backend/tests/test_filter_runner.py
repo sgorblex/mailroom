@@ -11,6 +11,7 @@ import pytest
 from sqlalchemy import select, text
 
 from mailroom.auth.users import set_time_zone
+from mailroom.config.internal_mail_hosts import internal_mail_hosts
 from mailroom.filters.wake import ARRIVED
 from mailroom.mail.connections import mail_ssl_context
 from mailroom.models import AuditRecord, FilterRun, MailIndexFolder, RuleSet
@@ -235,7 +236,11 @@ def test_a_run_without_the_secrets_key_records_it(
     work = add_account(user_client)
     rule_set_id = add_rule_set(user_client, work)
     run_id = queued_run(user_client, rule_set_id)
-    execute_run(db_session, run_id, Mailboxes(migrated_engine, None, mail_ssl_context()))
+    execute_run(
+        db_session,
+        run_id,
+        Mailboxes(migrated_engine, None, mail_ssl_context(), internal_mail_hosts()),
+    )
     assert run_out(user_client, rule_set_id, run_id)["error"].startswith("secrets_key_missing: ")
 
 

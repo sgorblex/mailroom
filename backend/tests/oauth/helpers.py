@@ -19,9 +19,9 @@ if TYPE_CHECKING:
     from starlette.testclient import TestClient
 
     from mailroom.models import User
-    from mailroom.net.safe_fetch import IpAddress
     from mailroom.oauth.config import OAuthSettings
     from mailroom.oauth.server import OAuthServer
+    from mailroom_core.net import IpAddress
 
 
 ORIGIN = "https://mail.example.test"

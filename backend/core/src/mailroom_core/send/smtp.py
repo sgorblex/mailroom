@@ -20,7 +20,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, Protocol
 
 from mailroom_core.mail.compose import crlf_lines
-from mailroom_core.mail.errors import MailError
+from mailroom_core.mail.errors import MailError, internal_host_error
+from mailroom_core.net import InternalAddressError, InternalHosts, connect
 from mailroom_core.store import SEND_CEILING
 
 if TYPE_CHECKING:
@@ -149,11 +150,17 @@ class _Connection(smtplib.SMTP):
         self._data_timeout = timeouts.data
         self.entered_data = False
 
-    def open_to(self, endpoint: Endpoint, context: ssl.SSLContext, transfer: Transfer) -> None:
+    def open_to(
+        self,
+        endpoint: Endpoint,
+        context: ssl.SSLContext,
+        transfer: Transfer,
+        internal: InternalHosts | None,
+    ) -> None:
         """Connects, reads the greeting and has TLS up, or raises: a server that does not offer
         STARTTLS gets no login and no message."""
         self._host = endpoint.host  # what `starttls` checks the certificate against
-        self.sock = socket.create_connection((endpoint.host, endpoint.port), self._timeouts.connect)
+        self.sock = connect(endpoint.host, endpoint.port, self._timeouts.connect, internal)
         transfer.attach(self.sock)
         if endpoint.tls == "implicit":
             self.sock = context.wrap_socket(self.sock, server_hostname=endpoint.host)
@@ -246,6 +253,8 @@ def _before_data(error: BaseException, aborted: bool) -> MailError:
     match error:
         case MailError():
             return error
+        case InternalAddressError():
+            return internal_host_error(error)
         case smtplib.SMTPAuthenticationError():
             return MailError("auth_failed")
         case smtplib.SMTPSenderRefused():
@@ -275,25 +284,26 @@ def smtp_error(
 ) -> MailError:
     """An SMTP failure as a MailError, with a fixed message. `delivery_unknown` means the message
     may have gone out; any other code that it did not. The log gets the error's type and reply
-    code, not its text: that echoes the server, and a login's can quote the password."""
+    code, not its text: that echoes the server, and a login's can quote the password. Only an
+    `InternalAddressError`, raised before any server answered, is logged in full."""
     if not entered_data:
         mapped = _before_data(error, aborted)
     elif _refused_after_data(error):
         mapped = MailError("server_error")
     else:
         mapped = MailError("delivery_unknown")
-    _log.warning(
-        "smtp_error",
-        extra={
-            "event": "smtp_error",
-            "account": account,
-            "mapped": mapped.code,
-            "error_type": type(error).__name__,
-            "smtp_code": getattr(error, "smtp_code", None),
-            "entered_data": entered_data,
-            "aborted": aborted,
-        },
-    )
+    extra: dict[str, object] = {
+        "event": "smtp_error",
+        "account": account,
+        "mapped": mapped.code,
+        "error_type": type(error).__name__,
+        "smtp_code": getattr(error, "smtp_code", None),
+        "entered_data": entered_data,
+        "aborted": aborted,
+    }
+    if isinstance(error, InternalAddressError):
+        extra["error"] = str(error)
+    _log.warning("smtp_error", extra=extra)
     return mapped
 
 
@@ -310,12 +320,15 @@ class SmtpSender:
         *,
         ssl_context: ssl.SSLContext | None = None,
         timeouts: SmtpTimeouts = SmtpTimeouts(),  # noqa: B008  (frozen)
+        internal: InternalHosts | None = None,
     ) -> None:
-        """Both lookups take an account id and give None for one they do not know."""
+        """Both lookups take an account id and give None for one they do not know. `internal`
+        lists the servers that may be at an internal address (None: any may)."""
         self._lookup_account = account
         self._lookup_password = password
         self._ssl_context = ssl_context if ssl_context is not None else ssl.create_default_context()
         self._timeouts = timeouts
+        self._internal = internal
 
     def send(
         self, account_id: int, envelope: Envelope, raw: bytes, transfer: Transfer | None = None
@@ -333,7 +346,7 @@ class SmtpSender:
         connection = _Connection(self._timeouts)
         with watched(running, self._timeouts.watchdog):
             try:
-                connection.open_to(account.smtp, self._ssl_context, running)
+                connection.open_to(account.smtp, self._ssl_context, running, self._internal)
                 connection.log_in(account, password)
                 refused = connection.transmit(
                     envelope.sender, list(dict.fromkeys(envelope.recipients)), raw
@@ -356,6 +369,7 @@ def verify_smtp(
     *,
     ssl_context: ssl.SSLContext | None = None,
     timeouts: SmtpTimeouts = SmtpTimeouts(),  # noqa: B008  (frozen)
+    internal: InternalHosts | None = None,
 ) -> MailErrorCode | None:
     """Whether the account's SMTP server takes this login: connects, starts TLS and logs in,
     sending nothing, in one attempt. The error's code, None when all went well."""
@@ -364,7 +378,7 @@ def verify_smtp(
     connection = _Connection(timeouts)
     with watched(transfer, timeouts.watchdog):
         try:
-            connection.open_to(account.smtp, context, transfer)
+            connection.open_to(account.smtp, context, transfer, internal)
             connection.log_in(account, password)
         except Exception as error:
             connection.close()

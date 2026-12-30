@@ -12,6 +12,7 @@ import pytest
 from mailroom.accounts import service as accounts
 from mailroom.api.refusals import http_refusal
 from mailroom.auth.users import create_user
+from mailroom.config.internal_mail_hosts import internal_mail_hosts
 from mailroom.context import AppContext
 from mailroom.errors import Refusal, mail_refusal
 from mailroom.filters import service as filters
@@ -43,7 +44,13 @@ def ctx(
     runner = SendRunner()
     try:
         yield AppContext(
-            migrated_engine, sessions, secrets_subkey, mail_ssl_context(), pool, runner
+            migrated_engine,
+            sessions,
+            secrets_subkey,
+            mail_ssl_context(),
+            internal_mail_hosts(),
+            pool,
+            runner,
         )
     finally:
         runner.close()

@@ -68,6 +68,7 @@ export function loginTestMessage(t: TFunction, result: LoginTest, account: Shown
 export const MAIL_CODES: Record<string, string> = {
   auth_failed: 'mailErrors.authFailed',
   unreachable: 'mailErrors.unreachable',
+  internal_host: 'mailErrors.internalHost',
   timeout: 'mailErrors.timeout',
   mailbox_missing: 'mailErrors.mailboxMissing',
   unsupported: 'mailErrors.unsupported',

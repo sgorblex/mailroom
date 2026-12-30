@@ -24,12 +24,12 @@ import httpx
 from cryptography.hazmat.primitives.asymmetric import ec
 
 from mailroom.errors import Refusal
-from mailroom.net.safe_fetch import is_public_address
+from mailroom_core.net import is_public_address
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from mailroom.net.safe_fetch import IpAddress
+    from mailroom_core.net import IpAddress
 
 logger = logging.getLogger(__name__)
 

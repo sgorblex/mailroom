@@ -12,7 +12,8 @@ import anyio
 import httpx
 import pytest
 
-from mailroom.net.safe_fetch import FetchError, IpAddress, is_public_address, safe_fetch
+from mailroom.net.safe_fetch import FetchError, safe_fetch
+from mailroom_core.net import IpAddress, is_public_address
 from tests.support.http import streamed
 
 if TYPE_CHECKING:

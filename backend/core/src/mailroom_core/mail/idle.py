@@ -45,7 +45,7 @@ RECONNECT_MAX_BACKOFF: Final = 300.0
 IDLE and NOOP that went through."""
 
 _FATAL: Final[frozenset[MailErrorCode]] = frozenset(
-    {"auth_failed", "mailbox_missing", "invalid_argument", "unsupported"}
+    {"auth_failed", "internal_host", "mailbox_missing", "invalid_argument", "unsupported"}
 )
 """Errors no reconnect mends: the watch ends with its `failure`."""
 

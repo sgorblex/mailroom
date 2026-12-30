@@ -31,6 +31,16 @@ describe('runErrorMessage', () => {
     )
   })
 
+  it('names the setting that allows an internal mail server, in English and Italian', () => {
+    const error = 'internal_host: The mail server for this account is at an internal address, which is not allowed here.'
+    expect(runErrorMessage(i18n.getFixedT('en', FILTERS_NS), error)).toBe(
+      'The mail server for this account is at an internal address, which is not allowed here. An administrator can allow it in MAILROOM_ALLOWED_INTERNAL_MAIL_HOSTS.',
+    )
+    expect(runErrorMessage(i18n.getFixedT('it', FILTERS_NS), error)).toBe(
+      'Il server di posta di questo account è a un indirizzo interno, che qui non è consentito. Un amministratore può consentirlo in MAILROOM_ALLOWED_INTERNAL_MAIL_HOSTS.',
+    )
+  })
+
   it('says a run that copied without removing turned its rule set off', () => {
     const error = 'copied_not_removed: Some messages were copied to the destination but may not have been removed.'
     expect(runErrorMessage(i18n.getFixedT('en', FILTERS_NS), error)).toBe(

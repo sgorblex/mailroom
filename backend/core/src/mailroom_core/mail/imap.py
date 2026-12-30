@@ -50,6 +50,7 @@ from mailroom_core.mail.errors import (
 )
 from mailroom_core.mail.handled import STAR
 from mailroom_core.mail.structure_cache import StructureCache
+from mailroom_core.net import InternalHosts, connect
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
@@ -304,6 +305,52 @@ class _Account:
     health: tuple[float, Reachability] | None = None
 
 
+class _Imap(imaplib.IMAP4):
+    """imaplib's connection made by `net.connect`; the certificate is still checked against the
+    host's name. With `ssl_context`, TLS from the start."""
+
+    def __init__(
+        self,
+        internal: InternalHosts | None,
+        host: str,
+        port: int,
+        ssl_context: ssl.SSLContext | None,
+        timeout: float | None,
+    ) -> None:
+        self._internal = internal
+        self._implicit = ssl_context
+        self._connect_timeout = timeout
+        super().__init__(host, port)
+
+    def _create_socket(self, timeout: float | None = None) -> socket.socket:
+        wait = self._connect_timeout if timeout is None else timeout
+        sock = connect(self.host, self.port, wait, self._internal)
+        if self._implicit is None:
+            return sock
+        return self._implicit.wrap_socket(sock, server_hostname=self.host)
+
+
+class _Client(IMAPClient):  # type: ignore[misc]  # untyped
+    """imapclient over `_Imap`."""
+
+    def __init__(
+        self,
+        internal: InternalHosts | None,
+        host: str,
+        port: int,
+        *,
+        ssl: bool,
+        ssl_context: ssl.SSLContext,
+        timeout: SocketTimeout,
+    ) -> None:
+        self._internal = internal
+        super().__init__(host, port, ssl=ssl, ssl_context=ssl_context, timeout=timeout)
+
+    def _create_IMAP4(self) -> imaplib.IMAP4:  # noqa: N802  (imapclient's name)
+        context = self.ssl_context if self.ssl else None
+        return _Imap(self._internal, self.host, self.port, context, self._timeout.connect)
+
+
 class MailConnections:
     """IMAP connections for a set of accounts, opened on first use and reopened when they die.
 
@@ -324,18 +371,21 @@ class MailConnections:
         health_cache: float = 60.0,
         handled: Callable[[int], HandledMark] | None = None,
         tags: Callable[[], Sequence[Tag]] | None = None,
+        internal: InternalHosts | None = None,
     ) -> None:
         """`ssl_context` defaults to `ssl.create_default_context()`, which verifies the server's
         certificate and name; only tests pass one that does not. `health_cache` is how many
         seconds `reachability` keeps an answer. `handled` looks up what an account keeps the
         Handled mark as (None: the star, for every account); `tags` gives the user's tags, in
-        their order (None: none)."""
+        their order (None: none). `internal` lists the servers that may be at an internal
+        address (None: any may)."""
         if pool_size < 1:
             raise ValueError("pool_size must be at least 1")
         self._lookup_account = account
         self._lookup_password = password
         self._lookup_handled = handled
         self._lookup_tags = tags
+        self._internal = internal
         self._ssl_context = ssl_context if ssl_context is not None else ssl.create_default_context()
         self._pool_size = pool_size
         self._timeouts = timeouts
@@ -792,7 +842,8 @@ class MailConnections:
             else SocketTimeout(connect=min(self._timeouts.connect, read_timeout), read=read_timeout)
         )
         try:
-            client = IMAPClient(
+            client = _Client(
+                self._internal,
                 account.imap.host,
                 account.imap.port,
                 ssl=implicit,

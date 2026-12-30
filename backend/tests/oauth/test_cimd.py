@@ -42,7 +42,7 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session, sessionmaker
 
     from mailroom.models import User
-    from mailroom.net.safe_fetch import IpAddress
+    from mailroom_core.net import IpAddress
 
 
 def _document(**fields: Any) -> dict[str, Any]:

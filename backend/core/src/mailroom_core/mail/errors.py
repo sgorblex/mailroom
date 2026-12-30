@@ -12,12 +12,15 @@ from typing import TYPE_CHECKING, Final, Literal, get_args
 
 from imapclient.exceptions import CapabilityError, LoginError
 
+from mailroom_core.net import InternalAddressError
+
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
 type MailErrorCode = Literal[
     "auth_failed",
     "unreachable",
+    "internal_host",
     "timeout",
     "mailbox_missing",
     "unsupported",
@@ -42,6 +45,9 @@ MAIL_ERROR_CODES: Final[tuple[MailErrorCode, ...]] = get_args(MailErrorCode.__va
 MESSAGES: Final[Mapping[MailErrorCode, str]] = {
     "auth_failed": "The mail server rejected the login for this account.",
     "unreachable": "The mail server for this account could not be reached.",
+    "internal_host": (
+        "The mail server for this account is at an internal address, which is not allowed here."
+    ),
     "timeout": "The mail server did not answer in time.",
     "mailbox_missing": "That folder does not exist on this account.",
     "unsupported": "The mail server does not support this operation.",
@@ -72,6 +78,12 @@ CERTIFICATE_DETAIL: Final = "Its TLS certificate did not verify."
 fixed, so a host may recognise it at the end of the message."""
 
 _log = logging.getLogger("mailroom_core.mail")
+
+
+def internal_host_error(error: InternalAddressError) -> MailError:
+    """`error` as an `internal_host` naming the setting that allows the address, never the
+    address."""
+    return MailError("internal_host", f"An administrator can allow it in {error.setting}.")
 
 
 class MailError(Exception):
@@ -117,6 +129,8 @@ def mail_error(error: BaseException, account: int, *, secret: bool = False) -> M
         extra["error"] = str(error)
     unexpected = not secret and not is_connection_error(error)
     _log.warning("imap_error", extra=extra, exc_info=error if unexpected else None)
+    if isinstance(error, InternalAddressError):
+        return internal_host_error(error)
     if code == "unreachable" and _certificate_unverified(error):
         return MailError(code, CERTIFICATE_DETAIL)
     return MailError(code)
@@ -153,6 +167,8 @@ def _code(error: BaseException) -> MailErrorCode:
         return "auth_failed"
     if isinstance(error, CapabilityError):
         return "unsupported"
+    if isinstance(error, InternalAddressError):
+        return "internal_host"
     if isinstance(error, TimeoutError):
         # The connection is unusable after it: MailConnections drops it.
         return "timeout"

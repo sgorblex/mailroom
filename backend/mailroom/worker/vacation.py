@@ -120,7 +120,9 @@ def _reply(
         with mailboxes.lease(user_id, accounts.revision) as connections:
             deps = gate.GateDeps(
                 connections=connections,
-                smtp=smtp_sender(store, mailboxes.subkey, mailboxes.ssl_context),
+                smtp=smtp_sender(
+                    store, mailboxes.subkey, mailboxes.ssl_context, mailboxes.internal_hosts
+                ),
                 send_log=store,
                 limits=accounts.write_limits,
                 time_zone=zone,

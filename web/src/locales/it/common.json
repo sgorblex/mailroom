@@ -300,6 +300,7 @@
       "reasons": {
         "auth_failed": "Il server rifiuta l'accesso",
         "unreachable": "Il server non è raggiungibile",
+        "internal_host": "Il server è a un indirizzo interno: consentilo in MAILROOM_ALLOWED_INTERNAL_MAIL_HOSTS",
         "timeout": "Il server non risponde in tempo",
         "password_missing": "Serve di nuovo la password, o il suo accesso",
         "secrets_key_missing": "Questo server non può aprire la password: manca la chiave dei segreti",
@@ -1094,6 +1095,7 @@
     "tokenRevoked": "Il token API che l'aveva programmato è stato revocato o è scaduto.",
     "authFailed": "Il server di posta ha rifiutato l'accesso per questo account. Controlla la password in Account.",
     "unreachable": "Impossibile raggiungere il server di posta di questo account.",
+    "internalHost": "Il server di posta di questo account è a un indirizzo interno, che qui non è consentito. Un amministratore può consentirlo in MAILROOM_ALLOWED_INTERNAL_MAIL_HOSTS.",
     "certificateUnverified": "Il suo certificato TLS non è stato verificato.",
     "timeout": "Il server di posta non ha risposto in tempo.",
     "mailboxMissing": "Questa cartella non esiste in questo account.",

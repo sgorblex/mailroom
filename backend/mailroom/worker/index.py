@@ -32,7 +32,14 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 OUT_OF_REACH: Final = frozenset(
-    {"unreachable", "timeout", "auth_failed", PASSWORD_MISSING, SECRETS_KEY_MISSING}
+    {
+        "unreachable",
+        "internal_host",
+        "timeout",
+        "auth_failed",
+        PASSWORD_MISSING,
+        SECRETS_KEY_MISSING,
+    }
 )
 """The errors of a folder's sync that every other folder of its account would meet too."""
 SHARE_SECONDS: Final = 5.0

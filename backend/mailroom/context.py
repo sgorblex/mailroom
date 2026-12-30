@@ -4,9 +4,9 @@ instance's features.
 
 ``mailroom.api.main``'s lifespan builds them once and keeps them on ``app.state``
 (``database_engine``, ``session_maker``, ``secrets_subkey``, ``push_subkey``, ``image_key``,
-``mail_ssl_context``, ``mail_pool``, ``send_runner``; ``features``, ``keyword_failures``,
-``written_domains`` and ``html_views`` are ``create_application``'s); ``app_context`` reads them
-back as one ``AppContext``.
+``mail_ssl_context``, ``internal_mail_hosts``, ``mail_pool``, ``send_runner``; ``features``,
+``keyword_failures``, ``written_domains`` and ``html_views`` are ``create_application``'s);
+``app_context`` reads them back as one ``AppContext``.
 """
 
 from __future__ import annotations
@@ -35,6 +35,7 @@ if TYPE_CHECKING:
     from mailroom.mail.sends import SendRunner
     from mailroom_core.config import TimeZoneName
     from mailroom_core.crypto import SecretsSubkey
+    from mailroom_core.net import InternalHosts
     from mailroom_core.store import AccountStore
 
 
@@ -46,6 +47,9 @@ class AppContext:
     subkey: SecretsSubkey | None
     """None without ``MAILROOM_SECRETS_KEY``: no password can be stored or opened."""
     ssl_context: ssl.SSLContext
+    internal_hosts: InternalHosts
+    """The mail servers that may be at an internal address
+    (``MAILROOM_ALLOWED_INTERNAL_MAIL_HOSTS``)."""
     mail_pool: MailPool
     """The users' IMAP connections (``mailroom.mail.pool``): the mail client's, the MCP mail
     tools', an account's login test and the folder picker's."""
@@ -116,6 +120,7 @@ def app_context(state: State) -> AppContext | None:
         session_maker=session_maker,
         subkey=state.secrets_subkey,
         ssl_context=state.mail_ssl_context,
+        internal_hosts=state.internal_mail_hosts,
         mail_pool=state.mail_pool,
         send_runner=state.send_runner,
         features=state.features,
