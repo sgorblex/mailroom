@@ -26,12 +26,6 @@ Exploratory, not scoped, not scheduled, no maturity. Promote to [`TODO.md`](TODO
   [composer's editor](requirements/mail-client.md#web-editor) lacks and what is worth adding. For
   example, table editing: inserting a table, adding and removing rows and columns. Known gaps: the
   colours of a table's cells are dropped, and the signature editor flattens a pasted table to text.
-- **Show the drafts that answer a message** (raised 2026-12-29) — opening an email shows the drafts
-  already begun in answer to it, to pick one up from there rather than look for it in Drafts. Today
-  only a Gmail [conversation](requirements/mail-client.md#conversations) opened from a row of
-  several messages lists its drafts, as any other message, not marked as drafts; a message listed
-  alone opens without them. Other accounts' conversations are read from the message's folder and
-  Sent, never Drafts.
 - **Invite links** (left out of milestone J on 2026-12-11) — a one-time link an admin sends, with
   which a person picks their own username and password. Sign-up through the identity provider covers
   those who have a sign-in there.

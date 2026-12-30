@@ -101,7 +101,8 @@ notifications](#desktop-notifications).
   Handled mark on one starred or marked in part). A source read live is listed message by message.
 - **Message view:** headers, the text body (quotes and signatures collapsed) and attachments; a **standalone HTML view** when the message has an HTML body; attachment download.
   The event of a [calendar invitation](#calendar-invitations) is a card above the body, and so is
-  the [read receipt](#read-receipts) its sender asked for.
+  the [read receipt](#read-receipts) its sender asked for. The user's
+  [drafts that answer it](#drafts-that-answer-a-message) are listed above those.
   The headers are short, leaving the room to the body: the subject, the sender's name and
   address, to whom (summed up as below) and the date; **Details** opens every line in
   full (From, Authentication, Sent to, To and Cc, Reply to, the full date). The address is always
@@ -1512,6 +1513,29 @@ composer to server.
   draft the browser refuses the request, the edits since the last save are lost, and the last
   saved version stays.
 
+### Drafts that answer a message
+
+An open message shows the drafts begun in answer to it, right under its headers: each marked
+*Draft reply*, with when it was saved, its opening and, when held to [send later](#send-later),
+*Sends …* or *Not sent*. *Continue* opens it in the composer (*Back to draft* when it is the one
+open there); on an account in send mode `off` it opens as a message. In a conversation those that
+answer any of its messages show on the open one, saying which other message they answer, and the
+draft's own row there is marked *Draft*.
+
+- **Which:** the drafts whose `In-Reply-To` is the message's `Message-ID`, whatever wrote them, in
+  any of the user's accounts: messages of a folder with the role Drafts, on Gmail All Mail's
+  labelled `\Draft`. A forward answers nothing and is not shown.
+- **From the [index](#index) only**, one query and no read of the mail server: a draft in a folder
+  off the index, or past its age limit, is not shown, and one written in another client shows once
+  its folder is synced.
+- `POST /drafts/answering` takes the Message-IDs (`message_ids`, 1 to 50, in the body so that they
+  stay out of logs) and answers `{drafts: [{ref, account_id, answers, message_id, saved_at,
+  preview, scheduled}]}`, the newest first, at most 10: `answers` is the one of the ids it answers,
+  `scheduled` its held send as `{send_at, failed}` or null.
+- The web client asks once the message (or its conversation) is loaded, never holding it back, and
+  again on a live change of a Drafts folder or All Mail. When the answer fails, or offline, the
+  message is as without drafts.
+
 ### The own-draft exception
 
 [*Never expunge*](#never-expunge) has one exception: **a draft Mailroom wrote**, identified by its
@@ -1903,6 +1927,7 @@ CSRF check apply. Bodies are JSON except `POST /drafts`. Unknown fields are 422.
 | `GET /drafts/{ref}/findings` | | 200 `{findings}`: the checks of the draft as stored |
 | `GET /drafts/{ref}` | | 200 the draft's fields, `lossy`, `parts`, `inline`, `send`, `scheduled` |
 | `GET /drafts/find?account=&compose_id=` | | 200 `{ref, parts, inline}` of the newest version; 404 `not_found` |
+| `POST /drafts/answering` | `{"message_ids"}` (1–50) | 200 `{drafts}`: the [drafts that answer](#drafts-that-answer-a-message) those messages; writes nothing. Not open to API tokens |
 | `DELETE /drafts/{ref}` | | 200 `{removed}` |
 | `POST /drafts/{ref}/send` | `{"confirm_resend": false, "undoable": false}` (optional) | 202 `{send_id}`, or the held send for `undoable` ([undo send](#undo-send)); 200 already sent; 409; 429 |
 | `GET /sends/{id}` | | 200 the send's result |
@@ -2173,6 +2198,7 @@ mode a folder that cannot be read is reported in `failures`, as in a search, nev
       "preview": "Dear Charles, the notes are attached…",
       "size": 48213,
       "listed_folder": null,
+      "message_id": "<a1b2@example.org>",
       "tags": [3]
     }
   ],
@@ -2191,6 +2217,7 @@ mode a folder that cannot be read is reported in `failures`, as in a search, nev
 - `listed_folder` is the folder the row was listed under when it is not the row's own: a Gmail
   row read from the index names All Mail, listed under INBOX or a label's folder (the first of
   the read's that the message carries); `null` otherwise. Lists, searches and views give it.
+- `message_id` is its Message-ID header, null when it has none.
 - `tags` holds the ids of the user's [tags](tags.md) the message holds, in their order (`[]` for
   none, and when the tags could not be read); a message's answer gives them too.
 - A single folder that fails answers its error status instead of a page.

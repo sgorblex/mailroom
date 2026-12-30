@@ -559,6 +559,12 @@
     "notSent": "La risposta non è stata inviata.",
     "unknown": "Non è possibile confermare l'invio della risposta. Controlla in Inviati prima di rispondere di nuovo."
   },
+  "answering": {
+    "label": "Bozze di risposta",
+    "draft": "Bozza di risposta",
+    "answers": "Risponde a {{name}}, {{when}}",
+    "continue": "Continua"
+  },
   "receipt": {
     "label": "Conferma di lettura",
     "asks": "{{name}} chiede una conferma di lettura",

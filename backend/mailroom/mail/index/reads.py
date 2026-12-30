@@ -179,7 +179,7 @@ class ListedSummary(MessageSummary):
     that list acts (``service.organize``)."""
 
 
-def _ready(user_id: int) -> list[ColumnElement[bool]]:
+def ready_folders(user_id: int) -> list[ColumnElement[bool]]:
     return [
         MailIndexFolder.user_id == user_id,
         MailIndexFolder.enabled.is_(True),
@@ -195,7 +195,7 @@ def ready_rows(
     if not accounts:
         return {}
     query = select(MailIndexFolder).where(
-        *_ready(user_id), MailIndexFolder.account_id.in_(sorted(set(accounts)))
+        *ready_folders(user_id), MailIndexFolder.account_id.in_(sorted(set(accounts)))
     )
     return {(row.account_id, row.path): row for row in db.scalars(query)}
 
@@ -1356,7 +1356,7 @@ def counted_folders(db: Session, user_id: int, account_id: int) -> dict[str, Fol
         .scalar_subquery()
     )
     query = select(MailIndexFolder, highest).where(
-        *_ready(user_id),
+        *ready_folders(user_id),
         MailIndexFolder.account_id == account_id,
         MailIndexFolder.oldest_indexed.is_(None),
     )
@@ -1397,7 +1397,7 @@ def label_counts(
             ),
         )
         .where(
-            *_ready(user_id),
+            *ready_folders(user_id),
             MailIndexFolder.account_id == account_id,
             MailIndexFolder.path == path,
         )
@@ -1413,7 +1413,7 @@ def _whole(user_id: int, accounts: Sequence[int]) -> list[ColumnElement[bool]]:
     """The readable folders of ``accounts`` the index holds whole (no age limit), whose counts
     stand for the server's (``counted_folders``)."""
     return [
-        *_ready(user_id),
+        *ready_folders(user_id),
         MailIndexFolder.account_id.in_(sorted(set(accounts))),
         MailIndexFolder.oldest_indexed.is_(None),
     ]

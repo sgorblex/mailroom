@@ -346,9 +346,11 @@ export function ComposeProvider({
 
   // A boolean, not the message: opening another one leaves the value as it was.
   const shown = session !== null && shownOver === search.message
+  const editing = named?.composeId ?? null
   const value = useMemo<Compose>(
     () => ({
       session,
+      editing,
       shown,
       start,
       close,
@@ -380,6 +382,7 @@ export function ComposeProvider({
     }),
     [
       session,
+      editing,
       shown,
       start,
       close,

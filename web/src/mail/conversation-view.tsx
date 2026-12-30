@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button.tsx'
 import { useTimeZone } from '@/lib/time-zone.ts'
 import { cn } from '@/lib/utils.ts'
 
+import { useAnsweringDrafts } from './answering.ts'
 import { isConversation } from './conversations.ts'
 import { useLiveEvents } from './live-context.ts'
 import { refreshLive } from './live-refresh.ts'
@@ -63,6 +64,7 @@ export function ConversationView({
     [subscribeVisible, threadRef],
   )
   const messages = thread.status === 'success' ? thread.data.messages.toReversed() : []
+  const drafts = useAnsweringDrafts(messages.map((message) => message.message_id))
   // A change to one of its accounts' folders may have brought a reply, or moved a message.
   useLiveEvents((event) => {
     if (event.type !== 'sync' && event.type !== 'suggestion' && messages.some((message) => message.account_id === event.account)) {
@@ -125,6 +127,10 @@ export function ConversationView({
                           {!message.flags.seen && <span className="sr-only">{`${t('list.unread')}: `}</span>}
                           {sender === '' ? t('message.noSender') : sender}
                         </span>
+                        {/* A draft Gmail's own web wrote may not carry the flag. */}
+                        {(message.flags.draft || drafts.some((draft) => draft.ref === message.ref)) && (
+                          <span className="shrink-0 text-xs font-medium text-primary">{t('compose.draft')}</span>
+                        )}
                         <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                           {formatListDate(i18n.language, message.date, timeZone, today)}
                         </span>
@@ -138,7 +144,7 @@ export function ConversationView({
           </>
         )}
       </nav>
-      <MessageView key={messageRef} messageRef={messageRef} conversation={row} leaving={leaving} />
+      <MessageView key={messageRef} messageRef={messageRef} conversation={row} within={{ drafts, messages }} leaving={leaving} />
     </div>
   )
 }

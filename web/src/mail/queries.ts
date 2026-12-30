@@ -2,10 +2,12 @@ import { useQueries, type QueryClient, type QueryFunctionContext, type UseQueryO
 
 import type { AccountId } from '@/api/accounts.ts'
 import {
+  listAnsweringDrafts,
   listMailFolders,
   listViews,
   readMessage,
   readThread,
+  type AnsweringDraft,
   type FlagChange,
   type MailFolder,
   type MessagePage,
@@ -300,6 +302,22 @@ export function forgetCachedReads(queryClient: QueryClient, refs: ReadonlySet<st
 /** The conversation of the message `ref` names, read again each time it is shown. */
 export function threadQuery(ref: string): UseQueryOptions<MessagePage, Error, MessagePage> {
   return { queryKey: threadKey(ref), queryFn: ({ signal }) => readThread(ref, signal), ...READ_ON_MOUNT }
+}
+
+/** Every read of the drafts that answer a message. */
+const ALL_ANSWERING_KEY = ['mail-answering'] as const
+
+/**
+ * The drafts that answer one of `messageIds`: read again each time they are shown, behind the ones
+ * known, as a draft is begun or saved while the message is closed.
+ */
+export function answeringQuery(messageIds: readonly string[]): UseQueryOptions<AnsweringDraft[], Error, AnsweringDraft[]> {
+  return {
+    queryKey: [...ALL_ANSWERING_KEY, ...messageIds],
+    queryFn: ({ signal }) => listAnsweringDrafts(messageIds, signal),
+    enabled: messageIds.length > 0,
+    staleTime: 0,
+  }
 }
 
 /** An account's folders: read again only when a caller asks (`invalidateQueries`, or `refetchOnMount`). */
