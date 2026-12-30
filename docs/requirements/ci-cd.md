@@ -101,6 +101,27 @@ too, from `/srv/backups`:
    upgrade fails on "already exists".
 3. Revert the Renovate PR, which starts the pod on the previous images.
 
+### Public images
+
+[`images.yml`](../../.github/workflows/images.yml) publishes the same two images for whoever hosts
+Mailroom themselves: `ghcr.io/sgorblex/mailroom-{api,web}:<version>`, for `linux/amd64` and
+`linux/arm64`. It is a **GitHub Actions** workflow because GitHub's own runners cover both
+architectures and its job token is all the registry asks for: there is no credential to keep. The
+project's own server does not use these images, and neither pipeline waits for the other.
+
+- **Only a `v*` tag publishes.** A pull request that touches a Containerfile or the workflow, and a
+  manual run, build both images for both architectures and push nothing.
+- Each architecture builds on a runner of its own and pushes without a tag; the version's tag is
+  written once all four builds are in, so a failed one leaves no half release to pull.
+- As in the private registry there is no `:latest`, so that an update, which migrates the
+  database, is always asked for. Versions released before this workflow have no public image.
+- The images hold the app, its dependencies and the version, commit and branch they were built
+  from: no secret is given to the build, and `.dockerignore` keeps `.env` files out of it.
+
+**One-time setup:** after the first release that publishes, each package's visibility must be
+*Public* (package page › *Package settings* › *Danger Zone*) for others to pull it. GitHub does not
+let a public package go back to private.
+
 ### Staging
 
 One staging instance, `https://mailroom.staging.aclerici.me`, runs whatever Gitea's `staging`

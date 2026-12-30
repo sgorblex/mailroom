@@ -1,0 +1,129 @@
+name: Public images
+
+# Publishes mailroom-{api,web}:<version> to GitHub's registry for whoever hosts Mailroom themselves
+# (docs/requirements/ci-cd.md, *Public images*). The project's own server takes its images from
+# .woodpecker/release.yaml, which this neither feeds nor waits for.
+#
+# Only a `v*` tag publishes. A pull request that touches the build, and a manual run, build both
+# images for both architectures and push nothing.
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - .github/workflows/images.yml
+      - backend/Containerfile
+      - web/Containerfile
+      - scripts/release-prepare.sh
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: images-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  REGISTRY: ghcr.io/${{ github.repository_owner }}
+  PUBLISH: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+
+jobs:
+  # Each architecture on a runner of its own. What it pushes has no tag, so a release whose build
+  # fails half way shows nobody anything.
+  build:
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The same check of the tag against version.txt, and the same build arguments, as the
+      # server's images.
+      - name: Prepare
+        env:
+          CI_COMMIT_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          CI_COMMIT_BRANCH: ${{ github.ref_type == 'branch' && github.ref_name || '' }}
+          CI_COMMIT_SHA: ${{ github.sha }}
+        run: |
+          scripts/release-prepare.sh
+          docker buildx create --use
+
+      - name: Build
+        run: |
+          build() {
+            local image="$1" context="$2" file="$3" output=type=cacheonly
+            shift 3
+            [ -z "${PUSH:-}" ] || output="type=image,name=$REGISTRY/$image,push=true,push-by-digest=true,name-canonical=true"
+            local args=()
+            for name in "$@"; do args+=(--build-arg "$name"); done
+            mkdir -p digests
+            docker buildx build "$context" --file "$file" "${args[@]}" --provenance=false \
+              --output "$output" --metadata-file "digests/$image.json"
+          }
+          build_both() {
+            build mailroom-api . backend/Containerfile \
+              MAILROOM_GIT_SHA MAILROOM_GIT_BRANCH MAILROOM_VERSION MAILROOM_BUILD_DATE
+            build mailroom-web web web/Containerfile \
+              VITE_GIT_SHA VITE_GIT_BRANCH VITE_MAILROOM_DEPLOY_ENV VITE_VERSION MAILROOM_BUILD_DATE
+          }
+          set -a
+          . ./.build.env
+          set +a
+          build_both
+          if [ "$PUBLISH" = true ]; then
+            # Both have built: again from the cache, pushed this time.
+            docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$GITHUB_TOKEN"
+            PUSH=1 build_both
+            for image in mailroom-api mailroom-web; do
+              jq -er '."containerimage.digest"' "digests/$image.json" >"digests/$image-${{ matrix.arch }}"
+            done
+          fi
+          rm digests/*.json
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - if: env.PUBLISH == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digests-${{ matrix.arch }}
+          path: digests/
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: digests
+          merge-multiple: true
+
+      - name: Tag both architectures as the version
+        run: |
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$GITHUB_TOKEN"
+          version="${GITHUB_REF_NAME#v}"
+          for image in mailroom-api mailroom-web; do
+            docker buildx imagetools create --tag "$REGISTRY/$image:$version" \
+              "$REGISTRY/$image@$(cat "digests/$image-amd64")" \
+              "$REGISTRY/$image@$(cat "digests/$image-arm64")"
+            docker buildx imagetools inspect "$REGISTRY/$image:$version"
+          done
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

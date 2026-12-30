@@ -49,6 +49,7 @@ ARG MAILROOM_BUILD_DATE=
 LABEL org.opencontainers.image.title="Mailroom API" \
       org.opencontainers.image.description="Mailroom backend (API and domain logic)" \
       org.opencontainers.image.source="https://github.com/sgorblex/mailroom" \
+      org.opencontainers.image.licenses="GPL-3.0-or-later" \
       org.opencontainers.image.revision="${MAILROOM_GIT_SHA}" \
       org.opencontainers.image.version="${MAILROOM_VERSION}" \
       org.opencontainers.image.created="${MAILROOM_BUILD_DATE}"
