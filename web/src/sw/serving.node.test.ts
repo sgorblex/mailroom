@@ -17,8 +17,10 @@ const serverHeaders = (): string[] => headers(conf.replace(/^\s*location [^{]*\{
 describe('the service worker as nginx serves it', () => {
   const location = /location = \/sw\.js \{[^}]*\}/.exec(conf)?.[0] ?? ''
 
-  it('is revalidated on every update check, at the root, where it may control the whole origin', () => {
+  it('is fetched whole on every update check, at the root, where it may control the whole origin', () => {
     expect(location).toContain('add_header Cache-Control "no-cache";')
+    expect(location).toContain('etag off;')
+    expect(location).toContain('if_modified_since off;')
     expect(location).toContain('try_files $uri =404;')
     expect(location).not.toContain('Service-Worker-Allowed')
   })

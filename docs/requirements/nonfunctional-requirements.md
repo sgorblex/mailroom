@@ -209,12 +209,12 @@ and may try to run script, track the reader, phish, or — through the MCP — i
   organize routes the pages call, sent by the worker with the session's cookie: same-origin, so
   the cross-site check passes on `Sec-Fetch-Site` as for a page; no route or check of its own. nginx serves it
   at the root (`location = /sw.js`), so it controls the whole origin without
-  `Service-Worker-Allowed`, with `Cache-Control: no-cache` (each update check revalidates it) and
+  `Service-Worker-Allowed`, with `Cache-Control: no-cache` and
   the server's headers repeated, as that location's own header drops them (checked by
-  `web/src/sw/serving.node.test.ts`). `index.html`, which names the build's hashed assets, is
-  served with `Cache-Control: no-cache` and neither an ETag nor an answer to `If-Modified-Since`:
-  nginx makes both from the file's time and size, which the image build repeats across builds, so
-  a revalidation would keep an old page (same test). The CSP needs nothing more: the worker is a same-origin
+  `web/src/sw/serving.node.test.ts`). It and `index.html`, which names the build's hashed
+  assets, are served with `Cache-Control: no-cache` and neither an ETag nor an answer to
+  `If-Modified-Since`: nginx makes both from the file's time and size, which the image build
+  repeats across builds, so a revalidation would keep an old worker or page (same test). The CSP needs nothing more: the worker is a same-origin
   script, and fetches nothing but the app's own API when its push service renews a subscription
   (`pushsubscriptionchange`: `GET /api/v1/me/push` for the key when the browser gives none, `POST
   …/devices` with the session cookie, a same-origin request the CSRF check takes). A pushed text

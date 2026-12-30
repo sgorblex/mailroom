@@ -71,6 +71,54 @@ export function watchUpdates(registration: ServiceWorkerRegistration, found: (wo
   }
 }
 
+/** How long the newest version may take to install before the page just loads again. */
+const INSTALL_MS = 20_000
+
+/** Loads the page again on the server's version. A plain reload is answered the page the running
+ * worker keeps, so the newest worker is asked for, installed and handed over to first; without
+ * one (none registered, none new, or the server not answering), the page just loads again. */
+export async function reloadToNewest(): Promise<void> {
+  const worker = await newestWorker()
+  if (worker === null) {
+    window.location.reload()
+  } else {
+    takeOver(worker)
+  }
+}
+
+/** The worker of a version newer than the running one, installed and waiting; null without one. */
+async function newestWorker(): Promise<ServiceWorker | null> {
+  const registration = await serviceWorkerRegistration()
+  if (registration === null) {
+    return null
+  }
+  const signal = AbortSignal.timeout(INSTALL_MS)
+  const late = new Promise<void>((resolve) => {
+    signal.addEventListener('abort', () => { resolve(); }, { once: true })
+  })
+  // Asked even with one waiting: the server may have moved on since.
+  await Promise.race([registration.update().catch(() => undefined), late])
+  const { installing } = registration
+  if (installing !== null) {
+    await Promise.race([settled(installing), late])
+  }
+  return registration.waiting
+}
+
+/** Resolves once `worker` is done installing, or failed to. */
+function settled(worker: ServiceWorker): Promise<void> {
+  return new Promise((resolve) => {
+    const check = (): void => {
+      if (worker.state !== 'installing') {
+        worker.removeEventListener('statechange', check)
+        resolve()
+      }
+    }
+    worker.addEventListener('statechange', check)
+    check()
+  })
+}
+
 /** Lets `worker` take over; it then tells every open page of the app's to load again
  * (`reloadWhenReplaced`). This page loads again once it took over in any case: should the files
  * it replaces be gone already, no page is told. */
