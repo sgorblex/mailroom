@@ -218,6 +218,37 @@ describe('sending', () => {
     expect(within(form).queryByRole('alert')).not.toBeInTheDocument()
   })
 
+  it('asks before sending what mentions an attachment and has none', async () => {
+    const user = userEvent.setup()
+    const fetchMock = stubMailApi(state())
+    renderMailApp('/mail')
+    const form = await compose(user)
+    await user.type(await body(form), 'The report is attached')
+    const send = within(form).getByRole('button', { name: 'Send' })
+    // What stops the send comes first.
+    await user.click(send)
+    expect(within(form).getByText('Name at least one recipient.')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Nothing attached' })).not.toBeInTheDocument()
+
+    await user.type(field(form, 'To'), 'bob@example.org')
+    await user.click(send)
+    const asked = await screen.findByRole('dialog', { name: 'Nothing attached' })
+    expect(asked).toHaveTextContent('You wrote “attached”')
+    await user.click(within(asked).getByRole('button', { name: 'Keep editing' }))
+    expect(screen.queryByRole('dialog', { name: 'Nothing attached' })).not.toBeInTheDocument()
+
+    await user.click(within(form).getByRole('button', { name: 'Send options' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Send later…' }))
+    await user.click(within(await screen.findByRole('dialog', { name: 'Nothing attached' })).getByRole('button', { name: 'Send without' }))
+    await user.click(within(await screen.findByRole('dialog', { name: 'Send later' })).getByRole('button', { name: 'Cancel' }))
+    expect(sendsOf(fetchMock)).toHaveLength(0)
+
+    await user.click(send)
+    await user.click(within(await screen.findByRole('dialog', { name: 'Nothing attached' })).getByRole('button', { name: 'Send without' }))
+    await sentNotice()
+    expect(sendsOf(fetchMock)).toHaveLength(1)
+  })
+
   it('needs a recipient', async () => {
     const user = userEvent.setup()
     stubMailApi(state())
