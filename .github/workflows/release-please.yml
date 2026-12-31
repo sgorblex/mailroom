@@ -5,6 +5,12 @@ on:
     branches:
       - main
 
+# Two runs at once both try to create the same release. Every run reads all of main, so a waiting run
+# that a newer one replaces loses nothing.
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
 permissions:
   contents: write
   pull-requests: write
