@@ -2,8 +2,13 @@ import { useState, type ReactElement, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useEditorState, type Editor } from '@tiptap/react'
 import {
+  BetweenHorizontalEnd,
+  BetweenHorizontalStart,
+  BetweenVerticalEnd,
+  BetweenVerticalStart,
   Bold,
   Ellipsis,
+  Grid2x2X,
   Heading,
   Heading1,
   Heading2,
@@ -12,7 +17,11 @@ import {
   Link as LinkIcon,
   List,
   ListOrdered,
+  PanelTop,
   Pilcrow,
+  Table as TableIcon,
+  TableColumnsSplit,
+  TableRowsSplit,
   TextQuote,
   Type,
   Underline as UnderlineIcon,
@@ -24,6 +33,7 @@ import { MD_QUERY, useMediaQuery } from '@/lib/media-query.ts'
 
 import { asHeading, HEADINGS } from './body-nodes.ts'
 import { MAIL_NS } from './i18n.ts'
+import * as tables from './table-edits.ts'
 
 const HEADING_ICONS = { 1: Heading1, 2: Heading2, 3: Heading3 }
 
@@ -121,7 +131,10 @@ function ToolMenu({
 }
 
 /** What the text at the cursor is: the buttons that are on. */
-function lookAt(editor: Editor): Record<'bold' | 'italic' | 'underline' | 'link' | 'bulletList' | 'orderedList' | 'blockquote', boolean> & { heading: number | null } {
+function lookAt(editor: Editor): Record<'bold' | 'italic' | 'underline' | 'link' | 'bulletList' | 'orderedList' | 'blockquote', boolean> & {
+  heading: number | null
+  table: tables.TableHere | null
+} {
   return {
     bold: editor.isActive('bold'),
     italic: editor.isActive('italic'),
@@ -131,6 +144,7 @@ function lookAt(editor: Editor): Record<'bold' | 'italic' | 'underline' | 'link'
     orderedList: editor.isActive('orderedList'),
     blockquote: editor.isActive('blockquote'),
     heading: editor.isActive('heading') ? Number(editor.getAttributes('heading')['level']) : null,
+    table: tables.tableHere(editor.state),
   }
 }
 
@@ -159,6 +173,11 @@ export function RichToolbar({
   const run = (command: (chain: ReturnType<Editor['chain']>) => ReturnType<Editor['chain']>) => () => {
     command(editor.chain()).run()
     // At once, not a frame later as the chain's own `focus`: what is typed next is the message's.
+    editor.view.focus()
+  }
+
+  const onTable = (edit: (editor: Editor) => void) => () => {
+    edit(editor)
     editor.view.focus()
   }
 
@@ -196,6 +215,9 @@ export function RichToolbar({
       run: run((chain) => chain.toggleBlockquote()),
       phoneMenu: true,
     },
+    ...(active.table === null
+      ? [{ id: 'table', label: t('compose.insertTable'), icon: <TableIcon aria-hidden="true" />, run: onTable(tables.insertTable), phoneMenu: true }]
+      : []),
   ]
   const styles: MenuItem[] = [
     {
@@ -216,6 +238,74 @@ export function RichToolbar({
       }
     }),
   ]
+  const uneven = active.table?.uneven === true ? t('compose.tableUneven') : null
+  const table: MenuItem[] = [
+    {
+      id: 'above',
+      label: t('compose.rowAbove'),
+      icon: <BetweenHorizontalEnd aria-hidden="true" />,
+      disabledReason: uneven,
+      onSelect: onTable((at) => {
+        tables.addRow(at, 'above')
+      }),
+    },
+    {
+      id: 'below',
+      label: t('compose.rowBelow'),
+      icon: <BetweenHorizontalStart aria-hidden="true" />,
+      disabledReason: uneven,
+      onSelect: onTable((at) => {
+        tables.addRow(at, 'below')
+      }),
+    },
+    {
+      id: 'left',
+      label: t('compose.columnLeft'),
+      icon: <BetweenVerticalEnd aria-hidden="true" />,
+      disabledReason: uneven,
+      onSelect: onTable((at) => {
+        tables.addColumn(at, 'left')
+      }),
+    },
+    {
+      id: 'right',
+      label: t('compose.columnRight'),
+      icon: <BetweenVerticalStart aria-hidden="true" />,
+      disabledReason: uneven,
+      onSelect: onTable((at) => {
+        tables.addColumn(at, 'right')
+      }),
+    },
+    {
+      id: 'header',
+      label: t('compose.headerRow'),
+      icon: <PanelTop aria-hidden="true" />,
+      checked: active.table?.headerRow === true,
+      disabledReason: uneven,
+      onSelect: onTable(tables.toggleHeaderRow),
+    },
+    {
+      id: 'deleteRow',
+      label: t('compose.deleteRow'),
+      icon: <TableRowsSplit aria-hidden="true" />,
+      disabledReason: uneven,
+      onSelect: onTable(tables.deleteRow),
+    },
+    {
+      id: 'deleteColumn',
+      label: t('compose.deleteColumn'),
+      icon: <TableColumnsSplit aria-hidden="true" />,
+      disabledReason: uneven,
+      onSelect: onTable(tables.deleteColumn),
+    },
+    {
+      id: 'deleteTable',
+      label: t('compose.deleteTable'),
+      icon: <Grid2x2X aria-hidden="true" />,
+      destructive: true,
+      onSelect: onTable(tables.deleteTable),
+    },
+  ]
   const more: MenuItem[] = [
     ...tools
       .filter((tool) => phone && tool.phoneMenu === true)
@@ -235,6 +325,7 @@ export function RichToolbar({
             {icon}
           </ToolButton>
         ))}
+      {active.table !== null && <ToolMenu label={t('compose.table')} icon={<TableIcon aria-hidden="true" />} pressed disabled={locked} items={table} />}
       {children}
       {more.length > 0 && <ToolMenu label={t('compose.moreFormatting')} icon={<Ellipsis aria-hidden="true" />} disabled={locked} items={more} />}
       {!phone && onPlainText !== undefined && (

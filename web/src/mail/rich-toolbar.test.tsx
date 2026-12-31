@@ -13,7 +13,7 @@ const line = (text: string): string => `<p style="margin: 0px;">${text}</p>`
 describe('headings', () => {
   it('are made of the text at the cursor, and made text again', async () => {
     const { editor, saved, toolbar, pick, user } = await renderEditor(`${line('Plan')}${line('First')}`)
-    editor.commands.focus('start')
+    editor.commands.setTextSelection(1)
 
     await pick('Text style', 'Large heading')
     expect(saved()).toBe(`<h1 style="margin: 0px;">Plan</h1>${line('First')}`)
@@ -46,11 +46,35 @@ describe('headings', () => {
   })
 })
 
+describe('tables', () => {
+  it('are put in, changed and taken out from the toolbar', async () => {
+    const { editor, saved, toolbar, pick, user } = await renderEditor('')
+    await user.click(toolbar.getByRole('button', { name: 'Insert a table' }))
+    expect(toolbar.queryByRole('button', { name: 'Insert a table' })).not.toBeInTheDocument()
+    await user.keyboard('Name')
+    await pick('Table', 'Header row')
+    expect(saved()).toMatch(/<th[^>]*>Name<\/th>/)
+    await pick('Table', 'Delete table')
+    expect(saved()).toBe(line('<br>'))
+    expect(editor.isActive('table')).toBe(false)
+  })
+
+  it('with rows of different lengths say why they take no more', async () => {
+    const { editor, toolbar, user } = await renderEditor('<table><tbody><tr><td>A</td><td>B</td></tr><tr><td>C</td></tr></tbody></table>')
+    editor.commands.setTextSelection(4)
+    await user.click(toolbar.getByRole('button', { name: 'Table' }))
+    const item = await screen.findByRole('menuitem', { name: /Add a row below/ })
+    expect(item).toHaveAttribute('aria-disabled', 'true')
+    expect(item).toHaveTextContent('The rows of this table have different lengths.')
+    await expectNoAxeViolations(document.body)
+  })
+})
+
 it('keeps the buttons used less in a menu on a phone', async () => {
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }))
   const onPlainText = vi.fn()
   const { editor, saved, toolbar, pick } = await renderEditor(line('One'), { onPlainText })
-  editor.commands.focus('start')
+  editor.commands.setTextSelection(1)
   expect(toolbar.queryByRole('button', { name: 'Numbered list' })).not.toBeInTheDocument()
 
   await pick('More formatting', 'Numbered list')

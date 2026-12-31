@@ -16,6 +16,22 @@
   margin-top: 0.5em;
   margin-bottom: 0.5em;
 }
+/* What a table's own attributes say comes in the variables (`table-nodes.ts`). */
+.rich-body table {
+  border-collapse: separate;
+  border-spacing: var(--cell-spacing, 2px);
+}
+.rich-body :is(td, th) {
+  padding: var(--cell-padding, 1px);
+}
+/* Where a table's `align` puts it. */
+.rich-body table[align='center' i] {
+  margin-right: auto;
+  margin-left: auto;
+}
+.rich-body table[align='right' i] {
+  margin-left: auto;
+}
 /* Headings are plain text to preflight. */
 .rich-body :is(h1, h2, h3, h4, h5, h6) {
   font-weight: bold;

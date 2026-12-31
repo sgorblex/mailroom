@@ -19,8 +19,11 @@ function plainZero(value: string): string {
   return /^0(?:\s+0)*$/.test(zeros) ? '0' : zeros
 }
 
-function declarations(style: string | null): string[] {
-  return (style ?? '').split(';').filter((declaration) => declaration.trim() !== '')
+export function declarations(style: string | null): string[] {
+  return (style ?? '')
+    .split(';')
+    .map((declaration) => declaration.trim())
+    .filter((declaration) => declaration !== '')
 }
 
 function keptDeclarations(style: string | null, allowed: RegExp): string[] {

@@ -382,7 +382,10 @@
     @apply rounded-sm outline-2 outline-ring;
   }
   .rich-body :is(td, th) {
-    @apply min-w-4 px-1.5 py-0.5;
+    @apply min-w-4;
+  }
+  .rich-body table[border]:not([border='0']) {
+    @apply border;
   }
   .rich-body table[border]:not([border='0']) > tbody > tr > :is(td, th) {
     @apply border;
