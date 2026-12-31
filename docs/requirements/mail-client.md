@@ -1341,6 +1341,20 @@ images, and the web composer writes either ([Web editor](#web-editor)).
   `signature_too_long` beyond 20,000 characters of HTML, its images aside, and
   `signature_images_too_large`; 422 for a control character in the name or HTML longer than any
   within both limits.
+- **Saved texts:** <a id="saved-texts"></a>texts the user writes often, such as a usual reply: up
+  to 100, each with a name of its own (at most 60 characters, case aside), for all their accounts.
+  They are written in *Settings* (*Writing*) in the same rich editor, without images or files, and
+  kept per user (`app.saved_text`) as HTML sanitised as a send is, with its text part. While the
+  user has any, *Saved texts* beside the composer's body lists them by name, and the one chosen goes
+  in place of the text selected, or at the cursor, which ends up after it: one of a single
+  paragraph in the line, any other as lines of its own, and in plain text its text part. It is then
+  the message's own text, and changing the saved text changes no message. What it says goes in as
+  it is: nothing in it stands for something else, as a `{{ placeholder }}` would. No agent reads or
+  writes them. Routes: `GET /api/v1/mail/saved-texts` lists them by name as `{id, name, html,
+  text}`, `POST` the same path with `{name, html}` adds one, `PUT …/{id}` changes it, each answering
+  it as kept, and `DELETE …/{id}` removes it. 404 `saved_text_not_found`; 409
+  `saved_text_name_taken` and `too_many`; 400 `saved_text_empty` for one without text; 422 for a
+  name with nothing in it or a control character, or more than 20,000 characters of HTML.
 - **Recipients** are To, Cc and Bcc: each at most 50 addresses, together at most the user's
   `max_recipients` (mailroom-core settings, default 10). An address must be deliverable: one `@`,
   an ASCII local part, a domain that is ASCII or punycode. Anything else is 422

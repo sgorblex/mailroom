@@ -384,11 +384,14 @@ describe('signatures', () => {
     stubMailApi(state({ identities, signatures, drafts: [draft] }))
     renderMailApp(`/mail?compose=${draft.ref}`)
     const form = await composer('Draft')
-    const text = await within(form).findByRole('textbox', { name: 'Message' })
+    const text = await within(form).findByRole<HTMLTextAreaElement>('textbox', { name: 'Message' })
     const picker = within(form).getByRole('combobox', { name: 'Signature' })
     expect(picker).toHaveDisplayValue('Short')
+    text.setSelectionRange(2, 2)
     await user.selectOptions(picker, 'Full')
     expect(text).toHaveValue('Hi\n\n-- \nMe, at work')
+    // Where the user was writing, not below the signature.
+    expect(text.selectionStart).toBe(2)
     await user.selectOptions(picker, 'None')
     expect(text).toHaveValue('Hi')
 

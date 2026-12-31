@@ -992,6 +992,32 @@
     "gone": "Questa firma non c'è più. Ricarica la pagina.",
     "editOf": "Modifica le firme di {{account}}"
   },
+  "savedTexts": {
+    "intro": "Testi che scrivi spesso, come una risposta abituale. Mentre scrivi un messaggio, Testi salvati ne inserisce uno dove si trova il cursore.",
+    "new": "Nuovo testo salvato",
+    "editNamed": "Modifica il testo salvato {{name}}",
+    "remove": "Rimuovi",
+    "removeNamed": "Rimuovi il testo salvato {{name}}",
+    "removeQuestion": "Rimuovere il testo salvato {{name}}?",
+    "removed": "Testo salvato rimosso.",
+    "removeFailed": "Impossibile rimuovere il testo salvato.",
+    "cancel": "Annulla",
+    "name": "Nome",
+    "body": "Testo",
+    "placeholder": "Scrivi il testo…",
+    "save": "Salva il testo",
+    "saved": "Testo salvato.",
+    "loading": "Caricamento dell'editor…",
+    "loadFailed": "Impossibile caricare i tuoi testi salvati.",
+    "saveFailed": "Impossibile salvare il testo.",
+    "nameMissing": "Dai un nome al testo.",
+    "nameTaken": "Hai già un testo salvato con questo nome.",
+    "empty": "Scrivi prima il testo.",
+    "tooLong": "Il testo è troppo lungo.",
+    "noFiles": "Un testo salvato non può contenere immagini o file.",
+    "tooMany": "Hai {{count}} testi salvati, il massimo: rimuovine uno.",
+    "gone": "Questo testo salvato non c'è più. Ricarica la pagina."
+  },
   "vacation": {
     "title": "Risposta automatica",
     "intro": "Mentre sei via, ogni account può rispondere per te alla posta nuova nella sua posta in arrivo. Risponde solo al messaggio di una persona indirizzato a te, mai a una lista, una newsletter, un messaggio automatico o un mittente no-reply, e a ogni mittente una volta ogni 4 giorni. Le risposte seguono la modalità d'invio dell'account (non quando è disattivata) e compaiono in Attività. I giorni iniziano e finiscono nel tuo fuso orario di casa.",
@@ -1293,6 +1319,10 @@
       "text-senders": {
         "title": "Leggi come testo",
         "keywords": "testo semplice html mittenti"
+      },
+      "saved-texts": {
+        "title": "Testi salvati",
+        "keywords": "testo salvato risposta modello frase rapida"
       },
       "undo-send": {
         "title": "Annulla invio",

@@ -992,6 +992,32 @@
     "gone": "This signature is no longer there. Reload the page.",
     "editOf": "Edit the signatures of {{account}}"
   },
+  "savedTexts": {
+    "intro": "Texts you write often, such as a usual reply. While writing a message, Saved texts puts one where the cursor is.",
+    "new": "New saved text",
+    "editNamed": "Edit the saved text {{name}}",
+    "remove": "Remove",
+    "removeNamed": "Remove the saved text {{name}}",
+    "removeQuestion": "Remove the saved text {{name}}?",
+    "removed": "Saved text removed.",
+    "removeFailed": "Could not remove the saved text.",
+    "cancel": "Cancel",
+    "name": "Name",
+    "body": "Text",
+    "placeholder": "Write the text…",
+    "save": "Save text",
+    "saved": "Text saved.",
+    "loading": "Loading the editor…",
+    "loadFailed": "Could not load your saved texts.",
+    "saveFailed": "Could not save the text.",
+    "nameMissing": "Give the text a name.",
+    "nameTaken": "You already have a saved text with this name.",
+    "empty": "Write the text first.",
+    "tooLong": "The text is too long.",
+    "noFiles": "A saved text cannot hold images or files.",
+    "tooMany": "You have {{count}} saved texts, as many as you can have: remove one first.",
+    "gone": "This saved text is no longer there. Reload the page."
+  },
   "vacation": {
     "title": "Vacation reply",
     "intro": "While you are away, each account can answer new mail in its inbox for you. Only a person's message addressed to you is answered, never a list, a newsletter, an automatic message or a no-reply sender, and each sender once every 4 days. Replies go through the account's send mode (not when it is off) and are listed in Activity. Days begin and end in your home time zone.",
@@ -1293,6 +1319,10 @@
       "text-senders": {
         "title": "Read as text",
         "keywords": "plain text html senders"
+      },
+      "saved-texts": {
+        "title": "Saved texts",
+        "keywords": "saved text reply snippet template canned quick"
       },
       "undo-send": {
         "title": "Undo send",

@@ -427,3 +427,49 @@ describe('added recipients', () => {
     expect(within(form).queryByRole('list', { name: 'To recipients' })).not.toBeInTheDocument()
   })
 })
+
+describe('saved texts', () => {
+  const thanks = { id: 1, name: 'Thanks', html: '<p style="margin: 0px;">Many <strong>thanks</strong></p>', text: 'Many thanks' }
+
+  it('go at the cursor, in rich and in plain text', async () => {
+    const user = userEvent.setup()
+    const fetchMock = stubMailApi({ ...state(), savedTexts: [thanks] })
+    renderMailApp('/mail')
+    const form = await compose(user)
+    await user.type(await body(form), 'Hi. ')
+    await user.click(await within(form).findByRole('button', { name: 'Saved texts' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Thanks' }))
+    expect(await body(form)).toHaveFocus()
+    await within(form).findByText('Saved')
+    expect(savesOf(fetchMock).at(-1)?.fields.html).toBe('<p style="margin: 0px;">Hi. Many <strong>thanks</strong></p>')
+
+    await user.click(within(form).getByRole('button', { name: 'More formatting' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Switch to plain text' }))
+    await user.click(within(await screen.findByRole('dialog', { name: 'Plain text' })).getByRole('button', { name: 'Switch to plain text' }))
+    await waitFor(() => {
+      expect(field(form, 'Message')).toHaveValue('Hi. Many thanks')
+    })
+    const text = field(form, 'Message') as HTMLTextAreaElement
+    text.setSelectionRange(0, 3)
+    await user.click(within(form).getByRole('button', { name: 'Saved texts' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Thanks' }))
+    expect(text).toHaveValue('Many thanks Many thanks')
+    expect(text).toHaveFocus()
+    expect(text.selectionStart).toBe('Many thanks'.length)
+
+    fireEvent.change(text, { target: { value: 'x'.repeat(99_995) } })
+    await user.click(within(form).getByRole('button', { name: 'Saved texts' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Thanks' }))
+    expect(await within(form).findByRole('alert')).toHaveTextContent('The message would be too long with this text.')
+    expect(text.value).toHaveLength(99_995)
+  })
+
+  it('are not offered without any', async () => {
+    const user = userEvent.setup()
+    stubMailApi(state())
+    renderMailApp('/mail')
+    const form = await compose(user)
+    await body(form)
+    expect(within(form).queryByRole('button', { name: 'Saved texts' })).not.toBeInTheDocument()
+  })
+})

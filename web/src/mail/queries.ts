@@ -15,6 +15,7 @@ import {
   type SavedView,
 } from '@/api/mail.ts'
 import { listQuickViews, type QuickView } from '@/api/quick-views.ts'
+import { listSavedTexts, type SavedText } from '@/api/saved-texts.ts'
 import { listTags, type Tag } from '@/api/tags.ts'
 import { serverReadsOf } from '@/lib/server-reads.ts'
 
@@ -55,6 +56,9 @@ export const QUICK_VIEWS_KEY = ['mail-quick-views'] as const
 
 /** The user's tags. */
 export const TAGS_KEY = ['mail-tags'] as const
+
+/** The user's saved texts. */
+export const SAVED_TEXTS_KEY = ['mail-saved-texts'] as const
 
 /** Every account's mail index status. */
 export const INDEX_KEY = ['mail-index'] as const
@@ -339,6 +343,11 @@ export function viewsQuery(): UseQueryOptions<SavedView[], Error, SavedView[]> {
 /** The user's tags, in their order. */
 export function tagsQuery(): UseQueryOptions<Tag[], Error, Tag[]> {
   return { queryKey: TAGS_KEY, queryFn: ({ signal }) => listTags(signal) }
+}
+
+/** The user's saved texts, by name. */
+export function savedTextsQuery(): UseQueryOptions<SavedText[], Error, SavedText[]> {
+  return { queryKey: SAVED_TEXTS_KEY, queryFn: ({ signal }) => listSavedTexts(signal) }
 }
 
 /** The user's quick views, in their order. */

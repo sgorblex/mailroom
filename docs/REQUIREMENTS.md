@@ -112,7 +112,7 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
     card waits for a later load.
 - **Settings.** One category at a time (`/settings/<category>`): General (home time zone, filter
   suggestions), Appearance, Reading (*Mark all as read*, conversations, tags, remote images, read as
-  text, offline mail), Writing (Undo send, email links, limits), Notifications, Accounts (the list, the index's age limit; choosing an account opens its
+  text, offline mail), Writing (saved texts, Undo send, email links, limits), Notifications, Accounts (the list, the index's age limit; choosing an account opens its
   own page, `/settings/accounts/<id>`, under an *Accounts / <name>* breadcrumb: name, colour and
   addresses, signatures, server and password, *Run filters*, Handled, indexed folders, vacation
   reply, usage), Security (password, linked sign-ins, sessions) and Apps and data (connected apps,
@@ -159,6 +159,9 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
   their accounts, by name: their messages from it start with its default one, and the composer
   picks another or none
   ([`requirements/mail-client.md`](requirements/mail-client.md#signatures)).
+- **Saved texts.** Each user keeps in their *Settings* the texts they write often, by name, in rich
+  text; the composer puts one at the cursor, in rich or plain text
+  ([`requirements/mail-client.md`](requirements/mail-client.md#saved-texts)).
 - **Index.** Each user picks in their *Settings* how far back the mail index keeps their
   mail and, per account, which folders it keeps, ticked in a tree with a filter and all/none,
   each with its sync state and counts; while a folder the mail screen lists or searches is first

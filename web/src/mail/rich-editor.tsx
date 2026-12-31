@@ -20,6 +20,7 @@ import { RichToolbar } from './rich-toolbar.tsx'
 import { linkTarget, SHOWN_IMAGES } from './rich-text.ts'
 import { SIGNATURE_MARK } from './signature.ts'
 import { savedHtml } from './saved-html.ts'
+import { insertSavedText } from './saved-text.ts'
 import { linesOf } from './spacing.ts'
 
 export interface RichEditorHandle {
@@ -35,6 +36,8 @@ export interface RichEditorHandle {
    * block holds; with no block, at the end with `append`, else below what the cursor is in.
    */
   pickSignature: (after: string | null, append: boolean) => void
+  /** Puts a saved text's HTML at the cursor. */
+  insertSavedText: (html: string) => void
 }
 
 /**
@@ -448,6 +451,10 @@ export function RichEditor({
     },
     pickSignature: (after, append) => {
       pickSignature(editor, after, append)
+    },
+    insertSavedText: (saved) => {
+      insertSavedText(editor, saved)
+      editor.view.focus()
     },
   }))
 

@@ -845,6 +845,8 @@
     "plainTextQuestion": "Passare questo messaggio a testo semplice? La formattazione, i link e le immagini nel testo vanno persi.",
     "toPlainText": "Passa a testo semplice",
     "plainTextFailed": "Impossibile passare a testo semplice.",
+    "savedTexts": "Testi salvati",
+    "savedTextTooLong": "Con questo testo il messaggio sarebbe troppo lungo.",
     "signature": "Firma",
     "noSignature": "Nessuna",
     "editedSignature": "Modificata",
