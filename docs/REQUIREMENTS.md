@@ -297,7 +297,7 @@ the index and live updates; tier 3 items arrive one at a time.
   or, on Gmail, a label, which leaves Mailroom's folder list.
 - Chips on rows and in the message view; tagged from the bars, a row's menu, the palette and `l`.
 - `tag:` in search and views, filter criteria and actions, and the MCP tools `tags_list`,
-  `tag_create` and `messages_tag`.
+  `tag_create`, `messages_tag` and `matching_act`.
 
 ## Offline
 

@@ -63,7 +63,7 @@ if TYPE_CHECKING:
     from mailroom.mail.returned_receipts import Returned
     from mailroom.mail.service import ReceiptAnswer
     from mailroom.mcp.tool import ToolCall
-    from mailroom_core.mail import Draft, MessageView
+    from mailroom_core.mail import Draft, MessageView, SearchQuery
     from mailroom_core.store import SendState
 
 TOOL_NAMES: Final = ToolNames(
@@ -135,7 +135,9 @@ class MessagesListArguments(ZonedArguments):
     cursor: Cursor | None = None
 
 
-class MessagesSearchArguments(ZonedArguments):
+class SearchArguments(Arguments):
+    """Where a search looks and its criteria."""
+
     account_id: Annotated[AccountId, _ACCOUNT_ID] | service.AllAccounts | None = Field(
         default=None,
         description='An account id, or "*" for every account (optional with a single account).',
@@ -183,6 +185,9 @@ class MessagesSearchArguments(ZonedArguments):
         ),
     )
     subfolders: StrictBool = Field(default=False, description=f'{SUBFOLDERS} Not with folder "*".')
+
+
+class MessagesSearchArguments(SearchArguments, ZonedArguments):
     limit: Limit = 20
     cursor: SearchCursor | None = None
 
@@ -288,7 +293,7 @@ async def _messages_list(args: MessagesListArguments, call: ToolCall) -> types.C
 _DISAGREE: Final = "The query and the other arguments give one criterion different values."
 
 
-def _searched(args: MessagesSearchArguments) -> ParsedSearch:
+def _searched(args: SearchArguments) -> ParsedSearch:
     """The arguments' criteria and folder with ``query``'s; refused when they disagree or the
     query does not parse."""
     given = ParsedSearch(
@@ -312,7 +317,7 @@ def _searched(args: MessagesSearchArguments) -> ParsedSearch:
 
 
 async def _searched_account(
-    args: MessagesSearchArguments, written: str | None, call: ToolCall
+    args: SearchArguments, written: str | None, call: ToolCall
 ) -> int | service.AllAccounts:
     """``account_id``, or the query's ``account:``, which must name the same one when both are
     given; else the user's only account."""
@@ -326,13 +331,21 @@ async def _searched_account(
     return named
 
 
-async def _messages_search(args: MessagesSearchArguments, call: ToolCall) -> types.CallToolResult:
+async def searched_scope(
+    args: SearchArguments, call: ToolCall
+) -> tuple[int | service.AllAccounts, str, SearchQuery]:
+    """The account, folder and criteria ``args`` name; refused when they disagree, or name an
+    account or a tag that is not the user's."""
     searched = _searched(args)
     account = await _searched_account(args, searched.account, call)
-    folder = searched.folder or args.folder
     query = searched.query(args.gmail_query)
     if tags.names_in(query):
         await call.db(lambda db: tags.check_named(db, call.user_id, query))
+    return account, searched.folder or args.folder, query
+
+
+async def _messages_search(args: MessagesSearchArguments, call: ToolCall) -> types.CallToolResult:
+    account, folder, query = await searched_scope(args, call)
     page, zone = await call.thread(
         lambda: (
             service.search(

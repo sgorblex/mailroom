@@ -78,7 +78,8 @@ GROUPS: Final[tuple[ToolGroup, ...]] = (
     ToolGroup(
         "mail_organize",
         "stable",
-        "move, trash, flag, snooze and tag mail, make tags, mark folders read",
+        "move, trash, flag, snooze and tag mail, all a search finds too, make tags, "
+        "mark folders read",
         requires=_READ,
     ),
     ToolGroup(

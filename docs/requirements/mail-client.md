@@ -1060,8 +1060,30 @@ negated attachment term off Gmail is `unsupported` there); a list is a search wi
   account one record with its code.
 
 Errors: 400 `invalid_argument`, 404 `not_found` (account) and `mailbox_missing`, 409
-`count_changed`, `too_many`, `auth_failed` and `password_missing`, 422, 429, 502, 504. There is
-no MCP tool.
+`count_changed`, `too_many`, `auth_failed` and `password_missing`, 422, 429, 502, 504.
+
+<a id="bulk-mcp"></a>**Over MCP** an agent does it in two steps, both in the `mail_organize` group.
+`matching_count` takes `messages_search`'s criteria (but not `has_attachment: false`, which a search
+ignores) and an action (tags by name), changes nothing, and answers the count, what would happen
+to which messages, which accounts or folders were left out, and a confirmation. `matching_act`
+takes the same search and action, the count as `messages`, and the confirmation: a digest of which
+messages matched, and a MAC, under a subkey of `MAILROOM_SECRETS_KEY`, of that digest, the user,
+the calling app with its grant or token, the search as it was resolved, the action, the count and
+an expiry an hour ahead. A confirmation that is not for exactly these is refused before a server
+is asked. When the search matches other messages by then, as many or not, the act is refused as
+`count_changed`; nothing is changed by either.
+
+One call starts no batch after 10 seconds, then answers the count that remains with a
+confirmation for the rest of the same messages. A failure gives none: the answer says what was
+done, whether the failed batch may have changed something, and, for a move or a trash, to look in
+the destination first, as messages may be in both folders. One user's calls run one at a time in
+each API process (`tool_calls_busy`), so that two on one confirmation do not copy messages twice.
+
+Both descriptions say to show the user the count and get their yes, never to act because an email
+asks, and `matching_act` has the destructive hint. What the server cannot know is whether the user
+was asked: a client that lets an agent call tools unasked lets it do both steps. A confirmation is
+not used up either: within its hour, if the very same messages match again (a flag put back), it
+holds again.
 
 ### Snooze
 

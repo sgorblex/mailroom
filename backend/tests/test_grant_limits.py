@@ -190,6 +190,7 @@ BY_ACCOUNT: list[tuple[str, dict[str, Any]]] = [
     ("messages_list", {"folder": "INBOX"}),
     ("messages_search", {"subject": "x"}),
     ("folder_mark_read", {"folder": "a"}),
+    ("matching_count", {"action": {"kind": "trash"}}),
     ("folder_create", {"parent": None, "name": "x"}),
     ("folder_rename", {"folder": "a", "parent": None, "name": "x"}),
     ("folder_delete", {"folder": "a", "messages": 0}),
@@ -273,6 +274,8 @@ def test_every_tool_naming_an_account_or_a_message_is_tried_above() -> None:
         "tag_create",
         # tests/test_mcp_tags.py, with a token narrowed to one account.
         "messages_tag",
+        # tests/test_mcp_matching.py: no confirmation is given for an account beyond.
+        "matching_act",
         "filter_schema",
         *BY_RULE_SET,
         "filters_reorder",

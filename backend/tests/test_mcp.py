@@ -353,6 +353,8 @@ ANNOTATIONS = {
     "tags_list": (True, False, True, False),
     "tag_create": (False, False, True, False),
     "messages_tag": (False, False, True, True),
+    "matching_count": (True, False, True, True),
+    "matching_act": (False, True, False, True),
     "folder_create": (False, False, False, True),
     "folder_rename": (False, False, False, True),
     "folder_delete": (False, True, False, True),
@@ -1728,6 +1730,8 @@ def test_the_organize_group_can_be_left_out() -> None:
         "thread_unmute",
         "tag_create",
         "messages_tag",
+        "matching_count",
+        "matching_act",
     ]
 
 

@@ -156,8 +156,9 @@ class UserSlots:
     """The tool calls each user has running, at most ``per_user`` at once. Held on the event
     loop only (no lock needed), and per process: each API process counts its own."""
 
-    def __init__(self, per_user: int = CALLS_PER_USER) -> None:
+    def __init__(self, per_user: int = CALLS_PER_USER, message: str = BUSY_MESSAGE) -> None:
         self.per_user = per_user
+        self.message = message
         self._running: dict[int, int] = {}
 
     @contextmanager
@@ -166,7 +167,7 @@ class UserSlots:
         (``tool_calls_busy``) when they are all taken."""
         running = self._running.get(user_id, 0)
         if running >= self.per_user:
-            raise Refusal("busy", "tool_calls_busy", BUSY_MESSAGE)
+            raise Refusal("busy", "tool_calls_busy", self.message)
         self._running[user_id] = running + 1
         try:
             yield

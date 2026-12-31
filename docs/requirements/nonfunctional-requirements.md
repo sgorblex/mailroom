@@ -447,7 +447,9 @@ Specification: [`mcp.md`](mcp.md). Code: `mailroom.mcp`.
   is refused at once with a busy tool error, so one user cannot hold every tool thread. Mailbox
   work has a wall-clock deadline: `dry_run` 30 s, `folders_list`, the `mail_read`,
   `mail_organize` and `mail_draft` tools 30 s, the `mail_send` tools 30 s for admission and then up
-  to 45 s waiting for the delivery (a send not over by then is "not confirmed, do not resend")
+  to 45 s waiting for the delivery (a send not over by then is "not confirmed, do not resend"), `matching_act` 30 s for each of its
+  batches, none started later than 10 s into the call (so about 40 s), and one such call of a user
+  at a time in an API process (`tool_calls_busy`)
   (the mail pool's: the account's connections in use are cut, a `timeout` refusal; *Mail
   client* below).
 - **Request size:** bounded after the bearer check and before any of the body is read
@@ -1041,9 +1043,11 @@ What it does and the routes: [`mail-client.md`](mail-client.md). How:
   (messages), `groups`, `failed_groups`, `codes` (the failed groups'), `outcome` (`ok`,
   `partial`, `refused`, `failed`, or the code of a refused call) and `duration_ms`: counts and
   codes only, never a folder, a ref, a `Message-ID` or a sender. `mail_bulk_counted` (`POST
-  /messages/count`) is logged as `mail_searched` is; `mail_bulk_acted` (`POST /messages/bulk`)
+  /messages/count`, `matching_count`) is logged as `mail_searched` is; `mail_bulk_acted` (`POST
+  /messages/bulk`, and each batch of `matching_act`)
   carries `user_id`, `via`, `account_ids`, `expected`, `done`, `remaining`, `groups`,
-  `failed_groups`, `codes`, `outcome` and `duration_ms`, never a search term.
+  `failed_groups`, `codes`, `outcome` and `duration_ms`, never a search term; `mcp_matching_failed` is a batch of
+  `matching_act` that failed unexpectedly, with its traceback.
   `mail_folder_created`, `mail_folder_renamed`, `mail_folder_deleted` and
   `mail_folder_marked_read` carry `user_id`, `via`, `account_id`, `outcome`, `duration_ms` and
   counts only (`rule_sets`, `filters`, `rule_sets_updated`, `messages`); `folder_rule_sets_failed`,
