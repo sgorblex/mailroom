@@ -1,0 +1,18 @@
+/* The space browsers and mail clients put around what says nothing of its own, which preflight
+   takes away: the composer shows a message's gaps as whoever gets it will see them. What the editor
+   writes itself says its own (`spacing.ts`). Checked against the defaults in `spacing.test.ts`. */
+.rich-body :is(p, ul, ol, blockquote) {
+  margin-top: 1em;
+  margin-bottom: 1em;
+}
+.rich-body :is(ul, ol) :is(ul, ol) {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+.rich-body :is(ul, ol) {
+  padding-left: 40px;
+}
+.rich-body hr {
+  margin-top: 0.5em;
+  margin-bottom: 0.5em;
+}

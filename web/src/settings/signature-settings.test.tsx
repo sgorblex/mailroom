@@ -64,7 +64,7 @@ describe("An account's signatures", () => {
       expect(within(alias).getByRole('status')).toHaveTextContent('Signature saved.')
     })
     expect(bodiesTo(fetchMock, PATH).filter((body) => body !== null)).toEqual([
-      { address: 'alias@work.example', name: 'Signature', html: '<p>The alias</p>', default: true },
+      { address: 'alias@work.example', name: 'Signature', html: '<p style="margin: 0px;">The alias</p>', default: true },
     ])
     expect(within(alias).getByRole('listitem')).toHaveTextContent('Signature · DefaultThe alias')
   })
@@ -123,7 +123,7 @@ describe("An account's signatures", () => {
     await user.keyboard('Me')
     await user.click(within(mine).getByRole('button', { name: 'Save signature' }))
     await waitFor(() => {
-      expect(bodiesTo(fetchMock, `${PATH}/1`).at(-1)).toEqual({ name: 'Full card', html: '<p>Me</p>', default: true })
+      expect(bodiesTo(fetchMock, `${PATH}/1`).at(-1)).toEqual({ name: 'Full card', html: '<p style="margin: 0px;">Me</p>', default: true })
     })
   })
 

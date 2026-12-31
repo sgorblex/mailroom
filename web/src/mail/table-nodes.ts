@@ -7,24 +7,13 @@ import { TableHeader } from '@tiptap/extension-table/header'
 import { TableRow } from '@tiptap/extension-table/row'
 import { Table } from '@tiptap/extension-table/table'
 
-import { SIGNATURE_MARK } from './signature.ts'
+import { keptStyle, PLAIN_VALUE, TABLE_STYLE } from './kept-style.ts'
 
-/** The styles of a table kept: its lines, spacing, sizes and alignment. Colours go, as in the rest of the text. */
-const KEPT_STYLE =
-  /^(?:border(?:-(?:collapse|spacing|radius|width|style|color|top|right|bottom|left))?|(?:padding|margin)(?:-(?:top|right|bottom|left))?|text-align|vertical-align|white-space|table-layout|(?:min-|max-)?(?:width|height))$/
-/** Nothing a value could reach out or hide anything with: no quote, colon, slash or escape. */
-const PLAIN_VALUE = /^[\w\s#%.,()+-]*$/
 /** A cell across more is made up: the editor maps every column it claims. */
 const MAX_SPAN = 100
 
-function keptStyle(element: Element): string | null {
-  const kept = (element.getAttribute('style') ?? '').split(';').flatMap((declaration) => {
-    const colon = declaration.indexOf(':')
-    const name = declaration.slice(0, colon).trim().toLowerCase()
-    const value = declaration.slice(colon + 1).trim()
-    return colon > 0 && KEPT_STYLE.test(name) && value !== '' && PLAIN_VALUE.test(value) ? [`${name}: ${value}`] : []
-  })
-  return kept.length > 0 ? kept.join('; ') : null
+function tableStyle(element: Element): string | null {
+  return keptStyle(element, TABLE_STYLE)
 }
 
 function keptValue(element: Element, name: string): string | null {
@@ -36,7 +25,7 @@ function keptValue(element: Element, name: string): string | null {
 function kept(...names: string[]): Record<string, Attribute> {
   return {
     ...Object.fromEntries(names.map((name) => [name, { default: null, parseHTML: (element: HTMLElement) => keptValue(element, name) }])),
-    style: { default: null, parseHTML: keptStyle },
+    style: { default: null, parseHTML: tableStyle },
   }
 }
 
@@ -77,7 +66,7 @@ function columnsOf(table: Element): Column[] {
   return Array.from(table.querySelectorAll(':scope > colgroup > col, :scope > col'), (column) => ({
     span: keptValue(column, 'span'),
     width: keptValue(column, 'width'),
-    style: keptStyle(column),
+    style: tableStyle(column),
   }))
 }
 
@@ -168,21 +157,3 @@ export const tableNodes: Extensions = [
   TableHeader.extend({ addAttributes: cellAttributes }),
   TableCell.extend({ addAttributes: cellAttributes }),
 ]
-
-/**
- * The editor's HTML without the paragraph it puts around the text of every cell, whose margins
- * would make the rows taller in a mail client. A signature's own tables stay as they are.
- */
-export function withPlainCells(html: string): string {
-  if (!html.includes('<table')) {
-    return html
-  }
-  const { body } = new window.DOMParser().parseFromString(html, 'text/html')
-  for (const cell of body.querySelectorAll('td, th')) {
-    const [only, ...others] = cell.children
-    if (only?.tagName === 'P' && others.length === 0 && cell.closest(`[${SIGNATURE_MARK}]`) === null) {
-      only.replaceWith(...only.childNodes)
-    }
-  }
-  return body.innerHTML
-}

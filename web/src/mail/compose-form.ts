@@ -66,11 +66,11 @@ function escapeHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
-/** Plain text as the rich editor's HTML: a paragraph a line. */
+/** Plain text as the rich editor's HTML: a paragraph a line, with no space between them, as the editor writes lines. */
 export function plainToHtml(text: string): string {
   return text
     .split('\n')
-    .map((line) => `<p>${escapeHtml(line)}</p>`)
+    .map((line) => `<p style="margin: 0px;">${line === '' ? '<br>' : escapeHtml(line)}</p>`)
     .join('')
 }
 

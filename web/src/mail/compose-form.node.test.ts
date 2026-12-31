@@ -145,6 +145,6 @@ describe('inline images', () => {
 
 describe('plain text as HTML', () => {
   it('is a paragraph a line, escaped', () => {
-    expect(plainToHtml('a <b>\n\nc')).toBe('<p>a &lt;b&gt;</p><p></p><p>c</p>')
+    expect(plainToHtml('a <b>\n\nc')).toBe('<p style="margin: 0px;">a &lt;b&gt;</p><p style="margin: 0px;"><br></p><p style="margin: 0px;">c</p>')
   })
 })

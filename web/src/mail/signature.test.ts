@@ -6,6 +6,7 @@ describe('the rich editor', () => {
   it('opens the signatures it can hold, as it writes them', () => {
     for (const html of [
       '',
+      '<p style="margin:0px">Me</p><p style="margin: 0px 0px 8px; margin-top: 4px">At work</p><ul style="margin: 0"><li>one</li></ul>',
       '<p>Me, <strong>at <em>work</em></strong><br>+39 02</p><hr>',
       '<ul><li><p>one</p></li></ul><ol start="2"><li>two</li></ol>',
       '<blockquote type="cite"><p><a href="https://x.example" target="_blank" rel="noopener">x</a></p></blockquote>',
@@ -18,6 +19,8 @@ describe('the rich editor', () => {
     for (const html of [
       '<table><tbody><tr><td>Me</td></tr></tbody></table>',
       '<p style="color:#c00">Me</p>',
+      '<p style="margin:0;color:#c00">Me</p>',
+      '<p style="margin-top:-40px">Me</p>',
       '<p><span style="font-size:11px">Me</span></p>',
       '<div>Me</div><div>Acme</div>',
       '<h3>Me</h3>',

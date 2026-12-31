@@ -21,6 +21,7 @@ import lxml.etree
 import lxml.html
 from lxml.etree import _Attrib, _Element
 
+from mailroom_core.render._html_policy import style_declarations
 from mailroom_core.render._js import (
     WHITESPACE,
     number,
@@ -55,6 +56,7 @@ _CLASS_SEPARATOR: Final = re.compile("[ \t]+")
 _LINK_SCHEME: Final = re.compile("(?:https?:|mailto:)", re.IGNORECASE)
 _URL_UNSAFE: Final = re.compile(f"[(){re.escape(WHITESPACE)}]")
 _BRACKET: Final = re.compile(r"[\[\]]")
+_ZERO: Final = re.compile(r"[+-]?(?:0+\.?0*|\.0+)(?:[a-z]+|%)?", re.IGNORECASE)
 _TAG_START: Final = r"<{}[\t\n\f\r /> ]|<{}\Z"
 
 # Quote containers (Gmail, Apple Mail, Thunderbird, Yahoo, Outlook web), each collapsed where it
@@ -108,6 +110,10 @@ class _Inline:
         self.lines = []
         self.words = []
 
+    def drop_last_break(self) -> None:
+        if self.lines and not self.words:
+            self.words = self.lines.pop()
+
     def text(self) -> str:
         return "\n".join(" ".join(words) for words in (*self.lines, self.words))
 
@@ -153,9 +159,10 @@ class _Block:
 class _Builder:
     """html-to-text's BlockTextBuilder, for the formatters `html.ts` uses."""
 
-    def __init__(self) -> None:
+    def __init__(self, as_shown: bool = False) -> None:
         self.stack = [_Block()]
         self.transforms: list[Callable[[str], str]] = []
+        self.as_shown = as_shown
 
     @property
     def top(self) -> _Block:
@@ -220,10 +227,18 @@ class _Builder:
         else:
             block.inline.new_line()
 
+    def _end_line(self) -> None:
+        """The line at hand ends where its block does or another starts: a `<br>` that ended it
+        already shows no line more. One on its own after a block is a blank line."""
+        if self.as_shown and not self.top.stashed:
+            self.top.inline.drop_last_break()
+
     def open_block(self, leading: int, *, pre: bool = False) -> None:
+        self._end_line()
         self.stack.append(_Block(leading=leading, pre=pre or self.top.pre))
 
     def close_block(self, trailing: int, transform: Callable[[str], str] | None = None) -> None:
+        self._end_line()
         block = self.stack.pop()
         text = block.text()
         self.top.add_text(
@@ -231,12 +246,14 @@ class _Builder:
         )
 
     def open_list(self, leading: int, max_prefix: int) -> None:
+        self._end_line()
         self.stack.append(_Block(leading=leading, pre=self.top.pre, max_prefix=max_prefix))
 
     def open_item(self, prefix: str) -> None:
         self.stack.append(_Block(leading=1, pre=self.top.pre, prefix=prefix))
 
     def close_item(self) -> None:
+        self._end_line()
         item = self.stack.pop()
         width = max(len(item.prefix), self.top.max_prefix)
         text = item.prefix.ljust(width) + item.text().replace("\n", "\n" + " " * width)
@@ -351,14 +368,30 @@ def _escape_brackets(word: str) -> str:
     return _BRACKET.sub(lambda match: "\\" + match.group(), word)
 
 
+def _has_no_margin(element: _Element) -> bool:
+    """Whether its style leaves no space above it nor below it."""
+    above = below = ""
+    for declaration in style_declarations(element.attrib.get("style") or ""):
+        name, _, value = declaration.partition(":")
+        sides = value.lower().replace("!important", "").split()
+        if name == "margin" and sides:
+            above, below = sides[0], sides[2] if len(sides) > 2 else sides[0]
+        elif name == "margin-top":
+            above = "".join(sides)
+        elif name == "margin-bottom":
+            below = "".join(sides)
+    return all(_ZERO.fullmatch(side) for side in (above, below))
+
+
 def _quote_lines(text: str) -> str:
     return "\n".join("> " + line for line in text.strip("\n").split("\n"))
 
 
 class _Converter:
-    def __init__(self, mark_quotes: bool) -> None:
-        self.builder = _Builder()
+    def __init__(self, mark_quotes: bool, as_shown: bool = False) -> None:
+        self.builder = _Builder(as_shown)
         self.mark_quotes = mark_quotes
+        self.as_shown = as_shown
         self.stack: list[_Frame] = []
 
     def run(self, nodes: list[_Node], level: int) -> str:
@@ -414,6 +447,8 @@ class _Converter:
             builder.close_block(2)
         elif tag in _BLOCKS:
             leading, trailing = _BLOCKS[tag]
+            if self.as_shown and tag == "p" and _has_no_margin(element):
+                leading, trailing = 1, 1
             builder.open_block(leading)
             self._walk(children, level + 1, lambda: builder.close_block(trailing))
         elif tag == "pre":
@@ -466,7 +501,8 @@ class _Converter:
         if not items:
             return
         builder.open_list(1 if nested else 2, max(len(prefix) for _, prefix in items))
-        self.stack.append(lambda: builder.close_list(1 if nested else 2))
+        tight = nested or (self.as_shown and _has_no_margin(element))
+        self.stack.append(lambda: builder.close_list(1 if tight else 2))
         # Pushed in reverse, so each item runs as open, walk, close.
         for node, prefix in reversed(items):
             self.stack.append(builder.close_item)
@@ -487,10 +523,15 @@ def _starts_tag(html: str, name: str) -> bool:
     return re.search(_TAG_START.format(name, name), html, re.IGNORECASE) is not None
 
 
-def html_to_text(html: str, mark_quotes: bool, *, max_chars: int = MAX_HTML_CHARS) -> HtmlText:
+def html_to_text(
+    html: str, mark_quotes: bool, *, max_chars: int = MAX_HTML_CHARS, as_shown: bool = False
+) -> HtmlText:
     """HTML to plain text: links as `[text](url)`, no images (so no tracking pixels), no styles
     or scripts. With `mark_quotes`, quote containers are marked for `collapse_quotes`. Content
-    past `max_chars` (UTF-16 units) or the depth limit is dropped, at CUT_MARK for depth."""
+    past `max_chars` (UTF-16 units) or the depth limit is dropped, at CUT_MARK for depth.
+    `as_shown`, for the text part of a message written here, keeps the lines its HTML shows: a
+    paragraph or a list without margins has no blank line around it, and a `<br>` ending a block
+    adds none."""
     too_long = utf16_length(html) > max_chars
     if too_long:
         html = utf16_prefix(html, max_chars)
@@ -501,7 +542,7 @@ def html_to_text(html: str, mark_quotes: bool, *, max_chars: int = MAX_HTML_CHAR
         return HtmlText("", too_long)
     deep = any("Excessive depth" in error.message for error in parser.error_log)
     body = document.find("body")
-    converter = _Converter(mark_quotes)
+    converter = _Converter(mark_quotes, as_shown)
     # htmlparser2 builds no element the markup does not name: html-to-text walks `<body>` as a
     # node if there is one, else the top-level nodes, which sit one level deeper under `<html>`.
     if body is None:

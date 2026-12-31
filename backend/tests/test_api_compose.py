@@ -379,7 +379,7 @@ def test_a_prefill_gives_the_quote_and_the_forward_in_html_too(composer: Compose
 
     reply = started("reply")
     assert reply["html"].startswith(
-        "<p></p><div data-mailroom-signature></div><div>On 2026-10-01 12:00, Shop"
+        '<p style="margin:0"><br></p><div data-mailroom-signature></div><div>On 2026-10-01 12:00, Shop'
     )
     assert '<blockquote type="cite"><p>Sale <b>today</b>' in reply["html"]
     assert "script" not in reply["html"]
@@ -465,18 +465,22 @@ def test_a_prefill_carries_the_default_signature_of_the_identity_it_goes_from(
     assert reply["from"] == ALIAS
     assert reply["text"].startswith("\n\n-- \nAda L\n\nOn ")
     assert reply["html"].startswith(
-        "<p></p><div data-mailroom-signature><p>Ada <b>L</b></p></div><div>On "
+        '<p style="margin:0"><br></p><div data-mailroom-signature><p>Ada <b>L</b></p></div><div>On '
     )
     forward = started("forward")
     assert forward["text"].startswith("\n\n-- \nAda L\n\n---------- Forwarded message")
-    assert forward["html"].startswith("<p></p><div data-mailroom-signature><p>Ada <b>L</b></p>")
+    assert forward["html"].startswith(
+        '<p style="margin:0"><br></p><div data-mailroom-signature><p>Ada <b>L</b></p>'
+    )
 
     unsigned = composer.seed(mime("Plans", sender="Ana <ana@x.org>", to=ME, text="Friday?"))
     other = composer.client.post(
         f"{MAIL}/drafts/prefill", json={"ref": unsigned, "mode": "reply"}
     ).json()
     assert other["text"].startswith("\n\nOn ")
-    assert other["html"].startswith("<p></p><div data-mailroom-signature></div><div>On ")
+    assert other["html"].startswith(
+        '<p style="margin:0"><br></p><div data-mailroom-signature></div><div>On '
+    )
 
 
 def test_an_html_draft_keeps_its_html_and_its_inline_images(composer: Composer) -> None:

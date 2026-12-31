@@ -209,7 +209,7 @@ describe('signatures', () => {
     await user.type(field(form, 'Subject'), 'Signed')
     await user.click(within(form).getByRole('button', { name: 'Close' }))
     await waitFor(() => {
-      expect(savesOf(fetchMock).at(-1)?.fields.html).toBe('<p></p><div data-mailroom-signature=""><p>Me, <strong>at work</strong></p></div>')
+      expect(savesOf(fetchMock).at(-1)?.fields.html).toBe('<p style="margin: 0px;"><br></p><div data-mailroom-signature=""><p>Me, <strong>at work</strong></p></div>')
     })
   })
 
@@ -229,7 +229,7 @@ describe('signatures', () => {
     await user.type(field(form, 'Subject'), 'Signed')
     await user.click(within(form).getByRole('button', { name: 'Close' }))
     await waitFor(() => {
-      expect(savesOf(fetchMock).at(-1)?.fields.html).toBe(`<p></p>${kept}`)
+      expect(savesOf(fetchMock).at(-1)?.fields.html).toBe(`<p style="margin: 0px;"><br></p>${kept}`)
     })
   })
 
@@ -333,7 +333,7 @@ describe('signatures', () => {
     await user.type(field(form, 'Subject'), 'Signed')
     await user.click(within(form).getByRole('button', { name: 'Close' }))
     await waitFor(() => {
-      expect(savesOf(fetchMock).at(-1)?.fields.html).toBe('<p></p><div data-mailroom-signature=""><p>M.</p></div>')
+      expect(savesOf(fetchMock).at(-1)?.fields.html).toBe('<p style="margin: 0px;"><br></p><div data-mailroom-signature=""><p>M.</p></div>')
     })
   })
 

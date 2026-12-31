@@ -77,7 +77,7 @@ DRAFT_GONE: Final = frozenset({"not_found", "stale_reference"})
 MAX_QUOTE_CHARS: Final = core.MAX_QUOTED_CHARS
 """Of the part of a message a reply quotes instead of all of it: as much as a whole one's
 (``web/src/api/mail.ts`` repeats it)."""
-_TYPE_HERE: Final = "<p></p>"
+_TYPE_HERE: Final = '<p style="margin:0"><br></p>'
 """Above a prefill's quote: where the user writes; under an agent's HTML, what parts it from the
 original (``send._above``)."""
 

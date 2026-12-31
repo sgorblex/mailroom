@@ -623,7 +623,9 @@ encoded word, so the message's own headers are written by hand. Deliberate choic
   are never made text by the extension.
 - **HTML bodies.** With `MessageInput.html`, the body is multipart/alternative of a text part,
   `html_to_text` over the sanitised HTML (`text` is not used; `html_text` gives it alone, for a
-  client's switch to plain text), and that HTML; wrapped in a
+  client's switch to plain text), and that HTML. That text has the lines the HTML shows
+  (`as_shown`): no blank line around a paragraph or a list without margins, none for a `<br>` that
+  ends a block. Both are wrapped in a
   multipart/related, `type="multipart/alternative"`, with the inline parts it shows, if any; then
   multipart/mixed with the attachments. An `OutgoingAttachment` with a `content_id` is an inline
   part: written with an inline disposition and its Content-ID only while the HTML refers to it,

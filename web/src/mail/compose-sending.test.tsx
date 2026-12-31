@@ -19,8 +19,10 @@ afterEach(() => {
 describe('sending', () => {
   async function ready(user: ReturnType<typeof userEvent.setup>): Promise<HTMLElement> {
     const form = await compose(user)
+    // The editor first: while it loads, what is typed before it would be saved on its own.
+    const editor = await body(form)
     await user.type(field(form, 'To'), 'ada@example.org{Enter}')
-    await user.type(await body(form), 'Hello')
+    await user.type(editor, 'Hello')
     return form
   }
 

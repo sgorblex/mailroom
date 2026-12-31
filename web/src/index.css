@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
+@import './mail/rich-body.css' layer(components);
 
 /* Class-based: `src/theme/look.ts` sets `.dark` on <html> from the user's theme (or the OS's). */
 @custom-variant dark (&:where(.dark, .dark *));
@@ -360,10 +361,10 @@
     @apply min-h-[1lh];
   }
   .rich-body ul {
-    @apply list-disc pl-6;
+    @apply list-disc;
   }
   .rich-body ol {
-    @apply list-decimal pl-6;
+    @apply list-decimal;
   }
   .rich-body blockquote {
     @apply border-l-2 pl-3 text-muted-foreground;

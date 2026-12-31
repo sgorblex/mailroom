@@ -462,6 +462,35 @@ class TestHtmlBody:
         bare = f"<p>Hi</p>{mark}<p></p></div><blockquote>q</blockquote>"
         assert html_text(bare, signature_line=True) == html_text(bare)
 
+    @pytest.mark.parametrize("none", ["margin: 0", "margin:0px", "margin: 0px;"])
+    def test_the_text_has_the_lines_the_html_shows(self, none: str) -> None:
+        line = f'<p style="{none}">'
+        html = f'{line}a</p>{line}b</p>{line}<br></p>{line}c<br><br></p><ul style="{none}">'
+        html += f"<li>x</li><li>y</li></ul>{line}d</p><p>e</p><p>f</p>"
+        assert html_text(html) == "a\nb\n\nc\n\n * x\n * y\nd\n\ne\n\nf"
+
+    @pytest.mark.parametrize(
+        ("html", "text"),
+        [
+            (
+                '<p style="margin:0;color:#555">a</p><p style="margin: 0cm 0cm 0cm 8px">b</p>',
+                "a\nb",
+            ),
+            ('<p style="margin-top:0;margin-bottom:0">a</p><p style="margin:0 auto">b</p>', "a\nb"),
+            ('<p style="margin:0 0 8px">a</p><p style="margin-top:0">b</p>', "a\n\nb"),
+            ("<div><div>a</div><div><br></div></div><div>b</div>", "a\n\nb"),
+            ("<ul><li>a</li><li><br></li><li>b<br><br></li></ul>", " * a\n * \n * b\n   "),
+            ("a<br>b<br><div>c</div>", "a\nb\nc"),
+            ("a<br><br><div>b</div>", "a\n\nb"),
+            ("<div>a</div><br><div>b</div>", "a\n\nb"),
+            ("<div>a</div><br><br><div>b</div>", "a\n\n\nb"),
+            ("<div><div>a</div><br></div><div>b</div>", "a\n\nb"),
+            ("<div>a</div>b<br><div>c</div>", "a\nb\nc"),
+        ],
+    )
+    def test_the_text_has_the_lines_of_other_markup(self, html: str, text: str) -> None:
+        assert html_text(html) == text
+
     def test_wraps_the_alternative_in_related_parts_the_html_shows(self) -> None:
         message = replace(
             BASE,

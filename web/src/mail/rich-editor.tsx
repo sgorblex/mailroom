@@ -19,7 +19,9 @@ import { MAIL_NS } from './i18n.ts'
 import { KeptSignature, pastedHtml } from './kept-signature.ts'
 import { linkTarget, SAFE_LINK, SHOWN_IMAGES } from './rich-text.ts'
 import { SIGNATURE_MARK } from './signature.ts'
-import { tableNodes, withPlainCells } from './table-nodes.ts'
+import { savedHtml } from './saved-html.ts'
+import { tableNodes } from './table-nodes.ts'
+import { linesOf, spacing } from './spacing.ts'
 
 export interface RichEditorHandle {
   focus: (where?: 'start') => void
@@ -364,18 +366,7 @@ export function RichEditor({
       // Not in a signature's editor: one with a table is kept as it is, never opened again (`isEditable`).
       ...(embedImages ? [] : tableNodes),
       Placeholder.configure({ placeholder: placeholder ?? t('compose.bodyPlaceholder') }),
-      // A reply's quote stays a cite, as mail clients mark one.
-      Extension.create({
-        name: 'citeQuote',
-        addGlobalAttributes: () => [
-          {
-            types: ['blockquote'],
-            attributes: {
-              type: { default: null, parseHTML: (element) => (element.getAttribute('type') === 'cite' ? 'cite' : null) },
-            },
-          },
-        ],
-      }),
+      ...spacing,
       Extension.create({
         name: 'linkShortcut',
         addKeyboardShortcuts: () => ({
@@ -398,6 +389,7 @@ export function RichEditor({
         class: 'rich-body min-h-40 flex-1 px-3 py-2 text-base outline-none md:text-sm',
       },
       transformPastedHTML: pastedHtml,
+      clipboardTextParser: linesOf,
       handlePaste: (_view, event) => {
         // A word processor puts a picture of the copied text next to it: the text is what was meant.
         if (event.clipboardData?.types.includes('text/html') === true) {
@@ -418,7 +410,7 @@ export function RichEditor({
       // The text only says whether anything was written: the server derives the text part from
       // the HTML. A signature alone is nothing written, so a message left with only it is discarded.
       const text = changed.getText({ blockSeparator: '\n', textSerializers: { signature: () => '', keptSignature: () => '' } })
-      latest.current.onChange(withPlainCells(changed.getHTML()), text.trim() === '' ? '' : text)
+      latest.current.onChange(savedHtml(changed), text.trim() === '' ? '' : text)
     },
   })
 
