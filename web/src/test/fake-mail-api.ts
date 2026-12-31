@@ -27,6 +27,7 @@ import type {
   ViewPage,
 } from '@/api/mail.ts'
 import { isRoleView, ROLE_VIEWS } from '@/api/mail.ts'
+import type { SavedText } from '@/api/saved-texts.ts'
 import type { Tag } from '@/api/tags.ts'
 
 type Defaulted = 'delimiter' | 'selectable' | 'uid_validity' | 'uid_next'
@@ -153,6 +154,8 @@ export interface FakeMailState {
   snoozes?: Snooze[]
   /** The user's tags the tag routes keep; none unless it says so. */
   tags?: Tag[]
+  /** The user's saved texts the saved-text routes keep; none unless it says so. */
+  savedTexts?: SavedText[]
   /** The quick views the quick-view routes keep; none unless it says so. */
   quickViews?: QuickViewRow[]
   /** `GET /mail/quick-views` fails while this is true. */
@@ -1394,6 +1397,32 @@ function tagRoutes(state: FakeMailState, url: URL, init?: RequestInit): Response
   return null
 }
 
+/** The saved-text routes over `state.savedTexts`: listing, adding, changing and removing them. */
+function savedTextRoutes(state: FakeMailState, url: URL, init?: RequestInit): Response | null {
+  const match = /^\/api\/v1\/mail\/saved-texts(?:\/(\d+))?$/.exec(url.pathname)
+  if (match === null) {
+    return null
+  }
+  const method = init?.method ?? 'GET'
+  const kept = (state.savedTexts ??= [])
+  if (method === 'GET') {
+    return json(200, kept)
+  }
+  const id = match[1] === undefined ? Math.max(0, ...kept.map((each) => each.id)) + 1 : Number(match[1])
+  const others = kept.filter((each) => each.id !== id)
+  if (method === 'DELETE') {
+    state.savedTexts = others
+    return new Response(null, { status: 204 })
+  }
+  const { name, html } = JSON.parse(init?.body as string) as Pick<SavedText, 'name' | 'html'>
+  if (others.some((each) => each.name.toLowerCase() === name.toLowerCase())) {
+    return refuse(409, 'saved_text_name_taken')
+  }
+  const saved = { id, name, html, text: html.replace(/<[^>]+>/g, '') }
+  state.savedTexts = [...others, saved].sort((a, b) => a.name.localeCompare(b.name))
+  return json(method === 'POST' ? 201 : 200, saved)
+}
+
 /** The quick-view routes over `state.quickViews`: listing, making, changing, ordering and deleting them, a list's default, and the count left out. */
 function quickViewRoutes(state: FakeMailState, url: URL, init?: RequestInit): Response | null {
   if (/^\/api\/v1\/mail\/(accounts|views)\/[^/]+\/quick-views\/\d+\/left-out$/.test(url.pathname)) {
@@ -1761,6 +1790,10 @@ export function stubMailApi(state: FakeMailState): Mock {
     const filtersAnswer = filterRoutes(state, path, init)
     if (filtersAnswer !== null) {
       return filtersAnswer
+    }
+    const savedText = savedTextRoutes(state, url, init)
+    if (savedText !== null) {
+      return savedText
     }
     const tagged = tagRoutes(state, url, init)
     if (tagged !== null) {

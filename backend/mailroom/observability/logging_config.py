@@ -90,6 +90,7 @@ _EXTRA_LOG_KEYS = (
     "snooze_id",
     "scheduled_id",
     "tag_id",
+    "saved_text_id",
     "view_id",
     "quick_view_id",
     "muted_thread_id",

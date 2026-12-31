@@ -26,6 +26,7 @@ from mailroom.models.quick_views import QuickView, QuickViewPlace
 from mailroom.models.receipts import ReceiptAnswered, ReceiptReturned
 from mailroom.models.remote_content import RemoteContentSender
 from mailroom.models.remote_image import RemoteImageCopy
+from mailroom.models.saved_texts import SavedText
 from mailroom.models.sender_view import SenderViewPreference
 from mailroom.models.sends import ScheduledSend
 from mailroom.models.signatures import IdentitySignature
@@ -71,6 +72,7 @@ __all__ = [
     "RuleFolderStatus",
     "RuleSet",
     "RuleSetFolder",
+    "SavedText",
     "SavedView",
     "ScheduledSend",
     "SenderViewPreference",

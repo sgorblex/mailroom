@@ -287,6 +287,10 @@ and may try to run script, track the reader, phish, or — through the MCP — i
 - **Signatures** (`app.identity_signature`, [`mail-client.md`](mail-client.md#signatures)): per
   user, account and identity address, the name, HTML (sanitised) and text of each the user wrote,
   kept plain and never logged; they go with their account and their user.
+- **Saved texts** (`app.saved_text`, revision `202612311000`,
+  [`mail-client.md`](mail-client.md#saved-texts)): per user, the name, HTML (sanitised, without
+  images) and text of each, kept plain and never logged but by id; read only scoped to their user,
+  they go with it.
 - **Held sends** (`app.scheduled_send`, [`mail-client.md`](mail-client.md) — *Send state
   machine*): per user, the account, the draft's ref and send key, its subject and addresses (for
   the Scheduled list), its Message-ID and the key of the conversation it answers (for the

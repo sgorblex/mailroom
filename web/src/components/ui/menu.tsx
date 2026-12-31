@@ -32,12 +32,12 @@ export interface MenuPoint {
 }
 
 /** The place of a menu under `anchor`, or above it in the lower part of the window, where it would not fit. */
-function underAnchor(anchor: HTMLElement): { top?: number; bottom?: number; right: number } {
+function underAnchor(anchor: HTMLElement): { top?: number; bottom?: number; right: number; maxHeight: number } {
   const rect = anchor.getBoundingClientRect()
   const right = Math.max(8, window.innerWidth - rect.right)
   return rect.bottom > window.innerHeight * 0.6
-    ? { bottom: window.innerHeight - rect.top + 4, right }
-    : { top: rect.bottom + 4, right }
+    ? { bottom: window.innerHeight - rect.top + 4, right, maxHeight: rect.top - 12 }
+    : { top: rect.bottom + 4, right, maxHeight: window.innerHeight - rect.bottom - 12 }
 }
 
 interface MenuProps {
@@ -128,8 +128,11 @@ function MenuPopover({ label, heading, anchor, point, items, onClose }: MenuProp
       }
       onClose()
     }
-    const leave = (): void => {
-      onClose()
+    const leave = (event: Event): void => {
+      // Not the menu's own, a long one's.
+      if (event.target !== menu.current) {
+        onClose()
+      }
     }
     document.addEventListener('pointerdown', close)
     window.addEventListener('resize', leave)
@@ -168,10 +171,10 @@ function MenuPopover({ label, heading, anchor, point, items, onClose }: MenuProp
         event.preventDefault()
       }}
       style={place}
-      className="fixed z-50 flex min-w-48 max-w-72 flex-col rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
+      className="fixed z-50 flex min-w-48 max-w-72 flex-col overflow-y-auto overscroll-contain rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
     >
       {heading !== undefined && (
-        <p aria-hidden="true" className="mb-1 truncate border-b px-2 pt-1 pb-2 text-xs text-muted-foreground">
+        <p aria-hidden="true" className="mb-1 shrink-0 truncate border-b px-2 pt-1 pb-2 text-xs text-muted-foreground">
           {heading}
         </p>
       )}

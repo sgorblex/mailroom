@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from 'react'
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Pencil, Trash2 } from 'lucide-react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -69,6 +69,15 @@ afterEach(async () => {
 })
 
 describe('Menu', () => {
+  it('stays open while it scrolls itself, and closes when the page does', async () => {
+    render(<Harness />)
+    const menu = await open()
+    fireEvent.scroll(menu)
+    expect(menu).toBeInTheDocument()
+    fireEvent.scroll(document)
+    expect(menu).not.toBeInTheDocument()
+  })
+
   it('is a popover on a desktop', async () => {
     render(<Harness />)
     const menu = await open()

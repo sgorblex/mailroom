@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { ChevronDown, ChevronUp, Clock, MailCheck, Paperclip, Trash2, X } from 'lucide-react'
 import { flushSync } from 'react-dom'
@@ -7,6 +8,7 @@ import { flushSync } from 'react-dom'
 import { accountSignatures, type AccountId, type Signature } from '@/api/accounts.ts'
 import { ApiRequestError } from '@/api/http.ts'
 import { deleteDraft, draftText, scheduleDraft, type MailAddress } from '@/api/mail.ts'
+import type { SavedText } from '@/api/saved-texts.ts'
 import { useUndoSendSeconds } from '@/auth/auth-context.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Dialog } from '@/components/ui/dialog.tsx'
@@ -45,10 +47,12 @@ import { forgottenAttachment } from './forgotten-attachment.ts'
 import { ImportDialog } from './import-dialog.tsx'
 import { newEntry, putOutbox, removeOutbox } from './outbox.ts'
 import { composeErrorMessage, mailCodeMessage, mailErrorMessage, scheduleErrorMessage, sentMessage } from './messages.ts'
+import { savedTextsQuery } from './queries.ts'
 import type { RecipientMove } from './recipient-chip.tsx'
 import { RecipientInput, type Typed } from './recipient-input.tsx'
 import type { RichEditorHandle } from './rich-editor.tsx'
 import { commitTyped, takesRecipient, withRecipients } from './recipients.ts'
+import { SavedTextsMenu } from './saved-texts-menu.tsx'
 import { followSend, runSend, type SendEnd } from './send-flow.ts'
 import { SendLaterDialog } from './send-later-dialog.tsx'
 import { SendStatus, type SendState } from './send-status.tsx'
@@ -292,6 +296,7 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
   const sending = send.kind === 'sending'
   const spent = send.kind === 'sent'
   const account = compose.account(form.account)
+  const { data: savedTexts = [] } = useQuery({ ...savedTextsQuery(), enabled: !start.designed })
   /** Each account's signatures, read once the message goes from it. */
   const [signatures, setSignatures] = useState(() => new Map([[start.account, start.signatures]]))
   const read = signatures.get(form.account)
@@ -844,6 +849,15 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
   // A new message has no quote to keep the signature above: one can go at its end.
   const signsAtEnd = start.answers === null && start.forwards === null
 
+  /** The plain text becomes `text`, its cursor where it was or at `cursor`: a browser puts it at the end. */
+  function setText(text: string, cursor?: number): void {
+    const { selectionStart = 0, selectionEnd = 0 } = bodyInput.current ?? {}
+    flushSync(() => {
+      model.update({ text })
+    })
+    bodyInput.current?.setSelectionRange(cursor ?? selectionStart, cursor ?? selectionEnd)
+  }
+
   /** The default of `next`, the signatures of the new address, where the body holds one as it was put there. */
   function swapSignature(next: Signature[]): void {
     const { html, text } = model.getView().form
@@ -853,7 +867,7 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
       if (html !== null) {
         richInput.current?.swapSignature(before?.html ?? null, after?.html ?? null, signsAtEnd)
       } else if (before !== null || signsAtEnd) {
-        model.update({ text: placeTextSignature(text, placedFrom.current, after, signsAtEnd) })
+        setText(placeTextSignature(text, placedFrom.current, after, signsAtEnd))
       }
     }
     placedFrom.current = next
@@ -864,10 +878,26 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
     declined.current = after === null
     const { html, text } = model.getView().form
     if (html === null) {
-      model.update({ text: placeTextSignature(text, offered, after, signsAtEnd) })
+      setText(placeTextSignature(text, offered, after, signsAtEnd))
     } else {
       richInput.current?.pickSignature(after?.html ?? null, signsAtEnd)
     }
+  }
+
+  function insertSavedText({ html, text: added }: SavedText): void {
+    const input = bodyInput.current
+    if (input === null) {
+      richInput.current?.insertSavedText(html)
+      return
+    }
+    const { selectionStart: from, selectionEnd: to } = input
+    const { text } = model.getView().form
+    if (text.length - (to - from) + added.length > MAX_TEXT) {
+      setProblem(t('compose.savedTextTooLong'))
+      return
+    }
+    setText(text.slice(0, from) + added + text.slice(to), from + added.length)
+    input.focus()
   }
 
   function removeItem(item: TrayItem): void {
@@ -1183,6 +1213,7 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
                   <label id={bodyLabelId} htmlFor={bodyId} className="flex-1 text-sm text-muted-foreground">
                     {t('compose.body')}
                   </label>
+                  <SavedTextsMenu savedTexts={savedTexts} disabled={locked} onInsert={insertSavedText} />
                   <fieldset disabled={locked} className="contents">
                     {read !== undefined && <SignatureSelect signatures={offered} held={signed} onChange={pickSignature} />}
                   </fieldset>
@@ -1217,6 +1248,7 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
                   <span id={bodyLabelId} className="flex-1 text-sm text-muted-foreground">
                     {t('compose.body')}
                   </span>
+                  <SavedTextsMenu savedTexts={savedTexts} disabled={locked} onInsert={insertSavedText} />
                   <fieldset disabled={locked} className="contents">
                     {read !== undefined && <SignatureSelect signatures={offered} held={signed} onChange={pickSignature} />}
                   </fieldset>
