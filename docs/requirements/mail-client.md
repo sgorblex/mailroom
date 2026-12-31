@@ -1379,10 +1379,12 @@ images, and the web composer writes either ([Web editor](#web-editor)).
   `inline: true` (the draft's own, or a forwarded message's); one the HTML does not show is left
   out.
 - **Web editor:** <a id="web-editor"></a>the composer writes rich text by default, in a TipTap
-  (ProseMirror) editor: bold, italic, underline, links (`http(s)` and `mailto` only: a typed
+  (ProseMirror) editor: headings (three sizes, in *Text style*), bold, italic, underline, links (`http(s)` and `mailto` only: a typed
   address without a scheme gets `https://`, or `mailto:` for a mail address), bulleted and
   numbered lists, quotes, from a toolbar or their shortcuts (Ctrl/⌘ B, I, U, K for a link,
-  Shift+7 and Shift+8 for the lists, Shift+B for a quote). An image pasted or dropped into the text
+  Shift+7 and Shift+8 for the lists, Shift+B for a quote, Alt+1 to 3 for a heading, Alt+0 for
+  normal text). On a phone the buttons used less, and the switch to plain text, are in the toolbar's
+  last menu, *More formatting*. An image pasted or dropped into the text
   goes in place as an inline upload under a Content-ID the composer makes (`<uuid>@mailroom`),
   held to the attachments' limits; another file dropped there is attached. A paste that also
   carries text or HTML pastes that, not the picture of it a word processor adds. Once a save
@@ -1391,9 +1393,9 @@ images, and the web composer writes either ([Web editor](#web-editor)).
   parse, so nothing pasted makes the composer fetch anything; an upload shows from the file
   itself (a `data:` URL), a kept part from its download. A reply or forward opens on the prefill's
   `html` (its quote, a forward's block with its inline images), a draft on its saved HTML; the
-  editor holds only what its schema has, so formatting outside it (colours, fonts, headings) is
+  editor holds only what its schema has, so formatting outside it (colours, fonts) is
   flattened, but in the user's own [signature](#signatures). **It shows the space whoever gets the
-  message sees**, under a mail client's default styles: a paragraph, a list or a quote it opens with
+  message sees**, under a mail client's default styles: a paragraph, a heading, a list or a quote it opens with
   keeps the margins it came with, or the default ones when it names none, an edit or not. What is
   written here has none, but for a line that goes on from one with margins, which has the same: Enter goes to the next line, a blank line is one line, and both go out so
   (`margin: 0`, a `<br>` in a blank paragraph). A `<br>` that only ends a line is no line more. A table, a draft's, a quote's or a

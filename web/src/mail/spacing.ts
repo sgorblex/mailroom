@@ -8,9 +8,9 @@ export const NO_SPACE = 'margin: 0'
 /** A quote made here: a line beside it, for whoever gets it too. */
 const QUOTE = 'margin: 0 0 0 8px; border-left: 2px solid #ccc; padding-left: 12px'
 
-/** The space `element` asks for; `''` for what a mail client gives it by default, which an empty paragraph has none of. */
+/** The space `element` asks for; `''` for what a mail client gives it by default, which an empty paragraph or heading has none of. */
 function spaceOf(element: Element): string {
-  return keptStyle(element, SPACING) ?? (element.tagName === 'P' && element.childNodes.length === 0 ? NO_SPACE : '')
+  return keptStyle(element, SPACING) ?? (/^(?:P|H[1-6])$/.test(element.tagName) && element.childNodes.length === 0 ? NO_SPACE : '')
 }
 
 const styled = (style: unknown): Record<string, string> => (style === '' ? {} : { style: String(style) })
@@ -42,7 +42,7 @@ export const spacing: Extensions = [
     name: 'spacing',
     addGlobalAttributes: () => [
       {
-        types: ['paragraph', 'bulletList', 'orderedList'],
+        types: ['paragraph', 'heading', 'bulletList', 'orderedList'],
         attributes: { space: { default: NO_SPACE, parseHTML: spaceOf, renderHTML: ({ space }) => styled(space) } },
       },
       {

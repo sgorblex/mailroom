@@ -465,9 +465,9 @@ class TestHtmlBody:
     @pytest.mark.parametrize("none", ["margin: 0", "margin:0px", "margin: 0px;"])
     def test_the_text_has_the_lines_the_html_shows(self, none: str) -> None:
         line = f'<p style="{none}">'
-        html = f'{line}a</p>{line}b</p>{line}<br></p>{line}c<br><br></p><ul style="{none}">'
+        html = f'<h1 style="{none}">H</h1>{line}a</p>{line}b</p>{line}<br></p>{line}c<br><br></p><ul style="{none}">'
         html += f"<li>x</li><li>y</li></ul>{line}d</p><p>e</p><p>f</p>"
-        assert html_text(html) == "a\nb\n\nc\n\n * x\n * y\nd\n\ne\n\nf"
+        assert html_text(html) == "H\na\nb\n\nc\n\n * x\n * y\nd\n\ne\n\nf"
 
     @pytest.mark.parametrize(
         ("html", "text"),

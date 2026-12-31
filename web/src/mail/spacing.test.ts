@@ -2,19 +2,25 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 
 import { Editor } from '@tiptap/react'
-import StarterKit from '@tiptap/starter-kit'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
+import { bodyNodes } from './body-nodes.ts'
 import { savedHtml } from './saved-html.ts'
-import { linesOf, spacing } from './spacing.ts'
-import { tableNodes } from './table-nodes.ts'
+import { linesOf } from './spacing.ts'
 
 const RICH_BODY = readFileSync(path.resolve(import.meta.dirname, 'rich-body.css'), 'utf8').replace(/\/\*[^]*?\*\//g, '')
 
 /** What a mail client's browser gives a message that says nothing (HTML's own rendering rules): jsdom has them only as logical margins, which it never resolves. */
 const DEFAULTS = `
   .message :is(p, ul, ol, blockquote) { margin-top: 1em; margin-bottom: 1em }
-  .message :is(ul, ol) :is(ul, ol) { margin-top: 0; margin-bottom: 0 }`
+  .message :is(ul, ol) :is(ul, ol) { margin-top: 0; margin-bottom: 0 }
+  .message :is(h1, h2, h3, h4, h5, h6) { font-weight: bold }
+  .message h1 { margin-top: 0.67em; margin-bottom: 0.67em; font-size: 2em }
+  .message h2 { margin-top: 0.83em; margin-bottom: 0.83em; font-size: 1.5em }
+  .message h3 { margin-top: 1em; margin-bottom: 1em; font-size: 1.17em }
+  .message h4 { margin-top: 1.33em; margin-bottom: 1.33em }
+  .message h5 { margin-top: 1.67em; margin-bottom: 1.67em; font-size: 0.83em }
+  .message h6 { margin-top: 2.33em; margin-bottom: 2.33em; font-size: 0.67em }`
 
 let editor: Editor | undefined
 let styles: HTMLStyleElement
@@ -22,7 +28,7 @@ let styles: HTMLStyleElement
 // The composer's page: preflight takes the margins away, and `rich-body.css` gives them back.
 beforeEach(() => {
   styles = document.createElement('style')
-  styles.textContent = `.rich-body, .rich-body * { margin: 0; padding: 0 } ${RICH_BODY} ${DEFAULTS}`
+  styles.textContent = `.rich-body, .rich-body * { margin: 0; padding: 0; font-size: inherit; font-weight: inherit } ${RICH_BODY} ${DEFAULTS}`
   document.head.append(styles)
 })
 
@@ -39,14 +45,14 @@ function open(html: string): Editor {
   document.body.replaceChildren(element)
   editor = new Editor({
     element,
-    extensions: [StarterKit.configure({ heading: false, trailingNode: false }), ...spacing, ...tableNodes],
+    extensions: bodyNodes,
     content: html,
     editorProps: { attributes: { class: 'rich-body' } },
   })
   return editor
 }
 
-const BLOCKS = 'p, ul, ol, blockquote'
+const BLOCKS = 'p, h1, h2, h3, h4, h5, h6, ul, ol, blockquote'
 
 /** The lines a block shows: a break that ends it shows none, in the editor its own does not count. */
 function linesIn(block: Element): number {
@@ -59,13 +65,15 @@ function isWrapper(block: Element): boolean {
   return block.tagName === 'P' && /^(?:LI|TD|TH)$/.test(block.parentElement?.tagName ?? '') && getComputedStyle(block).marginTop === '0px'
 }
 
-/** Each block of `root` with the space around it, as the page's styles or the browser's own give it. */
+const TEXT = /^(?:P|H[1-6])$/
+
+/** Each block of `root` with its size and the space around it, as the page's styles or the browser's own give it. */
 function gaps(root: Element): string[] {
   return Array.from(root.querySelectorAll(BLOCKS))
     .filter((block) => !isWrapper(block))
     .map((block) => {
-      const { marginTop, marginBottom } = getComputedStyle(block)
-      return `${block.tagName} ${block.textContent}: ${marginTop} ${marginBottom}${block.tagName === 'P' ? ` ${String(linesIn(block))}` : ''}`
+      const { marginTop, marginBottom, fontSize, fontWeight } = getComputedStyle(block)
+      return `${block.tagName} ${block.textContent}: ${marginTop} ${marginBottom} ${fontSize} ${fontWeight}${TEXT.test(block.tagName) ? ` ${String(linesIn(block))}` : ''}`
     })
 }
 
@@ -136,6 +144,13 @@ describe('the space between lines', () => {
     at.commands.enter()
     at.commands.insertContent('Second')
     expect(saved(at)).toBe('<p>First</p><p>Second</p>')
+  })
+
+  it('stays around the headings a message has, each in its size', () => {
+    const html =
+      '<h1>One</h1><p>Text</p><h2 style="margin: 24px 0px 8px;">Two</h2><h3>Three</h3><h4>Four</h4><h5>Five</h5><h6>Six</h6>' +
+      '<ul><li><h3>In an item</h3></li><li><ul><li>Under none</li></ul></li></ul>'
+    expect(saved(open(html))).toBe(html)
   })
 
   it('stays in a quote, whose look goes with it', () => {

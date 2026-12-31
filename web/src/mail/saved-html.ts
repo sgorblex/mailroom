@@ -50,7 +50,7 @@ export function savedHtml({ state: { doc, schema } }: Editor): string {
   const own = (selector: string): Element[] =>
     Array.from(page.body.querySelectorAll(selector)).filter((element) => !kept.some((block) => block.contains(element)))
 
-  for (const line of own('p')) {
+  for (const line of own('p, h1, h2, h3, h4, h5, h6')) {
     if (line.lastChild === null || endsInBreak(line)) {
       line.append(page.createElement('br'))
     }
