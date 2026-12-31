@@ -46,6 +46,91 @@ describe('headings', () => {
   })
 })
 
+describe('the look of the text', () => {
+  const HTML = line('Read this')
+
+  it('is struck out, sized and coloured from the toolbar, and back', async () => {
+    const { editor, saved, toolbar, pick, user } = await renderEditor(HTML)
+    editor.commands.setTextSelection({ from: 1, to: 5 })
+    await user.click(toolbar.getByRole('button', { name: 'Strikethrough' }))
+    expect(saved()).toBe(line('<s>Read</s> this'))
+    await user.click(toolbar.getByRole('button', { name: 'Strikethrough' }))
+
+    await pick('Text style', 'Large text')
+    expect(saved()).toBe(line('<span style="font-size: 1.3em;">Read</span> this'))
+    await pick('Text style', 'Normal text')
+    expect(saved()).toBe(HTML)
+
+    await pick('Colour', 'Red text')
+    expect(saved()).toBe(line('<span style="color: rgb(185, 28, 28);">Read</span> this'))
+    await pick('Colour', 'Blue text')
+    await pick('Colour', 'Yellow highlight')
+    expect(saved()).toBe(
+      line('<span style="background-color: rgb(254, 240, 138); color: rgb(26, 27, 28);"><span style="color: rgb(29, 78, 216);">Read</span></span> this'),
+    )
+    await user.click(toolbar.getByRole('button', { name: 'Colour' }))
+    expect(await screen.findByRole('menuitemcheckbox', { name: 'Blue text' })).toBeChecked()
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Red text' })).not.toBeChecked()
+    await user.click(screen.getByRole('menuitem', { name: 'No colour' }))
+    expect(saved()).toBe(HTML)
+  })
+
+  it('of a highlight is read back as it was put, its ink no colour of the text', async () => {
+    const html = line('<span style="background-color: rgb(254, 240, 138); color: rgb(26, 27, 28);">Read</span> this')
+    const { editor, saved, pick } = await renderEditor(html)
+    editor.commands.insertContentAt(10, '!')
+    expect(saved()).toBe(html.replace('this', 'this!'))
+    editor.commands.setTextSelection({ from: 1, to: 5 })
+    await pick('Colour', 'Yellow highlight')
+    expect(saved()).toBe(line('Read this!'))
+  })
+
+  it('is no longer that of the block it is in once taken off', async () => {
+    const { editor, saved, pick } = await renderEditor('<ul style="margin: 0px; color: red; font-size: 20px;"><li>One</li></ul>')
+    editor.commands.selectAll()
+    await pick('Colour', 'No colour')
+    await pick('Text style', 'Normal text')
+    expect(saved()).toBe('<ul style="margin: 0px;"><li>One</li></ul>')
+  })
+
+  it('has a colour all of it only when all of it does', async () => {
+    const { editor, saved, pick } = await renderEditor(HTML)
+    editor.commands.setTextSelection({ from: 1, to: 5 })
+    await pick('Colour', 'Red text')
+    editor.commands.selectAll()
+    await pick('Colour', 'Red text')
+    expect(saved()).toBe(line('<span style="color: rgb(185, 28, 28);">Read this</span>'))
+  })
+
+  it('may be of the colour a highlight is written with', async () => {
+    const { editor, saved } = await renderEditor(line('<span style="color: rgb(26, 27, 28);">Read</span> this'))
+    editor.commands.insertContentAt(10, '!')
+    expect(saved()).toContain('color: rgb(26, 27, 28)')
+  })
+
+  it('starts on the right where it is written so', async () => {
+    const { editor, saved, pick } = await renderEditor('<p dir="rtl" style="margin: 0px;">One</p>')
+    editor.commands.focus('start')
+    await pick('Alignment', 'Align left')
+    expect(saved()).toBe('<p style="margin: 0px; text-align: left;" dir="rtl">One</p>')
+    await pick('Alignment', 'Align right')
+    expect(saved()).toBe('<p style="margin: 0px;" dir="rtl">One</p>')
+  })
+
+  it('is aligned by the line, to the left as it is by default', async () => {
+    const { editor, saved, pick } = await renderEditor(`${HTML}<table><tbody><tr><th>One</th></tr></tbody></table>`)
+    editor.commands.setTextSelection(2)
+    await pick('Alignment', 'Centre')
+    expect(saved()).toMatch(/^<p style="margin: 0px; text-align: center;">Read this<\/p>/)
+    await pick('Alignment', 'Align left')
+    expect(saved()).toContain(HTML)
+    // A header's text is in the middle unless it says otherwise.
+    editor.commands.setTextSelection(16)
+    await pick('Alignment', 'Align left')
+    expect(saved()).toContain('<th><p style="margin: 0px; text-align: left;">One</p></th>')
+  })
+})
+
 describe('tables', () => {
   it('are put in, changed and taken out from the toolbar', async () => {
     const { editor, saved, toolbar, pick, user } = await renderEditor('')

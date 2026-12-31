@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 
 import { ACCENTS } from '@/api/auth.ts'
 import { TAG_COLOURS } from '@/api/tags.ts'
+import { HIGHLIGHT_INK, HIGHLIGHTS, TEXT_COLOURS } from '@/mail/palette.ts'
 
 import { BACKGROUNDS } from './look.ts'
 
@@ -165,5 +166,27 @@ describe('the palette', () => {
   it('has the backgrounds the theme-color meta uses', () => {
     expect(resolved('light', 'default')['background']).toBe(BACKGROUNDS.light)
     expect(resolved('dark', 'default')['background']).toBe(BACKGROUNDS.dark)
+  })
+})
+
+/** `hex` as `filter: invert(1) hue-rotate(180deg)` shows it (Filter Effects' matrix). */
+function turnedOver(hex: string): string {
+  const [r = 0, g = 0, b = 0] = [1, 3, 5].map((start) => 255 - Number.parseInt(hex.slice(start, start + 2), 16))
+  const rotated = [-0.574 * r + 1.43 * g + 0.144 * b, 0.426 * r + 0.43 * g + 0.144 * b, 0.426 * r + 1.43 * g - 0.856 * b]
+  return `#${rotated.map((c) => Math.round(Math.min(Math.max(c, 0), 255)).toString(16).padStart(2, '0')).join('')}`
+}
+
+describe("the rich editor's colours", () => {
+  const dark = resolved('dark', 'default')
+  it.each(Object.entries(TEXT_COLOURS))('%s text can be read on white, and in a dark theme', (_name, colour) => {
+    expect(contrast(colour, '#ffffff')).toBeGreaterThanOrEqual(4.5)
+    for (const page of ['background', 'card']) {
+      expect(contrast(turnedOver(colour), dark[page] ?? '')).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  it.each(Object.entries(HIGHLIGHTS))('a %s highlight leaves the text readable, a dark theme too', (_name, colour) => {
+    expect(contrast(HIGHLIGHT_INK, colour)).toBeGreaterThanOrEqual(7)
+    expect(contrast(turnedOver(HIGHLIGHT_INK), turnedOver(colour))).toBeGreaterThanOrEqual(4.5)
   })
 })
