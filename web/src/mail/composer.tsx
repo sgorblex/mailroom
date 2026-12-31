@@ -41,6 +41,7 @@ import { DraftModel, loadStart, type ComposeStart, type DraftView, type HeldSche
 import { isBodyEditable } from './editable.ts'
 import { MAIL_NS } from './i18n.ts'
 import { IdentitySelect } from './identity-select.tsx'
+import { forgottenAttachment } from './forgotten-attachment.ts'
 import { ImportDialog } from './import-dialog.tsx'
 import { newEntry, putOutbox, removeOutbox } from './outbox.ts'
 import { composeErrorMessage, mailCodeMessage, mailErrorMessage, scheduleErrorMessage, sentMessage } from './messages.ts'
@@ -260,6 +261,8 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
   const [refusalShown, setRefusalShown] = useState<DraftView['refusedBy']>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [dialog, setDialog] = useState<'resend' | 'delete' | 'unsaved' | 'plain' | 'later' | 'replace' | null>(null)
+  /** Asked before a send whose text says something is attached: the word that does, and what goes on. */
+  const [forgotten, setForgotten] = useState<{ word: string; to: 'send' | 'later' } | null>(null)
   // Another client's draft may have what a save, or the editor, would leave out.
   const [loses] = useState(() => start.lossy || (start.elsewhere && start.form.html !== null && !isBodyEditable(start.form.html)))
   const [scheduling, setScheduling] = useState(false)
@@ -562,6 +565,25 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
       return null
     }
     return ref
+  }
+
+  /** Sends the message, or asks when to, once the user has said so if it mentions an attachment it does not have. */
+  function goOn(to: 'send' | 'later'): void {
+    // Designed mail is written elsewhere, its files fixed.
+    const word = start.designed ? null : forgottenAttachment(model.getView().form, offered)
+    if (word === null) {
+      proceed(to)
+    } else {
+      setForgotten({ word, to })
+    }
+  }
+
+  function proceed(to: 'send' | 'later'): void {
+    if (to === 'later') {
+      setDialog('later')
+    } else {
+      void sendDraftNow(false)
+    }
   }
 
   async function sendDraftNow(confirmResend: boolean): Promise<void> {
@@ -920,7 +942,12 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
             className="rounded-r-none"
             aria-disabled={sending || deleting || spent || refusedBy !== null}
             aria-describedby={problem === null ? undefined : problemId}
-            onClick={() => void sendDraftNow(false)}
+            onClick={() => {
+              // What stops the send is said first.
+              if (sendable()) {
+                goOn('send')
+              }
+            }}
           >
             {sending ? t('compose.sending') : scheduling ? t('compose.scheduling') : t('compose.send')}
           </Button>
@@ -967,7 +994,7 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
               disabledReason: sending || scheduling || deleting || spent || refusedBy !== null ? t('compose.sendLaterBusy') : null,
               onSelect: () => {
                 if (!model.busy() && !deleting && !spent && refusedBy === null) {
-                  setDialog('later')
+                  goOn('later')
                 }
               },
             },
@@ -1253,6 +1280,49 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
             setDialog(null)
           }}
         />
+      )}
+      {forgotten !== null && (
+        <Dialog
+          label={t('compose.nothingAttached')}
+          onCancel={() => {
+            setForgotten(null)
+          }}
+        >
+          <p className="text-sm">{t('compose.nothingAttachedQuestion', { word: forgotten.word })}</p>
+          <div className="mt-4 flex flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setForgotten(null)
+              }}
+            >
+              {t('compose.keepEditing')}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setForgotten(null)
+                proceed(forgotten.to)
+              }}
+            >
+              {t('compose.sendWithout')}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                setForgotten(null)
+                filePicker.current?.click()
+              }}
+            >
+              {t('compose.attach')}
+            </Button>
+          </div>
+        </Dialog>
       )}
       {dialog === 'resend' && (
         <Dialog

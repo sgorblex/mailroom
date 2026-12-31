@@ -1839,6 +1839,11 @@ In meaning (the strings are in the `mail` namespace, English and Italian, the sa
   the notes worded from `note_codes`, never the server's English); on `failed`, that the message
   was **not sent** and stays in Drafts, with the reason of the code. More recipients than
   `max_recipients` are refused at Send, naming the number.
+- **Forgotten attachment:** Send and *Send later…* ask first when what the user wrote mentions an
+  attachment (in English, Italian or German) and nothing is attached, naming the word: *Keep
+  editing*, *Send without* or *Attach files*. The quoted or forwarded message, the signature and
+  links do not count, and an image in the text counts as something attached. Designed mail and
+  mail an agent sends are not asked about.
 - **Undo send:** "Sending…" with **Undo** while the delay runs; "Not sent: the draft is open
   again." after Undo; "Too late to undo: the message is being sent." when the worker took it
   first; then "Sent" as above, or why it was not sent with *Open draft*.

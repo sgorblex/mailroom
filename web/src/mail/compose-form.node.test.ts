@@ -137,8 +137,8 @@ describe('inline images', () => {
 
   it('added here are files to upload again once a save left them out', () => {
     const undone = inlinePart({ ref: 'r1', part: '2', name: 'a.png', type: 'image/png', size: 1, content_id: 'a@m' })
-    const added = new Map([['a@m', image('a@m')]])
-    expect(reconcileInline([undone], 'r2', [], null, added)).toEqual([image('a@m')])
+    const file = image('a@m')
+    expect(reconcileInline([undone], 'r2', [], null, new Map([['a@m', file]]))).toEqual([file])
   })
 
   it('count towards the upload limits', () => {
