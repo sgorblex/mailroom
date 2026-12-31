@@ -1320,7 +1320,7 @@ images, and the web composer writes either ([Web editor](#web-editor)).
   as it was put there; one the user edited stays. In plain text the block is what follows the `-- `
   line up to a blank line, above a forwarded message, and a switch between rich and plain text keeps
   it one. Beside the body, *Signature* picks another of the identity's, or *None*, which a change of
-  `From` then keeps. A signature the editor could not hold whole (a box around blocks, in a message an
+  `From` then keeps. A signature the editor could not hold whole (in a message an
   image, any tag, attribute or style it does not write itself, as an agent's may have) is one piece in the composer,
   shown as it will arrive, on white, in a frame where no script runs: it can be removed or swapped,
   not edited, and its HTML is saved and sent as it is. In *Settings*, whose editor takes embedded
@@ -1398,8 +1398,8 @@ images, and the web composer writes either ([Web editor](#web-editor)).
   parse, so nothing pasted makes the composer fetch anything; an upload shows from the file
   itself (a `data:` URL), a kept part from its download. A reply or forward opens on the prefill's
   `html` (its quote, a forward's block with its inline images), a draft on its saved HTML; the
-  editor holds only what its schema has, so formatting outside it (a box around blocks, letter
-  spacing) is flattened, but in the user's own [signature](#signatures). Colours, sizes and fonts of
+  editor holds only what its schema has, so formatting outside it (letter spacing, a
+  definition list) is flattened, but in the user's own [signature](#signatures). Colours, sizes and fonts of
   the text stay as they came, wherever in the HTML they are said, as do a block's alignment, lines
   and background; a dark theme shows what has colours turned over, as it does a received message's.
   A paste takes the text's emphasis, links, lists and tables, and of the page's look only the colours
@@ -1423,8 +1423,7 @@ images, and the web composer writes either ([Web editor](#web-editor)).
   HTML, the text part the message would be sent with; refused, and the composer stays in rich
   text, when that text is over the plain-text cap). It is the save's route, which the host's proxy
   already lets 30 MiB through to, so the conversion asks nothing more of it. Back to rich text,
-  each line becomes a paragraph without margins. A plain-text draft, an unsubscribe by mail and a draft written
-  elsewhere open in plain text. The editor loads with the composer, not with the mail screen, and
+  each line becomes a paragraph without margins. A plain-text draft and an unsubscribe by mail open in plain text. The editor loads with the composer, not with the mail screen, and
   runs under the SPA's CSP: the production build fails on a chunk that evaluates strings.
 - **Attachments** are new uploads (`files[]`) or parts of existing messages (`keep`: `ref` and
   `part`); an agent's are in [`mcp.md`](mcp.md#files-from-agents). Only attachment and calendar parts of a
@@ -1475,10 +1474,13 @@ composer to server.
   `X-Mailroom-Draft: 1` marks a draft Mailroom wrote; when the draft answers a message it reads
   `X-Mailroom-Draft: 1; answers=<ref>`, when it forwards one `X-Mailroom-Draft: 1; forwards=<ref>`.
   The header is stripped before the message is sent.
-- **`lossy`:** a draft written elsewhere may hold what a save cannot keep (an HTML body, inline
-  images, formatting): only Mailroom's own HTML drafts are read back with their HTML.
-  `GET /drafts/{ref}` then answers `lossy: true` and the composer warns that saving keeps only the
-  plain text and the attachments. Only a save does
+- **`lossy`:** a draft written elsewhere is read back with its HTML and the images it shows, as
+  Mailroom's own are, and opens in the rich editor. It may still hold what a save cannot keep:
+  style sheets, images from the web, forms, the look of the whole page (its `<body>`), text that goes
+  on after an attachment, an invite with no name; of HTML over what a save takes, or that goes on
+  from a plain text, only the text is read. `GET /drafts/{ref}` then answers `lossy: true` and the composer warns
+  that a change here loses some of it, as it does when only its editor would (a definition list,
+  letter spacing). Only a save does
   that: a draft that is sent without being edited goes out exactly as stored (an HTML body
   included, which is also what `draft_send` does) but for its Date, which is the time it goes out
   (an undo's or a send later's too, not the time it was saved), under the key its ref gives when it has no
@@ -2028,7 +2030,7 @@ English sentence; `items` the Content-IDs or file names involved, at most 20.
   identity address chosen as above. A recipient of the original that is not
   [deliverable](#compose) is left out, since it would refuse every save of the draft.
 - `GET /drafts/{ref}` answers `{ref, account, compose_id, from, to, cc, bcc, subject, text, html,
-  answers, forwards, asks_receipt, lossy, designed, parts, inline, send, scheduled}`: `html` is the HTML of a draft Mailroom wrote with
+  answers, forwards, asks_receipt, lossy, designed, parts, inline, send, scheduled}`: `html` is the HTML of a draft with
   one, sanitised again as it is read, else null (`text` is then its text part); `designed` is
   true for a message imported as built; `compose_id` is
   `null` for a draft not written by Mailroom; `send` is

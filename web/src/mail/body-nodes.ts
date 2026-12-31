@@ -5,6 +5,7 @@ import StarterKit from '@tiptap/starter-kit'
 import Link from '@tiptap/extension-link'
 import Underline from '@tiptap/extension-underline'
 
+import { boxNodes } from './box-nodes.ts'
 import { keptStyle, LINK_STYLE } from './kept-style.ts'
 import { lookMarks } from './look-marks.ts'
 import { SAFE_LINK } from './rich-text.ts'
@@ -74,4 +75,5 @@ export const bodyNodes: Extensions = [
   ...tableNodes,
   ...spacing,
   ...lookMarks,
+  ...boxNodes,
 ]

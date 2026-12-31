@@ -74,6 +74,9 @@ class Structure:
     """The first text/calendar part: an invite, which `mail.invites` reads."""
     parts: Mapping[str, MimePart]
     """Every leaf by part number."""
+    split: bool = False
+    """`body` and `html` are not alternatives of each other: the message goes on from one to the
+    other, as a mailing list's footer does, and neither is all of it."""
 
     @property
     def body_format(self) -> Literal["text", "html"] | None:
@@ -170,21 +173,25 @@ def analyse_structure(root: Sequence[object]) -> Structure:
     if not isinstance(root, tuple | list) or len(root) == 0:
         return Structure(None, None, (), (), None, leaves)
 
+    text_in: str | None = None
+    html_in: str | None = None
     # Iterative, depth first, children in order: nesting is the sender's to choose. With each
-    # node, whether its parent is a multipart/related.
-    stack: list[tuple[Sequence[object], str, bool]] = [
-        (root, "" if _is_multipart(root) else "1", False)
+    # node, whether its parent is a multipart/related, and the multipart/alternative it is in.
+    stack: list[tuple[Sequence[object], str, bool, str | None]] = [
+        (root, "" if _is_multipart(root) else "1", False, None)
     ]
     while stack:
-        node, part, related = stack.pop()
+        node, part, related, alternative = stack.pop()
         if _is_multipart(node):
             children = node[0]
             assert isinstance(children, list)
             subtype = node[1] if len(node) > 1 and isinstance(node[1], bytes | str) else b""
-            is_related = text_value(subtype).lower() == "related"
+            kind = text_value(subtype).lower()
+            is_related = kind == "related"
+            within = part if kind == "alternative" else alternative
             prefix = "" if part == "" else f"{part}."
             stack.extend(
-                (child, f"{prefix}{index}", is_related)
+                (child, f"{prefix}{index}", is_related, within)
                 for index, child in reversed(list(enumerate(children, 1)))
                 if isinstance(child, tuple | list) and len(child) > 0
             )
@@ -193,9 +200,9 @@ def analyse_structure(root: Sequence[object]) -> Structure:
         leaves[part] = leaf
         inline = leaf.disposition != "attachment" and leaf.name is None
         if inline and leaf.type == "text/plain" and text is None:
-            text = leaf
+            text, text_in = leaf, alternative
         elif inline and leaf.type == "text/html" and html is None:
-            html = leaf
+            html, html_in = leaf, alternative
         elif leaf.type == "text/calendar" and calendar is None:
             calendar = leaf
         elif related and leaf.content_id is not None and leaf.disposition != "attachment":
@@ -209,4 +216,5 @@ def analyse_structure(root: Sequence[object]) -> Structure:
         inline_parts=tuple(inline_parts),
         calendar=None if calendar is None else calendar.info,
         parts=leaves,
+        split=text is not None and html is not None and (text_in is None or text_in != html_in),
     )

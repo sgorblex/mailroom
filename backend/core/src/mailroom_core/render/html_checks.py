@@ -24,6 +24,18 @@ _REMOTE_TAGS: Final = frozenset(
 _KEPT_IMAGE: Final = re.compile(r"\s*(?:cid|data):", re.IGNORECASE)
 _DATA_IMAGE: Final = re.compile(r"\s*data:", re.IGNORECASE)
 _REMOTE_IMAGE: Final = re.compile(r"\s*(?:https?:)?//", re.IGNORECASE)
+_PLAIN_COLOUR: Final = (
+    r"(?:none|transparent|initial|inherit|black|white|windowtext|#0{3}(?:0{3})?|#f{3}(?:f{3})?)"
+)
+_BACKGROUND: Final = re.compile(
+    rf"(?:^|;)\s*background\s*:(?!\s*{_PLAIN_COLOUR}\s*(?:!\s*important\s*)?(?:;|$))", re.IGNORECASE
+)
+_PAGE_STYLE: Final = re.compile(
+    r"(?:^|;)\s*(?:color|background-color|font(?:-(?:family|size|style|weight))?|line-height"
+    rf"|text-align|direction)\s*:(?!\s*{_PLAIN_COLOUR}\s*(?:;|$))",
+    re.IGNORECASE,
+)
+"""What a page's `<body>` says of all its text."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,6 +95,30 @@ def with_image_sources(html: str, sources: Mapping[str, str]) -> str:
         if replaced is not None:
             element.set("src", replaced)
     return lxml.html.tostring(document, encoding="unicode")
+
+
+def _page_look(body: lxml.html.HtmlElement) -> bool:
+    colours = (body.get("bgcolor", ""), body.get("text", ""))
+    return (
+        any(
+            value.strip() and not re.fullmatch(_PLAIN_COLOUR, value.strip(), re.I)
+            for value in colours
+        )
+        or body.get("dir", "").strip().lower() == "rtl"
+        or _PAGE_STYLE.search(body.get("style", "")) is not None
+    )
+
+
+def loses_look(html: str) -> bool:
+    """Whether sanitising `html` to send takes some of its look, though nothing unsafe
+    (`unsafe_parts`): what its `<body>` says of the whole text, a drawing, a `background` in
+    one declaration with the rest of its kind."""
+    return any(
+        element.tag in {"svg", "math"}
+        or (element.tag == "body" and _page_look(element))
+        or _BACKGROUND.search(element.get("style", "")) is not None
+        for element in _elements(html)
+    )
 
 
 def unsafe_parts(html: str) -> dict[str, int]:

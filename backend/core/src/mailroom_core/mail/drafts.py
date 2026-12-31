@@ -51,7 +51,13 @@ from mailroom_core.mail.selected import (
     message_id_uids,
     search_uids,
 )
-from mailroom_core.render import html_to_text, outgoing_html
+from mailroom_core.render import (
+    html_images,
+    html_to_text,
+    loses_look,
+    outgoing_html,
+    unsafe_parts,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
@@ -63,19 +69,20 @@ if TYPE_CHECKING:
     from mailroom_core.mail.imap import MailboxContext, MailConnections
     from mailroom_core.mail.recipients import Mailbox
     from mailroom_core.mail.structure import InlinePart, Structure
-    from mailroom_core.render import PartInfo
+    from mailroom_core.render import OutgoingHtml, PartInfo
 
 MAX_DRAFT_BYTES: Final = 2 * 1024 * 1024
-"""Of a draft's text, and of another client's HTML, when read back; a longer one reads as
-`lossy`."""
+"""Of a plain-text draft's text, when read back; a longer one reads as `lossy`."""
 MAX_DRAFT_HTML_BYTES: Final = 2 * MAX_HTML_BYTES
-"""Of a Mailroom HTML draft's HTML, and of the text derived from it, when read back: twice the
+"""Of an HTML draft's HTML, and of the text derived from it, when read back: twice the
 longest HTML `check_fields` admits, room for the entities sanitising writes out (`&lt;` for a
 stray `<`), so that one reads back whole."""
 DRAFT_FLAGS: Final = ("\\Draft", "\\Seen")
 _MARK: Final = f"BODY.PEEK[HEADER.FIELDS ({DRAFT_HEADER.upper()})]"
 _DRAFTS_READ: Final = 200
 """How many of the newest drafts `find_drafts` reads whatever the search finds."""
+_SHOWN: Final = frozenset({"styles", "images", "data", "remote", "forms"})
+"""Of the kinds `unsafe_parts` finds, those a reader would miss."""
 _COMPOSE_ID: Final = re.compile(r"[A-Za-z0-9_-]{1,64}")
 """A client's UUID, or what `new_message_id` makes up: nothing a search needs to quote."""
 _OWN_ID: Final = re.compile(r"<([A-Za-z0-9_-]{1,64})@[^<>]+>")
@@ -118,13 +125,13 @@ class Draft:
     """It asks for a read receipt, whoever wrote it: a save sends that to its own identity."""
     text: str = ""
     html: str | None = None
-    """Its HTML, on a draft Mailroom wrote with one, sanitised as a send would
-    (`render.outgoing_html`), its images naming `inline` by `cid:`; None on any other."""
+    """Its HTML, sanitised as a send would (`render.outgoing_html`), its images naming `inline` by
+    `cid:`; None on a plain-text draft, and on one written elsewhere with more than a save takes."""
     inline: tuple[InlinePart, ...] = ()
     """The parts that HTML shows in place, which a save keeps as inline `AttachmentSource`s."""
     lossy: bool = False
-    """Its text is not all of it: it had HTML or inline images another client wrote, or an
-    invite with no name, which a save would not keep, or more text or HTML than is read."""
+    """What is read is not all of it: it had an invite with no name, style sheets, images or forms
+    another client wrote, which a save would not keep, or more text or HTML than is read."""
     designed: bool = False
     """Imported as built (`mail.designed`): it is sent as it is stored, never saved again."""
     attachments: tuple[PartInfo, ...] = ()
@@ -287,6 +294,26 @@ def drafts_copy(connections: MailConnections, ref: MessageRef) -> MessageRef:
     raise MailError("invalid_argument", "That message is not in Drafts.")
 
 
+def _loses(source: str, kept: OutgoingHtml) -> bool:
+    """Whether `kept` lacks something that shows in another client's `source`: a style sheet, an
+    image, a form, the look of the whole page."""
+    return (
+        not _SHOWN.isdisjoint(unsafe_parts(source))
+        or not html_images(source).content_ids <= kept.content_ids
+        or loses_look(source)
+    )
+
+
+def _more_text(structure: Structure) -> bool:
+    """Whether the text goes on in parts a save would keep as attachments, as after an attachment
+    in the middle of it."""
+    others = (structure.parts[info.part] for info in structure.attachments)
+    return any(
+        part.type.startswith("text/") and part.name is None and part.disposition != "attachment"
+        for part in others
+    )
+
+
 def read_draft(connections: MailConnections, ref: MessageRef) -> Draft:
     """Reads a draft back under EXAMINE: one named in Gmail's All Mail is read in Drafts
     (`drafts_copy`), so the ref it answers is the one a save or a send then takes."""
@@ -302,12 +329,13 @@ def read_draft(connections: MailConnections, ref: MessageRef) -> Draft:
         own = is_own_draft(headers)
         text = ""
         html: str | None = None
-        kept_html = own and structure.html is not None
-        inline = structure.inline if kept_html else ()
+        # Another client's text and HTML that follow each other: only the text is read.
+        source_part = None if structure.split and not own else structure.html
+        inline = () if source_part is None else structure.inline
         lossy = (structure.calendar is not None and structure.calendar.name is None) or (
-            not kept_html and bool(structure.html or structure.inline_parts)
+            not own and (structure.split or _more_text(structure))
         )
-        cap = MAX_DRAFT_HTML_BYTES if kept_html else MAX_DRAFT_BYTES
+        cap = MAX_DRAFT_BYTES if source_part is None else MAX_DRAFT_HTML_BYTES
         fmt = structure.body_format
         if structure.body is not None and fmt is not None:
             content = part_content(client, ref.uid, structure.body, cap)
@@ -316,15 +344,23 @@ def read_draft(connections: MailConnections, ref: MessageRef) -> Draft:
             text = body_text(content, structure.body, complete=complete)
             if fmt == "html":
                 text = html_to_text(text, False).text
-        if kept_html and structure.html is not None:
-            content = part_content(client, ref.uid, structure.html, cap)
+        if source_part is not None:
+            content = part_content(client, ref.uid, source_part, cap)
             complete = len(content) < cap
-            lossy = lossy or not complete
-            html = outgoing_html(
-                body_text(content, structure.html, complete=complete),
+            source = body_text(content, source_part, complete=complete)
+            kept = outgoing_html(
+                source,
                 content_ids=[part.content_id for part in inline],
                 data_images=False,
-            ).html
+                signature_mark=own,
+            )
+            html = kept.html
+            lossy = lossy or not complete or (not own and _loses(source, kept))
+            if not own:
+                inline = tuple(part for part in inline if part.content_id in kept.content_ids)
+                if not complete or len(html.encode()) > MAX_HTML_BYTES:  # no save would take it
+                    html, inline, lossy = None, (), True
+        lossy = lossy or (not own and len(inline) < len(structure.inline_parts))
         envelope = data.get(b"ENVELOPE")
         message_id = getattr(envelope, "message_id", None)
         identifier = None if message_id is None else header_text(message_id) or None

@@ -41,6 +41,7 @@ SIGNATURE_MARK: Final = "data-mailroom-signature"
 """The attribute of the `div` that holds the signature in a message Mailroom writes, so a client
 can tell it from the rest of the body."""
 _DATA_IMAGE: Final = re.compile(r"data:(image/[a-z]+);base64,(.*)", re.IGNORECASE | re.DOTALL)
+_PRE_LINE: Final = re.compile(r"(<pre(?: [^>]*)?>)\n")
 
 
 @dataclass(frozen=True, slots=True)
@@ -181,6 +182,9 @@ def outgoing_html(
         url_schemes={"cid", "data", "http", "https", "mailto"},
         filter_style_properties=set(CSS_PROPERTIES),
     )
+    # nh3 writes a <pre> that starts with a blank line as if it did not, and the next reader would
+    # take that line for the one a page leaves out.
+    cleaned = _PRE_LINE.sub(r"\1\n\n", cleaned)
     referred = _referred(cleaned)
     images = tuple(i for i in attribute_filter.images.values() if i.content_id in referred)
     return OutgoingHtml(cleaned, referred, images)

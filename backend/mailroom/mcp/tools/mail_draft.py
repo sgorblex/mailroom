@@ -321,8 +321,8 @@ async def _draft_update(args: DraftUpdateArguments, call: ToolCall) -> types.Cal
         )
     else:
         lossy = (
-            " The previous version had an invite with no name, or more than is read; this one "
-            "leaves those out."
+            " The previous version had an invite with no name, formatting or images a save does "
+            "not keep, or more than is read; this one leaves those out."
         )
     return text_result(f"{await _saved(call, saved)}{previous}{lossy}")
 
@@ -394,7 +394,8 @@ MAIL_DRAFT_TOOLS: Final[tuple[Tool[Any], ...]] = (
             "Change a draft in Drafts: any field given replaces the old one, the rest is kept "
             "(attachments too, unless `attachments` is given; `files` adds new ones to them). "
             "The draft gets a new ref; the old one stops working. New `text` replaces an HTML "
-            "body; `html` replaces either. A draft written elsewhere keeps only its plain text. "
+            "body; `html` replaces either. A draft written elsewhere may lose some formatting or "
+            "images; the answer says so. "
             "Refused once the draft was sent or may have been."
         ),
         group="mail_draft",

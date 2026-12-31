@@ -2,6 +2,7 @@ import { Mark, type Extensions, type MarkConfig } from '@tiptap/react'
 
 import { isEditable } from './editable.ts'
 import { FONT, PLAIN_VALUE } from './kept-style.ts'
+import { pageHtml } from './page-html.ts'
 import { HIGHLIGHT_INK, hexColour, isHighlight } from './palette.ts'
 import { SIGNATURE_MARK } from './signature.ts'
 
@@ -69,18 +70,36 @@ const COLOURED = '[style*="color"], font[color]'
 /** The sizes headings have by default, of the text's. */
 const HEADING_SIZES: Record<string, number> = { H1: 2, H2: 1.5, H3: 1.17, H4: 1, H5: 0.83, H6: 0.67 }
 
+/** Where `<center>` or a block's `align` puts `table`; `null` for where it starts. */
+function placeOf(table: Element): 'center' | 'right' | null {
+  const around = table.parentElement?.closest('center, div[align], td, th')
+  const side = around?.tagName === 'CENTER' ? 'center' : around?.tagName === 'DIV' ? around.getAttribute('align')?.toLowerCase() : null
+  return side === 'center' || side === 'right' ? side : null
+}
+
 /**
- * `html` with three looks said as the editor reads them, on the text itself: a link that names no
+ * `html` with four looks said as the editor reads them, on the text itself: a link that names no
  * colour has a link's, not that of the text around it, and a heading's size in proportion to that
  * text is one to the heading's default. What a highlight of the palette is written with is no colour
- * the text was given. A signature kept as it is stays so.
+ * the text was given. A table that what it is in puts in the middle or on the right is there
+ * itself, as `text-align` would not have it. A signature kept as it is stays so.
  */
 export function withOwnLooks(html: string): string {
-  if (!/color|font-size/i.test(html) || !/<(?:a|h\d|span)\s/i.test(html)) {
+  if (!(/color|font-size/i.test(html) && /<(?:a|h\d|span)\s/i.test(html)) && !/<table/i.test(html)) {
     return html
   }
   const { body } = new window.DOMParser().parseFromString(html, 'text/html')
   const kept = Array.from(body.querySelectorAll(`[${SIGNATURE_MARK}]`)).filter((block) => !isEditable(block.innerHTML))
+  for (const table of body.querySelectorAll<HTMLElement>('table:not([align])')) {
+    const side = placeOf(table)
+    if (side !== null && !table.style.cssText.includes('margin') && !kept.some((block) => block.contains(table))) {
+      if (side === 'center') {
+        table.setAttribute('align', side)
+      } else {
+        table.style.marginLeft = 'auto'
+      }
+    }
+  }
   for (const element of body.querySelectorAll<HTMLElement>('a, h1, h2, h3, h4, h5, h6, span')) {
     if (kept.some((block) => block.contains(element))) {
       continue
@@ -94,7 +113,7 @@ export function withOwnLooks(html: string): string {
       style.fontSize = `${String(Number((Number(size) / (unit === '%' ? 100 : 1) / HEADING_SIZES[tagName]).toFixed(3)))}em`
     }
   }
-  return body.innerHTML
+  return pageHtml(body)
 }
 
 /** The most the channels of a grey differ by, on the scale each way to write a colour has. */
@@ -160,5 +179,5 @@ export function withoutPageLook(html: string): string {
       element.removeAttribute('style')
     }
   }
-  return page.body.innerHTML
+  return pageHtml(page.body)
 }

@@ -17,6 +17,7 @@ from imapclient import IMAPClient
 
 from mailroom_core.mail import (
     DRAFT_FLAGS,
+    MAX_HTML_BYTES,
     AttachmentSource,
     AuditItem,
     Mailbox,
@@ -478,13 +479,93 @@ def test_replacing_a_foreign_draft_moves_it_to_trash(imap_server, harness, user,
     assert len(drafts_of(imap_server, user)) == 1
 
 
-def test_html_reads_as_text_and_as_lossy(imap_server, harness, user, account) -> None:
-    seed(imap_server, user, "Drafts", mime("rich", html="<p>Hello <b>there</b></p>"), ["\\Draft"])
+def test_another_clients_html_draft_keeps_its_html(imap_server, harness, user, account) -> None:
+    html = '<div dir="ltr">Hello <b>there</b></div>'
+    seed(imap_server, user, "Drafts", mime("rich", html=html), ["\\Draft"])
     mail = harness(account)
     draft = read_draft(mail, refs_in(mail)[0])
 
     assert "Hello" in draft.text
     assert "<b>" not in draft.text
+    assert draft.html == html
+    assert (draft.own, draft.compose_id, draft.lossy) == (False, None, False)
+
+
+@pytest.mark.parametrize(
+    "lost",
+    [
+        "<style>p { margin: 0 }</style>",
+        '<img src="https://example.org/logo.png">',
+        '<img src="data:image/png;base64,iVBORw0KGgo=">',
+        "<select><option>a</option></select>",
+        '<img src="cid:missing@x">',
+        '<svg width="9"></svg>',
+    ],
+)
+def test_another_clients_html_a_save_would_not_keep_whole_is_lossy(
+    imap_server, harness, user, account, lost: str
+) -> None:
+    seed(imap_server, user, "Drafts", mime("rich", html=f"{lost}<p>Hello</p>"), ["\\Draft"])
+    mail = harness(account)
+    draft = read_draft(mail, refs_in(mail)[0])
+
+    assert draft.html == "<p>Hello</p>"
+    assert draft.lossy is True
+
+
+def test_another_clients_look_of_the_whole_page_is_lossy(
+    imap_server, harness, user, account
+) -> None:
+    seed(imap_server, user, "Drafts", mime("dark", html='<body bgcolor="#ffffee"><p>a</p>'))
+    seed(imap_server, user, "Drafts", mime("plain", html='<body bgcolor="white"><p>a</p>'))
+    mail = harness(account)
+
+    drafts = [read_draft(mail, ref) for ref in refs_in(mail)]
+    assert {draft.subject: draft.lossy for draft in drafts} == {"dark": True, "plain": False}
+
+
+def _mixed(*parts: tuple[str, str]) -> str:
+    bodies = "".join(f"--m\r\nContent-Type: {kind}\r\n\r\n{body}\r\n" for kind, body in parts)
+    return (
+        "From: a@example.org\r\nSubject: theirs\r\nMIME-Version: 1.0\r\n"
+        f'Content-Type: multipart/mixed; boundary="m"\r\n\r\n{bodies}--m--\r\n'
+    )
+
+
+def test_another_clients_text_that_goes_on_in_html_reads_as_the_text(
+    imap_server, harness, user, account
+) -> None:
+    raw = _mixed(("text/plain", "All of it"), ("text/html", "<p>A footer</p>"))
+    seed(imap_server, user, "Drafts", raw, ["\\Draft"])
+    mail = harness(account)
+    draft = read_draft(mail, refs_in(mail)[0])
+    assert (draft.text.strip(), draft.html, draft.lossy) == ("All of it", None, True)
+
+
+def test_another_clients_html_that_goes_on_after_a_file_is_lossy(
+    imap_server, harness, user, account
+) -> None:
+    raw = _mixed(
+        ("text/html", "<p>Before</p>"),
+        ('application/pdf; name="a.pdf"', "x"),
+        ("text/html", "<p>After</p>"),
+    )
+    seed(imap_server, user, "Drafts", raw, ["\\Draft"])
+    mail = harness(account)
+    draft = read_draft(mail, refs_in(mail)[0])
+    assert (draft.html, draft.lossy) == ("<p>Before</p>", True)
+
+
+def test_another_clients_html_longer_than_a_save_takes_reads_as_its_text(
+    imap_server, harness, user, account
+) -> None:
+    html = f"<p>{'word ' * (MAX_HTML_BYTES // 5 + 1)}</p>"
+    seed(imap_server, user, "Drafts", mime("rich", html=html), ["\\Draft"])
+    mail = harness(account)
+    draft = read_draft(mail, refs_in(mail)[0])
+
+    assert draft.html is None
+    assert draft.text.startswith("word word")
     assert draft.lossy is True
 
 
@@ -556,7 +637,7 @@ def test_a_mailroom_html_draft_past_the_text_cap_reads_back_whole(
     assert draft.text == f"{wide}\n"
 
 
-def test_another_clients_inline_images_are_lossy_and_not_kept(
+def test_another_clients_inline_images_are_kept_where_its_html_shows_them(
     imap_server, harness, user, account
 ) -> None:
     raw = (
@@ -570,8 +651,26 @@ def test_another_clients_inline_images_are_lossy_and_not_kept(
     seed(imap_server, user, "Drafts", raw, ["\\Draft"])
     mail = harness(account)
     draft = read_draft(mail, refs_in(mail)[0])
+    assert draft.lossy is False
+    assert draft.html == '<p>x<img src="cid:one@x"></p>'
+    assert [part.content_id for part in draft.inline] == ["one@x"]
+
+
+def test_an_inline_image_another_clients_html_does_not_show_is_lossy(
+    imap_server, harness, user, account
+) -> None:
+    raw = (
+        "From: a@example.org\r\nSubject: theirs\r\nMIME-Version: 1.0\r\n"
+        'Content-Type: multipart/related; boundary="r"\r\n\r\n'
+        "--r\r\nContent-Type: text/html\r\n\r\n<p>x</p>\r\n"
+        "--r\r\nContent-Type: image/png\r\nContent-ID: <one@x>\r\n"
+        "Content-Transfer-Encoding: base64\r\n\r\niVBORw0KGgo=\r\n"
+        "--r--\r\n"
+    )
+    seed(imap_server, user, "Drafts", raw, ["\\Draft"])
+    mail = harness(account)
+    draft = read_draft(mail, refs_in(mail)[0])
     assert draft.lossy is True
-    assert draft.html is None
     assert draft.inline == ()
 
 

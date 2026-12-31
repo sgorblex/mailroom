@@ -1,6 +1,7 @@
 import type { Editor } from '@tiptap/react'
 import { DOMSerializer, type Node as DocNode } from '@tiptap/pm/model'
 
+import { pageHtml } from './page-html.ts'
 import { SIGNATURE_MARK } from './signature.ts'
 
 /** A paragraph with nothing its item or cell would not have without it. */
@@ -36,11 +37,29 @@ function keptSignatures(doc: DocNode, body: Element): Element[] {
   return blocks.filter((_block, index) => types[index] === 'keptSignature')
 }
 
+/** The spaces of `line` that a page would leave out, one after another or first on its line, as ones it shows. */
+function keepSpaces(line: Element): void {
+  const nodes = document.createTreeWalker(line, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT)
+  let dropped = true
+  while (nodes.nextNode()) {
+    const { currentNode: node } = nodes
+    if (node.nodeType === window.Node.TEXT_NODE) {
+      node.nodeValue = (node.nodeValue ?? '').replace(/./gs, (character) => {
+        const shown = character === ' ' && dropped ? '\u00a0' : character
+        dropped = shown === ' '
+        return shown
+      })
+    } else if (/^(?:BR|IMG)$/.test(node.nodeName)) {
+      dropped = node.nodeName === 'BR'
+    }
+  }
+}
+
 /**
  * The editor's HTML as a message carries it, so that it shows there what the editor shows: a blank
  * line, or one ended by a break, gets the `<br>` without which it has no height, and the text of
- * an item or a cell alone in it goes without the paragraph the editor puts around it. A signature
- * kept as it is (`KeptSignature`) stays so.
+ * an item or a cell alone in it goes without the paragraph the editor puts around it. Its spaces
+ * all show. A signature kept as it is (`KeptSignature`) stays so.
  */
 export function savedHtml({ state: { doc, schema } }: Editor): string {
   // An inert document: nothing in it loads.
@@ -54,6 +73,9 @@ export function savedHtml({ state: { doc, schema } }: Editor): string {
     if (line.lastChild === null || endsInBreak(line)) {
       line.append(page.createElement('br'))
     }
+  }
+  for (const line of own('p, h1, h2, h3, h4, h5, h6')) {
+    keepSpaces(line)
   }
   for (const item of own('li')) {
     const [first, ...others] = item.children
@@ -72,5 +94,5 @@ export function savedHtml({ state: { doc, schema } }: Editor): string {
       row.firstElementChild?.append(page.createElement('br'))
     }
   }
-  return page.body.innerHTML
+  return pageHtml(page.body)
 }

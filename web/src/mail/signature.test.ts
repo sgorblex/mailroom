@@ -20,14 +20,15 @@ describe('the rich editor', () => {
 
   it('leaves alone those it would lose something of', () => {
     for (const html of [
-      '<div style="padding:4px"><p>Me</p></div>',
+      '<dl><dt>Me</dt></dl>',
       '<p style="float:left;color:#c00">Me</p>',
       '<p style="margin-top:-40px">Me</p>',
+      '<p style="constructor:none">Me</p>',
       '<p><span style="letter-spacing:2px">Me</span></p>',
       '<h2><span style="font-weight:normal">Me</span></h2>',
       '<table><caption><b>Us</b></caption><tbody><tr><td>Me</td></tr></tbody></table>',
       '<table background="x"><tbody><tr><td>Me</td></tr></tbody></table>',
-      '<pre>Me</pre>',
+      '<details><summary>Me</summary></details>',
       '<p>Me <img src="cid:logo" alt=""></p>',
     ]) {
       expect(isEditable(html)).toBe(false)

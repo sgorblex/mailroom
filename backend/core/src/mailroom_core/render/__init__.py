@@ -10,6 +10,7 @@ from mailroom_core.render.html_checks import (
     HtmlImages,
     html_images,
     image_sources,
+    loses_look,
     unsafe_parts,
     with_image_sources,
 )
@@ -87,6 +88,7 @@ __all__ = [
     "image_sources",
     "list_line",
     "lookalike",
+    "loses_look",
     "outgoing_html",
     "render_body",
     "safe_cut",

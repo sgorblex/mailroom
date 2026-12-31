@@ -164,6 +164,18 @@ describe('drafts', () => {
     expect(within(await composer('Draft')).getByText(/keeps only its plain text/)).toBeInTheDocument()
   })
 
+  it.each([
+    ['open in rich text without a word when all of it is kept', '<div>Hello <b>there</b></div>', false, false],
+    ['warn when a save leaves some of them out', '<p>Hello <b>there</b></p>', true, true],
+    ['warn when the editor would', '<p style="letter-spacing: 3px">Hello <b>there</b></p>', false, true],
+  ])('written elsewhere in HTML %s', async (_name, html, lossy, warned) => {
+    stubMailApi(withDraft({ html, lossy, compose_id: null }))
+    renderMailApp(`/mail?folder=Drafts&compose=${draft.ref}`)
+    const form = await composer('Draft')
+    expect((await body(form)).querySelector('strong')).toHaveTextContent('there')
+    expect(within(form).queryAllByText(/written elsewhere\. If you change it here/)).toHaveLength(warned ? 1 : 0)
+  })
+
   it('ask for a read receipt from the send options, until it is removed', async () => {
     const user = userEvent.setup()
     const fetchMock = stubMailApi(withDraft())
