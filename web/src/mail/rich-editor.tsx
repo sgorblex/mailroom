@@ -2,9 +2,8 @@ import { useEffect, useId, useImperativeHandle, useRef, useState, type ReactElem
 import { useTranslation } from 'react-i18next'
 import { Extension, EditorContent, Node, useEditor, type Editor } from '@tiptap/react'
 import { DOMParser as SchemaParser, type Node as DocNode } from '@tiptap/pm/model'
-import Image, { type ImageOptions } from '@tiptap/extension-image'
+import { NodeSelection } from '@tiptap/pm/state'
 import Placeholder from '@tiptap/extension-placeholder'
-import { ImagePlus } from 'lucide-react'
 
 import { messagePartUrl } from '@/api/mail.ts'
 import { Button } from '@/components/ui/button.tsx'
@@ -15,8 +14,9 @@ import { bodyNodes } from './body-nodes.ts'
 import { isPart, type InlineItem } from './compose-form.ts'
 import { MAIL_NS } from './i18n.ts'
 import { KeptSignature, pastedHtml } from './kept-signature.ts'
+import { changeImage, InlineImage, MEDIUM_WIDTH, NEW_IMAGE, SMALL_WIDTH, widthFor } from './inline-image.ts'
 import { withoutPageLook, withOwnLooks } from './look-marks.ts'
-import { RichToolbar, ToolButton } from './rich-toolbar.tsx'
+import { RichToolbar } from './rich-toolbar.tsx'
 import { linkTarget, SHOWN_IMAGES } from './rich-text.ts'
 import { SIGNATURE_MARK } from './signature.ts'
 import { savedHtml } from './saved-html.ts'
@@ -133,57 +133,75 @@ function dataUrl(file: File): Promise<string> {
   })
 }
 
-/** The width, in pixels, an embedded image is shown at when it has more: a logo's, not a photo's. */
-const EMBEDDED_WIDTH = 240
-
-/** The width to give an image embedded from `file`; `null` to leave it its own. */
-async function embeddedWidth(file: File): Promise<number | null> {
-  try {
-    const bitmap = await createImageBitmap(file)
-    const { width } = bitmap
-    bitmap.close()
-    return width > EMBEDDED_WIDTH ? EMBEDDED_WIDTH : null
-  } catch {
-    return null
-  }
-}
-
-type InlineImageOptions = ImageOptions & { resolve: (contentId: string) => string | undefined; embedded: boolean }
-
-/**
- * An image the message shows in place: only `cid:` ones parse, and with `embedded` `data:` ones, so
- * nothing pasted reaches out. Its HTML keeps the `cid:`; what the editor shows is the upload or the
- * part it names.
- */
-const InlineImage = Image.extend<InlineImageOptions>({
-  addOptions() {
-    return { ...(this.parent?.() as ImageOptions), resolve: () => undefined, embedded: false }
-  },
-  parseHTML() {
-    return [{ tag: this.options.embedded ? 'img[src^="data:image/"]' : 'img[src^="cid:"]' }]
-  },
-  addNodeView() {
-    const { resolve } = this.options
-    return ({ node }) => {
-      const dom = document.createElement('img')
-      const source = String(node.attrs['src'])
-      const url = source.startsWith('cid:') ? resolve(source.slice('cid:'.length)) : source
-      if (url !== undefined) {
-        dom.src = url
-      }
-      if (node.attrs['width'] !== null) {
-        dom.setAttribute('width', String(node.attrs['width']))
-      }
-      dom.alt = typeof node.attrs['alt'] === 'string' ? node.attrs['alt'] : ''
-      return { dom }
-    }
-  },
-})
-
-function LinkDialog({ editor, onClose }: { editor: Editor; onClose: () => void }): ReactElement {
+/** A dialog of the editor's with one line to fill in; Enter applies it. */
+function LineDialog({
+  label,
+  field,
+  inputMode,
+  value,
+  problem,
+  applyLabel,
+  onChange,
+  onApply,
+  onClose,
+}: {
+  label: string
+  field: string
+  inputMode?: 'url'
+  value: string
+  problem: string | null
+  applyLabel: string
+  onChange: (value: string) => void
+  onApply: () => void
+  onClose: () => void
+}): ReactElement {
   const { t } = useTranslation(MAIL_NS)
   const inputId = useId()
   const errorId = useId()
+  return (
+    <Dialog label={label} onCancel={onClose}>
+      {/* Not a form: the dialog sits inside the composer's. */}
+      <div className="flex flex-col gap-2">
+        <label htmlFor={inputId} className="text-sm">
+          {field}
+        </label>
+        <Input
+          id={inputId}
+          type="text"
+          inputMode={inputMode}
+          value={value}
+          aria-invalid={problem !== null}
+          aria-describedby={problem === null ? undefined : errorId}
+          onChange={(event) => {
+            onChange(event.target.value)
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault()
+              onApply()
+            }
+          }}
+        />
+        {problem !== null && (
+          <p id={errorId} role="alert" className="text-sm text-destructive">
+            {problem}
+          </p>
+        )}
+        <div className="mt-2 flex justify-end gap-2">
+          <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+            {t('compose.cancel')}
+          </Button>
+          <Button type="button" size="sm" onClick={onApply}>
+            {applyLabel}
+          </Button>
+        </div>
+      </div>
+    </Dialog>
+  )
+}
+
+function LinkDialog({ editor, onClose }: { editor: Editor; onClose: () => void }): ReactElement {
+  const { t } = useTranslation(MAIL_NS)
   const current = editor.getAttributes('link')['href'] as unknown
   const [value, setValue] = useState(typeof current === 'string' ? current : '')
   const [invalid, setInvalid] = useState(false)
@@ -209,51 +227,51 @@ function LinkDialog({ editor, onClose }: { editor: Editor; onClose: () => void }
   }
 
   return (
-    <Dialog label={t('compose.link')} onCancel={onClose}>
-      {/* Not a form: the dialog sits inside the composer's. */}
-      <div className="flex flex-col gap-2">
-        <label htmlFor={inputId} className="text-sm">
-          {t('compose.linkAddress')}
-        </label>
-        <Input
-          id={inputId}
-          type="text"
-          inputMode="url"
-          value={value}
-          aria-invalid={invalid}
-          aria-describedby={invalid ? errorId : undefined}
-          onChange={(event) => {
-            setValue(event.target.value)
-            setInvalid(false)
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              event.preventDefault()
-              apply()
-            }
-          }}
-        />
-        {invalid && (
-          <p id={errorId} role="alert" className="text-sm text-destructive">
-            {t('compose.linkInvalid')}
-          </p>
-        )}
-        <div className="mt-2 flex justify-end gap-2">
-          <Button type="button" variant="ghost" size="sm" onClick={onClose}>
-            {t('compose.cancel')}
-          </Button>
-          <Button type="button" size="sm" onClick={apply}>
-            {value.trim() === '' ? t('compose.removeLink') : t('compose.applyLink')}
-          </Button>
-        </div>
-      </div>
-    </Dialog>
+    <LineDialog
+      label={t('compose.link')}
+      field={t('compose.linkAddress')}
+      inputMode="url"
+      value={value}
+      problem={invalid ? t('compose.linkInvalid') : null}
+      applyLabel={value.trim() === '' ? t('compose.removeLink') : t('compose.apply')}
+      onChange={(next) => {
+        setValue(next)
+        setInvalid(false)
+      }}
+      onApply={apply}
+      onClose={onClose}
+    />
+  )
+}
+
+/** What the image selected shows, for whoever does not see it. */
+function ImageDialog({ editor, onClose }: { editor: Editor; onClose: () => void }): ReactElement {
+  const { t } = useTranslation(MAIL_NS)
+  const current = editor.getAttributes('image')['alt'] as unknown
+  const [value, setValue] = useState(typeof current === 'string' ? current : '')
+  return (
+    <LineDialog
+      label={t('compose.imageDescription')}
+      field={t('compose.imageDescriptionHint')}
+      value={value}
+      problem={null}
+      applyLabel={t('compose.apply')}
+      onChange={setValue}
+      onApply={() => {
+        changeImage(editor, { alt: value.trim() })
+        // A frame later: the editor takes no focus while the dialog is open.
+        editor.commands.focus()
+        onClose()
+      }}
+      onClose={onClose}
+    />
   )
 }
 
 /**
- * The body in rich text (TipTap): headings, bold, italic, underline, links, lists, quotes and tables, and images pasted or dropped in going in place as inline parts. Its HTML is the editor's own; the server
- * sanitises it again before anything is stored or sent.
+ * The body in rich text (TipTap): headings, bold, italic, underline, links, lists, quotes and
+ * tables, and images picked, pasted or dropped in going in place as inline parts. Its HTML is the
+ * editor's own; the server sanitises it again before anything is stored or sent.
  */
 export function RichEditor({
   ref,
@@ -279,20 +297,21 @@ export function RichEditor({
   inline: InlineItem[]
   locked: boolean
   onChange: (html: string, text: string) => void
-  /** Images pasted or dropped in: the Content-ID of each as an inline part, `null` when they cannot be added. */
-  onImages: (files: File[]) => string[] | null
+  /** Images added to the text: the Content-ID of each as an inline part, `null` when they cannot be. None are taken without. */
+  onImages?: (files: File[]) => string[] | null
   /** Other files dropped in, for the attachments. */
   onFiles: (files: File[]) => void
   /** The switch to plain text; none without. */
   onPlainText?: () => void
   /** What the empty editor shows; the message body's by default. */
   placeholder?: string
-  /** Images go in the HTML itself, as `data:` URLs, and a button adds one: `onImages` only allows them. */
+  /** Images go in the HTML itself, as `data:` URLs: `onImages` only allows them. */
   embedImages?: boolean
 }): ReactElement {
   const { t } = useTranslation(MAIL_NS)
   const bodyId = useId()
   const [linking, setLinking] = useState(false)
+  const [describing, setDescribing] = useState(false)
   const imageInput = useRef<HTMLInputElement>(null)
   /** What each `cid:` shows: a part's download, or a file read as a `data:` URL (the CSP allows no `blob:`). */
   const [shown] = useState(() => new Map(inline.filter(isPart).map((item) => [item.contentId, messagePartUrl(item.ref, item.part)])))
@@ -369,14 +388,14 @@ export function RichEditor({
     },
   })
 
-  /** Files pasted or dropped at `at` (the selection when `null`): images in place, the rest attached. */
+  /** Files picked, pasted or dropped at `at` (the selection when `null`; after an image selected, which stays): images in place, the rest attached. */
   function take(files: File[], at: number | null): boolean {
     const images = files.filter((file) => SHOWN_IMAGES.has(file.type))
     const others = files.filter((file) => !SHOWN_IMAGES.has(file.type))
     if (others.length > 0) {
       latest.current.onFiles(others)
     }
-    const contentIds = images.length > 0 ? latest.current.onImages(images) : null
+    const contentIds = images.length > 0 ? (latest.current.onImages?.(images) ?? null) : null
     if (contentIds !== null) {
       place(images, contentIds, at).catch(() => undefined)
     }
@@ -387,11 +406,11 @@ export function RichEditor({
     const placed = await Promise.all(
       images.map(async (file, index) => {
         if (embedImages) {
-          return { type: 'image', attrs: { src: await dataUrl(file), alt: '', width: await embeddedWidth(file) } }
+          return { type: 'image', attrs: { src: await dataUrl(file), alt: '', width: await widthFor(file, SMALL_WIDTH), look: NEW_IMAGE } }
         }
         const contentId = contentIds[index] ?? ''
         shown.set(contentId, await dataUrl(file))
-        return { type: 'image', attrs: { src: `cid:${contentId}`, alt: file.name } }
+        return { type: 'image', attrs: { src: `cid:${contentId}`, alt: file.name, width: await widthFor(file, MEDIUM_WIDTH), look: NEW_IMAGE } }
       }),
     )
     // The composer may have closed, or the text changed, while the files were read.
@@ -399,8 +418,9 @@ export function RichEditor({
       return
     }
     const chain = editor.chain().focus()
-    const end = editor.state.doc.content.size
-    void (at === null ? chain.insertContent(placed) : chain.insertContentAt(Math.min(at, end), placed)).run()
+    const { doc, selection } = editor.state
+    const where = at ?? (selection instanceof NodeSelection ? selection.to : null)
+    void (where === null ? chain.insertContent(placed) : chain.insertContentAt(Math.min(where, doc.content.size), placed)).run()
   }
 
   useEffect(() => {
@@ -440,33 +460,40 @@ export function RichEditor({
         onLink={() => {
           setLinking(true)
         }}
+        onAddImage={onImages === undefined ? undefined : () => imageInput.current?.click()}
+        onDescribeImage={() => {
+          setDescribing(true)
+        }}
         onPlainText={onPlainText}
-      >
-        {embedImages && (
-          <>
-            <ToolButton label={t('compose.addImage')} disabled={locked} onClick={() => imageInput.current?.click()}>
-              <ImagePlus aria-hidden="true" />
-            </ToolButton>
-            <input
-              ref={imageInput}
-              type="file"
-              accept={[...SHOWN_IMAGES].join(',')}
-              hidden
-              aria-label={t('compose.addImage')}
-              onChange={(event) => {
-                take([...(event.target.files ?? [])], null)
-                event.target.value = ''
-              }}
-            />
-          </>
-        )}
-      </RichToolbar>
+      />
+      {onImages !== undefined && (
+        <input
+          ref={imageInput}
+          type="file"
+          multiple
+          accept={[...SHOWN_IMAGES].join(',')}
+          hidden
+          aria-label={t('compose.addImage')}
+          onChange={(event) => {
+            take([...(event.target.files ?? [])], null)
+            event.target.value = ''
+          }}
+        />
+      )}
       <EditorContent editor={editor} className="flex flex-1 flex-col" />
       {linking && (
         <LinkDialog
           editor={editor}
           onClose={() => {
             setLinking(false)
+          }}
+        />
+      )}
+      {describing && (
+        <ImageDialog
+          editor={editor}
+          onClose={() => {
+            setDescribing(false)
           }}
         />
       )}

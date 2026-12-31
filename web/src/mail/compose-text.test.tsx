@@ -117,7 +117,7 @@ describe('rich text', () => {
     const [contentId] = first?.fields.content_ids ?? []
     expect(contentId).toMatch(/@mailroom$/)
     expect(first?.files).toEqual(['shot.png'])
-    expect(first?.fields.html).toContain(`<img src="cid:${contentId ?? ''}" alt="shot.png">`)
+    expect(first?.fields.html).toContain(`<img src="cid:${contentId ?? ''}" alt="shot.png" style="max-width: 100%; height: auto;">`)
     expect(within(form).queryByRole('button', { name: 'Remove shot.png' })).not.toBeInTheDocument()
 
     await user.type(editor, '!')

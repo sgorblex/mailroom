@@ -206,7 +206,6 @@ function VacationForm({ account, saved }: { account: Account; saved: VacationRep
             setText(changedText)
             changed()
           }}
-          onImages={() => null}
           onFiles={() => undefined}
           placeholder={t('vacation.placeholder')}
         />
