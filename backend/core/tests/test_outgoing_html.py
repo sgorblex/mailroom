@@ -137,3 +137,8 @@ def test_keeps_the_signature_mark_on_a_div_unless_told() -> None:
     html = "<div data-mailroom-signature='x'><p>Ada</p></div><p data-mailroom-signature>p</p>"
     assert outgoing_html(html).html == ('<div data-mailroom-signature=""><p>Ada</p></div><p>p</p>')
     assert outgoing_html(html, signature_mark=False).html == "<div><p>Ada</p></div><p>p</p>"
+
+
+def test_keeps_the_blank_line_a_preformatted_text_starts_with() -> None:
+    html = '<pre style="margin:0">\n\nOne</pre><pre>Two</pre>'
+    assert outgoing_html(html).html == html

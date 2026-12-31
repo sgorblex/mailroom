@@ -9,7 +9,7 @@ export const NO_SPACE = 'margin: 0'
 const QUOTE = 'margin: 0 0 0 8px; border-left: 2px solid #ccc; padding-left: 12px'
 
 /** The look `element` asks for, `''` for what a mail client gives it by default: `allowed` of its style, its `align` with it. */
-function lookOf(element: Element, allowed: RegExp): string {
+export function lookOf(element: Element, allowed: RegExp): string {
   const style = keptStyle(element, allowed) ?? ''
   const align = element.getAttribute('align') ?? ''
   return ALIGN.test(align) && !style.includes('text-align') ? [style, `text-align: ${align.toLowerCase()}`].filter(Boolean).join('; ') : style
@@ -20,18 +20,20 @@ function isBare(element: Element): boolean {
   return /^(?:P|H[1-6])$/.test(element.tagName) && element.childNodes.length === 0 && !element.hasAttribute('style')
 }
 
-const styled = (style: unknown): Record<string, string> => (style === '' ? {} : { style: String(style) })
+export const styled = (style: unknown): Record<string, string> => (style === '' ? {} : { style: String(style) })
 
 /** What `align` may say of a block's text. */
 export const ALIGN = /^(?:left|right|center|justify)$/i
 
-const BLOCK = /^(?:P|DIV|H[1-6]|UL|OL|LI|BLOCKQUOTE|TABLE|TBODY|THEAD|TFOOT|TR|TD|TH|HR|PRE|DL|DT|DD|SECTION|ARTICLE|HEADER|FOOTER|MAIN|ASIDE|NAV|ADDRESS|CENTER|FIGURE|BODY)$/
+/** The elements that start a line of their own. */
+export const BLOCK_TAGS =
+  'p, div, h1, h2, h3, h4, h5, h6, ul, ol, li, blockquote, table, tbody, thead, tfoot, tr, td, th, hr, pre, dl, dt, dd, section, article, header, footer, main, aside, nav, address, center, figure, body'
 
 /** Whether nothing follows `element` on its line, its block ending or another starting there: a `<br>` then adds no line. */
 export function endsLine(element: Element): boolean {
   for (let next = element.nextSibling; next !== null; next = next.nextSibling) {
     if (next instanceof Element) {
-      return BLOCK.test(next.tagName)
+      return next.matches(BLOCK_TAGS)
     }
     // Spaces between tags show nothing; a non-breaking one does.
     if (next.nodeType === window.Node.TEXT_NODE && /[^ \t\r\n\f]/.test(next.nodeValue ?? '')) {
@@ -39,7 +41,7 @@ export function endsLine(element: Element): boolean {
     }
   }
   const { parentElement } = element
-  return parentElement === null || BLOCK.test(parentElement.tagName) || endsLine(parentElement)
+  return parentElement === null || parentElement.matches(BLOCK_TAGS) || endsLine(parentElement)
 }
 
 /**
@@ -87,7 +89,7 @@ export const spacing: Extensions = [
         },
       },
       {
-        types: ['paragraph', 'heading', 'bulletList', 'orderedList', 'listItem', 'blockquote'],
+        types: ['paragraph', 'heading', 'bulletList', 'orderedList', 'listItem', 'blockquote', 'box', 'preformatted'],
         attributes: { dir: { default: null, parseHTML: (element) => (/^(?:ltr|rtl)$/.test(element.dir) ? element.dir : null) } },
       },
     ],

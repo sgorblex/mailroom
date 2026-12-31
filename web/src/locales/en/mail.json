@@ -864,6 +864,7 @@
     "tooManyFiles_other": "At most {{count}} new files.",
     "attachmentsTooLarge": "Attachments can be {{limit}} MB in total. Nothing was added.",
     "lossy": "This draft was written elsewhere. Saving it here keeps only its plain text and attachments.",
+    "lossyHtml": "This draft was written elsewhere. If you change it here, some of its formatting or images are lost. Sent as it is, it keeps them all.",
     "heldBySend": "This draft was written elsewhere and may already have gone out, so it can't be changed here.",
     "saving": "Saving…",
     "saved": "Saved",

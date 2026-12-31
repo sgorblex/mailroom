@@ -664,11 +664,14 @@ choices:
 - `find_drafts` searches by `<compose_id@`, so a change of identity between versions does not hide
   any, and checks each match's ENVELOPE: a server's search can go by words (Dovecot's does).
 - Each save answers `autosave`, false without UIDPLUS, where every version would land in Trash.
-- A draft Mailroom wrote keeps its HTML: `Draft.html` is sanitised again on the way out (the
-  mark is only as trustworthy as whoever wrote the draft) and `Draft.inline` lists the parts it
-  shows, which the next save keeps as `inline` sources. `lossy` covers another client's HTML or
-  inline images, an invite with no name, none of which a save keeps, and text or HTML past
-  `MAX_DRAFT_BYTES`; a Mailroom HTML draft's parts are read up to `MAX_DRAFT_HTML_BYTES`, twice
+- A draft keeps its HTML, whoever wrote it: `Draft.html` is sanitised on the way out and `Draft.inline` lists the parts it
+  shows, which the next save keeps as `inline` sources. `lossy` covers what sanitising
+  takes from another client's HTML that shows (`unsafe_parts`: style sheets, images from the web or in
+  the markup, forms; `loses_look`: the look of the whole page), its inline images the HTML does not
+  show, an invite with no name, text that goes on after an attachment, none of which
+  a save keeps, and text past `MAX_DRAFT_BYTES`. Another client's HTML over what a save takes
+  (`MAX_HTML_BYTES`), or that is no alternative to its plain text (`Structure.split`), reads as its
+  text. An HTML draft's parts are read up to `MAX_DRAFT_HTML_BYTES`, twice
   the longest HTML `check_fields` admits (room for the entities sanitising writes out), so that one
   reads back whole. A named `.ics` is an attachment, and lists as one.
 - A draft may answer or forward a message of another account (`Draft.answers`, `Draft.forwards`),

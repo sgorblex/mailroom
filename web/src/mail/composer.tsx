@@ -38,6 +38,7 @@ import {
 import type { ComposeSession, ComposeSource } from './compose-session.ts'
 import { DesignedBody } from './designed-body.tsx'
 import { DraftModel, loadStart, type ComposeStart, type DraftView, type HeldSchedule } from './draft-model.ts'
+import { isBodyEditable } from './editable.ts'
 import { MAIL_NS } from './i18n.ts'
 import { IdentitySelect } from './identity-select.tsx'
 import { ImportDialog } from './import-dialog.tsx'
@@ -259,6 +260,8 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
   const [refusalShown, setRefusalShown] = useState<DraftView['refusedBy']>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [dialog, setDialog] = useState<'resend' | 'delete' | 'unsaved' | 'plain' | 'later' | 'replace' | null>(null)
+  // Another client's draft may have what a save, or the editor, would leave out.
+  const [loses] = useState(() => start.lossy || (start.elsewhere && start.form.html !== null && !isBodyEditable(start.form.html)))
   const [scheduling, setScheduling] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const unmountSignal = useUnmountSignal()
@@ -1014,7 +1017,7 @@ function Editor({ session, start }: { session: ComposeSession; start: ComposeSta
         </p>
       )}
       {outboxNow && <p className="rounded-lg border p-2 text-sm">{t('outbox.composerHint')}</p>}
-      {start.lossy && <p className="rounded-lg border p-2 text-sm">{t('compose.lossy')}</p>}
+      {loses && <p className="rounded-lg border p-2 text-sm">{t(start.form.html === null ? 'compose.lossy' : 'compose.lossyHtml')}</p>}
       {attachmentsLost && <p className="rounded-lg border p-2 text-sm">{t('compose.attachmentsLost')}</p>}
       {view.schedule !== null && <ScheduleBanner schedule={view.schedule} />}
       {readOnly && view.schedule?.state !== 'taken' && <p className="rounded-lg border p-2 text-sm">{t('compose.heldBySend')}</p>}

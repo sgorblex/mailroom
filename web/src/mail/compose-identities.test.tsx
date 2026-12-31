@@ -215,7 +215,7 @@ describe('signatures', () => {
 
   it('stay whole when the editor cannot hold them, shown in a frame without scripts and saved as they are', async () => {
     const user = userEvent.setup()
-    const card = '<div style="padding:4px"><p style="color:#c00">Me</p><p>Acme</p></div>'
+    const card = '<dl><dt style="color:#c00">Me </dt><dd>Acme</dd></dl>'
     const rich = { id: 4, name: 'Card', html: card, text: 'Me Acme', default: true }
     const kept = `<div data-mailroom-signature="">${card}</div>`
     const all = { [WORK]: { ...signatures[WORK], 'me@work.example': [rich] } }
@@ -235,8 +235,8 @@ describe('signatures', () => {
 
   it('opened again in a draft stay whole, and are swapped with From', async () => {
     const user = userEvent.setup()
-    const card = '<pre>Me <img src="cid:logo@mailroom" alt=""></pre>'
-    const rich = { id: 4, name: 'Card', html: '<pre>Me</pre>', text: 'Me', default: true }
+    const card = '<dl><dt>Me <img src="cid:logo@mailroom" alt=""></dt></dl>'
+    const rich = { id: 4, name: 'Card', html: '<dl><dt>Me</dt></dl>', text: 'Me', default: true }
     const draft = fakeDraft(WORK, 42, { html: `<p>Hi</p><div data-mailroom-signature="">${card}</div>`, compose_id: 'd'.repeat(32) })
     stubMailApi(state({ identities, signatures: { [WORK]: { ...signatures[WORK], 'me@work.example': [rich] } }, drafts: [draft] }))
     renderMailApp(`/mail?compose=${draft.ref}`)

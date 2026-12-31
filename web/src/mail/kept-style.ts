@@ -6,6 +6,8 @@ export const TABLE_STYLE = new RegExp(`^(?:${BOX}|${TEXT}|vertical-align|white-s
 export const SPACING = /^margin(?:-(?:top|right|bottom|left))?$/
 /** What a paragraph, a heading, a list or a quote keeps of its look. */
 export const BLOCK_STYLE = new RegExp(`^(?:${BOX}|${TEXT})$`)
+/** Of preformatted text: whether its long lines wrap, too. */
+export const PRE_STYLE = new RegExp(`^(?:${BOX}|${TEXT}|white-space)$`)
 /** Of a list and its items: their marks too, which have the item's colour. */
 export const LIST_STYLE = new RegExp(`^(?:${BOX}|${TEXT}|list-style-type|color)$`)
 /** Of a link: what makes one a button, or takes its line away. */

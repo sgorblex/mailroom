@@ -866,6 +866,7 @@
     "tooManyFiles_other": "Al massimo {{count}} nuovi file.",
     "attachmentsTooLarge": "Gli allegati possono arrivare a {{limit}} MB in totale. Non è stato aggiunto nulla.",
     "lossy": "Questa bozza è stata scritta altrove. Salvandola qui restano solo il testo semplice e gli allegati.",
+    "lossyHtml": "Questa bozza è stata scritta altrove. Se la modifichi qui, parte della formattazione o delle immagini va persa. Inviata così com'è, le mantiene tutte.",
     "heldBySend": "Questa bozza è stata scritta altrove e potrebbe essere già partita, quindi qui non si può modificare.",
     "saving": "Salvataggio…",
     "saved": "Salvata",
