@@ -1149,7 +1149,7 @@
     },
     "mail_organize": {
       "label": "Organize mail",
-      "description": "Move, trash and flag messages."
+      "description": "Move, trash, flag, snooze and tag messages, and mark folders read."
     },
     "mail_transfer": {
       "label": "Move mail between accounts",

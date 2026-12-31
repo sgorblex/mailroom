@@ -148,8 +148,8 @@ menu) shows the health check through the Vite proxy. Engineering baseline:
   cancels any held send ([`requirements/mail-client.md`](requirements/mail-client.md#send-later)).
 - **Snooze.** A message's *Snooze* moves it to the account's Snoozed folder until a time in the
   device's time zone, when the worker brings it back unread; the mail screen's *Snoozed* list
-  brings one back sooner, and an agent snoozes with `messages_snooze`
-  ([`requirements/mail-client.md`](requirements/mail-client.md#snooze)).
+  brings one back sooner, and an agent does the same with `messages_snooze`,
+  `snoozed_list` and `snoozed_wake` ([`requirements/mail-client.md`](requirements/mail-client.md#snooze)).
 - **Vacation reply.** Each account's automatic answer while the user is away, set in their
   *Settings* (on and off, first and last days, subject, rich text, identity): the worker
   answers a person's new mail addressed to the account, never a list, bulk or automatic mail, a

@@ -225,7 +225,10 @@ def test_the_screen_offers_the_served_groups_with_their_defaults(flow: Flow, use
     assert offered["mail_send"]["default"] is False
     assert offered["mail_send"]["requires"] == ["mail_read"]
     assert offered["mail_folders"]["default"] is False
-    assert offered["mail_organize"]["description"] == "move, trash and flag mail"
+    assert (
+        offered["mail_organize"]["description"]
+        == "move, trash, flag, snooze and tag mail, mark folders read"
+    )
 
 
 def test_a_client_sees_and_calls_only_the_groups_approved(flow: Flow, user: User) -> None:

@@ -1100,7 +1100,8 @@ What it does and the routes: [`mail-client.md`](mail-client.md). How:
   `unsubscribe` (the list's id, the URL's host and the status it answered, never the URL),
   `mute` and `unmute` (the `muted_thread_id`; a mute's folder and UID), `snooze` (the move into
   Snoozed) and `wake` (marked unread and the move back, or `not_found` with the `snooze_id` for a
-  message gone from Snoozed), `vacation_reply` (the reply's send, or why the message got none,
+  message gone from Snoozed; an agent asking for it sooner has a record of its own, at the request
+  and before the move, with the `snooze_id`), `vacation_reply` (the reply's send, or why the message got none,
   with its folder, UID and From address),
   `receipt_decline` (the message whose read receipt the user declined; one sent is a `send`),
   or the filter's action as its report names it) and the result. A move to another account is
@@ -1128,7 +1129,8 @@ What it does and the routes: [`mail-client.md`](mail-client.md). How:
   `ok`, refusals included) and app, revoked since or not: `grant_id` (one connected app), `client_id`
   (a client, whichever grants it came through; the only one for an external issuer's) or
   `token_id` (a personal API token). What an app set off but did not do itself is not under it: a
-  rule set's run it started (the filter's) and a snooze's `wake` (an agent's, with no app named).
+  rule set's run it started (the filter's) and the move of a snooze's `wake` (an agent's, with no
+  app named; its request for one is under it).
   Each carries the connected app's or API token's name and the rule set's while they
   exist; the web's *Activity* page (`/activity`, with mail, MCP or filters) reads it, its
   filters in the query string (`account`, `actor`, `action`, `result`, and `app`: `grant:`, `token:`

@@ -486,24 +486,29 @@ def mark_folder_read(
     *,
     uid_validity: int | None,
     uid_next: int | None,
+    unlisted: bool = False,
     origin: Origin = WEB,
 ) -> int:
     """Marks read every unread message of ``folder`` below ``uid_next``, the UIDNEXT of the
     listing the user confirmed from (``uid_validity`` its UIDVALIDITY, ``stale_reference`` when
     it changed): mailroom-core's ``mark_folder_read``. Without both, for a Gmail label's folder
     (whose listing may have counted it from the index, without them) the folder's own STATUS
-    gives them now; any other folder, or only one of them, is ``invalid_argument``. Returns how
+    gives them now; any other folder, or only one of them, is ``invalid_argument``, unless
+    ``unlisted``: the caller holds no listing, and the call is about the folder now. Returns how
     many it marked. Recorded once for the folder as ``mark_folder_read`` with that count,
     refusals too; the mail index follows (``mailroom.mail.index.writes``)."""
     accounts = _accounts(ctx, user_id)
     _usable(ctx, user_id, accounts, account_id)
     trail = AuditTrail(ctx.session_maker, user_id, origin, "mark_folder_read")
+    folder = "INBOX" if folder.upper() == "INBOX" else folder
 
     def work(connections: MailConnections) -> int:
         validity, following = (
             (uid_validity, uid_next)
             if uid_validity is not None and uid_next is not None
-            else _label_uids(connections, account_id, folder, trail, uid_validity, uid_next)
+            else _folder_uids(
+                connections, account_id, folder, trail, uid_validity, uid_next, unlisted=unlisted
+            )
         )
         return _marked_read(
             ctx,
@@ -528,36 +533,44 @@ def mark_folder_read(
         return marked
 
 
-def _label_uids(
+def _folder_uids(
     connections: MailConnections,
     account_id: int,
     folder: str,
     trail: AuditTrail,
     uid_validity: int | None,
     uid_next: int | None,
+    *,
+    unlisted: bool,
 ) -> tuple[int, int]:
-    """The UIDVALIDITY and UIDNEXT of a Gmail label's folder, from its STATUS now:
-    ``invalid_argument`` for any other folder or when one of them was given, ``mailbox_missing``
-    for one not listed; a refusal is recorded on ``trail``."""
+    """The UIDVALIDITY and UIDNEXT of a Gmail label's folder, or with ``unlisted`` of any, from its
+    STATUS now: ``invalid_argument`` for another folder or when one of them was given,
+    ``mailbox_missing`` for one not listed; a refusal is recorded on ``trail``."""
     try:
         if uid_validity is not None or uid_next is not None:
             raise MailError("invalid_argument", _UIDS_NEEDED)
-        return _status_uids(connections, account_id, folder)
+        return _status_uids(connections, account_id, folder, unlisted=unlisted)
     except Exception as error:
         result = core.audit_result(error)
         trail.note(AuditItem(account=account_id, folder=folder, messages=0, result=result))
         raise
 
 
-def _status_uids(connections: MailConnections, account_id: int, folder: str) -> tuple[int, int]:
-    if not connections.capabilities(account_id).gmail:
+def _status_uids(
+    connections: MailConnections, account_id: int, folder: str, *, unlisted: bool
+) -> tuple[int, int]:
+    if not unlisted and not connections.capabilities(account_id).gmail:
         raise MailError("invalid_argument", _UIDS_NEEDED)
     listed = connections.folders(account_id, with_status=lambda f: f.path == folder)
     here = next((f for f in listed if f.path == folder), None)
     if here is None:
         raise MailError("mailbox_missing")
-    if index_reads.gmail_label(here) is None or here.uid_validity is None or here.uid_next is None:
+    if not unlisted and index_reads.gmail_label(here) is None:
         raise MailError("invalid_argument", _UIDS_NEEDED)
+    if not here.selectable:
+        raise MailError("invalid_argument", "This folder holds no mail of its own.")
+    if here.uid_validity is None or here.uid_next is None:  # its STATUS failed
+        raise MailError("server_error")
     return here.uid_validity, here.uid_next
 
 

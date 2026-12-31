@@ -228,7 +228,8 @@ def _own(ctx: AppContext, db: Session, user_id: int, snooze_id: str) -> Snooze:
 
 def wake_now(ctx: AppContext, user_id: int, snooze_id: str, *, origin: Origin = WEB) -> SnoozeView:
     """Bring the user's snoozed message back now: its wake job queued again to run at once (the
-    waiting one deleted); what it is. Another user's is ``not_found``."""
+    waiting one deleted); what it is. Another user's is ``not_found``. The wake is then recorded as
+    the caller's, and an agent's request at once too, with its app."""
     from mailroom.worker.tasks import cancel_job, defer_snooze_wake
 
     with ctx.session_maker() as db:
@@ -236,11 +237,19 @@ def wake_now(ctx: AppContext, user_id: int, snooze_id: str, *, origin: Origin = 
         if row.job_id is not None:
             cancel_job(db, row.job_id)
         row.until = datetime.now(UTC)
+        row.via = origin.via
         row.job_id = defer_snooze_wake(db, snooze_id=row.id, until=None)
         view = _view(row)
         db.commit()
         _log("mail_snooze_woken_now", user_id, origin, row)
-        return view
+        item = core.AuditItem(
+            account=row.account_id, folder=row.snoozed, destination=row.folder, result="ok"
+        )
+    if origin.agent:
+        AuditTrail(ctx.session_maker, user_id, origin, "wake").note(
+            item, {"snooze_id": int(view.snooze_id)}
+        )
+    return view
 
 
 def list_snoozes(ctx: AppContext, user_id: int) -> list[SnoozeView]:

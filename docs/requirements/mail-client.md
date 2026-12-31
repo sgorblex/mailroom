@@ -1089,7 +1089,8 @@ brings it back ([`../GLOSSARY.md`](../GLOSSARY.md)):
 - **Waking** (`mailroom.worker.snoozes`): at its time the job finds the message in Snoozed by its
   ref there, else by its `Message-ID` and size (`find_snoozed`, never by subject; on Gmail
   `X-GM-RAW rfc822msgid:`), marks it unread, then moves it back to its folder, or to INBOX when
-  that folder is gone, audited `wake` as whoever snoozed it, and the row goes. On Gmail it always
+  that folder is gone, audited `wake` as whoever snoozed it, or asked for it back
+  sooner (an agent's request is a `wake` record of its own, with its app), and the row goes. On Gmail it always
   comes back to INBOX (the move adds INBOX's label), and gets back the label it was snoozed from
   when that was another. **A woken message is not new mail:** its new refs go into the filter
   runs' ledger ([`filters.md`](filters.md#moves-to-another-account), the loop guard) as soon as the
@@ -1124,7 +1125,9 @@ The tools `messages_move`, `messages_trash` and `messages_flag` (group `mail_org
 [`mcp.md`](mcp.md)) take the same refs (up to 50, any folders) and return mailroom-core's text
 inside the untrusted envelope. `messages_snooze` (same group) [snoozes](#snooze) one ref until
 `until` and says until when in the call's [time zone](mcp.md#time-zone) and where it comes back, inside the
-envelope. When every group fails, the tool error is mailroom-core's text inside the envelope
+envelope; `snoozed_list` and `snoozed_wake` are `GET /snoozes` and `POST /snoozes/{id}/wake`.
+`folder_mark_read` [marks a folder read](#folder-management) as it is at the call: an agent holds
+no listing with its UIDs. When every group fails, the tool error is mailroom-core's text inside the envelope
 too: a lone group's error message, or the per-folder text when there were several. mailroom-core returns an audit item per message
 (account, folder, UID, `Message-ID`, sender address, a SHA-256 of the subject, destination, junk,
 result), which the app keeps in the user's audit trail, from the web as from MCP

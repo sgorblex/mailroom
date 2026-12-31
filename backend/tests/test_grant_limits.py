@@ -189,6 +189,7 @@ BY_ACCOUNT: list[tuple[str, dict[str, Any]]] = [
     ("rule_set_create", {"name": "x", "folder": ["INBOX"], "trigger": "manual"}),
     ("messages_list", {"folder": "INBOX"}),
     ("messages_search", {"subject": "x"}),
+    ("folder_mark_read", {"folder": "a"}),
     ("folder_create", {"parent": None, "name": "x"}),
     ("folder_rename", {"folder": "a", "parent": None, "name": "x"}),
     ("folder_delete", {"folder": "a", "messages": 0}),
@@ -288,6 +289,8 @@ def test_every_tool_naming_an_account_or_a_message_is_tried_above() -> None:
         "scheduled_list",
         "scheduled_cancel",
         "scheduled_reschedule",
+        "snoozed_list",
+        "snoozed_wake",
     }
     assert {tool.name for tool in TOOLS} == tried | elsewhere
 
@@ -517,6 +520,8 @@ def test_held_sends_and_snoozes_beyond_are_not_found(
     assert mail_service.scheduled_for(narrow, user.id, HOME) is None
     assert len(mail_service.list_snoozes(ctx, user.id)) == 1
     assert mail_service.list_snoozes(narrow, user.id) == []
+    assert mcp.text(work_only, "snoozed_list") == "No snoozed messages."
+    assert mcp.error(work_only, "snoozed_wake", snooze_id=str(snoozed.id))
     for call in (
         lambda: mail_service.read_scheduled(narrow, user.id, str(held.id)),
         lambda: mail_service.cancel_scheduled(narrow, user.id, str(held.id)),

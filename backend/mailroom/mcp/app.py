@@ -159,7 +159,9 @@ def instructions(groups: Sequence[ToolGroup]) -> str:
             "conversation: new messages of it arrive marked read, while the account's Run "
             "filters is on; muted_threads_list and thread_unmute list and undo mutes. "
             "messages_snooze takes one such ref and a time: the message waits in the account's "
-            "Snoozed folder and comes back unread then. messages_tag puts the user's tags on "
+            "Snoozed folder and comes back unread then; snoozed_list and snoozed_wake list the "
+            "snoozed and bring one back sooner. folder_mark_read marks a whole folder read, only "
+            "when the user asks. messages_tag puts the user's tags on "
             "messages and takes them off, by the names the user gave them."
         )
     if transfers:
