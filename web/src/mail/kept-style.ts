@@ -12,6 +12,8 @@ export const LIST_STYLE = new RegExp(`^(?:${BOX}|${TEXT}|list-style-type|color)$
 export const LINK_STYLE = new RegExp(`^(?:${BOX}|text-decoration|display)$`)
 /** Of an image: its size, its lines and its place. */
 export const IMAGE_STYLE = new RegExp(`^(?:${BOX}|vertical-align|display|(?:min-|max-)?(?:width|height))$`)
+/** Of a line across the message. */
+export const LINE_STYLE = new RegExp(`^(?:${BOX}|color|(?:max-)?width|height)$`)
 /** What text takes from what it is in, kept on the text itself (`look-marks.ts`). */
 export const TEXT_STYLE = /^(?:color|font-size|font-family)$/
 

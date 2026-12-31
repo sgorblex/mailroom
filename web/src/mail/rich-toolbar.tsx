@@ -1,5 +1,6 @@
 import { useState, type ReactElement, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { redoDepth, undoDepth } from '@tiptap/pm/history'
 import { useEditorState, type Editor } from '@tiptap/react'
 import {
   AArrowDown,
@@ -24,9 +25,13 @@ import {
   Italic,
   Link as LinkIcon,
   List,
+  ListIndentDecrease,
+  ListIndentIncrease,
   ListOrdered,
+  Minus,
   PanelTop,
   Pilcrow,
+  Redo2,
   RemoveFormatting,
   Scan,
   Strikethrough,
@@ -39,6 +44,7 @@ import {
   TextQuote,
   Type,
   Underline as UnderlineIcon,
+  Undo2,
 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button.tsx'
@@ -49,6 +55,7 @@ import { asHeading, HEADINGS } from './body-nodes.ts'
 import { clearFormatting } from './clear-formatting.ts'
 import { MAIL_NS } from './i18n.ts'
 import { resizeImage, selectedSize, type ImageSize } from './inline-image.ts'
+import { insertBlock } from './insert-block.ts'
 import { HIGHLIGHTS, TEXT_COLOURS, TEXT_SIZES } from './palette.ts'
 import * as tables from './table-edits.ts'
 import { align, alignment, commonValue, textSize, withoutBlockLook, type Alignment, type TextSize } from './text-look.ts'
@@ -66,8 +73,10 @@ interface Tool {
   /** Whether the text at the cursor has it; not given for what is not on or off. */
   pressed?: boolean
   run: () => void
-  /** Not in the row on a phone, but in its last menu. */
-  phoneMenu?: boolean
+  /** Where it is, if not in the row: in the last menu, on a phone or always. */
+  menu?: 'phone' | 'always'
+  /** Nothing to do now. */
+  idle?: boolean
 }
 
 export function ToolButton({
@@ -152,6 +161,11 @@ function ToolMenu({
   )
 }
 
+/** `tool` in a list when it is `offered`. */
+function only(offered: boolean, tool: Tool): Tool[] {
+  return offered ? [tool] : []
+}
+
 /** A colour of the palette as the editor shows it: turned over in a dark theme. */
 function Swatch({ colour, letter = false }: { colour: string; letter?: boolean }): ReactElement {
   return (
@@ -176,6 +190,11 @@ function lookAt(editor: Editor): Record<'bold' | 'italic' | 'underline' | 'strik
   highlight: string | null
   size: TextSize | 'normal' | null
   alignment: string
+  undo: boolean
+  redo: boolean
+  /** Whether the list's item at the cursor can go further in, or out. */
+  sink: boolean
+  lift: boolean
 } {
   return {
     bold: editor.isActive('bold'),
@@ -193,6 +212,10 @@ function lookAt(editor: Editor): Record<'bold' | 'italic' | 'underline' | 'strik
     highlight: commonValue(editor, 'highlight', HIGHLIGHTS),
     size: textSize(editor),
     alignment: alignment(editor),
+    undo: undoDepth(editor.state) > 0,
+    redo: redoDepth(editor.state) > 0,
+    sink: editor.can().sinkListItem('listItem'),
+    lift: editor.can().liftListItem('listItem'),
   }
 }
 
@@ -232,6 +255,10 @@ export function RichToolbar({
     editor.view.focus()
   }
 
+  const history: Tool[] = [
+    { id: 'undo', label: t('compose.undoChange'), icon: <Undo2 aria-hidden="true" />, idle: !active.undo, run: run((chain) => chain.undo()) },
+    { id: 'redo', label: t('compose.redoChange'), icon: <Redo2 aria-hidden="true" />, idle: !active.redo, run: run((chain) => chain.redo()), menu: 'phone' },
+  ]
   const tools: Tool[] = [
     { id: 'bold', label: t('compose.bold'), icon: <Bold aria-hidden="true" />, pressed: active.bold, run: run((chain) => chain.toggleBold()) },
     { id: 'italic', label: t('compose.italic'), icon: <Italic aria-hidden="true" />, pressed: active.italic, run: run((chain) => chain.toggleItalic()) },
@@ -241,6 +268,7 @@ export function RichToolbar({
       icon: <UnderlineIcon aria-hidden="true" />,
       pressed: active.underline,
       run: run((chain) => chain.toggleUnderline()),
+      menu: 'phone',
     },
     {
       id: 'strike',
@@ -248,7 +276,7 @@ export function RichToolbar({
       icon: <Strikethrough aria-hidden="true" />,
       pressed: active.strike,
       run: run((chain) => chain.toggleStrike()),
-      phoneMenu: true,
+      menu: 'always',
     },
     { id: 'link', label: t('compose.link'), icon: <LinkIcon aria-hidden="true" />, pressed: active.link, run: onLink },
     {
@@ -264,7 +292,7 @@ export function RichToolbar({
       icon: <ListOrdered aria-hidden="true" />,
       pressed: active.orderedList,
       run: run((chain) => chain.toggleOrderedList()),
-      phoneMenu: true,
+      menu: 'phone',
     },
     {
       id: 'quote',
@@ -272,14 +300,49 @@ export function RichToolbar({
       icon: <TextQuote aria-hidden="true" />,
       pressed: active.blockquote,
       run: run((chain) => chain.toggleBlockquote()),
-      phoneMenu: true,
+      menu: 'always',
     },
-    ...(onAddImage === undefined ? [] : [{ id: 'image', label: t('compose.addImage'), icon: <ImagePlus aria-hidden="true" />, run: onAddImage }]),
-    ...(active.table === null
-      ? [{ id: 'table', label: t('compose.insertTable'), icon: <TableIcon aria-hidden="true" />, run: edit(tables.insertTable), phoneMenu: true }]
-      : []),
-    { id: 'clear', label: t('compose.clearFormatting'), icon: <RemoveFormatting aria-hidden="true" />, run: edit(clearFormatting), phoneMenu: true },
+    ...only(onAddImage !== undefined, {
+      id: 'image',
+      label: t('compose.addImage'),
+      icon: <ImagePlus aria-hidden="true" />,
+      run: () => {
+        onAddImage?.()
+      },
+    }),
+    ...only(active.table === null, {
+      id: 'table',
+      label: t('compose.insertTable'),
+      icon: <TableIcon aria-hidden="true" />,
+      run: edit(tables.insertTable),
+      menu: 'phone',
+    }),
+    ...only(active.sink, {
+      id: 'indent',
+      label: t('compose.indent'),
+      icon: <ListIndentIncrease aria-hidden="true" />,
+      run: run((chain) => chain.sinkListItem('listItem')),
+      menu: 'always',
+    }),
+    ...only(active.lift, {
+      id: 'outdent',
+      label: t('compose.outdent'),
+      icon: <ListIndentDecrease aria-hidden="true" />,
+      run: run((chain) => chain.liftListItem('listItem')),
+      menu: 'always',
+    }),
+    {
+      id: 'line',
+      label: t('compose.horizontalLine'),
+      icon: <Minus aria-hidden="true" />,
+      run: edit((at) => {
+        insertBlock(at, at.schema.node('horizontalRule'), 'below')
+      }),
+      menu: 'always',
+    },
+    { id: 'clear', label: t('compose.clearFormatting'), icon: <RemoveFormatting aria-hidden="true" />, run: edit(clearFormatting), menu: 'always' },
   ]
+  const inRow = ({ menu }: Tool): boolean => menu === undefined || (menu === 'phone' && !phone)
   const styles: MenuItem[] = [
     {
       id: 'normal',
@@ -426,24 +489,25 @@ export function RichToolbar({
   ]
   const more: MenuItem[] = [
     ...(phone ? alignments : []),
-    ...tools
-      .filter((tool) => phone && tool.phoneMenu === true)
+    ...[...history, ...tools]
+      .filter((tool) => !inRow(tool) && tool.idle !== true)
       .map(({ id, label, icon, pressed, run: onSelect }) => ({ id, label, icon, checked: pressed, onSelect })),
-    ...(phone && onPlainText !== undefined
+    ...(onPlainText !== undefined
       ? [{ id: 'plain', label: t('compose.toPlainText'), icon: <Type aria-hidden="true" />, onSelect: onPlainText }]
       : []),
   ]
 
+  const button = ({ id, label, icon, pressed, idle = false, run: onClick }: Tool): ReactElement => (
+    <ToolButton key={id} label={label} pressed={pressed} disabled={locked || idle} onClick={onClick}>
+      {icon}
+    </ToolButton>
+  )
+
   return (
     <div role="toolbar" aria-label={t('compose.formatting')} aria-controls={bodyId} className="flex flex-wrap items-center gap-0.5 border-b p-1">
+      {history.filter(inRow).map(button)}
       <ToolMenu label={t('compose.textStyle')} icon={<Heading aria-hidden="true" />} pressed={active.heading !== null || active.size !== 'normal'} disabled={locked} items={styles} />
-      {tools
-        .filter((tool) => !phone || tool.phoneMenu !== true)
-        .map(({ id, label, icon, pressed, run: onClick }) => (
-          <ToolButton key={id} label={label} pressed={pressed} disabled={locked} onClick={onClick}>
-            {icon}
-          </ToolButton>
-        ))}
+      {tools.filter(inRow).map(button)}
       <ToolMenu
         label={t('compose.colour')}
         icon={<Baseline aria-hidden="true" />}
@@ -455,12 +519,6 @@ export function RichToolbar({
       {active.image !== undefined && <ToolMenu label={t('compose.image')} icon={<ImageIcon aria-hidden="true" />} pressed disabled={locked} items={image} />}
       {active.table !== null && <ToolMenu label={t('compose.table')} icon={<TableIcon aria-hidden="true" />} pressed disabled={locked} items={table} />}
       {more.length > 0 && <ToolMenu label={t('compose.moreFormatting')} icon={<Ellipsis aria-hidden="true" />} disabled={locked} items={more} />}
-      {!phone && onPlainText !== undefined && (
-        <Button type="button" variant="ghost" size="xs" className="ml-auto" disabled={locked} onClick={onPlainText}>
-          <Type aria-hidden="true" />
-          {t('compose.plainText')}
-        </Button>
-      )}
     </div>
   )
 }

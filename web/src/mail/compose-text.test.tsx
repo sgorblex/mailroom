@@ -64,7 +64,8 @@ describe('rich text', () => {
     const form = await compose(user)
     await user.type(await body(form), 'Hello')
 
-    await user.click(within(form).getByRole('button', { name: 'Plain text' }))
+    await user.click(within(form).getByRole('button', { name: 'More formatting' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Switch to plain text' }))
     const dialog = await screen.findByRole('dialog', { name: 'Plain text' })
     expect(dialog).toHaveTextContent(/formatting, links and images/)
     await user.click(within(dialog).getByRole('button', { name: 'Switch to plain text' }))
@@ -165,7 +166,8 @@ describe('rich text', () => {
     const form = await compose(user)
     await user.type(await body(form), 'Hello')
 
-    await user.click(within(form).getByRole('button', { name: 'Plain text' }))
+    await user.click(within(form).getByRole('button', { name: 'More formatting' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Switch to plain text' }))
     const dialog = await screen.findByRole('dialog', { name: 'Plain text' })
     await user.click(within(dialog).getByRole('button', { name: 'Switch to plain text' }))
     await waitFor(() => {

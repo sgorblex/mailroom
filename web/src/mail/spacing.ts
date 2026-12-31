@@ -1,7 +1,7 @@
 import { Extension, Node, type Extensions } from '@tiptap/react'
 import { Fragment, Slice, type ResolvedPos } from '@tiptap/pm/model'
 
-import { BLOCK_STYLE, keptStyle, LIST_STYLE } from './kept-style.ts'
+import { BLOCK_STYLE, keptStyle, LINE_STYLE, LIST_STYLE } from './kept-style.ts'
 
 /** What the editor writes itself has no space around it: Enter is the next line, a blank line an empty paragraph. */
 export const NO_SPACE = 'margin: 0'
@@ -76,6 +76,14 @@ export const spacing: Extensions = [
           look: { default: QUOTE, parseHTML: (element) => lookOf(element, BLOCK_STYLE), renderHTML: ({ look }) => styled(look) },
           // A reply's quote stays a cite, as mail clients mark one.
           type: { default: null, parseHTML: (element) => (element.getAttribute('type') === 'cite' ? 'cite' : null) },
+        },
+      },
+      {
+        types: ['horizontalRule'],
+        attributes: {
+          look: { default: '', parseHTML: (element) => keptStyle(element, LINE_STYLE) ?? '', renderHTML: ({ look }) => styled(look) },
+          width: { default: null },
+          align: { default: null },
         },
       },
       {

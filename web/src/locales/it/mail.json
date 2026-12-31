@@ -813,6 +813,11 @@
       "center": "Centra",
       "right": "Allinea a destra"
     },
+    "undoChange": "Annulla modifica",
+    "redoChange": "Ripeti modifica",
+    "indent": "Sposta la voce a destra",
+    "outdent": "Sposta la voce a sinistra",
+    "horizontalLine": "Linea orizzontale",
     "moreFormatting": "Altra formattazione",
     "clearFormatting": "Rimuovi formattazione",
     "table": "Tabella",
