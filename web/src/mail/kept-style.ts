@@ -10,6 +10,8 @@ export const BLOCK_STYLE = new RegExp(`^(?:${BOX}|${TEXT})$`)
 export const LIST_STYLE = new RegExp(`^(?:${BOX}|${TEXT}|list-style-type|color)$`)
 /** Of a link: what makes one a button, or takes its line away. */
 export const LINK_STYLE = new RegExp(`^(?:${BOX}|text-decoration|display)$`)
+/** Of an image: its size, its lines and its place. */
+export const IMAGE_STYLE = new RegExp(`^(?:${BOX}|vertical-align|display|(?:min-|max-)?(?:width|height))$`)
 /** What text takes from what it is in, kept on the text itself (`look-marks.ts`). */
 export const TEXT_STYLE = /^(?:color|font-size|font-family)$/
 

@@ -145,7 +145,7 @@ describe("An account's signatures", () => {
     await user.click(within(mine).getByRole('button', { name: 'Save signature' }))
     const html = await waitFor(() => {
       const [saved] = bodiesTo(fetchMock, `${PATH}/1`) as { html: string }[]
-      expect(saved?.html).toContain('<img src="data:image/png;base64,bG9nbw==" alt="">')
+      expect(saved?.html).toContain('<img src="data:image/png;base64,bG9nbw==" alt="" style="max-width: 100%; height: auto;">')
       return saved?.html ?? ''
     })
     expect(html).toContain('Me, <strong>at work</strong>')

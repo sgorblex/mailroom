@@ -1,4 +1,4 @@
-import { BLOCK_STYLE, declarations, FONT, keptDeclarations, LINK_STYLE, LIST_STYLE, PLAIN_VALUE, TABLE_STYLE, TEXT_STYLE } from './kept-style.ts'
+import { BLOCK_STYLE, declarations, FONT, IMAGE_STYLE, keptDeclarations, LINK_STYLE, LIST_STYLE, PLAIN_VALUE, TABLE_STYLE, TEXT_STYLE } from './kept-style.ts'
 
 const TEXT_BLOCKS = ['P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6']
 const BLOCK = ['align', 'dir']
@@ -30,10 +30,11 @@ const HELD_STYLE = new Map<string, RegExp>([
   ...['TABLE', 'TR', 'TD', 'TH', 'COL'].map((tag): [string, RegExp] => [tag, TABLE_STYLE]),
   ...['SPAN', 'FONT', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'DEL', 'STRIKE'].map((tag): [string, RegExp] => [tag, /^background-color$/]),
   ['A', LINK_STYLE],
+  ['IMG', IMAGE_STYLE],
 ])
 
 /** As *Settings* writes one: an image embedded in it. */
-const EMBEDDED_IMAGE = ['src', 'alt', 'width']
+const EMBEDDED_IMAGE = ['src', 'alt', 'title', 'width', 'height']
 
 /** Whether the text's own marks say what `declaration` does, or it changes nothing. */
 function isText(element: Element, declaration: string): boolean {

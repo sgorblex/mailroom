@@ -1308,7 +1308,7 @@ images, and the web composer writes either ([Web editor](#web-editor)).
   a send is, with its text part. A signature can hold small images, such as a logo (PNG, JPEG, GIF
   or WebP, 100 KB together, each counted as often as it shows): kept in its HTML as `data:` URLs,
   and sent as inline parts as a message's own are, so nothing is fetched; one from the web is
-  dropped. *Settings* adds one by a button, a paste or a drop, shown at most 240 pixels wide.
+  dropped. *Settings* adds one by a button, a paste or a drop, at first at most 240 pixels wide.
   Removing the default, or unticking it, leaves the identity without one. They are forgotten with
   the account and with the user. A message starts with the default signature of the identity it goes
   from, in a marked block: in HTML a `<div data-mailroom-signature>` (the one attribute
@@ -1384,9 +1384,11 @@ images, and the web composer writes either ([Web editor](#web-editor)).
   numbered lists, quotes, from a toolbar or their shortcuts (Ctrl/⌘ B, I, U, K for a link,
   Shift+7 and Shift+8 for the lists, Shift+B for a quote, Alt+1 to 3 for a heading, Alt+0 for
   normal text). On a phone the buttons used less, and the switch to plain text, are in the toolbar's
-  last menu, *More formatting*. An image pasted or dropped into the text
+  last menu, *More formatting*. An image pasted, dropped or picked into the text
   goes in place as an inline upload under a Content-ID the composer makes (`<uuid>@mailroom`),
-  held to the attachments' limits; another file dropped there is attached. A paste that also
+  held to the attachments' limits; another file dropped there is attached. One wider than 480
+  pixels starts at that; with it selected, *Image* makes it small (240), medium (480) or its own size,
+  never wider than the message, and writes its description, its file's name until then. A paste that also
   carries text or HTML pastes that, not the picture of it a word processor adds. Once a save
   replaces the version an image deleted from the text was a part of, that part goes with it, so an
   undo brings back the image's place but not the image. Only `cid:` images

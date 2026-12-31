@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { expectNoAxeViolations } from '@/test/axe.ts'
@@ -67,6 +67,64 @@ describe('tables', () => {
     expect(item).toHaveAttribute('aria-disabled', 'true')
     expect(item).toHaveTextContent('The rows of this table have different lengths.')
     await expectNoAxeViolations(document.body)
+  })
+})
+
+describe('images', () => {
+  it('keep the rest of their look when resized, and their place when another is added', async () => {
+    vi.stubGlobal('createImageBitmap', () => Promise.resolve({ width: 10, close: () => undefined }))
+    const { editor, saved, toolbar, pick, user } = await renderEditor('<p>A<img src="cid:a@x" style="border: 1px solid; width: 900px;"></p>', { onImages: () => ['b@x'] })
+    editor.commands.setNodeSelection(2)
+    await toolbar.findByRole('button', { name: 'Image' })
+    await pick('Image', 'Small')
+    expect(saved()).toContain('style="max-width: 100%; height: auto; border: 1px solid;"')
+    await user.upload(screen.getByLabelText('Add an image', { selector: 'input' }), new File(['x'], 'b.png', { type: 'image/png' }))
+    await vi.waitFor(() => {
+      expect(saved()?.match(/cid:\w@x/g)).toEqual(['cid:a@x', 'cid:b@x'])
+    })
+  })
+
+  const photo = new File(['x'], 'cat.png', { type: 'image/png' })
+
+  /** The one image of what was saved. */
+  const image = (html: string | null) => new DOMParser().parseFromString(html ?? '', 'text/html').querySelector('img')
+
+  it('are added by a button, no wider than leaves room for the text, then sized and described', async () => {
+    vi.stubGlobal('createImageBitmap', () => Promise.resolve({ width: 4000, close: () => undefined }))
+    const { editor, saved, toolbar, pick, user } = await renderEditor('', { onImages: () => ['one@mailroom'] })
+    await user.click(toolbar.getByRole('button', { name: 'Add an image' }))
+    await user.upload(screen.getByLabelText('Add an image', { selector: 'input' }), photo)
+    await waitFor(() => {
+      expect(saved()).toBe('<p style="margin: 0px;"><img src="cid:one@mailroom" alt="cat.png" width="480" style="max-width: 100%; height: auto;"></p>')
+    })
+
+    act(() => {
+      editor.commands.setNodeSelection(1)
+    })
+    await pick('Image', 'Small')
+    expect(image(saved())?.getAttribute('width')).toBe('240')
+    await pick('Image', 'Original size')
+    expect(image(saved())?.hasAttribute('width')).toBe(false)
+    await pick('Image', 'Description')
+    const dialog = within(await screen.findByRole('dialog', { name: 'Description' }))
+    const words = dialog.getByRole('textbox', { name: /What the image shows/ })
+    await user.clear(words)
+    await user.type(words, 'My cat{Enter}')
+    expect(image(saved())?.alt).toBe('My cat')
+    await pick('Image', 'Remove image')
+    expect(saved()).toBe(line('<br>'))
+  })
+
+  it('keep the size and the look they came with', async () => {
+    const html = '<p><img src="cid:a@b" alt="" width="90" height="30" style="border: 1px solid;">Hi</p>'
+    const { editor, saved } = await renderEditor(html)
+    editor.commands.insertContentAt(4, '!')
+    expect(saved()).toBe(html.replace('Hi', 'Hi!'))
+  })
+
+  it('have no button where none can go', async () => {
+    const { toolbar } = await renderEditor('', { onImages: undefined })
+    expect(toolbar.queryByRole('button', { name: 'Add an image' })).not.toBeInTheDocument()
   })
 })
 

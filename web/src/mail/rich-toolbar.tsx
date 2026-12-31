@@ -7,12 +7,16 @@ import {
   BetweenVerticalEnd,
   BetweenVerticalStart,
   Bold,
+  Captions,
   Ellipsis,
   Grid2x2X,
   Heading,
   Heading1,
   Heading2,
   Heading3,
+  Image as ImageIcon,
+  ImageOff,
+  ImagePlus,
   Italic,
   Link as LinkIcon,
   List,
@@ -20,6 +24,7 @@ import {
   PanelTop,
   Pilcrow,
   RemoveFormatting,
+  Scan,
   Table as TableIcon,
   TableColumnsSplit,
   TableRowsSplit,
@@ -35,7 +40,10 @@ import { MD_QUERY, useMediaQuery } from '@/lib/media-query.ts'
 import { asHeading, HEADINGS } from './body-nodes.ts'
 import { clearFormatting } from './clear-formatting.ts'
 import { MAIL_NS } from './i18n.ts'
+import { resizeImage, selectedSize, type ImageSize } from './inline-image.ts'
 import * as tables from './table-edits.ts'
+
+const IMAGE_SIZES: ImageSize[] = ['small', 'medium', 'original']
 
 const HEADING_ICONS = { 1: Heading1, 2: Heading2, 3: Heading3 }
 
@@ -136,6 +144,7 @@ function ToolMenu({
 function lookAt(editor: Editor): Record<'bold' | 'italic' | 'underline' | 'link' | 'bulletList' | 'orderedList' | 'blockquote', boolean> & {
   heading: number | null
   table: tables.TableHere | null
+  image: ImageSize | null | undefined
 } {
   return {
     bold: editor.isActive('bold'),
@@ -147,6 +156,7 @@ function lookAt(editor: Editor): Record<'bold' | 'italic' | 'underline' | 'link'
     blockquote: editor.isActive('blockquote'),
     heading: editor.isActive('heading') ? Number(editor.getAttributes('heading')['level']) : null,
     table: tables.tableHere(editor.state),
+    image: selectedSize(editor),
   }
 }
 
@@ -156,17 +166,20 @@ export function RichToolbar({
   bodyId,
   locked,
   onLink,
+  onAddImage,
+  onDescribeImage,
   onPlainText,
-  children,
 }: {
   editor: Editor
   bodyId: string
   locked: boolean
   onLink: () => void
+  /** Picks images to add; none can be without. */
+  onAddImage?: () => void
+  /** Asks for the description of the image selected. */
+  onDescribeImage: () => void
   /** The switch to plain text; none without. */
   onPlainText?: () => void
-  /** Buttons of the editor's own. */
-  children?: ReactNode
 }): ReactElement {
   const { t } = useTranslation(MAIL_NS)
   const phone = !useMediaQuery(MD_QUERY, true)
@@ -217,6 +230,7 @@ export function RichToolbar({
       run: run((chain) => chain.toggleBlockquote()),
       phoneMenu: true,
     },
+    ...(onAddImage === undefined ? [] : [{ id: 'image', label: t('compose.addImage'), icon: <ImagePlus aria-hidden="true" />, run: onAddImage }]),
     ...(active.table === null
       ? [{ id: 'table', label: t('compose.insertTable'), icon: <TableIcon aria-hidden="true" />, run: edit(tables.insertTable), phoneMenu: true }]
       : []),
@@ -309,6 +323,19 @@ export function RichToolbar({
       onSelect: edit(tables.deleteTable),
     },
   ]
+  const image: MenuItem[] = [
+    ...IMAGE_SIZES.map((size) => ({
+      id: size,
+      label: t(`compose.imageSize.${size}`),
+      icon: <Scan aria-hidden="true" />,
+      checked: active.image === size,
+      onSelect: edit((at) => {
+        resizeImage(at, size)
+      }),
+    })),
+    { id: 'describe', label: t('compose.imageDescription'), icon: <Captions aria-hidden="true" />, onSelect: onDescribeImage },
+    { id: 'remove', label: t('compose.removeImage'), icon: <ImageOff aria-hidden="true" />, destructive: true, onSelect: run((chain) => chain.deleteSelection()) },
+  ]
   const more: MenuItem[] = [
     ...tools
       .filter((tool) => phone && tool.phoneMenu === true)
@@ -328,8 +355,8 @@ export function RichToolbar({
             {icon}
           </ToolButton>
         ))}
+      {active.image !== undefined && <ToolMenu label={t('compose.image')} icon={<ImageIcon aria-hidden="true" />} pressed disabled={locked} items={image} />}
       {active.table !== null && <ToolMenu label={t('compose.table')} icon={<TableIcon aria-hidden="true" />} pressed disabled={locked} items={table} />}
-      {children}
       {more.length > 0 && <ToolMenu label={t('compose.moreFormatting')} icon={<Ellipsis aria-hidden="true" />} disabled={locked} items={more} />}
       {!phone && onPlainText !== undefined && (
         <Button type="button" variant="ghost" size="xs" className="ml-auto" disabled={locked} onClick={onPlainText}>
