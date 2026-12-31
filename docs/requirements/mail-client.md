@@ -1392,7 +1392,11 @@ images, and the web composer writes either ([Web editor](#web-editor)).
   itself (a `data:` URL), a kept part from its download. A reply or forward opens on the prefill's
   `html` (its quote, a forward's block with its inline images), a draft on its saved HTML; the
   editor holds only what its schema has, so formatting outside it (colours, fonts, headings) is
-  flattened, but in the user's own [signature](#signatures). A table, a draft's, a quote's or a
+  flattened, but in the user's own [signature](#signatures). **It shows the space whoever gets the
+  message sees**, under a mail client's default styles: a paragraph, a list or a quote it opens with
+  keeps the margins it came with, or the default ones when it names none, an edit or not. What is
+  written here has none, but for a line that goes on from one with margins, which has the same: Enter goes to the next line, a blank line is one line, and both go out so
+  (`margin: 0`, a `<br>` in a blank paragraph). A `<br>` that only ends a line is no line more. A table, a draft's, a quote's or a
   pasted one, keeps its rows and cells, merged ones too, with their borders, alignment, spacing
   and sizes, its columns' widths and its caption's text; its cells' text is edited as any other,
   Tab going to the next, but nothing adds or removes rows and columns. One whose rows differ in
@@ -1403,7 +1407,7 @@ images, and the web composer writes either ([Web editor](#web-editor)).
   HTML, the text part the message would be sent with; refused, and the composer stays in rich
   text, when that text is over the plain-text cap). It is the save's route, which the host's proxy
   already lets 30 MiB through to, so the conversion asks nothing more of it. Back to rich text,
-  each line becomes a paragraph. A plain-text draft, an unsubscribe by mail and a draft written
+  each line becomes a paragraph without margins. A plain-text draft, an unsubscribe by mail and a draft written
   elsewhere open in plain text. The editor loads with the composer, not with the mail screen, and
   runs under the SPA's CSP: the production build fails on a chunk that evaluates strings.
 - **Attachments** are new uploads (`files[]`) or parts of existing messages (`keep`: `ref` and

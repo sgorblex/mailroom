@@ -2598,7 +2598,7 @@ def test_an_html_reply_quotes_the_original_in_html(
     mcp.text(token, "message_reply", ref=inbox_ref(mcp, token), html="<p><b>Yes!</b></p>")
     raw = smtp_server.delivered_to(ana)[0].raw
     html = html_part(raw)
-    assert html.startswith("<p><b>Yes!</b></p><p></p><div>On ")
+    assert html.startswith('<p><b>Yes!</b></p><p style="margin:0"><br></p><div>On ')
     assert '<blockquote type="cite"><p>Friday at <i>8</i>?</p></blockquote>' in html
     assert "Yes!" in text_part(raw)
     assert "Friday at 8?" in text_part(raw)
@@ -2900,7 +2900,7 @@ def test_an_html_draft_keeps_its_html_until_text_replaces_it(
     ref = draft_ref(created)
     draft = stored(ref)
     assert draft.html is not None
-    assert draft.html.startswith("<p><b>Yes</b></p><p></p><div>On ")
+    assert draft.html.startswith('<p><b>Yes</b></p><p style="margin:0"><br></p><div>On ')
     assert '<blockquote type="cite"><div>Friday?</div></blockquote>' in draft.html
 
     kept = draft_ref(mcp.text(token, "draft_update", ref=ref, subject="Re: Dinner, yes"))

@@ -66,7 +66,7 @@ describe("An account's vacation reply", () => {
           starts_on: null,
           ends_on: '2026-12-31',
           subject: 'Away',
-          html: '<p>Back in January</p>',
+          html: '<p style="margin: 0px;">Back in January</p>',
           identity: 'alias@work.example',
         },
       ])

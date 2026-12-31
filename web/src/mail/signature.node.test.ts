@@ -29,7 +29,7 @@ describe('a signature', () => {
   })
 
   it('starts a new message in its marked block, below room to write', () => {
-    expect(newMessageHtml(ME)).toBe('<p></p><div data-mailroom-signature=""><p>Me</p></div>')
+    expect(newMessageHtml(ME)).toBe('<p style="margin: 0px;"><br></p><div data-mailroom-signature=""><p>Me</p></div>')
     expect(newMessageHtml(null)).toBe('')
   })
 
@@ -68,9 +68,9 @@ describe('what a body holds', () => {
   it('goes from plain text to HTML in its block', () => {
     const text = 'Hi\n\n-- \nMe\n\nOn Friday'
     const block = '<div data-mailroom-signature=""><p>Me</p></div>'
-    expect(signedHtml(text, [ME])).toBe(`<p>Hi</p><p></p>${block}<p></p><p>On Friday</p>`)
-    expect(signedHtml('Hi\n\n-- \nMe', [ME])).toBe(`<p>Hi</p><p></p>${block}`)
-    expect(signedHtml('Hi', [ME])).toBe('<p>Hi</p>')
-    expect(signedHtml('Hi\n\n-- \nMe, edited', [ME])).toBe('<p>Hi</p><p></p><div data-mailroom-signature=""><p>Me, edited</p></div>')
+    expect(signedHtml(text, [ME])).toBe(`<p style="margin: 0px;">Hi</p><p style="margin: 0px;"><br></p>${block}<p style="margin: 0px;"><br></p><p style="margin: 0px;">On Friday</p>`)
+    expect(signedHtml('Hi\n\n-- \nMe', [ME])).toBe(`<p style="margin: 0px;">Hi</p><p style="margin: 0px;"><br></p>${block}`)
+    expect(signedHtml('Hi', [ME])).toBe('<p style="margin: 0px;">Hi</p>')
+    expect(signedHtml('Hi\n\n-- \nMe, edited', [ME])).toBe('<p style="margin: 0px;">Hi</p><p style="margin: 0px;"><br></p><div data-mailroom-signature=""><p style="margin: 0px;">Me, edited</p></div>')
   })
 })

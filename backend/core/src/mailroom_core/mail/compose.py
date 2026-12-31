@@ -248,7 +248,7 @@ def html_text(html: str, *, signature_line: bool = False) -> str:
     cleaned = outgoing_html(well_formed(html), data_images=False).html
     if signature_line:
         cleaned = with_signature_line(cleaned, _SIGNATURE_LINE)
-    text = html_to_text(cleaned, False, max_chars=2 * MAX_HTML_BYTES).text
+    text = html_to_text(cleaned, False, max_chars=2 * MAX_HTML_BYTES, as_shown=True).text
     return re.sub(rf"^{_SIGNATURE_LINE}\n+", "-- \n", text, flags=re.M) if signature_line else text
 
 
@@ -266,7 +266,7 @@ def _html_body(body: EmailMessage, html: str, message: MessageInput) -> None:
     alternative = EmailMessage(policy=_POLICY) if shown else body
     alternative.set_content(
         # Room for the entities sanitising writes out, as drafts.MAX_DRAFT_HTML_BYTES has.
-        html_to_text(cleaned.html, False, max_chars=2 * MAX_HTML_BYTES).text,
+        html_to_text(cleaned.html, False, max_chars=2 * MAX_HTML_BYTES, as_shown=True).text,
         charset="utf-8",
         cte="quoted-printable",
     )

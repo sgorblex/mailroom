@@ -2,7 +2,9 @@ import { Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { tableNodes, withPlainCells } from './table-nodes.ts'
+import { savedHtml } from './saved-html.ts'
+import { spacing } from './spacing.ts'
+import { tableNodes } from './table-nodes.ts'
 
 let editor: Editor | undefined
 
@@ -11,7 +13,7 @@ afterEach(() => {
 })
 
 function open(html: string): Editor {
-  editor = new Editor({ extensions: [StarterKit.configure({ trailingNode: false }), ...tableNodes], content: html })
+  editor = new Editor({ extensions: [StarterKit.configure({ trailingNode: false }), ...spacing, ...tableNodes], content: html })
   return editor
 }
 
@@ -27,7 +29,7 @@ function endOf({ state }: Editor, words: string): number {
 }
 
 /** `html` opened and written out again. */
-const reopened = (html: string): string => withPlainCells(open(html).getHTML())
+const reopened = (html: string): string => savedHtml(open(html))
 
 /** Styles as a browser writes them out. */
 const PRICES =
@@ -47,7 +49,7 @@ describe('tables', () => {
   it('stay so when a cell is edited, with nothing added to the others', () => {
     const at = open(PRICES)
     at.commands.insertContentAt(endOf(at, '.net'), ' and .com')
-    expect(withPlainCells(at.getHTML())).toBe(PRICES.replace('.net', '.net and .com'))
+    expect(savedHtml(at)).toBe(PRICES.replace('.net', '.net and .com'))
   })
 
   describe('with rows of different lengths', () => {
@@ -57,7 +59,7 @@ describe('tables', () => {
     it('get no cells of their own when one is edited', () => {
       const at = open(UNEVEN)
       at.commands.insertContentAt(endOf(at, 'one'), '!')
-      expect(withPlainCells(at.getHTML())).toBe(UNEVEN.replace('one', 'one!'))
+      expect(savedHtml(at)).toBe(UNEVEN.replace('one', 'one!'))
     })
 
     it('lose no row to a selection of cells', () => {
@@ -65,7 +67,7 @@ describe('tables', () => {
       const cell = (words: string) => at.state.doc.resolve(endOf(at, words)).before(-1)
       at.commands.setCellSelection({ anchorCell: cell('one'), headCell: cell('three') })
       at.commands.deleteSelection()
-      expect(withPlainCells(at.getHTML())).toBe(UNEVEN)
+      expect(savedHtml(at)).toBe(UNEVEN)
     })
   })
 
@@ -74,7 +76,8 @@ describe('tables', () => {
     const cell = (words: string) => at.state.doc.resolve(endOf(at, words)).before(-1)
     at.commands.setCellSelection({ anchorCell: cell('.net'), headCell: cell('12') })
     at.commands.deleteSelection()
-    expect(withPlainCells(at.getHTML())).toBe(PRICES.replace(/>(?:\.net|\.eu|10|12)</g, '><'))
+    // A row with nothing left in it keeps its line.
+    expect(savedHtml(at)).toBe(PRICES.replace(/>(?:\.net|10|12)</g, '><').replace('>.eu<', '><br><'))
   })
 
   it('keep the rows of a head and a foot', () => {
@@ -85,17 +88,12 @@ describe('tables', () => {
 
   it('take the alignment a word processor gives the paragraphs of a cell', () => {
     expect(reopened('<table><tbody><tr><td><p style="text-align:right">10</p></td><td><p align="right">1</p><p>2</p></td></tr></tbody></table>')).toBe(
-      '<table><tbody><tr><td align="right">10</td><td><p>1</p><p>2</p></td></tr></tbody></table>',
+      '<table><tbody><tr><td align="right"><p>10</p></td><td><p>1</p><p>2</p></td></tr></tbody></table>',
     )
   })
 
   it('keep no style that could cover the page or load anything, and no span without end', () => {
     const cell = '<td colspan="100000" rowspan="0" onclick="x()" style="position:fixed;background:url(https://example.org/a);width:10px;border-color:url(//example.org)">A</td>'
     expect(reopened(`<table><tbody><tr>${cell}</tr></tbody></table>`)).toBe('<table><tbody><tr><td style="width: 10px;" colspan="100">A</td></tr></tbody></table>')
-  })
-
-  it('leave the tables of a signature alone', () => {
-    const html = '<table><tbody><tr><td>A</td></tr></tbody></table><div data-mailroom-signature=""><table><tbody><tr><td><p>B</p></td></tr></tbody></table></div>'
-    expect(withPlainCells(html)).toBe(html)
   })
 })

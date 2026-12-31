@@ -33,7 +33,7 @@ describe('rich text', () => {
     await user.click(within(toolbar).getByRole('button', { name: 'Bulleted list' }))
 
     const save = await savedLast(form, fetchMock)
-    expect(save?.fields.html).toBe('<ul><li><p><strong>Loud</strong><em> soft</em></p></li></ul>')
+    expect(save?.fields.html).toBe('<ul style="margin: 0px;"><li><strong>Loud</strong><em> soft</em></li></ul>')
     expect(save?.fields.text).toBe('')
   })
 
@@ -54,7 +54,7 @@ describe('rich text', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
     const save = await savedLast(form, fetchMock)
-    expect(save?.fields.html).toMatch(/^<p>See <a [^>]*href="https:\/\/example\.org"[^>]*>example\.org<\/a><\/p>$/)
+    expect(save?.fields.html).toMatch(/^<p style="margin: 0px;">See <a [^>]*href="https:\/\/example\.org"[^>]*>example\.org<\/a><\/p>$/)
   })
 
   it('switches to plain text with the server\'s conversion, after a warning, and back', async () => {
@@ -72,7 +72,7 @@ describe('rich text', () => {
     await waitFor(() => {
       expect(field(form, 'Message')).toHaveValue('Hello')
     })
-    expect(plainTextsAsked(fetchMock)).toEqual(['<p>Hello</p>'])
+    expect(plainTextsAsked(fetchMock)).toEqual(['<p style="margin: 0px;">Hello</p>'])
     expect(within(form).queryByRole('toolbar')).not.toBeInTheDocument()
     const save = await savedLast(form, fetchMock)
     expect(save?.fields).toMatchObject({ html: null, text: 'Hello' })
@@ -80,7 +80,7 @@ describe('rich text', () => {
     await user.type(field(form, 'Message'), '\n<b>')
     await user.click(within(form).getByRole('button', { name: 'Rich text' }))
     expect(await body(form)).toHaveTextContent('Hello<b>')
-    expect((await savedLast(form, fetchMock))?.fields.html).toBe('<p>Hello</p><p>&lt;b&gt;</p>')
+    expect((await savedLast(form, fetchMock))?.fields.html).toBe('<p style="margin: 0px;">Hello</p><p style="margin: 0px;">&lt;b&gt;</p>')
   })
 
   it('quotes a reply\'s original in HTML, below where the reply is typed', async () => {
@@ -97,7 +97,7 @@ describe('rich text', () => {
 
     await user.keyboard('Thanks')
     const save = await savedLast(form, fetchMock)
-    expect(save?.fields.html).toMatch(/^<p>Thanks<\/p><p>sender2@example.org wrote:<\/p><blockquote type="cite"><p>/)
+    expect(save?.fields.html).toMatch(/^<p style="margin: 0px;">Thanks<\/p><p style="margin: 0px;">sender2@example.org wrote:<\/p><blockquote type="cite"><p/)
   })
 
   it('takes pasted images in place as inline parts, uploaded once', async () => {

@@ -1,6 +1,7 @@
 import type { Account, Identity, IdentitySignatures, Signature } from '@/api/accounts.ts'
 
 import { plainToHtml, type ComposeForm } from './compose-form.ts'
+import { keepsWholeStyle, QUOTE_STYLE, SPACING } from './kept-style.ts'
 
 /** The attribute of the block that holds the signature in a message's HTML, as the server keeps it. */
 export const SIGNATURE_MARK = 'data-mailroom-signature'
@@ -62,6 +63,12 @@ const EDITABLE = new Map<string, string[]>([
   ['A', ['href', 'target', 'rel']],
 ])
 
+/** The styles it keeps of each. */
+const EDITABLE_STYLE = new Map([
+  ...['P', 'UL', 'OL'].map((tag): [string, RegExp] => [tag, SPACING]),
+  ['BLOCKQUOTE', QUOTE_STYLE],
+])
+
 /** As *Settings* writes one: an image embedded in it. */
 const EMBEDDED_IMAGE = ['src', 'alt', 'width']
 
@@ -73,7 +80,11 @@ const EMBEDDED_IMAGE = ['src', 'alt', 'width']
 export function isEditable(html: string, images = false): boolean {
   return Array.from(parsed(html).querySelectorAll('*')).every((element) => {
     const kept = images && element.tagName === 'IMG' ? EMBEDDED_IMAGE : EDITABLE.get(element.tagName)
-    return kept !== undefined && element.getAttributeNames().every((name) => kept.includes(name))
+    const style = EDITABLE_STYLE.get(element.tagName)
+    return (
+      kept !== undefined &&
+      element.getAttributeNames().every((name) => kept.includes(name) || (name === 'style' && style !== undefined && keepsWholeStyle(element, style)))
+    )
   })
 }
 
@@ -95,7 +106,7 @@ export function newMessageHtml(signature: Signature | null, body = ''): string {
   if (signature === null) {
     return body
   }
-  return `${body === '' ? '<p></p>' : body}${signatureBlock(signature.html)}`
+  return `${body === '' ? plainToHtml('') : body}${signatureBlock(signature.html)}`
 }
 
 /** Where `block` stands whole in `text`, from a line's start to the end or a blank line; -1 if nowhere. */

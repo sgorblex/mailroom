@@ -40,7 +40,7 @@ describe('composing', () => {
     await within(form).findByText('Saved')
     const [save] = savesOf(fetchMock)
     expect(save?.fields.to).toEqual([{ name: '', address: 'ada@example.org' }])
-    expect(save?.fields.html).toBe('<p>Hello</p>')
+    expect(save?.fields.html).toBe('<p style="margin: 0px;">Hello</p>')
     expect(save?.fields.ref).toBeNull()
   })
 
@@ -152,7 +152,7 @@ describe('composing', () => {
     await waitFor(() => {
       expect(screen.queryByRole('form')).not.toBeInTheDocument()
     })
-    expect(savesOf(fetchMock).map((save) => save.fields.html)).toEqual(['<p>Keep me</p>'])
+    expect(savesOf(fetchMock).map((save) => save.fields.html)).toEqual(['<p style="margin: 0px;">Keep me</p>'])
   })
 
   it('still saves under Strict Mode, whose trial unmount leaves an empty composer', async () => {
@@ -288,7 +288,7 @@ describe('composing', () => {
       expect(savesOf(fetchMock)).toHaveLength(1)
     })
     expect(savesOf(fetchMock)[0]).toMatchObject({ files: [], keepalive: true })
-    expect(savesOf(fetchMock)[0]?.fields.html).toBe('<p>Bye</p>')
+    expect(savesOf(fetchMock)[0]?.fields.html).toBe('<p style="margin: 0px;">Bye</p>')
     // Still open, so the file goes with the next save.
     await waitFor(
       () => {
