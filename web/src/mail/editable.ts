@@ -1,4 +1,4 @@
-import { BLOCK_STYLE, declarations, FONT, IMAGE_STYLE, keptDeclarations, LINK_STYLE, LIST_STYLE, PLAIN_VALUE, TABLE_STYLE, TEXT_STYLE } from './kept-style.ts'
+import { BLOCK_STYLE, declarations, FONT, IMAGE_STYLE, keptDeclarations, LINE_STYLE, LINK_STYLE, LIST_STYLE, PLAIN_VALUE, TABLE_STYLE, TEXT_STYLE } from './kept-style.ts'
 
 const TEXT_BLOCKS = ['P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6']
 const BLOCK = ['align', 'dir']
@@ -7,9 +7,10 @@ const CELL = ['align', 'valign', 'bgcolor', 'width', 'height', 'nowrap', 'scope'
 /** What the rich editor holds as it is, with the attributes it keeps of each; it would drop the rest. */
 const HELD = new Map<string, string[]>([
   ...TEXT_BLOCKS.map((tag): [string, string[]] => [tag, BLOCK]),
-  ...['BR', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'DEL', 'STRIKE', 'SPAN', 'HR', 'TBODY', 'THEAD', 'TFOOT', 'COLGROUP', 'CAPTION'].map(
+  ...['BR', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'DEL', 'STRIKE', 'SPAN', 'TBODY', 'THEAD', 'TFOOT', 'COLGROUP', 'CAPTION'].map(
     (tag): [string, string[]] => [tag, []],
   ),
+  ['HR', ['width', 'align']],
   ['FONT', ['color', 'face', 'size']],
   ['UL', BLOCK],
   ['OL', ['start', 'type', ...BLOCK]],
@@ -31,6 +32,7 @@ const HELD_STYLE = new Map<string, RegExp>([
   ...['SPAN', 'FONT', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'DEL', 'STRIKE'].map((tag): [string, RegExp] => [tag, /^background-color$/]),
   ['A', LINK_STYLE],
   ['IMG', IMAGE_STYLE],
+  ['HR', LINE_STYLE],
 ])
 
 /** As *Settings* writes one: an image embedded in it. */

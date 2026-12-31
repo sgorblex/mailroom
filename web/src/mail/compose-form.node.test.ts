@@ -123,7 +123,7 @@ describe('inline images', () => {
     const after = reconcileInline([image('a@m'), kept, image('later@m')], 'r2', [
       { part: '2', name: 'a.png', type: 'image/png', size: 1, content_id: 'a@m' },
       { part: '3', name: 'k.png', type: 'image/png', size: 1, content_id: 'k@m' },
-    ], null)
+    ], null, new Map())
     expect(after.map((item) => (item.kind === 'part' ? `${item.ref}:${item.part}` : item.id))).toEqual(['r2:2', 'r2:3', 'later@m'])
     expect(after[0]).toMatchObject({ contentId: 'a@m' })
   })
@@ -131,8 +131,14 @@ describe('inline images', () => {
   it('drop the parts of the version a save replaced that it did not show, not the forwarded ones', () => {
     const deleted = inlinePart({ ref: 'r1', part: '3', name: 'd.png', type: 'image/png', size: 1, content_id: 'd@m' })
     const forwarded = inlinePart({ ref: 'orig', part: '2', name: 'f.png', type: 'image/png', size: 1, content_id: 'f@m' })
-    const after = reconcileInline([deleted, forwarded], 'r2', [], 'orig')
+    const after = reconcileInline([deleted, forwarded], 'r2', [], 'orig', new Map())
     expect(after).toEqual([forwarded])
+  })
+
+  it('added here are files to upload again once a save left them out', () => {
+    const undone = inlinePart({ ref: 'r1', part: '2', name: 'a.png', type: 'image/png', size: 1, content_id: 'a@m' })
+    const added = new Map([['a@m', image('a@m')]])
+    expect(reconcileInline([undone], 'r2', [], null, added)).toEqual([image('a@m')])
   })
 
   it('count towards the upload limits', () => {

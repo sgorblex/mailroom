@@ -52,9 +52,9 @@ describe('the look of the text', () => {
   it('is struck out, sized and coloured from the toolbar, and back', async () => {
     const { editor, saved, toolbar, pick, user } = await renderEditor(HTML)
     editor.commands.setTextSelection({ from: 1, to: 5 })
-    await user.click(toolbar.getByRole('button', { name: 'Strikethrough' }))
+    await pick('More formatting', 'Strikethrough')
     expect(saved()).toBe(line('<s>Read</s> this'))
-    await user.click(toolbar.getByRole('button', { name: 'Strikethrough' }))
+    await pick('More formatting', 'Strikethrough')
 
     await pick('Text style', 'Large text')
     expect(saved()).toBe(line('<span style="font-size: 1.3em;">Read</span> this'))
@@ -152,6 +152,48 @@ describe('tables', () => {
     expect(item).toHaveAttribute('aria-disabled', 'true')
     expect(item).toHaveTextContent('The rows of this table have different lengths.')
     await expectNoAxeViolations(document.body)
+  })
+})
+
+describe('undo and redo', () => {
+  it('take the last change back and make it again, from their buttons', async () => {
+    const { editor, saved, toolbar, user } = await renderEditor('')
+    expect(toolbar.getByRole('button', { name: 'Undo change' })).toBeDisabled()
+    act(() => {
+      editor.commands.insertContent('One')
+    })
+    expect(toolbar.getByRole('button', { name: 'Redo change' })).toBeDisabled()
+    await user.click(toolbar.getByRole('button', { name: 'Undo change' }))
+    expect(saved()).toBe(line('<br>'))
+    await user.click(toolbar.getByRole('button', { name: 'Redo change' }))
+    expect(saved()).toBe(line('One'))
+  })
+})
+
+describe('the last menu', () => {
+  it('moves an item of a list in and out, where it can go', async () => {
+    const { editor, saved, toolbar, pick, user } = await renderEditor('<ul><li>One</li><li>Two</li></ul>')
+    editor.commands.setTextSelection(3)
+    await user.click(toolbar.getByRole('button', { name: 'More formatting' }))
+    expect(await screen.findByRole('menuitem', { name: 'Move item out' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Move item in' })).not.toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    editor.commands.setTextSelection(10)
+    await pick('More formatting', 'Move item in')
+    expect(saved()).toBe('<ul><li>One<ul style="margin: 0px;"><li>Two</li></ul></li></ul>')
+    await pick('More formatting', 'Move item out')
+    expect(saved()).toBe('<ul><li>One</li><li>Two</li></ul>')
+  })
+
+  it('puts a line across the message, and the cursor below it, never on the signature', async () => {
+    const signature = '<div data-mailroom-signature=""><p>Me</p></div>'
+    const { editor, saved, pick } = await renderEditor(`${line('One')}${signature}`)
+    editor.commands.setTextSelection(2)
+    await pick('More formatting', 'Horizontal line')
+    act(() => {
+      editor.commands.insertContent('Two')
+    })
+    expect(saved()).toBe(`${line('One')}<hr>${line('Two')}${signature}`)
   })
 })
 

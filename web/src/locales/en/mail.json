@@ -811,6 +811,11 @@
       "center": "Centre",
       "right": "Align right"
     },
+    "undoChange": "Undo change",
+    "redoChange": "Redo change",
+    "indent": "Move item in",
+    "outdent": "Move item out",
+    "horizontalLine": "Horizontal line",
     "moreFormatting": "More formatting",
     "clearFormatting": "Clear formatting",
     "table": "Table",

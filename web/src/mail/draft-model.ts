@@ -32,6 +32,7 @@ import {
   trayBytes,
   trayPart,
   type ComposeForm,
+  type InlineItem,
 } from './compose-form.ts'
 import type { ComposeSession } from './compose-session.ts'
 import { readOutboxEntry, type OutboxEntry } from './outbox.ts'
@@ -295,6 +296,8 @@ export class DraftModel {
   private schedule: HeldSchedule | null
   private cancelling: Promise<void> | null = null
   private readonly start: ComposeStart
+  /** The images added here, by Content-ID: the editor's redo can show one again that a save left out. */
+  private readonly addedImages = new Map<string, InlineItem>()
 
   constructor(start: ComposeStart, onSaved: () => void) {
     this.start = start
@@ -335,7 +338,10 @@ export class DraftModel {
             : form === null
               ? adoptTray(this.form.tray, ref, parts)
               : reconcileTray(this.form.tray, form.tray, ref, parts)
-          const inline = reconcileInline(this.form.inline, ref, shown, start.forwards)
+          for (const item of this.form.inline.filter(isFile)) {
+            this.addedImages.set(item.contentId, item)
+          }
+          const inline = reconcileInline(this.form.inline, ref, shown, start.forwards, this.addedImages)
           this.form = { ...this.form, tray, inline }
           onSaved()
           this.refresh()

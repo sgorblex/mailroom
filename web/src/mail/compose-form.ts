@@ -88,16 +88,23 @@ export function shownImages(html: string | null, inline: InlineItem[]): InlineIt
 /**
  * The inline images once a version showing `shown` is saved as `ref`: each is matched by its
  * Content-ID, which this client made unique, so an upload becomes the part it was saved as. A part
- * of an earlier version that this one did not show goes, since that version is gone with it; one of
- * `alive` (the forwarded message) stays, for an undo to bring back.
+ * of an earlier version that this one did not show goes, since that version is gone with it, but for
+ * an undo or a redo to bring back: one of `alive` (the forwarded message) stays, one of `added`,
+ * the uploads made here, is a file to upload again.
  */
-export function reconcileInline(current: InlineItem[], ref: string, shown: ShownPart[], alive: string | null): InlineItem[] {
+export function reconcileInline(
+  current: InlineItem[],
+  ref: string,
+  shown: ShownPart[],
+  alive: string | null,
+  added: ReadonlyMap<string, InlineItem>,
+): InlineItem[] {
   return current.flatMap((item) => {
     const part = shown.find((each) => each.content_id === item.contentId)
     if (part !== undefined) {
       return [inlinePart({ ...part, ref })]
     }
-    return isPart(item) && item.ref !== ref && item.ref !== alive ? [] : [item]
+    return isPart(item) && item.ref !== ref && item.ref !== alive ? (added.get(item.contentId) ?? []) : [item]
   })
 }
 
