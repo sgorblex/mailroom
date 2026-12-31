@@ -52,7 +52,7 @@ as an image, or as an embedded file, each type checked against the content.
 
 `message_read` with `html` gives the body as HTML in place of the text, whole (quotes and
 signature included), inside the envelope and in windows of `body_chars` that join exactly. A
-draft's is what a save keeps (`Draft.html`), so it comes back unchanged through `draft_update`; the
+draft's is what a save keeps (`Draft.html`), so a piece of it is found by `draft_update`'s `edits`, and all of it comes back unchanged; the
 notes after the envelope say how to give it back, and when it cannot be (an imported draft, one
 written elsewhere that a save would keep as text). Any other message's is sanitised as HTML to send
 is: no scripts, style sheets, forms or anything remote but links, images as `cid:` with their part
@@ -142,10 +142,14 @@ both): HTML is sanitised as the web composer's is ([`mail-client.md`](mail-clien
 and its text part is made from it; a reply then quotes the original in HTML, and a forward carries
 the original's HTML and inline images, below an empty paragraph as in a web prefill, the two
 together within the HTML cap (3 MiB of UTF-8). `draft_update` keeps an HTML draft's HTML and images until
-new `text` or `html` replaces them. To change part of a formatted draft an agent reads it with
-`message_read`'s `html`, below, and gives all of it back as `html`: the signature and the quoted
-message are in it and are not added again, and an image stays while its `cid:` source does (the
-answer counts those the new HTML no longer shows). `draft_import` saves a message built elsewhere as a draft as
+new `text` or `html` replaces them. To change part of a draft an agent gives `edits`, up to 50 of
+`old` and `new`, made in order: `old` must be in exactly one place of the body, else the call is
+refused and the draft stays as it was. They are matched in the draft's text, or in a formatted
+draft's HTML as `message_read`'s `html`, above, shows it, and the result is sanitised as any HTML
+given. A plain draft's text is matched as a read shows it, without its invisible characters, the
+spaces that end its lines and its extra blank lines; a piece of HTML never starts or ends inside a
+character reference. The signature and the quoted message are part of the body and are never added again, and an
+image stays while its `cid:` source does (the answer counts those the new HTML no longer shows). `draft_import` saves a message built elsewhere as a draft as
 it was built ([designed mail](mail-client.md#drafts)): an .eml as `eml` (its text, at most 3 MiB), or `html` with `attachments` by `ref` and `part`, a `content_id` making one an
 inline image; To, Cc and subject default to the .eml's, From to the default identity. Its answer
 is the draft's ref and the checks to show the user before it is sent, each Content-ID or file

@@ -88,14 +88,24 @@ def _reference(match: re.Match[str]) -> str:
     return "" if code < 0x20 or 0x7F <= code < 0xA0 else f"&#{code};"
 
 
+def html_visible(html: str) -> str:
+    """`html` with what a reader cannot see written as character references: an equal document."""
+    return _UNSEEN.sub(_reference, html)
+
+
+def html_shown(html: str) -> str:
+    """`html`, already sanitised, as `html_window` shows it to a model: an equal document. What a
+    reader cannot see (`INVISIBLE`) is written as a character reference rather than removed, so
+    that a model sees it and an emoji made of several characters survives; so is the first letter
+    of the envelope's tag name, which `untrusted` then leaves alone."""
+    return _ENVELOPE_NAME.sub(_reference, html_visible(html))
+
+
 def html_window(html: str, *, offset: int, max_chars: int) -> RenderedBody:
-    """A window of `html`, already sanitised, for a model to read and give back changed: the
-    windows joined are the whole of it, as an equal document. What a reader cannot see (`INVISIBLE`)
-    is written as a character reference rather than removed, so that a model sees it and an emoji
-    made of several characters survives; so is the first letter of the envelope's tag name, which
-    `untrusted` then leaves alone. A window ends after a tag where it can. Offsets count the
-    characters of this text."""
-    full = _ENVELOPE_NAME.sub(_reference, _UNSEEN.sub(_reference, html))
+    """A window of `html_shown`, for a model to read and give back changed: the windows joined are
+    the whole of it. A window ends after a tag where it can. Offsets count the characters of this
+    text."""
+    full = html_shown(html)
     start = min(max(0, offset), len(full))
     end = min(start + max_chars, len(full))
     if end < len(full):

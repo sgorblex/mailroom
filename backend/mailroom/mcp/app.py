@@ -186,8 +186,8 @@ def instructions(groups: Sequence[ToolGroup]) -> str:
         )
         if reads:
             parts.append(
-                "To change part of a formatted draft, read it with message_read's html true, then "
-                "give draft_update all of that HTML with only that part changed."
+                "To change part of a draft, give draft_update edits: the piece as it is and what "
+                "replaces it; read a formatted one with message_read's html true first."
             )
     if sends:
         parts.append(

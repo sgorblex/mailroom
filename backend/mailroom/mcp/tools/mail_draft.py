@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Annotated, Any, Final
 
 from pydantic import Field, StrictBool
 
-from mailroom.errors import Refusal
+from mailroom.errors import Refusal, mail_refusal
 from mailroom.mail import service, signatures
 from mailroom.mail.service import DraftFields, ImportFields, KeptPart
 from mailroom.mcp.tool import Arguments, Hints, Tool, ZonedArguments, text_result
@@ -44,7 +44,12 @@ from mailroom.mcp.tools.outgoing import (
     who,
 )
 from mailroom_core.mail import MAX_HTML_BYTES, MAX_UPLOADS, format_ref
-from mailroom_core.render import untrusted
+from mailroom_core.render import (
+    PieceNotOnceError,
+    untrusted,
+    with_html_replaced,
+    with_text_replaced,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -58,6 +63,7 @@ DRAFT: Final = Hints(open_world=True)
 """Adds a message to Drafts and nothing else."""
 DRAFT_REPLACING: Final = Hints(destructive=True, open_world=True)
 """An edited draft is a new message and the old version is removed (or moved to Trash)."""
+MAX_EDITS: Final = 50
 _NOT_EDITABLE: Final = (
     f"{service.DRAFT_NOT_EDITABLE} Look for it in the account's Sent folder, or tell the user."
 )
@@ -90,6 +96,18 @@ class DraftCreateArguments(ZonedArguments):
     ask_read_receipt: StrictBool = ASK_READ_RECEIPT
 
 
+class DraftEdit(Arguments):
+    old: Annotated[str, Field(min_length=1, max_length=MAX_HTML_BYTES)] = Field(
+        description=(
+            "The piece to replace, copied exactly as the draft was read, long enough to be in one "
+            "place only."
+        )
+    )
+    new: Annotated[str, Field(max_length=MAX_HTML_BYTES)] = Field(
+        description='What goes there instead; "" takes the piece out.'
+    )
+
+
 class DraftUpdateArguments(Arguments):
     ref: RefText = Field(description="Ref of the draft, from draft_create or a listing of Drafts.")
     subject: Subject | None = None
@@ -99,6 +117,16 @@ class DraftUpdateArguments(Arguments):
     bcc: Addresses | None = None
     text: Text | None = None
     html: Html | None = None
+    edits: Annotated[list[DraftEdit], Field(min_length=1, max_length=MAX_EDITS)] | None = Field(
+        default=None,
+        description=(
+            "Changes to parts of the body, in place of text or html: each replaces one piece and "
+            "leaves the rest, in order, each on what the ones before it made. In a formatted "
+            "draft both pieces are HTML, in another plain text (also in one another app formatted "
+            "in ways an update cannot keep: its formatting goes, and the read says so). If a piece "
+            "is not there, or is in more than one place, nothing is changed."
+        ),
+    )
     attachments: Attachments | None = None
     files: Files | None = None
     ask_read_receipt: StrictBool | None = Field(
@@ -259,8 +287,38 @@ async def _draft_create(args: DraftCreateArguments, call: ToolCall) -> types.Cal
     return text_result(await _saved(call, saved))
 
 
+def _edited(body: str, edits: Sequence[DraftEdit], *, html: bool) -> str:
+    """``body`` with each edit made; refused, naming the edit and quoting nothing, unless its piece
+    is in exactly one place."""
+    replaced = with_html_replaced if html else with_text_replaced
+    form = "HTML" if html else "plain text"
+    for number, edit in enumerate(edits, 1):
+        try:
+            body = replaced(body, edit.old, edit.new)
+        except PieceNotOnceError as error:
+            if error.several:
+                why = f"is in more than one place in the draft's {form}. Give more around it."
+            elif html:
+                why = (
+                    "is not in the draft's HTML. Read it as HTML again and copy the piece exactly, "
+                    "with its tags and its &amp; and &nbsp; as they are."
+                )
+            else:
+                why = (
+                    "is not in the draft's plain text. Read the draft again, with quoted text "
+                    "included if it is in the quote or the signature, and copy the piece exactly."
+                )
+            raise mail_refusal(
+                "invalid_argument",
+                f"Nothing was changed: the old piece of edit {number} {why}",
+            ) from None
+    return body
+
+
 async def _draft_update(args: DraftUpdateArguments, call: ToolCall) -> types.CallToolResult:
     check_body(args.text, args.html, required=False)
+    if args.edits is not None and (args.text is not None or args.html is not None):
+        raise mail_refusal("invalid_argument", "Give edits, or the whole body, not both.")
     to, cc, bcc = recipients(args.to), recipients(args.cc), recipients(args.bcc)
     uploads = await uploads_of(call, args.files)
     try:
@@ -286,6 +344,15 @@ async def _draft_update(args: DraftUpdateArguments, call: ToolCall) -> types.Cal
     # New text replaces the HTML; else the HTML stays, or is replaced, with the draft's images it
     # still shows.
     html = draft.html if args.html is None and args.text is None else args.html
+    text = draft.text if args.text is None else args.text
+    if args.edits is not None:
+        if draft.designed:
+            raise mail_refusal("invalid_argument", service.DESIGNED_KEPT)
+        edits, formatted = args.edits, draft.html
+        if formatted is None:
+            text = await call.thread(lambda: _edited(draft.text, edits, html=False))
+        else:
+            html = await call.thread(lambda: _edited(formatted, edits, html=True))
     shown = draft.inline if html else ()
     keep_inline = [KeptPart(format_ref(draft.ref), part.info.part) for part in shown]
     fields = DraftFields(
@@ -299,7 +366,7 @@ async def _draft_update(args: DraftUpdateArguments, call: ToolCall) -> types.Cal
         cc=draft.cc if cc is None else cc,
         bcc=draft.bcc if bcc is None else bcc,
         subject=draft.subject if args.subject is None else args.subject,
-        text=draft.text if args.text is None else args.text,
+        text=text,
         html=html,
         keep=keep,
         keep_inline=keep_inline,
@@ -327,7 +394,9 @@ async def _draft_update(args: DraftUpdateArguments, call: ToolCall) -> types.Cal
             " The previous version had an invite with no name, formatting or images a save does "
             "not keep, or more than is read; this one leaves those out."
         )
-    return text_result(f"{await _saved(call, saved)}{previous}{lossy}{_images_gone(shown, saved)}")
+    # New text drops the images with the rest of the formatting, as its description says.
+    gone_images = "" if args.text is not None else _images_gone(draft.inline, saved)
+    return text_result(f"{await _saved(call, saved)}{previous}{lossy}{gone_images}")
 
 
 def _images_gone(shown: Sequence[InlinePart], saved: SavedDraft) -> str:
@@ -412,9 +481,9 @@ MAIL_DRAFT_TOOLS: Final[tuple[Tool[Any], ...]] = (
             "Change a draft in Drafts: any field given replaces the old one, the rest is kept "
             "(attachments too, unless `attachments` is given; `files` adds new ones to them). "
             "The draft gets a new ref; the old one stops working. New `text` or `html` replaces "
-            "the whole body: `text` drops its formatting and images. To change part of a formatted "
-            "draft, read it as HTML first and give all of that back as `html`, "
-            "changed, its signature and quoted message left in: they are not added again. A draft "
+            "the whole body: `text` drops its formatting and images, and the signature and quoted "
+            "message are lost unless given back. To change part of the body, use `edits` instead; "
+            "of a formatted draft, read it as HTML first. A draft "
             "written elsewhere may lose some formatting or images; the answer says so. "
             "Refused once the draft was sent or may have been."
         ),
