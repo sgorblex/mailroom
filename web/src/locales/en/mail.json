@@ -784,6 +784,33 @@
     "heading1": "Large heading",
     "heading2": "Heading",
     "heading3": "Small heading",
+    "strike": "Strikethrough",
+    "textSize": {
+      "small": "Small text",
+      "large": "Large text"
+    },
+    "colour": "Colour",
+    "noColour": "No colour",
+    "textColour": {
+      "red": "Red text",
+      "orange": "Orange text",
+      "green": "Green text",
+      "blue": "Blue text",
+      "purple": "Purple text",
+      "grey": "Grey text"
+    },
+    "highlight": {
+      "yellow": "Yellow highlight",
+      "green": "Green highlight",
+      "blue": "Blue highlight",
+      "pink": "Pink highlight"
+    },
+    "alignment": "Alignment",
+    "align": {
+      "left": "Align left",
+      "center": "Centre",
+      "right": "Align right"
+    },
     "moreFormatting": "More formatting",
     "clearFormatting": "Clear formatting",
     "table": "Table",

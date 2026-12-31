@@ -786,6 +786,33 @@
     "heading1": "Titolo grande",
     "heading2": "Titolo",
     "heading3": "Titolo piccolo",
+    "strike": "Barrato",
+    "textSize": {
+      "small": "Testo piccolo",
+      "large": "Testo grande"
+    },
+    "colour": "Colore",
+    "noColour": "Nessun colore",
+    "textColour": {
+      "red": "Testo rosso",
+      "orange": "Testo arancione",
+      "green": "Testo verde",
+      "blue": "Testo blu",
+      "purple": "Testo viola",
+      "grey": "Testo grigio"
+    },
+    "highlight": {
+      "yellow": "Evidenziato in giallo",
+      "green": "Evidenziato in verde",
+      "blue": "Evidenziato in blu",
+      "pink": "Evidenziato in rosa"
+    },
+    "alignment": "Allineamento",
+    "align": {
+      "left": "Allinea a sinistra",
+      "center": "Centra",
+      "right": "Allinea a destra"
+    },
     "moreFormatting": "Altra formattazione",
     "clearFormatting": "Rimuovi formattazione",
     "table": "Tabella",

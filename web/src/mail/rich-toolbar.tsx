@@ -2,6 +2,10 @@ import { useState, type ReactElement, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useEditorState, type Editor } from '@tiptap/react'
 import {
+  AArrowDown,
+  AArrowUp,
+  Ban,
+  Baseline,
   BetweenHorizontalEnd,
   BetweenHorizontalStart,
   BetweenVerticalEnd,
@@ -25,9 +29,13 @@ import {
   Pilcrow,
   RemoveFormatting,
   Scan,
+  Strikethrough,
   Table as TableIcon,
   TableColumnsSplit,
   TableRowsSplit,
+  TextAlignCenter,
+  TextAlignEnd,
+  TextAlignStart,
   TextQuote,
   Type,
   Underline as UnderlineIcon,
@@ -41,10 +49,14 @@ import { asHeading, HEADINGS } from './body-nodes.ts'
 import { clearFormatting } from './clear-formatting.ts'
 import { MAIL_NS } from './i18n.ts'
 import { resizeImage, selectedSize, type ImageSize } from './inline-image.ts'
+import { HIGHLIGHTS, TEXT_COLOURS, TEXT_SIZES } from './palette.ts'
 import * as tables from './table-edits.ts'
+import { align, alignment, commonValue, textSize, withoutBlockLook, type Alignment, type TextSize } from './text-look.ts'
 
 const IMAGE_SIZES: ImageSize[] = ['small', 'medium', 'original']
 
+const SIZE_ICONS = { small: AArrowDown, large: AArrowUp }
+const ALIGNMENT_ICONS = { left: TextAlignStart, center: TextAlignCenter, right: TextAlignEnd }
 const HEADING_ICONS = { 1: Heading1, 2: Heading2, 3: Heading3 }
 
 interface Tool {
@@ -140,16 +152,36 @@ function ToolMenu({
   )
 }
 
+/** A colour of the palette as the editor shows it: turned over in a dark theme. */
+function Swatch({ colour, letter = false }: { colour: string; letter?: boolean }): ReactElement {
+  return (
+    <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center dark:hue-rotate-180 dark:invert">
+      {letter ? (
+        <span className="text-sm font-bold" style={{ color: colour }}>
+          A
+        </span>
+      ) : (
+        <span className="size-4 rounded-sm" style={{ backgroundColor: colour }} />
+      )}
+    </span>
+  )
+}
+
 /** What the text at the cursor is: the buttons that are on. */
-function lookAt(editor: Editor): Record<'bold' | 'italic' | 'underline' | 'link' | 'bulletList' | 'orderedList' | 'blockquote', boolean> & {
+function lookAt(editor: Editor): Record<'bold' | 'italic' | 'underline' | 'strike' | 'link' | 'bulletList' | 'orderedList' | 'blockquote', boolean> & {
   heading: number | null
   table: tables.TableHere | null
   image: ImageSize | null | undefined
+  colour: string | null
+  highlight: string | null
+  size: TextSize | 'normal' | null
+  alignment: string
 } {
   return {
     bold: editor.isActive('bold'),
     italic: editor.isActive('italic'),
     underline: editor.isActive('underline'),
+    strike: editor.isActive('strike'),
     link: editor.isActive('link'),
     bulletList: editor.isActive('bulletList'),
     orderedList: editor.isActive('orderedList'),
@@ -157,6 +189,10 @@ function lookAt(editor: Editor): Record<'bold' | 'italic' | 'underline' | 'link'
     heading: editor.isActive('heading') ? Number(editor.getAttributes('heading')['level']) : null,
     table: tables.tableHere(editor.state),
     image: selectedSize(editor),
+    colour: commonValue(editor, 'textColour', TEXT_COLOURS),
+    highlight: commonValue(editor, 'highlight', HIGHLIGHTS),
+    size: textSize(editor),
+    alignment: alignment(editor),
   }
 }
 
@@ -206,6 +242,14 @@ export function RichToolbar({
       pressed: active.underline,
       run: run((chain) => chain.toggleUnderline()),
     },
+    {
+      id: 'strike',
+      label: t('compose.strike'),
+      icon: <Strikethrough aria-hidden="true" />,
+      pressed: active.strike,
+      run: run((chain) => chain.toggleStrike()),
+      phoneMenu: true,
+    },
     { id: 'link', label: t('compose.link'), icon: <LinkIcon aria-hidden="true" />, pressed: active.link, run: onLink },
     {
       id: 'bulletList',
@@ -241,8 +285,8 @@ export function RichToolbar({
       id: 'normal',
       label: t('compose.normalText'),
       icon: <Pilcrow aria-hidden="true" />,
-      checked: active.heading === null,
-      onSelect: run((chain) => chain.command(asHeading(null))),
+      checked: active.heading === null && active.size === 'normal',
+      onSelect: run((chain) => chain.command(asHeading(null)).unsetMark('textSize').command(withoutBlockLook(/^font-size$/))),
     },
     ...HEADINGS.map((level) => {
       const Icon = HEADING_ICONS[level]
@@ -254,7 +298,51 @@ export function RichToolbar({
         onSelect: run((chain) => chain.command(asHeading(level))),
       }
     }),
+    ...(['small', 'large'] as const).map((size) => {
+      const Icon = SIZE_ICONS[size]
+      return {
+        id: size,
+        label: t(`compose.textSize.${size}`),
+        icon: <Icon aria-hidden="true" />,
+        checked: active.size === size,
+        onSelect: run((chain) => (active.size === size ? chain.unsetMark('textSize') : chain.setMark('textSize', { value: TEXT_SIZES[size] }))),
+      }
+    }),
   ]
+  const colours: MenuItem[] = [
+    {
+      id: 'none',
+      label: t('compose.noColour'),
+      icon: <Ban aria-hidden="true" />,
+      onSelect: run((chain) => chain.unsetMark('textColour').unsetMark('highlight').command(withoutBlockLook(/^(?:background-)?color$/))),
+    },
+    ...Object.entries(TEXT_COLOURS).map(([name, value]) => ({
+      id: `text-${name}`,
+      label: t(`compose.textColour.${name}`),
+      icon: <Swatch colour={value} letter />,
+      checked: active.colour === value,
+      onSelect: run((chain) => (active.colour === value ? chain.unsetMark('textColour') : chain.setMark('textColour', { value }))),
+    })),
+    ...Object.entries(HIGHLIGHTS).map(([name, value]) => ({
+      id: `highlight-${name}`,
+      label: t(`compose.highlight.${name}`),
+      icon: <Swatch colour={value} />,
+      checked: active.highlight === value,
+      onSelect: run((chain) => (active.highlight === value ? chain.unsetMark('highlight') : chain.setMark('highlight', { value }))),
+    })),
+  ]
+  const alignments: MenuItem[] = (['left', 'center', 'right'] satisfies Alignment[]).map((to) => {
+    const Icon = ALIGNMENT_ICONS[to]
+    return {
+      id: `align-${to}`,
+      label: t(`compose.align.${to}`),
+      icon: <Icon aria-hidden="true" />,
+      checked: active.alignment === to,
+      onSelect: edit((at) => {
+        align(at, to)
+      }),
+    }
+  })
   const uneven = active.table?.uneven === true ? t('compose.tableUneven') : null
   const table: MenuItem[] = [
     {
@@ -337,6 +425,7 @@ export function RichToolbar({
     { id: 'remove', label: t('compose.removeImage'), icon: <ImageOff aria-hidden="true" />, destructive: true, onSelect: run((chain) => chain.deleteSelection()) },
   ]
   const more: MenuItem[] = [
+    ...(phone ? alignments : []),
     ...tools
       .filter((tool) => phone && tool.phoneMenu === true)
       .map(({ id, label, icon, pressed, run: onSelect }) => ({ id, label, icon, checked: pressed, onSelect })),
@@ -347,7 +436,7 @@ export function RichToolbar({
 
   return (
     <div role="toolbar" aria-label={t('compose.formatting')} aria-controls={bodyId} className="flex flex-wrap items-center gap-0.5 border-b p-1">
-      <ToolMenu label={t('compose.textStyle')} icon={<Heading aria-hidden="true" />} pressed={active.heading !== null} disabled={locked} items={styles} />
+      <ToolMenu label={t('compose.textStyle')} icon={<Heading aria-hidden="true" />} pressed={active.heading !== null || active.size !== 'normal'} disabled={locked} items={styles} />
       {tools
         .filter((tool) => !phone || tool.phoneMenu !== true)
         .map(({ id, label, icon, pressed, run: onClick }) => (
@@ -355,6 +444,14 @@ export function RichToolbar({
             {icon}
           </ToolButton>
         ))}
+      <ToolMenu
+        label={t('compose.colour')}
+        icon={<Baseline aria-hidden="true" />}
+        pressed={active.colour !== null || active.highlight !== null}
+        disabled={locked}
+        items={colours}
+      />
+      {!phone && <ToolMenu label={t('compose.alignment')} icon={<TextAlignStart aria-hidden="true" />} pressed={active.alignment !== 'left'} disabled={locked} items={alignments} />}
       {active.image !== undefined && <ToolMenu label={t('compose.image')} icon={<ImageIcon aria-hidden="true" />} pressed disabled={locked} items={image} />}
       {active.table !== null && <ToolMenu label={t('compose.table')} icon={<TableIcon aria-hidden="true" />} pressed disabled={locked} items={table} />}
       {more.length > 0 && <ToolMenu label={t('compose.moreFormatting')} icon={<Ellipsis aria-hidden="true" />} disabled={locked} items={more} />}

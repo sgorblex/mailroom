@@ -1379,7 +1379,9 @@ images, and the web composer writes either ([Web editor](#web-editor)).
   `inline: true` (the draft's own, or a forwarded message's); one the HTML does not show is left
   out.
 - **Web editor:** <a id="web-editor"></a>the composer writes rich text by default, in a TipTap
-  (ProseMirror) editor: headings (three sizes, in *Text style*), bold, italic, underline, links (`http(s)` and `mailto` only: a typed
+  (ProseMirror) editor: headings (three sizes) and small and large text (in *Text style*), bold, italic, underline,
+  strikethrough, six text colours and four highlights (*Colour*, a fixed palette that can be read on
+  white and in a dark theme), alignment, links (`http(s)` and `mailto` only: a typed
   address without a scheme gets `https://`, or `mailto:` for a mail address), bulleted and
   numbered lists, quotes, from a toolbar or their shortcuts (Ctrl/⌘ B, I, U, K for a link,
   Shift+7 and Shift+8 for the lists, Shift+B for a quote, Alt+1 to 3 for a heading, Alt+0 for

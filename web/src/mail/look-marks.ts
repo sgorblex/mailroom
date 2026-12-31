@@ -2,6 +2,7 @@ import { Mark, type Extensions, type MarkConfig } from '@tiptap/react'
 
 import { isEditable } from './editable.ts'
 import { FONT, PLAIN_VALUE } from './kept-style.ts'
+import { HIGHLIGHT_INK, hexColour, isHighlight } from './palette.ts'
 import { SIGNATURE_MARK } from './signature.ts'
 
 /** What an element's own text can be, as against a block with a background. */
@@ -12,7 +13,7 @@ const OF_AROUND = /^(?:inherit|unset|revert|currentcolor)$/i
 
 /** A colour as the browser reads it, but one the page's own style sheet gives. */
 function plainColour(value: string | null): string | null {
-  return value !== null && value !== '' && PLAIN_VALUE.test(value) && !OF_AROUND.test(value) && !/var\(/i.test(value) ? value : null
+  return value !== null && value !== '' && PLAIN_VALUE.test(value) && !OF_AROUND.test(value) && !/var\(/i.test(value) ? hexColour(value) : null
 }
 
 /** One property of the text's look, as a `<span>` of its own. */
@@ -22,7 +23,11 @@ function lookMark(name: string, property: string, priority: number, parseHTML: M
     priority,
     addAttributes: () => ({ value: { default: null, rendered: false } }),
     parseHTML,
-    renderHTML: ({ mark }) => ['span', { style: `${property}: ${String(mark.attrs['value'])}` }, 0],
+    renderHTML: ({ mark }) => {
+      const value = String(mark.attrs['value'])
+      const ink = name === 'highlight' && isHighlight(value) ? `; color: ${HIGHLIGHT_INK}` : ''
+      return ['span', { style: `${property}: ${value}${ink}` }, 0]
+    },
   })
 }
 
@@ -53,7 +58,7 @@ export const lookMarks: Extensions = [
     },
   ]),
   lookMark('textColour', 'color', 110, () => [
-    // A link's own, inside text of another (`withOwnLooks`).
+    // A link's own, or a highlight's, inside text of another (`withOwnLooks`).
     { style: 'color=linktext', clearMark: (mark) => mark.type.name === 'textColour' },
     { style: 'color', getAttrs: (value) => valued(plainColour(value)) },
     { tag: 'font[color]', consuming: false, getAttrs: (element: HTMLElement) => valued(plainColour(element.getAttribute('color'))) },
@@ -65,23 +70,25 @@ const COLOURED = '[style*="color"], font[color]'
 const HEADING_SIZES: Record<string, number> = { H1: 2, H2: 1.5, H3: 1.17, H4: 1, H5: 0.83, H6: 0.67 }
 
 /**
- * `html` with two looks said as the editor reads them, on the text itself: a link that names no
+ * `html` with three looks said as the editor reads them, on the text itself: a link that names no
  * colour has a link's, not that of the text around it, and a heading's size in proportion to that
- * text is one to the heading's default. A signature kept as it is stays so.
+ * text is one to the heading's default. What a highlight of the palette is written with is no colour
+ * the text was given. A signature kept as it is stays so.
  */
 export function withOwnLooks(html: string): string {
-  if (!/color|font-size/i.test(html) || !/<(?:a|h\d)\s/i.test(html)) {
+  if (!/color|font-size/i.test(html) || !/<(?:a|h\d|span)\s/i.test(html)) {
     return html
   }
   const { body } = new window.DOMParser().parseFromString(html, 'text/html')
   const kept = Array.from(body.querySelectorAll(`[${SIGNATURE_MARK}]`)).filter((block) => !isEditable(block.innerHTML))
-  for (const element of body.querySelectorAll<HTMLElement>('a, h1, h2, h3, h4, h5, h6')) {
+  for (const element of body.querySelectorAll<HTMLElement>('a, h1, h2, h3, h4, h5, h6, span')) {
     if (kept.some((block) => block.contains(element))) {
       continue
     }
     const { style, tagName } = element
     const [, size, unit] = /^([\d.]+)(em|%)$/.exec(style.fontSize) ?? []
-    if (tagName === 'A' && style.color === '' && element.closest(COLOURED) !== null) {
+    const own = tagName === 'A' ? style.color === '' && element.closest(COLOURED) !== null : isHighlight(hexColour(style.backgroundColor)) && hexColour(style.color) === HIGHLIGHT_INK
+    if (own) {
       style.color = 'linktext'
     } else if (size !== undefined && HEADING_SIZES[tagName] !== undefined) {
       style.fontSize = `${String(Number((Number(size) / (unit === '%' ? 100 : 1) / HEADING_SIZES[tagName]).toFixed(3)))}em`
