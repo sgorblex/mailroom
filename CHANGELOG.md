@@ -3,6 +3,10 @@
 ## [0.26.0](https://github.com/sgorblex/mailroom/compare/v0.25.0...v0.26.0) (2026-12-30)
 
 
+### ⚠ BREAKING CHANGES
+
+* **mail:** if a mail server that your accounts use is at an internal address (the same machine, a container network, a LAN or a VPN), list it in `MAILROOM_ALLOWED_INTERNAL_MAIL_HOSTS` before updating. Otherwise its accounts stop syncing and sending. See [A mail server of your own network](https://github.com/sgorblex/mailroom/blob/v0.26.0/docs/self-hosting.md#a-mail-server-of-your-own-network) in the self-hosting guide.
+
 ### Features
 
 * **ci:** publish the images for others to run with each release ([#485](https://github.com/sgorblex/mailroom/issues/485)) ([5a9180b](https://github.com/sgorblex/mailroom/commit/5a9180b1942af1d4aafa4861e10a40d07896bba2))
@@ -16,6 +20,7 @@
 
 * **logs:** write every logged field, and correct stale texts ([#484](https://github.com/sgorblex/mailroom/issues/484)) ([9d0897e](https://github.com/sgorblex/mailroom/commit/9d0897e3ce25cc64043f75c8507b06155402ee1f))
 * **mail:** act on a Gmail draft by its All Mail ref ([#476](https://github.com/sgorblex/mailroom/issues/476)) ([bc7ce67](https://github.com/sgorblex/mailroom/commit/bc7ce67843ad4e4dcd5d33c8cf947c1afebb243b))
+* **mail:** keep one copy in Sent for Microsoft accounts ([#490](https://github.com/sgorblex/mailroom/issues/490)) ([63900ff](https://github.com/sgorblex/mailroom/commit/63900ff6611d2d21e6557c95b561824dd93371d4))
 * **mail:** keep the tables of a message in the rich editor ([#475](https://github.com/sgorblex/mailroom/issues/475)) ([1081698](https://github.com/sgorblex/mailroom/commit/1081698633a983d12cc09c164ce3db5249968bf1))
 * **push:** put the account's name before the sender in notifications ([#479](https://github.com/sgorblex/mailroom/issues/479)) ([7f66c8b](https://github.com/sgorblex/mailroom/commit/7f66c8b8bc8694714cfbe7ff245e6afb5c47cc70))
 * **web:** get the new version from the older build's Reload ([#481](https://github.com/sgorblex/mailroom/issues/481)) ([4a30a8e](https://github.com/sgorblex/mailroom/commit/4a30a8e0071fa3fd66c4f69cb705f2b0fa670440))

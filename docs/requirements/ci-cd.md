@@ -31,7 +31,19 @@ the tag must reach Woodpecker.
   `build`, `revert`, `style`); `<short_name>` is lowercase `snake_case`, two to four words. No scope
   segment — scope belongs in the commit title (`feat(web):`). Tool-generated branches
   (`release-please--…`, `renovate/…`, `graphite-base/…`, agent `worktree-…`) are reserved.
-- **Conventional Commits** on every commit; the squash-merge title is what Release Please reads.
+- **Conventional Commits** on every commit. The squash commit keeps only the PR's title and
+  description, and those are what Release Please reads.
+- **Breaking changes**, including anything an operator must do before updating: put **`!`** in the
+  PR title (`feat(mail)!: …`) and a **`BREAKING CHANGE: …`** footer in the PR description, saying
+  what to do. The footer is one plain paragraph of its own, not bold and not in a list, placed
+  after the rest of the description and before the attribution line. It becomes the changelog's
+  warning; with `!` alone the warning only repeats the title, and any other wording, such as "When
+  upgrading:", gives none.
+- **Calls in a PR description**: a line that starts like a call, `name(`, and doesn't close the
+  bracket on that line makes Release Please skip the whole PR, with no error. Calls with nested
+  brackets do too, and so do code blocks. GitHub wraps the description at about 72 columns, so a
+  call in the middle of a line can end up at the start of one. Write `name()` without arguments,
+  and indent such lines in code blocks.
 - **Linear `main`**: squash merges, one commit per PR. A branch ships as one unit, so fix an
   earlier commit of an unmerged branch at the source (`gt modify`) rather than reverting it later.
 - **Agents never run remote-mutating commands** (push, submit, PR create/merge/comment, remote repo
@@ -84,6 +96,9 @@ API's health, that `/api/v1/version` reports the new version, and that both imag
 `org.opencontainers.image.version`. So a release is: merge the Release Please PR (which tags it),
 then merge the Renovate PR. The host side is documented in oci-server-conf
 (`docs/services/Mailroom.md`).
+
+Before merging the Release Please PR, check that it lists the last merged PR: the run that updates
+it may still be waiting, and Release Please never adds a missed entry to a later release.
 
 **One-time setup:** these secrets, limited to tag and manual events: `mailroom_app_registry_user`
 and `mailroom_app_registry_password`. The registry host, `reg.aclerici.me`, is written in the
