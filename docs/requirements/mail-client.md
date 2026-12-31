@@ -1401,9 +1401,12 @@ images, and the web composer writes either ([Web editor](#web-editor)).
   (`margin: 0`, a `<br>` in a blank paragraph). A `<br>` that only ends a line is no line more. A table, a draft's, a quote's or a
   pasted one, keeps its rows and cells, merged ones too, with their borders, alignment, spacing
   and sizes, its columns' widths and its caption's text; its cells' text is edited as any other,
-  Tab going to the next, but nothing adds or removes rows and columns. One whose rows differ in
-  length, as in a mail's layout, stays so, and its cells are not selected several at a time. A signature written in
-  *Settings* takes no table. A save carries `html` (and an empty `text`). A per-message switch goes to plain
+  Tab going to the next and, after the last, to a new row. The toolbar puts in a ruled one of three
+  by three, as wide as the message, and with the cursor in a table adds a row or a column beside it,
+  which looks as those next to it, deletes one, turns the header row on or off and deletes the
+  table. One whose rows differ in
+  length, as in a mail's layout, stays so: it takes no row or column, and its cells are not selected
+  several at a time. Merging cells and dragging a column's width are left out. A save carries `html` (and an empty `text`). A per-message switch goes to plain
   text, after a warning that the formatting, links and images go: the text is the server's
   conversion of the HTML (`POST /drafts?convert=text`, `render.html_to_text` over the sanitised
   HTML, the text part the message would be sent with; refused, and the composer stays in rich

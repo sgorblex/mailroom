@@ -1,16 +1,14 @@
 import { type Attribute, type Extensions } from '@tiptap/react'
 import { DOMSerializer, type DOMOutputSpec, type Node as DocNode } from '@tiptap/pm/model'
-import { NodeSelection, Plugin, TextSelection, type EditorState, type PluginSpec } from '@tiptap/pm/state'
-import { CellSelection, TableMap, tableEditing } from '@tiptap/pm/tables'
+import { Plugin, TextSelection, type EditorState, type PluginSpec } from '@tiptap/pm/state'
+import { CellSelection, tableEditing } from '@tiptap/pm/tables'
 import { TableCell } from '@tiptap/extension-table/cell'
 import { TableHeader } from '@tiptap/extension-table/header'
 import { TableRow } from '@tiptap/extension-table/row'
 import { Table } from '@tiptap/extension-table/table'
 
 import { keptStyle, PLAIN_VALUE, TABLE_STYLE } from './kept-style.ts'
-
-/** A cell across more is made up: the editor maps every column it claims. */
-const MAX_SPAN = 100
+import { isUneven, MAX_SPAN, nextCell, tablesAtEnds, type Column } from './table-edits.ts'
 
 function tableStyle(element: Element): string | null {
   return keptStyle(element, TABLE_STYLE)
@@ -60,14 +58,18 @@ function cellAttributes(): Record<string, Attribute> {
   }
 }
 
-type Column = Record<string, string | null>
-
 function columnsOf(table: Element): Column[] {
   return Array.from(table.querySelectorAll(':scope > colgroup > col, :scope > col'), (column) => ({
     span: keptValue(column, 'span'),
     width: keptValue(column, 'width'),
     style: tableStyle(column),
   }))
+}
+
+/** The size an attribute gives, or a browser's own. */
+function pixels(attribute: unknown, otherwise: number): string {
+  const size = Number.parseInt(String(attribute), 10)
+  return `${String(Number.isNaN(size) ? otherwise : size)}px`
 }
 
 function tableSpec(node: DocNode, attributes: Record<string, unknown>): DOMOutputSpec {
@@ -82,18 +84,8 @@ function tableSpec(node: DocNode, attributes: Record<string, unknown>): DOMOutpu
   ]
 }
 
-/** Whether the innermost table around the selection, or the one selected, has rows of different lengths, as layout tables do. */
-function inUnevenTable({ selection }: EditorState): boolean {
-  if (selection instanceof NodeSelection && selection.node.type.name === 'table') {
-    return TableMap.get(selection.node).problems !== null
-  }
-  const { $from } = selection
-  for (let depth = $from.depth; depth > 0; depth -= 1) {
-    if ($from.node(depth).type.name === 'table') {
-      return TableMap.get($from.node(depth)).problems !== null
-    }
-  }
-  return false
+function inUnevenTable(state: EditorState): boolean {
+  return tablesAtEnds(state).some((table) => table !== null && isUneven(table))
 }
 
 /**
@@ -124,7 +116,8 @@ function cellEditing(): Plugin {
 
 /**
  * The tables of a message, their cells' text edited as any other: what one is made of (merged
- * cells, borders, alignment, sizes, caption) stays as it was, with nothing here to change it.
+ * cells, borders, alignment, sizes, caption) stays as it was, but for its rows and columns
+ * (`table-edits.ts`).
  */
 export const tableNodes: Extensions = [
   Table.extend({
@@ -145,12 +138,15 @@ export const tableNodes: Extensions = [
       const dom = document.createElement('div')
       dom.className = 'overflow-x-auto'
       dom.append(table)
+      // Preflight undoes these two attributes of a table: `rich-body.css` has them from here.
+      dom.style.setProperty('--cell-padding', pixels(node.attrs['cellpadding'], 1))
+      dom.style.setProperty('--cell-spacing', pixels(node.attrs['cellspacing'], 2))
       return { dom, contentDOM: contentDOM ?? null }
     },
     addProseMirrorPlugins: () => [cellEditing()],
     addKeyboardShortcuts() {
-      // The library's adds a row after the last cell, without the borders of the others.
-      return { ...this.parent?.(), Tab: () => this.editor.commands.goToNextCell() }
+      // The library's gives the row it adds after the last cell no borders.
+      return { ...this.parent?.(), Tab: () => nextCell(this.editor) }
     },
   }),
   TableRow.extend({ addAttributes: () => kept('align', 'valign', 'height') }),
