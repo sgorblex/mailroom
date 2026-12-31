@@ -366,6 +366,25 @@ class TestMessageFormatting:
         )
 
 
+def test_the_header_block_names_a_reply_address_only_when_it_is_another() -> None:
+    def shown(*reply_to: str) -> str:
+        view = HeaderView(
+            sender=[Address(name="A", address="A@x.org")],
+            to=[],
+            cc=[],
+            date=None,
+            subject="Trip",
+            reply_to=[Address(address=address) for address in reply_to],
+            flags=frozenset({"\\Seen", "\\Answered"}),
+        )
+        return header_block(view, "UTC")
+
+    assert "Reply-To" not in shown()
+    assert "Reply-To" not in shown("a@x.org")
+    assert "Reply-To (differs from From): a@x.org, b@y.org" in shown("a@x.org", "b@y.org")
+    assert shown().endswith("State: read, answered")
+
+
 def test_the_windows_of_html_join_to_the_whole_of_it() -> None:
     html = "<p>one\u200b two</p>" * 40 + "x" * 300 + "<p>an Untrusted email\x85</p>"
     pieces: list[str] = []

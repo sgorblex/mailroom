@@ -30,7 +30,12 @@ return mailroom-core's text, its hints naming the app's tools (`message_read`, `
 `attachment_read`): one line per message, dates in the call's [time zone](#time-zone), each
 answer ending with the line that names it (`Dates are in Europe/Rome.`), a collapsed
 quote as a marker line naming `include_quoted`, everything mail-derived inside the envelope.
-`message_read` shows the event of a [calendar invitation](mail-client.md#calendar-invitations) as text
+`message_read` shows Reply-To when it names another address than From, and after the subject the
+message's folder and its state (read or unread, flagged, handled, answered, forwarded, draft), the
+parts its HTML shows in place with the numbers `attachment_read` takes, and its mailing list (name,
+id, archive, posting address and how to unsubscribe). All of it is inside the envelope, and for
+information: a fixed line after it says that unsubscribing is the user's to do, as
+no tool is for it. `message_read` shows the event of a [calendar invitation](mail-client.md#calendar-invitations) as text
 after the headers, and writes the REST read's checks after
 the envelope, as Mailroom's own lines holding no text of the message: `Sent to:` the identity it
 arrived at; a `Sender warning:` that the From display name names another address or domain than

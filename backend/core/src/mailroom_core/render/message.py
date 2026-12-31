@@ -177,6 +177,26 @@ class HeaderView:
     calendar: PartInfo | None = None
     tags: Sequence[str] = ()
     """The names of the user's tags it holds, in their order."""
+    reply_to: Sequence[Address] | None = None
+    """Shown when an answer would go to another address than From's."""
+    folder: str | None = None
+    flags: AbstractSet[str] | None = None
+    """Shown as the message's state; None leaves it out."""
+    handled: bool = False
+    inline: Sequence[PartInfo] = field(default_factory=tuple)
+    """The parts its HTML shows in place."""
+
+
+def _answered_elsewhere(view: HeaderView) -> bool:
+    def addresses(of: Sequence[Address] | None) -> set[str]:
+        return {address.address.lower() for address in of or () if address.address}
+
+    return not addresses(view.reply_to) <= addresses(view.sender)
+
+
+def _state(view: HeaderView) -> str:
+    shown = _format_flags(view.flags, False, view.handled).replace(",", ", ")
+    return shown if shown.startswith("unread") else f"read, {shown}".removesuffix(", ")
 
 
 def _part_line(info: PartInfo) -> str:
@@ -190,11 +210,19 @@ def header_block(view: HeaderView, time_zone: str) -> str:
         f"From: {format_addresses(view.sender) or '(unknown)'}",
         f"To: {format_addresses(view.to) or '(none)'}",
         *([f"Cc: {format_addresses(view.cc)}"] if view.cc else []),
+        *(
+            [f"Reply-To (differs from From): {format_addresses(view.reply_to)}"]
+            if _answered_elsewhere(view)
+            else []
+        ),
         f"Date: {format_date(view.date, time_zone)}",
         f"Subject: {clean_header(view.subject or '') or '(no subject)'}",
+        *([] if view.folder is None else [f"Folder: {clean_header(view.folder, 200)}"]),
+        *([] if view.flags is None else [f"State: {_state(view)}"]),
         *([f"Tags: {_tag_names(view.tags)}"] if view.tags else []),
     ]
     lines.extend(f"Attachment {_part_line(attachment)}" for attachment in view.attachments)
+    lines.extend(f"Shown in the body {_part_line(part)}" for part in view.inline)
     if view.calendar is not None:
         lines.append(f"Calendar invite {_part_line(view.calendar)}")
     return "\n".join(lines)

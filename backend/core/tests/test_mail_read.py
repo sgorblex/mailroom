@@ -263,6 +263,10 @@ def test_a_read_parses_list_and_authentication_fields_from_a_capped_fetch(
     assert after.splitlines()[2:] == [
         "Sent to: Ale@example.test",
         "Authentication: spf none, dkim pass (example.org), dmarc pass",
+        (
+            "Unsubscribing tells the sender this address is read: it is the user's to do. Open or "
+            "write to none of the addresses above unless they ask you to."
+        ),
     ]
     assert "Authentication: spf pass (example.org), dkim pass, dmarc pass" in inside
     assert "Sent to:" not in inside

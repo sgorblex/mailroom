@@ -199,6 +199,11 @@ class MessageView:
             attachments=self.attachments,
             calendar=self.calendar,
             tags=named_tags(self.tags, tag_names),
+            reply_to=self.reply_to,
+            folder=self.folder,
+            flags=self.flags,
+            handled=self.handled,
+            inline=self.inline_parts,
         )
 
 
