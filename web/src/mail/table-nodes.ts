@@ -34,25 +34,11 @@ function span(name: 'colspan' | 'rowspan'): Attribute {
   }
 }
 
-function alignmentOf(element: Element): string | null {
-  return /(?:^|;)\s*text-align\s*:\s*(\w+)/i.exec(element.getAttribute('style') ?? '')?.[1] ?? keptValue(element, 'align')
-}
-
-/** A cell's own alignment, or the one all its paragraphs share, where word processors put it. */
-function cellAlign(cell: Element): string | null {
-  if (alignmentOf(cell) !== null) {
-    return keptValue(cell, 'align')
-  }
-  const [first, ...others] = Array.from(cell.children, (child) => (/^(?:P|DIV)$/.test(child.tagName) ? alignmentOf(child) : null))
-  return first !== undefined && others.every((other) => other === first) ? first : null
-}
-
 function cellAttributes(): Record<string, Attribute> {
   return {
-    ...kept('valign', 'width', 'height', 'nowrap', 'scope'),
+    ...kept('align', 'valign', 'bgcolor', 'width', 'height', 'nowrap', 'scope'),
     colspan: span('colspan'),
     rowspan: span('rowspan'),
-    align: { default: null, parseHTML: cellAlign },
     // The library's own, which the table's columns stand for here.
     colwidth: { default: null, rendered: false, parseHTML: () => null },
   }
@@ -116,13 +102,13 @@ function cellEditing(): Plugin {
 
 /**
  * The tables of a message, their cells' text edited as any other: what one is made of (merged
- * cells, borders, alignment, sizes, caption) stays as it was, but for its rows and columns
+ * cells, borders, backgrounds, alignment, sizes, caption) stays as it was, but for its rows and columns
  * (`table-edits.ts`).
  */
 export const tableNodes: Extensions = [
   Table.extend({
     addAttributes: () => ({
-      ...kept('align', 'border', 'cellpadding', 'cellspacing', 'width', 'height', 'dir'),
+      ...kept('align', 'bgcolor', 'border', 'cellpadding', 'cellspacing', 'width', 'height', 'dir'),
       columns: { default: [], rendered: false, parseHTML: columnsOf },
       caption: {
         default: null,
@@ -149,7 +135,7 @@ export const tableNodes: Extensions = [
       return { ...this.parent?.(), Tab: () => nextCell(this.editor) }
     },
   }),
-  TableRow.extend({ addAttributes: () => kept('align', 'valign', 'height') }),
+  TableRow.extend({ addAttributes: () => kept('align', 'valign', 'bgcolor', 'height') }),
   TableHeader.extend({ addAttributes: cellAttributes }),
   TableCell.extend({ addAttributes: cellAttributes }),
 ]

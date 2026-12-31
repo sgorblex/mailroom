@@ -2,7 +2,8 @@ import { Node } from '@tiptap/react'
 import type { Node as DocNode } from '@tiptap/pm/model'
 
 import { signatureFrame, signatureWords } from './signature-frame.ts'
-import { isEditable, SIGNATURE_MARK } from './signature.ts'
+import { isEditable } from './editable.ts'
+import { SIGNATURE_MARK } from './signature.ts'
 
 /**
  * A signature the editor cannot hold (`isEditable`): one piece, shown as it will arrive, that can be

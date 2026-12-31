@@ -1,15 +1,26 @@
-/** The styles of a table kept: its lines, spacing, sizes and alignment. Colours go, as in the rest of the text. */
-export const TABLE_STYLE =
-  /^(?:border(?:-(?:collapse|spacing|radius|width|style|color|top|right|bottom|left))?|(?:padding|margin)(?:-(?:top|right|bottom|left))?|text-align|vertical-align|white-space|table-layout|(?:min-|max-)?(?:width|height))$/
-/** The space a paragraph or a list keeps around it. */
+const BOX = '(?:(?:margin|padding)(?:-(?:top|right|bottom|left))?|border(?:-(?:collapse|spacing|radius|width|style|color|top|right|bottom|left))?|background-color)'
+const TEXT = '(?:text-align|line-height|text-indent|font-size)'
+/** The styles of a table kept: its lines, spacing, sizes, alignment and backgrounds. */
+export const TABLE_STYLE = new RegExp(`^(?:${BOX}|${TEXT}|vertical-align|white-space|table-layout|(?:min-|max-)?(?:width|height))$`)
+/** The space a block keeps around it. */
 export const SPACING = /^margin(?:-(?:top|right|bottom|left))?$/
-/** What sets a quote apart: its space and its line. */
-export const QUOTE_STYLE = /^(?:(?:margin|padding)(?:-(?:top|right|bottom|left))?|border(?:-(?:top|right|bottom|left|width|style))?)$/
+/** What a paragraph, a heading, a list or a quote keeps of its look. */
+export const BLOCK_STYLE = new RegExp(`^(?:${BOX}|${TEXT})$`)
+/** Of a list and its items: their marks too, which have the item's colour. */
+export const LIST_STYLE = new RegExp(`^(?:${BOX}|${TEXT}|list-style-type|color)$`)
+/** Of a link: what makes one a button, or takes its line away. */
+export const LINK_STYLE = new RegExp(`^(?:${BOX}|text-decoration|display)$`)
+/** What text takes from what it is in, kept on the text itself (`look-marks.ts`). */
+export const TEXT_STYLE = /^(?:color|font-size|font-family)$/
 
 /** Nothing a value could reach out or hide anything with: no quote, colon, slash or escape. */
 export const PLAIN_VALUE = /^[\w\s#%.,()+-]*$/
-/** A margin below zero could draw a message's text over the page around it. */
+/** Names of fonts, which may be quoted. */
+export const FONT = /^[\w\s,'"-]+$/
+/** Space below zero could draw a message's text over the page around it. */
 const NEGATIVE = /(?:^|\s)-|\(/
+/** A size of its own, which a block has beside its text: one relative to what is around would count twice. */
+const OWN_SIZE = /^[\d.]+(?:px|pt)$/
 
 const ZERO = /(?<![\w.])0(?:\.0+)?(?:px|pt|pc|em|rem|ex|ch|cm|mm|in|%)(?!\w)/gi
 
@@ -26,25 +37,26 @@ export function declarations(style: string | null): string[] {
     .filter((declaration) => declaration !== '')
 }
 
-function keptDeclarations(style: string | null, allowed: RegExp): string[] {
+export function keptDeclarations(style: string | null, allowed: RegExp): string[] {
   return declarations(style).flatMap((declaration) => {
     const colon = declaration.indexOf(':')
     const name = declaration.slice(0, colon).trim().toLowerCase()
     const said = declaration.slice(colon + 1).replace(/!\s*important\s*$/i, '').trim()
     const value = /^(?:margin|padding)/.test(name) ? plainZero(said) : said
-    const kept = colon > 0 && allowed.test(name) && value !== '' && PLAIN_VALUE.test(value) && !(name.startsWith('margin') && NEGATIVE.test(value))
+    const kept = colon > 0 && allowed.test(name) && isPlain(name, value)
     return kept ? [`${name}: ${value}`] : []
   })
+}
+
+function isPlain(name: string, value: string): boolean {
+  if (value === '' || !PLAIN_VALUE.test(value) || /var\(/i.test(value)) {
+    return false
+  }
+  return name === 'font-size' ? OWN_SIZE.test(value) : !(/^margin|^text-indent/.test(name) && NEGATIVE.test(value))
 }
 
 /** The declarations of `element`'s style that `allowed` names, as a `style`; `null` for none. */
 export function keptStyle(element: Element, allowed: RegExp): string | null {
   const kept = keptDeclarations(element.getAttribute('style'), allowed)
   return kept.length > 0 ? kept.join('; ') : null
-}
-
-/** Whether `keptStyle` keeps all of `element`'s style. */
-export function keepsWholeStyle(element: Element, allowed: RegExp): boolean {
-  const style = element.getAttribute('style')
-  return keptDeclarations(style, allowed).length === declarations(style).length
 }

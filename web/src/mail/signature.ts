@@ -1,7 +1,6 @@
 import type { Account, Identity, IdentitySignatures, Signature } from '@/api/accounts.ts'
 
 import { plainToHtml, type ComposeForm } from './compose-form.ts'
-import { keepsWholeStyle, QUOTE_STYLE, SPACING } from './kept-style.ts'
 
 /** The attribute of the block that holds the signature in a message's HTML, as the server keeps it. */
 export const SIGNATURE_MARK = 'data-mailroom-signature'
@@ -53,39 +52,6 @@ function shape(element: Element): string {
     image.removeAttribute('src')
   }
   return copy.innerHTML
-}
-
-/** What the rich editor holds as it is, with the attributes it keeps of each; it would drop the rest. */
-const EDITABLE = new Map<string, string[]>([
-  ...['P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BR', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'DEL', 'STRIKE', 'UL', 'LI', 'HR', 'SPAN'].map((tag): [string, string[]] => [tag, []]),
-  ['OL', ['start', 'type']],
-  ['BLOCKQUOTE', ['type']],
-  ['A', ['href', 'target', 'rel']],
-])
-
-/** The styles it keeps of each. */
-const EDITABLE_STYLE = new Map([
-  ...['P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'UL', 'OL'].map((tag): [string, RegExp] => [tag, SPACING]),
-  ['BLOCKQUOTE', QUOTE_STYLE],
-])
-
-/** As *Settings* writes one: an image embedded in it. */
-const EMBEDDED_IMAGE = ['src', 'alt', 'width']
-
-/**
- * Whether the rich editor can hold the signature `html` without losing any of it; with `images`,
- * as in *Settings*, embedded ones too. Another (a table, colours) is kept and shown as it is,
- * never opened for editing.
- */
-export function isEditable(html: string, images = false): boolean {
-  return Array.from(parsed(html).querySelectorAll('*')).every((element) => {
-    const kept = images && element.tagName === 'IMG' ? EMBEDDED_IMAGE : EDITABLE.get(element.tagName)
-    const style = EDITABLE_STYLE.get(element.tagName)
-    return (
-      kept !== undefined &&
-      element.getAttributeNames().every((name) => kept.includes(name) || (name === 'style' && style !== undefined && keepsWholeStyle(element, style)))
-    )
-  })
 }
 
 function parsed(html: string): Element {

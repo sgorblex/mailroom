@@ -105,7 +105,7 @@ describe("An account's signatures", () => {
 
   it('are kept as they are when the editor cannot hold them, until written again', async () => {
     const user = userEvent.setup()
-    const card = '<table><tbody><tr><td style="color:#c00">Me</td></tr></tbody></table>'
+    const card = '<div style="padding:4px"><p style="color:#c00">Me</p></div>'
     const fetchMock = stub(card)
     const mine = await open('me@work.example')
     await user.click(await within(mine).findByRole('button', { name: 'Edit the signature Full' }))

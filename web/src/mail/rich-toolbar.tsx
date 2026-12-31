@@ -19,6 +19,7 @@ import {
   ListOrdered,
   PanelTop,
   Pilcrow,
+  RemoveFormatting,
   Table as TableIcon,
   TableColumnsSplit,
   TableRowsSplit,
@@ -32,6 +33,7 @@ import { Menu, type MenuItem } from '@/components/ui/menu.tsx'
 import { MD_QUERY, useMediaQuery } from '@/lib/media-query.ts'
 
 import { asHeading, HEADINGS } from './body-nodes.ts'
+import { clearFormatting } from './clear-formatting.ts'
 import { MAIL_NS } from './i18n.ts'
 import * as tables from './table-edits.ts'
 
@@ -176,8 +178,8 @@ export function RichToolbar({
     editor.view.focus()
   }
 
-  const onTable = (edit: (editor: Editor) => void) => () => {
-    edit(editor)
+  const edit = (change: (editor: Editor) => void) => () => {
+    change(editor)
     editor.view.focus()
   }
 
@@ -216,8 +218,9 @@ export function RichToolbar({
       phoneMenu: true,
     },
     ...(active.table === null
-      ? [{ id: 'table', label: t('compose.insertTable'), icon: <TableIcon aria-hidden="true" />, run: onTable(tables.insertTable), phoneMenu: true }]
+      ? [{ id: 'table', label: t('compose.insertTable'), icon: <TableIcon aria-hidden="true" />, run: edit(tables.insertTable), phoneMenu: true }]
       : []),
+    { id: 'clear', label: t('compose.clearFormatting'), icon: <RemoveFormatting aria-hidden="true" />, run: edit(clearFormatting), phoneMenu: true },
   ]
   const styles: MenuItem[] = [
     {
@@ -245,7 +248,7 @@ export function RichToolbar({
       label: t('compose.rowAbove'),
       icon: <BetweenHorizontalEnd aria-hidden="true" />,
       disabledReason: uneven,
-      onSelect: onTable((at) => {
+      onSelect: edit((at) => {
         tables.addRow(at, 'above')
       }),
     },
@@ -254,7 +257,7 @@ export function RichToolbar({
       label: t('compose.rowBelow'),
       icon: <BetweenHorizontalStart aria-hidden="true" />,
       disabledReason: uneven,
-      onSelect: onTable((at) => {
+      onSelect: edit((at) => {
         tables.addRow(at, 'below')
       }),
     },
@@ -263,7 +266,7 @@ export function RichToolbar({
       label: t('compose.columnLeft'),
       icon: <BetweenVerticalEnd aria-hidden="true" />,
       disabledReason: uneven,
-      onSelect: onTable((at) => {
+      onSelect: edit((at) => {
         tables.addColumn(at, 'left')
       }),
     },
@@ -272,7 +275,7 @@ export function RichToolbar({
       label: t('compose.columnRight'),
       icon: <BetweenVerticalStart aria-hidden="true" />,
       disabledReason: uneven,
-      onSelect: onTable((at) => {
+      onSelect: edit((at) => {
         tables.addColumn(at, 'right')
       }),
     },
@@ -282,28 +285,28 @@ export function RichToolbar({
       icon: <PanelTop aria-hidden="true" />,
       checked: active.table?.headerRow === true,
       disabledReason: uneven,
-      onSelect: onTable(tables.toggleHeaderRow),
+      onSelect: edit(tables.toggleHeaderRow),
     },
     {
       id: 'deleteRow',
       label: t('compose.deleteRow'),
       icon: <TableRowsSplit aria-hidden="true" />,
       disabledReason: uneven,
-      onSelect: onTable(tables.deleteRow),
+      onSelect: edit(tables.deleteRow),
     },
     {
       id: 'deleteColumn',
       label: t('compose.deleteColumn'),
       icon: <TableColumnsSplit aria-hidden="true" />,
       disabledReason: uneven,
-      onSelect: onTable(tables.deleteColumn),
+      onSelect: edit(tables.deleteColumn),
     },
     {
       id: 'deleteTable',
       label: t('compose.deleteTable'),
       icon: <Grid2x2X aria-hidden="true" />,
       destructive: true,
-      onSelect: onTable(tables.deleteTable),
+      onSelect: edit(tables.deleteTable),
     },
   ]
   const more: MenuItem[] = [

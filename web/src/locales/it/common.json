@@ -974,7 +974,7 @@
     "firstName": "Firma",
     "body": "Testo",
     "placeholder": "Nome, ruolo, telefono…",
-    "asIs": "Questa firma ha una formattazione che l'editor non può modificare, come una tabella o dei colori. Resta esattamente com'è.",
+    "asIs": "Questa firma ha una formattazione che l'editor non può modificare. Resta esattamente com'è.",
     "writeAgain": "Riscrivila",
     "useAsDefault": "Comincia con questa i messaggi da questo indirizzo",
     "save": "Salva la firma",

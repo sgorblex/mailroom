@@ -785,6 +785,7 @@
     "heading2": "Heading",
     "heading3": "Small heading",
     "moreFormatting": "More formatting",
+    "clearFormatting": "Clear formatting",
     "table": "Table",
     "insertTable": "Insert a table",
     "rowAbove": "Add a row above",

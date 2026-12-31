@@ -24,8 +24,7 @@ Exploratory, not scoped, not scheduled, no maturity. Promote to [`TODO.md`](TODO
   written in the composer.
 - **Explore enhancements of the rich text editor** (raised 2026-12-29) — see what the
   [composer's editor](requirements/mail-client.md#web-editor) lacks and what is worth adding. For
-  example, table editing: inserting a table, adding and removing rows and columns. Known gaps: the
-  colours of a table's cells are dropped, and the signature editor flattens a pasted table to text.
+  example, table editing: inserting a table, adding and removing rows and columns.
 - **Invite links** (left out on 2026-12-11) — a one-time link an admin sends, with
   which a person picks their own username and password. Sign-up through the identity provider covers
   those who have a sign-in there.

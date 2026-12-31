@@ -390,12 +390,29 @@
   .rich-body table[border]:not([border='0']) > tbody > tr > :is(td, th) {
     @apply border;
   }
-  /* A message's lines are drawn for white paper. */
   .rich-body :is(table, td, th) {
+    border-color: currentColor;
+  }
+  /* A message's lines are drawn for white paper: a dark theme shows them in the text's colour, but
+     where it turns the colours over (below). */
+  .dark .rich-body :is(table, td, th):not([style*='color'], [bgcolor], .rich-body [style*='color'] *, .rich-body [bgcolor] *) {
     border-color: currentColor !important;
   }
   .rich-body .selectedCell {
-    @apply bg-accent;
+    background-color: var(--accent) !important;
+  }
+  /* Colours are chosen on white paper: a dark theme turns them over, hue kept, with what they hold,
+     as it does those of a message received. An image in them is turned back. */
+  .dark .rich-body :is([style*='color'], [bgcolor]):not(img, .rich-body [style*='color'] *, .rich-body [bgcolor] *) {
+    --foreground: #13302a;
+    --muted-foreground: #4d6a63;
+    --primary: #0f766e;
+    --accent: #e3f4f0;
+    color: var(--foreground);
+    filter: invert(1) hue-rotate(180deg);
+  }
+  .dark .rich-body :is([style*='color'], [bgcolor]) img {
+    filter: invert(1) hue-rotate(180deg);
   }
   .rich-body p.is-editor-empty:first-child::before {
     @apply pointer-events-none float-left h-0 text-muted-foreground;

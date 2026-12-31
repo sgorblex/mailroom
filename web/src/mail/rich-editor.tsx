@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next'
 import { Extension, EditorContent, Node, useEditor, type Editor } from '@tiptap/react'
 import { DOMParser as SchemaParser, type Node as DocNode } from '@tiptap/pm/model'
 import Image, { type ImageOptions } from '@tiptap/extension-image'
-import Link from '@tiptap/extension-link'
 import Placeholder from '@tiptap/extension-placeholder'
 import { ImagePlus } from 'lucide-react'
 
@@ -16,8 +15,9 @@ import { bodyNodes } from './body-nodes.ts'
 import { isPart, type InlineItem } from './compose-form.ts'
 import { MAIL_NS } from './i18n.ts'
 import { KeptSignature, pastedHtml } from './kept-signature.ts'
+import { withoutPageLook, withOwnLooks } from './look-marks.ts'
 import { RichToolbar, ToolButton } from './rich-toolbar.tsx'
-import { linkTarget, SAFE_LINK, SHOWN_IMAGES } from './rich-text.ts'
+import { linkTarget, SHOWN_IMAGES } from './rich-text.ts'
 import { SIGNATURE_MARK } from './signature.ts'
 import { savedHtml } from './saved-html.ts'
 import { linesOf } from './spacing.ts'
@@ -56,7 +56,7 @@ function isSignature(node: DocNode): boolean {
 
 /** The signature's HTML as a block of the editor's: parsed in an inert document, so nothing in it loads. */
 function signatureNode(editor: Editor, html: string | null): DocNode | null {
-  const parsed = new window.DOMParser().parseFromString(`<div ${SIGNATURE_MARK}="">${html ?? ''}</div>`, 'text/html')
+  const parsed = new window.DOMParser().parseFromString(withOwnLooks(`<div ${SIGNATURE_MARK}="">${html ?? ''}</div>`), 'text/html')
   const node = SchemaParser.fromSchema(editor.schema).parse(parsed.body).firstChild
   return node !== null && isSignature(node) ? node : null
 }
@@ -252,8 +252,7 @@ function LinkDialog({ editor, onClose }: { editor: Editor; onClose: () => void }
 }
 
 /**
- * The body in rich text (TipTap): headings, bold, italic, underline, links, lists and quotes, the tables it
- * opens with or a paste brings, and images pasted or dropped in going in place as inline parts. Its HTML is the editor's own; the server
+ * The body in rich text (TipTap): headings, bold, italic, underline, links, lists, quotes and tables, and images pasted or dropped in going in place as inline parts. Its HTML is the editor's own; the server
  * sanitises it again before anything is stored or sent.
  */
 export function RichEditor({
@@ -318,13 +317,7 @@ export function RichEditor({
 
   const editor = useEditor({
     extensions: [
-      // A signature's editor opens none with a table: that is kept as it is (`isEditable`).
       ...bodyNodes,
-      Link.configure({
-        openOnClick: false,
-        defaultProtocol: 'https',
-        isAllowedUri: (url, { defaultValidate }) => defaultValidate(url) && SAFE_LINK.test(url),
-      }),
       InlineImage.configure({ inline: true, resolve: (contentId) => shown.get(contentId), embedded: embedImages }),
       SignatureBlock,
       KeptSignature.configure({ resolve: (contentId) => shown.get(contentId) }),
@@ -339,7 +332,7 @@ export function RichEditor({
         }),
       }),
     ],
-    content: html,
+    content: withOwnLooks(html),
     editable: !locked,
     autofocus: focusStart ? 'start' : false,
     editorProps: {
@@ -350,7 +343,7 @@ export function RichEditor({
         'aria-labelledby': labelId,
         class: 'rich-body min-h-40 flex-1 px-3 py-2 text-base outline-none md:text-sm',
       },
-      transformPastedHTML: pastedHtml,
+      transformPastedHTML: (pasted) => withOwnLooks(withoutPageLook(pastedHtml(pasted))),
       clipboardTextParser: linesOf,
       handlePaste: (_view, event) => {
         // A word processor puts a picture of the copied text next to it: the text is what was meant.

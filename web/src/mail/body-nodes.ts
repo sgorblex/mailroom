@@ -2,8 +2,12 @@ import type { Command, Extensions } from '@tiptap/react'
 import Heading from '@tiptap/extension-heading'
 import { ListItem } from '@tiptap/extension-list'
 import StarterKit from '@tiptap/starter-kit'
+import Link from '@tiptap/extension-link'
 import Underline from '@tiptap/extension-underline'
 
+import { keptStyle, LINK_STYLE } from './kept-style.ts'
+import { lookMarks } from './look-marks.ts'
+import { SAFE_LINK } from './rich-text.ts'
 import { spacing } from './spacing.ts'
 import { tableNodes } from './table-nodes.ts'
 
@@ -26,7 +30,13 @@ export const asHeading =
     return true
   }
 
-/** What the text of a message is made of, but for its links, images and signature. */
+/** A link's look; of its colour only that it has the text's around it, as any other is the text's own (`look-marks.ts`). */
+function linkLook(link: HTMLElement): string | null {
+  const look = [keptStyle(link, LINK_STYLE), link.style.color === 'inherit' ? 'color: inherit' : null].filter((each) => each !== null)
+  return look.length > 0 ? look.join('; ') : null
+}
+
+/** What the text of a message is made of, but for its images and signature. */
 export const bodyNodes: Extensions = [
   StarterKit.configure({
     link: false,
@@ -49,6 +59,19 @@ export const bodyNodes: Extensions = [
   // An item may start with a heading or a list: the library's would put an empty line above it.
   ListItem.extend({ content: 'block+' }),
   Underline,
+  Link.extend({
+    addAttributes() {
+      return {
+        ...this.parent?.(),
+        look: { default: null, parseHTML: linkLook, renderHTML: ({ look }) => (look === null ? {} : { style: String(look) }) },
+      }
+    },
+  }).configure({
+    openOnClick: false,
+    defaultProtocol: 'https',
+    isAllowedUri: (url, { defaultValidate }) => defaultValidate(url) && SAFE_LINK.test(url),
+  }),
   ...tableNodes,
   ...spacing,
+  ...lookMarks,
 ]

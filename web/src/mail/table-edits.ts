@@ -79,9 +79,9 @@ export function insertTable(editor: Editor): void {
 
 /** What a row or a cell added beside `like` has of it: its look, not its size. */
 function lookForNew(like: DocNode): Attrs {
-  const { style, align, valign, nowrap } = like.attrs as Record<string, unknown>
+  const { style, align, valign, nowrap, bgcolor } = like.attrs as Record<string, unknown>
   const look = declarations(style as string | null).filter((each) => !/^(?:min-|max-)?(?:width|height):/.test(each))
-  return { style: look.length > 0 ? look.join('; ') : null, align, valign, nowrap }
+  return { style: look.length > 0 ? look.join('; ') : null, align, valign, nowrap, bgcolor }
 }
 
 /** The row or the column `at`, just added, and its cells, given the look of those beside it: `beside` first, unless they are headers and it is not. */
