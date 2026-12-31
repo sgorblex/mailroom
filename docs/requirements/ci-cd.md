@@ -23,14 +23,29 @@ the tag must reach Woodpecker.
 
 ## Git workflow and commit conventions
 
-- **Graphite** (**`gt`**) manages branches: **`gt create <type>/<short_name> -m "<type>: …"`**,
-  **`gt modify`**, **`gt restack`**, and — only when the user asks — **`gt submit`**. Check the
-  current stack (**`gt log`**) before adding branches.
+- **GitHub's stacked pull requests** carry the work, one PR per branch, each based on the branch
+  below. The CLI extension **`gh stack`** (`gh extension install github/gh-stack`) manages the
+  branches: **`gh stack init <type>/<short_name>`** starts a stack on `main`,
+  **`gh stack add <type>/<short_name>`** adds a branch on its top, and after amending a lower
+  branch **`gh stack rebase --upstack --no-trunk`** carries those above. Check the current stack
+  (**`gh stack view --short`**) before adding branches. Stacks are linear: independent work starts
+  another one.
+- **Several remotes**: outside an interactive terminal, the commands that fetch or push stop with
+  "multiple remotes configured". Pass `--remote <name>`, or set `remote.pushDefault` in the clone.
+- **When `main` moved**: `gh stack rebase` fetches it, fast-forwards the local `main` and rebases
+  the whole stack.
+- **Publishing**, only when the user asks: `gh stack submit` opens an editor; an agent runs
+  `gh stack submit --auto --open` (without `--open`, new PRs are drafts), then sets each PR's title
+  and description with `gh pr edit`. By itself it titles a branch of several commits after the
+  branch, and ends the description with a footer. PRs opened another way are joined with
+  `gh stack link <PR> <PR>…`, bottom first; it refuses one with auto-merge on.
+- **Merging**, only when the user asks: `gh stack merge <PR> --squash --yes` merges that PR and all
+  those below it, all or none, one squash commit each.
 - **Branch naming — `<type>/<short_name>`**: one slash; `<type>` is the Conventional Commits type
   the branch squashes to (`feat`, `fix`, `chore`, `docs`, `refactor`, `perf`, `test`, `ci`,
   `build`, `revert`, `style`); `<short_name>` is lowercase `snake_case`, two to four words. No scope
   segment — scope belongs in the commit title (`feat(web):`). Tool-generated branches
-  (`release-please--…`, `renovate/…`, `graphite-base/…`, agent `worktree-…`) are reserved.
+  (`release-please--…`, `renovate/…`, agent `worktree-…`) are reserved.
 - **Conventional Commits** on every commit. The squash commit keeps only the PR's title and
   description, and those are what Release Please reads.
 - **Breaking changes**, including anything an operator must do before updating: put **`!`** in the
@@ -45,7 +60,8 @@ the tag must reach Woodpecker.
   call in the middle of a line can end up at the start of one. Write `name()` without arguments,
   and indent such lines in code blocks.
 - **Linear `main`**: squash merges, one commit per PR. A branch ships as one unit, so fix an
-  earlier commit of an unmerged branch at the source (`gt modify`) rather than reverting it later.
+  earlier commit of an unmerged branch at the source (`git commit --amend`) rather than reverting it
+  later.
 - **Agents never run remote-mutating commands** (push, submit, PR create/merge/comment, remote repo
   creation, image push, deploy) unless the user asks for that action in the current request — see
   [`../../AGENTS.md`](../../AGENTS.md).

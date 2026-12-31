@@ -203,10 +203,12 @@ dir = "web"
 run = "../scripts/one-suite.sh pnpm --silent run test:run:node"
 
 [tasks.test-web-changed]
-description = "Vitest for web, only the test files that import what changed since the parent branch (`main` without Graphite), uncommitted changes included"
+description = "Vitest for web, only the test files that import what changed since the parent branch (`main` outside a `gh stack` stack), uncommitted changes included"
 depends = ["setup-node-web"]
 dir = "web"
-run = "../scripts/one-suite.sh pnpm --silent run test:run --changed \"$(git merge-base HEAD \"$(gt parent 2>/dev/null || echo main)\")\""
+run = '''
+base=$(gh stack view --json 2>/dev/null | node -p 'JSON.parse(fs.readFileSync(0)).branches.find((b) => b.isCurrent).base || "main"' 2>/dev/null || echo main)
+../scripts/one-suite.sh pnpm --silent run test:run --changed "$(git merge-base HEAD "$base")"'''
 
 [tasks.test-all]
 description = "Run every test CI runs (backend with its mail servers, web)"

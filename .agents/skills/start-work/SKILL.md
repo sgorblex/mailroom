@@ -1,6 +1,6 @@
 ---
 name: start-work
-description: Use at the very start of a new task in this repository — before the first edit — to land in the right checkout on a correctly named Graphite branch. Covers choosing between the shared main checkout and a worktree, why `gt create` cannot open the first branch in a fresh agent worktree, the `git switch -c` + `gt track` pair that can, disposing of the scratch branch, and how much of a stack to name up front.
+description: Use at the very start of a new task in this repository — before the first edit — to land in the right checkout on a correctly named branch tracked by `gh stack`. Covers choosing between the shared main checkout and a worktree, opening the first branch from a fresh agent worktree, rescuing commits already made there, disposing of the scratch branch, and how much of a stack to name up front.
 ---
 
 # Start work (branch and checkout setup)
@@ -20,21 +20,26 @@ git branch --show-current
 ## 2. Pick the parent
 
 ```bash
-gt log short    # or `gt ls`
+gh stack view --short    # the stack this branch is in, if any
+git branch -vv           # the other branches
 ```
 
-Read it before creating anything, so the new branch stacks where you intend and you do not orphan, clobber, or silently restack someone else's branches. The parent is `main` for independent work, or the tip of the stack this builds on.
+Read them before creating anything, so the new branch stacks where you intend and you do not orphan, clobber, or silently rebase someone else's branches. The parent is `main` for independent work, or the top of the stack this builds on: stacks are linear, and `gh stack add` refuses to branch from lower down.
 
 ## 3. Open the branch
 
-A harness-generated **`worktree-…`** branch is **untracked by Graphite**, and `gt` refuses every operation on it — `gt create` included, with `Cannot perform this operation on untracked branch`. So the first branch cannot be opened with `gt`:
+For independent work, from any branch, the harness's **`worktree-…`** one included:
 
 ```bash
-git switch -c <type>/<short_name>
-gt track --parent main            # or the branch you are stacking on
+gh stack init <type>/<short_name>    # starts from local main, not from HEAD
+gh stack rebase                      # fetches main and moves the branch onto it
 ```
 
-From there `gt create` works normally for every branch above it. The same pair also rescues work you have **already committed** onto the scratch branch — switching carries the commits with you, and `gt track` adopts them.
+Local `main` is often behind, hence the second command; it also fast-forwards `main`. With several remotes it needs `--remote <name>`.
+
+On a stack, from its top branch: `gh stack add <type>/<short_name>`.
+
+Work **already committed** on the scratch branch would stay behind, so carry it: `git switch -c <type>/<short_name>`, then the same `gh stack init <type>/<short_name>`, which adopts an existing branch with its commits.
 
 **`<type>/<short_name>`** — one slash, lowercase `snake_case`, two to four words, `<type>` being the Conventional Commit type the branch will squash to, no scope segment (`feat/available_mentors`, `fix/flag_scope_crash`). Full rules: [`ci-cd.md`](../../../docs/requirements/ci-cd.md) — *Git workflow and commit conventions*.
 
@@ -52,4 +57,4 @@ If the work has an agreed plan, create and name the branches that plan calls for
 
 ## Never
 
-**No `git push`, `gt submit`, `gt push`, `gh pr create`, merge, or PR comment** — creating and tracking branches is local work; publishing them is not. Only the user's explicit request in that same turn changes that; see [`AGENTS.md`](../../../AGENTS.md) — *Before you implement*.
+**No `git push`, `gh stack submit`/`push`/`sync`/`merge`/`link`/`unstack`, `gh pr create`, merge, or PR comment** — creating and tracking branches is local work; publishing them is not. Only the user's explicit request in that same turn changes that; see [`AGENTS.md`](../../../AGENTS.md) — *Before you implement*.
