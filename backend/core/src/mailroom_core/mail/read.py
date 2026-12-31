@@ -177,6 +177,9 @@ class MessageView:
     `message_headers.MAX_BYTES` of those fields: unverified until a host checks them."""
     raw_headers: str | None
     """The header section as received, when asked for."""
+    bcc: tuple[Address, ...] = ()
+    """Kept in the user's own drafts and Sent copies; on a received message, which has none as a
+    rule, its sender's word."""
     sender_mismatch: bool = False
     """A From display name names another address or domain (`render.sender_mismatch`)."""
     lookalike: Lookalike | None = None
@@ -204,6 +207,7 @@ class MessageView:
             flags=self.flags,
             handled=self.handled,
             inline=self.inline_parts,
+            bcc=self.bcc,
         )
 
 
@@ -295,6 +299,7 @@ def read_message(
         sender = addresses(getattr(envelope, "from_", None))
         to = addresses(getattr(envelope, "to", None))
         cc = addresses(getattr(envelope, "cc", None))
+        bcc = addresses(getattr(envelope, "bcc", None))
         headers = parse_headers(fetched_headers(data))
         addressed = Addressed(
             to=tuple(a.address for a in to if a.address),
@@ -356,15 +361,12 @@ def read_message(
                 account,
                 headers,
                 senders=[a.address for a in sender if a.address],
-                recipients=[
-                    a.address
-                    for a in (*to, *cc, *addresses(getattr(envelope, "bcc", None)))
-                    if a.address
-                ],
+                recipients=[a.address for a in (*to, *cc, *bcc) if a.address],
                 flags=flag_names,
             ),
             headers=headers,
             raw_headers=(text_value(header) if raw_headers and isinstance(header, bytes) else None),
+            bcc=bcc,
             sender_mismatch=any(sender_mismatch(a.name, a.address) for a in sender),
             lookalike=next(
                 (

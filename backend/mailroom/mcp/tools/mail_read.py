@@ -19,6 +19,7 @@ from pydantic import AfterValidator, AnyUrl, Field, StrictBool
 
 from mailroom.errors import Refusal
 from mailroom.mail import service, tags
+from mailroom.mail.index.answering import answering_drafts
 from mailroom.mail.returned_receipts import returned
 from mailroom.mail.search_syntax import ParsedSearch, SearchSyntaxError, combined, parse_search
 from mailroom.mcp.tool import (
@@ -56,10 +57,13 @@ from mailroom_core.render import (
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from sqlalchemy.orm import Session
+
+    from mailroom.mail.index.answering import AnsweringDraft
     from mailroom.mail.returned_receipts import Returned
     from mailroom.mail.service import ReceiptAnswer
     from mailroom.mcp.tool import ToolCall
-    from mailroom_core.mail import MessageView
+    from mailroom_core.mail import Draft, MessageView
     from mailroom_core.store import SendState
 
 TOOL_NAMES: Final = ToolNames(
@@ -407,6 +411,10 @@ _FORMATTED_DRAFT: Final = (
     "\nThis draft is formatted, which its text does not show. To change its body and keep the "
     "formatting, read it with html true first."
 )
+_DRAFT_UNREAD: Final = (
+    "\nWhat this draft answers, and what an update would lose of it, could not be read: read it "
+    "again before changing it."
+)
 _GIVEN_BACK: Final = (
     "\nThis is the draft's HTML. To change part of it, give all of it back as the draft's new "
     "`html`, with only that part changed: what you leave out is lost, the signature and any quoted "
@@ -426,15 +434,8 @@ def _html_notes(read: service.HtmlRead, offset: int) -> str:
     if draft is None:
         if not read.complete:
             notes.append("\nIts HTML is too long to give whole: the end is missing.")
-    elif draft.designed:
-        notes.append("\nThis draft was imported as it was built, so it cannot be updated.")
-    else:
+    elif not draft.designed:
         notes.append(_GIVEN_BACK)
-        if draft.lossy:
-            notes.append(
-                "\nAnother app wrote it, with formatting, images or files an update does not keep: "
-                "they are not in this HTML."
-            )
     if offset > 0 or read.body.next_offset is not None:
         notes.append(
             "\nThis is one piece of the HTML: read each with html true, and join them exactly as "
@@ -447,6 +448,63 @@ def _html_notes(read: service.HtmlRead, offset: int) -> str:
         )
         notes.append(f"\nIts images' parts:\n{untrusted(lines)}")
     return "".join(notes)
+
+
+def _draft(call: ToolCall, ref: str) -> Draft | None:
+    """The draft at ``ref``; None when it is not one of the account's Drafts."""
+    try:
+        return service.read_draft(call.ctx, call.user_id, ref, via="mcp").draft
+    except Refusal as refusal:
+        if refusal.code in ("invalid_argument", "unsupported"):
+            return None
+        raise
+
+
+def _draft_note(draft: Draft | None) -> str:
+    """What a draft is begun for, and what an update would lose of it."""
+    if draft is None:
+        return ""
+    notes = []
+    if draft.answers is not None:
+        notes.append(f"\nThis draft answers the message {format_ref(draft.answers)}.")
+    elif draft.forwards is not None:
+        notes.append(f"\nThis draft forwards the message {format_ref(draft.forwards)}.")
+    elif draft.in_reply_to is not None:
+        notes.append("\nThis draft answers a message, which thread_read may show.")
+    if draft.designed:
+        notes.append("\nThis draft was imported as built: it cannot be updated, only sent.")
+    elif draft.lossy:
+        notes.append(
+            "\nThis draft has formatting, images or files an update does not "
+            "keep; sent as it is, it goes whole."
+        )
+    return "".join(notes)
+
+
+def _begun_replies(db: Session, call: ToolCall, view: MessageView) -> list[AnsweringDraft]:
+    if view.message_id is None:
+        return []
+    return answering_drafts(db, call.user_id, call.ctx.reach, [view.message_id])
+
+
+def _begun_note(begun: Sequence[AnsweringDraft], zone: str) -> str:
+    """The drafts that answer the message already, so that an agent does not begin another."""
+    if not begun:
+        return ""
+
+    def state(draft: AnsweringDraft) -> str:
+        if draft.send_failed:
+            return "its scheduled send failed"
+        if draft.send_at is not None:
+            return f"scheduled to be sent {format_date(draft.send_at, zone)}"
+        return "not sent"
+
+    drafts = "; ".join(
+        f"{draft.ref} (account {draft.account}, saved {format_date(draft.saved_at, zone)}, "
+        f"{state(draft)})"
+        for draft in begun
+    )
+    return f"\nDraft replies to it: {drafts}."
 
 
 async def _message_read(args: MessageReadArguments, call: ToolCall) -> types.CallToolResult:
@@ -470,7 +528,8 @@ async def _message_read(args: MessageReadArguments, call: ToolCall) -> types.Cal
             call.ctx, call.user_id, [(view.ref, view.account, view.message_id)]
         )
     )
-    html_notes = ""
+    body_notes = ""
+    draft: Draft | None = None
     if args.html:
         as_html = await call.thread(
             lambda: service.read_html(
@@ -478,20 +537,28 @@ async def _message_read(args: MessageReadArguments, call: ToolCall) -> types.Cal
             )
         )
         view = replace(view, body=as_html.body or view.body)
-        html_notes = _html_notes(as_html, args.offset)
-    elif view.has_html and "\\draft" in {flag.lower() for flag in view.flags}:
-        html_notes = _FORMATTED_DRAFT
+        body_notes = _html_notes(as_html, args.offset)
+        draft = as_html.draft
+    elif args.offset == 0 and "\\draft" in {flag.lower() for flag in view.flags}:
+        try:
+            draft = await call.thread(lambda: _draft(call, args.ref))
+        except Refusal:  # the message was read, and is answered all the same
+            body_notes = f"{_FORMATTED_DRAFT if view.has_html else ''}{_DRAFT_UNREAD}"
+        if draft is not None and draft.html is not None and not draft.designed:
+            body_notes = _FORMATTED_DRAFT
     names = await call.thread(lambda: _tag_names(call, bool(view.tags)))
     text = read_text(view, offset=args.offset, time_zone=zone, tools=TOOL_NAMES, tag_names=names)
-    answer, back = await call.db(
+    answer, back, begun = await call.db(
         lambda db: (
             service.receipt_answer(db, call.user_id, view),
             returned(db, call.user_id, view),
+            _begun_replies(db, call, view),
         )
     )
     state = await call.thread(lambda: service.receipt_send_state(call.ctx, call.user_id, view))
     receipts = f"{_receipt_note(view, answer, state, zone)}{_returned_note(back, zone)}"
-    return _dated(f"{text}{html_notes}{receipts}", zone, notes_text(notes, zone))
+    drafts = f"{_draft_note(draft)}{_begun_note(begun, zone)}"
+    return _dated(f"{text}{body_notes}{drafts}{receipts}", zone, notes_text(notes, zone))
 
 
 async def _thread_read(args: ThreadReadArguments, call: ToolCall) -> types.CallToolResult:
@@ -565,7 +632,8 @@ MAIL_READ_TOOLS: Final[tuple[Tool[Any], ...]] = (
         description=(
             "One message: its headers (Reply-To when it is not the From address), folder and "
             "state (read, flagged, answered…), mailing list, attachments, the images its body "
-            "shows, by part number, and body as text. Quoted history and "
+            "shows, by part number, and body as text; for a draft also its Bcc and the message it "
+            "answers, and for a message the draft replies already begun. Quoted history and "
             "signatures are collapsed (include_quoted: true shows everything). Long bodies "
             "continue with `offset`. `html` shows the body as HTML instead, for changing a "
             "formatted draft. Never marks the message as read."

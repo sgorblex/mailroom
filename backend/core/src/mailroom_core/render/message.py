@@ -185,6 +185,8 @@ class HeaderView:
     handled: bool = False
     inline: Sequence[PartInfo] = field(default_factory=tuple)
     """The parts its HTML shows in place."""
+    bcc: Sequence[Address] | None = None
+    """As a rule only the user's own drafts and Sent copies have one."""
 
 
 def _answered_elsewhere(view: HeaderView) -> bool:
@@ -210,6 +212,7 @@ def header_block(view: HeaderView, time_zone: str) -> str:
         f"From: {format_addresses(view.sender) or '(unknown)'}",
         f"To: {format_addresses(view.to) or '(none)'}",
         *([f"Cc: {format_addresses(view.cc)}"] if view.cc else []),
+        *([f"Bcc: {format_addresses(view.bcc)}"] if view.bcc else []),
         *(
             [f"Reply-To (differs from From): {format_addresses(view.reply_to)}"]
             if _answered_elsewhere(view)
