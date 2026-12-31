@@ -52,10 +52,10 @@ def _log(event: str, user_id: int, **extra: object) -> None:
     logger.info(event, extra={"event": event, "user_id": user_id, **extra})
 
 
-def tags_of(db: Session | Connection, user_id: int) -> list[Tag]:
+def tags_of(db: Session, user_id: int) -> list[Tag]:
     """The user's tags, in their order."""
     query = select(Tag).where(Tag.user_id == user_id).order_by(Tag.position, Tag.id)
-    return list(db.execute(query).scalars())
+    return list(db.scalars(query))
 
 
 def read_tags(ctx: AppContext, user_id: int) -> list[Tag] | None:
@@ -73,8 +73,14 @@ def read_tags(ctx: AppContext, user_id: int) -> list[Tag] | None:
 
 
 def core_tags(db: Session | Connection, user_id: int) -> list[core.Tag]:
-    """The user's tags as mailroom-core keeps them, in their order."""
-    return [core.Tag(tag.keyword, tag.label, tag.name) for tag in tags_of(db, user_id)]
+    """The user's tags as mailroom-core keeps them, in their order. By column: a ``Connection``,
+    which the mail connections look them up on, gives rows and never a ``Tag``."""
+    query = (
+        select(Tag.keyword, Tag.label, Tag.name)
+        .where(Tag.user_id == user_id)
+        .order_by(Tag.position, Tag.id)
+    )
+    return [core.Tag(keyword, label, name) for keyword, label, name in db.execute(query)]
 
 
 def owned(db: Session, user_id: int, tag_id: int) -> Tag:
@@ -253,7 +259,7 @@ def names_in(query: SearchQuery | None) -> list[str]:
     return names
 
 
-def check_named(db: Session | Connection, user_id: int, query: SearchQuery | None) -> None:
+def check_named(db: Session, user_id: int, query: SearchQuery | None) -> None:
     """``unknown_tag`` when a search names a tag that is none of the user's."""
     names = names_in(query)
     if not names:
