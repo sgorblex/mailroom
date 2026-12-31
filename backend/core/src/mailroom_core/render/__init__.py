@@ -2,7 +2,7 @@
 untrusted-content envelope, sanitised HTML for the Mailroom app's message view, the owner's HTML
 sanitised to send, and what designed mail's checks read in HTML."""
 
-from mailroom_core.render.body import RenderedBody, render_body
+from mailroom_core.render.body import RenderedBody, html_window, render_body
 from mailroom_core.render.envelope import untrusted
 from mailroom_core.render.hosts import ascii_host
 from mailroom_core.render.html import MAX_DEPTH, MAX_HTML_CHARS, HtmlText, html_to_text
@@ -85,6 +85,7 @@ __all__ = [
     "header_block",
     "html_images",
     "html_to_text",
+    "html_window",
     "image_sources",
     "list_line",
     "lookalike",

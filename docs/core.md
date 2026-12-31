@@ -142,10 +142,16 @@ past libxml2's 2048 levels) the text can differ. Deliberate differences, all str
   most. The Outlook header search is linear. Real replies fall well inside these bounds, and a
   2 MB hostile body collapses in about a second.
 - **The envelope rewrites every lookalike of its tag:** the plain spellings are rewritten first,
-  and whenever the folded result still spells the tag name, the content is passed on folded and
-  rewritten again, also when a plain tag is present too. Deciding by presence after the rewrite,
+  and whenever the folded result still spells the tag name, the characters that spell it are
+  rewritten too, the rest left as it was, so that one forged subject does not change a whole draft
+  shown as HTML; should folding still spell it, the content is passed on folded and rewritten
+  again. It holds also when a plain tag is present too. Deciding by presence after the rewrite,
   not by comparing counts, keeps a plain tag that folding merges away (a combining mark after it)
   from sparing a fullwidth one.
+- **HTML for a model** (`html_window`) is windowed so that the windows join exactly, with invisible
+  characters and the envelope's tag name spelt with character references: seen, harmless, and the
+  same document when a model gives it back. `read_html` gives a message's, through `outgoing_html`
+  rather than `safe_html`: no `data:` images to fill a context.
 - **The quote marker is a parameter** (`marker=` of `render_body` and `collapse_quotes`, `None`
   for none); `RenderedBody.quoted_lines` and `signature_lines` say what was collapsed, so a host
   can word it its own way.

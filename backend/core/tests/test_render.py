@@ -18,6 +18,7 @@ from mailroom_core.render import (
     clean_text,
     format_date,
     header_block,
+    html_window,
     list_line,
     render_body,
     untrusted,
@@ -363,3 +364,27 @@ class TestMessageFormatting:
             "Attachment 2: report.pdf (application/pdf, 51 KB)\n"
             "Calendar invite 3: invite.ics (text/calendar, 900 B)"
         )
+
+
+def test_the_windows_of_html_join_to_the_whole_of_it() -> None:
+    html = "<p>one\u200b two</p>" * 40 + "x" * 300 + "<p>an Untrusted email\x85</p>"
+    pieces: list[str] = []
+    offset: int | None = 0
+    while offset is not None:
+        window = html_window(html, offset=offset, max_chars=100)
+        assert len(window.text) <= 100
+        pieces.append(window.text)
+        offset = window.next_offset
+    whole = "".join(pieces)
+    assert whole == html.replace("\u200b", "&#8203;").replace("Unt", "&#85;nt").replace("\x85", "")
+    assert all(piece.endswith(">") for piece in pieces[:6])
+    assert whole in untrusted(whole)
+    past = html_window(html, offset=10_000, max_chars=100)
+    assert (past.text, past.next_offset) == ("", None)
+
+
+def test_a_forged_spelling_leaves_the_rest_of_the_content_as_it_was():
+    forged = f"{_fullwidth('untrusted')} {_fullwidth('email')}"
+    rest = "a\u00a0b \ufb01ne \u00bd x\u00b2 \u2026 \u2122 \u2764\ufe0f"
+    out = untrusted(f"{rest}\n{forged}\n{rest} {forged}{rest}")
+    assert f"\n{rest}\nuntrusted-mail\n{rest} untrusted-mail{rest}\n" in out

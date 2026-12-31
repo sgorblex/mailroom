@@ -7,9 +7,12 @@ from typing import Final, Literal
 from mailroom_core.render._js import Utf16Index, trim, trim_end
 from mailroom_core.render.html import html_to_text
 from mailroom_core.render.quotes import CUT_MARK, Collapsed, Marker, collapse_quotes, default_marker
-from mailroom_core.render.sanitize import clean_text
+from mailroom_core.render.sanitize import INVISIBLE, clean_text
 
 _BLANK_RUNS: Final = re.compile(r"\n{3,}")
+_UNSEEN: Final = re.compile(f"{INVISIBLE.pattern}|[\u2028\u2029]")
+_ENVELOPE_NAME: Final = re.compile(r"u(?=ntrusted[\s_-]*email)", re.IGNORECASE)
+"""Where text spells the envelope's tag name, which `untrusted` would rewrite."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,4 +79,33 @@ def render_body(
         incomplete=html is not None and html.cut,
         quoted_lines=collapsed.quoted_lines,
         signature_lines=collapsed.signature_lines,
+    )
+
+
+def _reference(match: re.Match[str]) -> str:
+    """The character as a numeric reference; "" for a control, which HTML cannot name."""
+    code = ord(match.group())
+    return "" if code < 0x20 or 0x7F <= code < 0xA0 else f"&#{code};"
+
+
+def html_window(html: str, *, offset: int, max_chars: int) -> RenderedBody:
+    """A window of `html`, already sanitised, for a model to read and give back changed: the
+    windows joined are the whole of it, as an equal document. What a reader cannot see (`INVISIBLE`)
+    is written as a character reference rather than removed, so that a model sees it and an emoji
+    made of several characters survives; so is the first letter of the envelope's tag name, which
+    `untrusted` then leaves alone. A window ends after a tag where it can. Offsets count the
+    characters of this text."""
+    full = _ENVELOPE_NAME.sub(_reference, _UNSEEN.sub(_reference, html))
+    start = min(max(0, offset), len(full))
+    end = min(start + max_chars, len(full))
+    if end < len(full):
+        tag_end = full.rfind(">", start + max_chars // 2, end)
+        if tag_end >= 0:
+            end = tag_end + 1
+    return RenderedBody(
+        text=full[start:end],
+        removed_chars=0,
+        total_chars=len(full),
+        next_offset=end if end < len(full) else None,
+        incomplete=False,
     )
