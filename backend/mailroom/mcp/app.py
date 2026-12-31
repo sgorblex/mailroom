@@ -162,7 +162,8 @@ def instructions(groups: Sequence[ToolGroup]) -> str:
             "Snoozed folder and comes back unread then; snoozed_list and snoozed_wake list the "
             "snoozed and bring one back sooner. folder_mark_read marks a whole folder read, only "
             "when the user asks. messages_tag puts the user's tags on "
-            "messages and takes them off, by the names the user gave them."
+            "messages and takes them off, by the names the user gave them; tag_create makes a new "
+            "one, only when the user asks."
         )
     if transfers:
         source = "from messages_list, messages_search or thread_read" if reads else "of messages"

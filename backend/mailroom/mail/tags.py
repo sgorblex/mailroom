@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from sqlalchemy.engine import Connection
     from sqlalchemy.orm import Session
 
+    from mailroom.accounts.service import Via
     from mailroom.context import AppContext
     from mailroom_core.mail import SearchQuery
 
@@ -147,7 +148,7 @@ def _free_label(name: str, taken: Iterable[str]) -> str:
     return label
 
 
-def create(db: Session, user_id: int, name: str, colour: Colour) -> Tag:
+def create(db: Session, user_id: int, name: str, colour: Colour, *, via: Via = "web") -> Tag:
     """A new tag, last in the order, kept as a keyword made from its name and a label of it."""
     _lock(db, user_id)
     count = db.scalar(select(func.count()).where(Tag.user_id == user_id)) or 0
@@ -166,8 +167,24 @@ def create(db: Session, user_id: int, name: str, colour: Colour) -> Tag:
     db.add(row)
     _flush(db)
     db.commit()
-    _log("tag_created", user_id, tag_id=row.id)
+    _log("tag_created", user_id, tag_id=row.id, via=via)
     return row
+
+
+def create_or_find(
+    db: Session, user_id: int, name: str, colour: Colour, *, via: Via
+) -> tuple[Tag, bool]:
+    """``create``, and True; or the user's tag of that name (any case) as it is, and False."""
+    try:
+        return create(db, user_id, name, colour, via=via), True
+    except Refusal as refusal:
+        if refusal.code not in ("tag_exists", "too_many"):
+            raise
+        wanted = _name(name).lower()
+        held = next((tag for tag in tags_of(db, user_id) if tag.name.lower() == wanted), None)
+        if held is None:
+            raise
+        return held, False
 
 
 def change(

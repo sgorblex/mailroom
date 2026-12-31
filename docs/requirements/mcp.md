@@ -296,6 +296,8 @@ service sees only what is in it:
   (`run_filters_out_of_reach`) while an enabled rule set that would run on the account, one for
   all accounts too, moves mail to an account beyond; otherwise the switch starts the rule sets
   for all accounts on the app's account, as it does for the user.
+- **Tags:** the user's tags are one list for every account, so one an app makes counts on the
+  accounts beyond too ([Tags](tags.md#mcp)).
 - **The rest:** muted threads, held sends and the audit trail of accounts beyond are not there; a
   move between accounts is in `audit_list` only when both are within; a folder's rename or
   delete tells only of the rule sets the app can read, and `audit_list` names no other.
@@ -323,6 +325,7 @@ service sees only what is in it:
 | | `thread_mute(ref)`, muting the message's conversation ([`filters.md`](filters.md#muted-threads)); the answer is the muted thread, with `run_filters` | idempotent, openWorld |
 | | `muted_threads_list(account_id?)` | readOnly, idempotent |
 | | `thread_unmute(id)` | none |
+| | `tag_create(name, colour?)`: a new [tag](tags.md#mcp), or the one of that name | idempotent |
 | | `messages_tag(refs, add?, remove?)`: the user's [tags](tags.md#mcp), by name, 10 at most together; the answer names each message's tags | idempotent, openWorld |
 | | `messages_snooze(ref, until, source_folder?)`: the message waits in its account's Snoozed folder until `until` (ISO 8601 with its offset, to come, a year ahead at most), when the worker brings it back unread ([snooze](mail-client.md#snooze)); the answer says until when, in the call's [zone](#time-zone), and where it comes back | openWorld |
 | | `snoozed_list`, `snoozed_wake(snooze_id)`: the snoozed messages, soonest back first, sender, subject and folder in the envelope; one brought back now | readOnly, idempotent; idempotent, openWorld |

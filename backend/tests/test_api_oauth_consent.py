@@ -227,7 +227,7 @@ def test_the_screen_offers_the_served_groups_with_their_defaults(flow: Flow, use
     assert offered["mail_folders"]["default"] is False
     assert (
         offered["mail_organize"]["description"]
-        == "move, trash, flag, snooze and tag mail, mark folders read"
+        == "move, trash, flag, snooze and tag mail, make tags, mark folders read"
     )
 
 

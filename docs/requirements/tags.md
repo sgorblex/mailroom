@@ -9,7 +9,8 @@ can be: an IMAP keyword where the server keeps keywords, a Gmail label on Gmail.
 ## The user's tags
 
 Each user has their own list of tags (`app.tag`), made, renamed, coloured, ordered and deleted in
-*Settings › Tags*, and listed in that order wherever tags are offered.
+*Settings › Tags*, and listed in that order wherever tags are offered. An agent can only make
+one ([MCP](#mcp)).
 
 | Field | Rule |
 | --- | --- |
@@ -117,7 +118,14 @@ the server refuses to search by keyword, as Microsoft's does.
   (`unknown_tag`). The answer is `messages_flag`'s, each message's tags named.
 - The list lines and `message_read` name the tags a message holds; `messages_search` takes
   `tag:`; `filter_schema` gives the new criteria and actions.
-- Agents cannot make, rename or delete tags.
+- `tag_create(name, colour?)` (gray by default) makes a tag, by the rules and the limit above, and
+  answers it with `created`; a name one of the user's tags has, in any case, answers that tag as
+  it is, with `created` false. Its description says to make one only when the user asks, and that
+  on Gmail it takes over a label of that name.
+- A tag is the user's, on every account: an agent limited to some accounts makes it for all of
+  them, and on Gmail a label of its name leaves the folder list of an account beyond that limit
+  too. No mail changes, and deleting the tag brings the folder back.
+- Agents cannot rename or delete tags.
 
 ## REST routes
 
@@ -131,5 +139,5 @@ the server refuses to search by keyword, as Microsoft's does.
 | `POST /messages/tag` | Above. |
 
 `GET /tags` is open to tokens holding `mail_read` or `mail_organize`, and `POST /messages/tag` to
-those holding `mail_organize`, as the MCP tools are; making, renaming, ordering and deleting tags
-is the signed-in user's own.
+those holding `mail_organize`, as the MCP tools are; over REST, making, renaming, ordering and
+deleting tags is the signed-in user's own.
