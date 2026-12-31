@@ -1320,8 +1320,8 @@ images, and the web composer writes either ([Web editor](#web-editor)).
   as it was put there; one the user edited stays. In plain text the block is what follows the `-- `
   line up to a blank line, above a forwarded message, and a switch between rich and plain text keeps
   it one. Beside the body, *Signature* picks another of the identity's, or *None*, which a change of
-  `From` then keeps. A signature the editor could not hold whole (a table, colours, an image, any
-  tag or attribute it does not write itself, as an agent's may have) is one piece in the composer,
+  `From` then keeps. A signature the editor could not hold whole (a box around blocks, in a message an
+  image, any tag, attribute or style it does not write itself, as an agent's may have) is one piece in the composer,
   shown as it will arrive, on white, in a frame where no script runs: it can be removed or swapped,
   not edited, and its HTML is saved and sent as it is. In *Settings*, whose editor takes embedded
   images too, it is shown the same way, its name and default still changeable, until the user
@@ -1393,13 +1393,19 @@ images, and the web composer writes either ([Web editor](#web-editor)).
   parse, so nothing pasted makes the composer fetch anything; an upload shows from the file
   itself (a `data:` URL), a kept part from its download. A reply or forward opens on the prefill's
   `html` (its quote, a forward's block with its inline images), a draft on its saved HTML; the
-  editor holds only what its schema has, so formatting outside it (colours, fonts) is
-  flattened, but in the user's own [signature](#signatures). **It shows the space whoever gets the
+  editor holds only what its schema has, so formatting outside it (a box around blocks, letter
+  spacing) is flattened, but in the user's own [signature](#signatures). Colours, sizes and fonts of
+  the text stay as they came, wherever in the HTML they are said, as do a block's alignment, lines
+  and background; a dark theme shows what has colours turned over, as it does a received message's.
+  A paste takes the text's emphasis, links, lists and tables, and of the page's look only the colours
+  meant to stand out (not greys) and a table's own; what is copied from the editor keeps all. *Clear
+  formatting* makes the selected text, or the line at the cursor, plain text, keeping links, lists,
+  tables and the space between lines. **It shows the space whoever gets the
   message sees**, under a mail client's default styles: a paragraph, a heading, a list or a quote it opens with
   keeps the margins it came with, or the default ones when it names none, an edit or not. What is
   written here has none, but for a line that goes on from one with margins, which has the same: Enter goes to the next line, a blank line is one line, and both go out so
   (`margin: 0`, a `<br>` in a blank paragraph). A `<br>` that only ends a line is no line more. A table, a draft's, a quote's or a
-  pasted one, keeps its rows and cells, merged ones too, with their borders, alignment, spacing
+  pasted one, keeps its rows and cells, merged ones too, with their borders, backgrounds, alignment, spacing
   and sizes, its columns' widths and its caption's text; its cells' text is edited as any other,
   Tab going to the next and, after the last, to a new row. The toolbar puts in a ruled one of three
   by three, as wide as the message, and with the cursor in a table adds a row or a column beside it,

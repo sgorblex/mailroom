@@ -86,9 +86,9 @@ describe('tables', () => {
     )
   })
 
-  it('take the alignment a word processor gives the paragraphs of a cell', () => {
+  it('keep the alignment a word processor gives the paragraphs of a cell', () => {
     expect(reopened('<table><tbody><tr><td><p style="text-align:right">10</p></td><td><p align="right">1</p><p>2</p></td></tr></tbody></table>')).toBe(
-      '<table><tbody><tr><td align="right"><p>10</p></td><td><p>1</p><p>2</p></td></tr></tbody></table>',
+      '<table><tbody><tr><td><p style="text-align: right;">10</p></td><td><p style="text-align: right;">1</p><p>2</p></td></tr></tbody></table>',
     )
   })
 

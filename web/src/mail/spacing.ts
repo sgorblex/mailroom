@@ -1,19 +1,29 @@
 import { Extension, Node, type Extensions } from '@tiptap/react'
 import { Fragment, Slice, type ResolvedPos } from '@tiptap/pm/model'
 
-import { keptStyle, QUOTE_STYLE, SPACING } from './kept-style.ts'
+import { BLOCK_STYLE, keptStyle, LIST_STYLE } from './kept-style.ts'
 
 /** What the editor writes itself has no space around it: Enter is the next line, a blank line an empty paragraph. */
 export const NO_SPACE = 'margin: 0'
 /** A quote made here: a line beside it, for whoever gets it too. */
 const QUOTE = 'margin: 0 0 0 8px; border-left: 2px solid #ccc; padding-left: 12px'
 
-/** The space `element` asks for; `''` for what a mail client gives it by default, which an empty paragraph or heading has none of. */
-function spaceOf(element: Element): string {
-  return keptStyle(element, SPACING) ?? (/^(?:P|H[1-6])$/.test(element.tagName) && element.childNodes.length === 0 ? NO_SPACE : '')
+/** The look `element` asks for, `''` for what a mail client gives it by default: `allowed` of its style, its `align` with it. */
+function lookOf(element: Element, allowed: RegExp): string {
+  const style = keptStyle(element, allowed) ?? ''
+  const align = element.getAttribute('align') ?? ''
+  return ALIGN.test(align) && !style.includes('text-align') ? [style, `text-align: ${align.toLowerCase()}`].filter(Boolean).join('; ') : style
+}
+
+/** An empty paragraph or heading has no space around it, whatever it is by default. */
+function isBare(element: Element): boolean {
+  return /^(?:P|H[1-6])$/.test(element.tagName) && element.childNodes.length === 0 && !element.hasAttribute('style')
 }
 
 const styled = (style: unknown): Record<string, string> => (style === '' ? {} : { style: String(style) })
+
+/** What `align` may say of a block's text. */
+export const ALIGN = /^(?:left|right|center|justify)$/i
 
 const BLOCK = /^(?:P|DIV|H[1-6]|UL|OL|LI|BLOCKQUOTE|TABLE|TBODY|THEAD|TFOOT|TR|TD|TH|HR|PRE|DL|DT|DD|SECTION|ARTICLE|HEADER|FOOTER|MAIN|ASIDE|NAV|ADDRESS|CENTER|FIGURE|BODY)$/
 
@@ -35,23 +45,42 @@ export function endsLine(element: Element): boolean {
 /**
  * The space between the lines and blocks of a message, shown as whoever gets it sees it
  * (`rich-body.css`) and written out (`saved-html.ts`) as shown: what it came with stays, an edit or
- * not, and what is written here has none.
+ * not, and what is written here has none. A block keeps the rest of its look with it: its
+ * alignment, its background, its lines.
  */
 export const spacing: Extensions = [
   Extension.create({
     name: 'spacing',
     addGlobalAttributes: () => [
       {
-        types: ['paragraph', 'heading', 'bulletList', 'orderedList'],
-        attributes: { space: { default: NO_SPACE, parseHTML: spaceOf, renderHTML: ({ space }) => styled(space) } },
+        types: ['paragraph', 'heading'],
+        attributes: {
+          look: {
+            default: NO_SPACE,
+            parseHTML: (element) => (isBare(element) ? NO_SPACE : lookOf(element, BLOCK_STYLE)),
+            renderHTML: ({ look }) => styled(look),
+          },
+        },
+      },
+      {
+        types: ['bulletList', 'orderedList'],
+        attributes: { look: { default: NO_SPACE, parseHTML: (element) => lookOf(element, LIST_STYLE), renderHTML: ({ look }) => styled(look) } },
+      },
+      {
+        types: ['listItem'],
+        attributes: { look: { default: '', parseHTML: (element) => lookOf(element, LIST_STYLE), renderHTML: ({ look }) => styled(look) } },
       },
       {
         types: ['blockquote'],
         attributes: {
-          look: { default: QUOTE, parseHTML: (element) => keptStyle(element, QUOTE_STYLE) ?? '', renderHTML: ({ look }) => styled(look) },
+          look: { default: QUOTE, parseHTML: (element) => lookOf(element, BLOCK_STYLE), renderHTML: ({ look }) => styled(look) },
           // A reply's quote stays a cite, as mail clients mark one.
           type: { default: null, parseHTML: (element) => (element.getAttribute('type') === 'cite' ? 'cite' : null) },
         },
+      },
+      {
+        types: ['paragraph', 'heading', 'bulletList', 'orderedList', 'listItem', 'blockquote'],
+        attributes: { dir: { default: null, parseHTML: (element) => (/^(?:ltr|rtl)$/.test(element.dir) ? element.dir : null) } },
       },
     ],
   }),

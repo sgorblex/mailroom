@@ -21,7 +21,7 @@ import { Input } from '@/components/ui/input.tsx'
 import { ACCOUNT_NOT_FOUND, mailErrorMessage } from '@/mail/messages.ts'
 import { READ_ON_MOUNT, signaturesKey } from '@/mail/queries.ts'
 import { signatureFrame, signatureWords } from '@/mail/signature-frame.ts'
-import { isEditable } from '@/mail/signature.ts'
+import { isEditable } from '@/mail/editable.ts'
 import { EditorRow, ROW_BUTTON } from '@/settings/setting-row.tsx'
 import { useUnsaved } from '@/settings/unsaved.ts'
 
