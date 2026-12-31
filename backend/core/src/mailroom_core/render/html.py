@@ -56,6 +56,7 @@ _CLASS_SEPARATOR: Final = re.compile("[ \t]+")
 _LINK_SCHEME: Final = re.compile("(?:https?:|mailto:)", re.IGNORECASE)
 _URL_UNSAFE: Final = re.compile(f"[(){re.escape(WHITESPACE)}]")
 _BRACKET: Final = re.compile(r"[\[\]]")
+_WITH_MARGIN: Final = frozenset({"p", "h1", "h2", "h3", "h4", "h5", "h6"})
 _ZERO: Final = re.compile(r"[+-]?(?:0+\.?0*|\.0+)(?:[a-z]+|%)?", re.IGNORECASE)
 _TAG_START: Final = r"<{}[\t\n\f\r /> ]|<{}\Z"
 
@@ -447,7 +448,7 @@ class _Converter:
             builder.close_block(2)
         elif tag in _BLOCKS:
             leading, trailing = _BLOCKS[tag]
-            if self.as_shown and tag == "p" and _has_no_margin(element):
+            if self.as_shown and tag in _WITH_MARGIN and _has_no_margin(element):
                 leading, trailing = 1, 1
             builder.open_block(leading)
             self._walk(children, level + 1, lambda: builder.close_block(trailing))
@@ -530,8 +531,8 @@ def html_to_text(
     or scripts. With `mark_quotes`, quote containers are marked for `collapse_quotes`. Content
     past `max_chars` (UTF-16 units) or the depth limit is dropped, at CUT_MARK for depth.
     `as_shown`, for the text part of a message written here, keeps the lines its HTML shows: a
-    paragraph or a list without margins has no blank line around it, and a `<br>` ending a block
-    adds none."""
+    paragraph, a heading or a list without margins has no blank line around it, and a `<br>`
+    ending a block adds none."""
     too_long = utf16_length(html) > max_chars
     if too_long:
         html = utf16_prefix(html, max_chars)

@@ -1,27 +1,26 @@
-import { useEffect, useId, useImperativeHandle, useRef, useState, type ReactElement, type ReactNode, type Ref } from 'react'
+import { useEffect, useId, useImperativeHandle, useRef, useState, type ReactElement, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Extension, EditorContent, Node, useEditor, useEditorState, type Editor } from '@tiptap/react'
+import { Extension, EditorContent, Node, useEditor, type Editor } from '@tiptap/react'
 import { DOMParser as SchemaParser, type Node as DocNode } from '@tiptap/pm/model'
-import StarterKit from '@tiptap/starter-kit'
 import Image, { type ImageOptions } from '@tiptap/extension-image'
 import Link from '@tiptap/extension-link'
-import Underline from '@tiptap/extension-underline'
 import Placeholder from '@tiptap/extension-placeholder'
-import { Bold, ImagePlus, Italic, Link as LinkIcon, List, ListOrdered, TextQuote, Type, Underline as UnderlineIcon } from 'lucide-react'
+import { ImagePlus } from 'lucide-react'
 
 import { messagePartUrl } from '@/api/mail.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Dialog } from '@/components/ui/dialog.tsx'
 import { Input } from '@/components/ui/input.tsx'
 
+import { bodyNodes } from './body-nodes.ts'
 import { isPart, type InlineItem } from './compose-form.ts'
 import { MAIL_NS } from './i18n.ts'
 import { KeptSignature, pastedHtml } from './kept-signature.ts'
+import { RichToolbar, ToolButton } from './rich-toolbar.tsx'
 import { linkTarget, SAFE_LINK, SHOWN_IMAGES } from './rich-text.ts'
 import { SIGNATURE_MARK } from './signature.ts'
 import { savedHtml } from './saved-html.ts'
-import { tableNodes } from './table-nodes.ts'
-import { linesOf, spacing } from './spacing.ts'
+import { linesOf } from './spacing.ts'
 
 export interface RichEditorHandle {
   focus: (where?: 'start') => void
@@ -181,39 +180,6 @@ const InlineImage = Image.extend<InlineImageOptions>({
   },
 })
 
-function ToolButton({
-  label,
-  pressed,
-  disabled,
-  onClick,
-  children,
-}: {
-  label: string
-  pressed?: boolean
-  disabled: boolean
-  onClick: () => void
-  children: ReactNode
-}): ReactElement {
-  return (
-    <Button
-      type="button"
-      variant={pressed === true ? 'secondary' : 'ghost'}
-      size="icon-sm"
-      aria-label={label}
-      title={label}
-      aria-pressed={pressed}
-      disabled={disabled}
-      // The editor keeps its selection: a click here must not take focus from it.
-      onMouseDown={(event) => {
-        event.preventDefault()
-      }}
-      onClick={onClick}
-    >
-      {children}
-    </Button>
-  )
-}
-
 function LinkDialog({ editor, onClose }: { editor: Editor; onClose: () => void }): ReactElement {
   const { t } = useTranslation(MAIL_NS)
   const inputId = useId()
@@ -286,7 +252,7 @@ function LinkDialog({ editor, onClose }: { editor: Editor; onClose: () => void }
 }
 
 /**
- * The body in rich text (TipTap): bold, italic, underline, links, lists and quotes, the tables it
+ * The body in rich text (TipTap): headings, bold, italic, underline, links, lists and quotes, the tables it
  * opens with or a paste brings, and images pasted or dropped in going in place as inline parts. Its HTML is the editor's own; the server
  * sanitises it again before anything is stored or sent.
  */
@@ -352,9 +318,8 @@ export function RichEditor({
 
   const editor = useEditor({
     extensions: [
-      // No trailing paragraph: it would change a reply's body before anything is typed.
-      StarterKit.configure({ link: false, underline: false, heading: false, code: false, codeBlock: false, trailingNode: false }),
-      Underline,
+      // A signature's editor opens none with a table: that is kept as it is (`isEditable`).
+      ...bodyNodes,
       Link.configure({
         openOnClick: false,
         defaultProtocol: 'https',
@@ -363,10 +328,7 @@ export function RichEditor({
       InlineImage.configure({ inline: true, resolve: (contentId) => shown.get(contentId), embedded: embedImages }),
       SignatureBlock,
       KeptSignature.configure({ resolve: (contentId) => shown.get(contentId) }),
-      // Not in a signature's editor: one with a table is kept as it is, never opened again (`isEditable`).
-      ...(embedImages ? [] : tableNodes),
       Placeholder.configure({ placeholder: placeholder ?? t('compose.bodyPlaceholder') }),
-      ...spacing,
       Extension.create({
         name: 'linkShortcut',
         addKeyboardShortcuts: () => ({
@@ -476,54 +438,17 @@ export function RichEditor({
     },
   }))
 
-  const active = useEditorState({
-    editor,
-    selector: ({ editor: current }) => ({
-      bold: current.isActive('bold'),
-      italic: current.isActive('italic'),
-      underline: current.isActive('underline'),
-      link: current.isActive('link'),
-      bulletList: current.isActive('bulletList'),
-      orderedList: current.isActive('orderedList'),
-      blockquote: current.isActive('blockquote'),
-    }),
-  })
-
-  const run = (command: (chain: ReturnType<Editor['chain']>) => ReturnType<Editor['chain']>) => () => {
-    command(editor.chain().focus()).run()
-  }
-
   return (
     <div className="flex flex-1 flex-col rounded-md border border-input shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring">
-      <div role="toolbar" aria-label={t('compose.formatting')} aria-controls={bodyId} className="flex flex-wrap items-center gap-0.5 border-b p-1">
-        <ToolButton label={t('compose.bold')} pressed={active.bold} disabled={locked} onClick={run((chain) => chain.toggleBold())}>
-          <Bold aria-hidden="true" />
-        </ToolButton>
-        <ToolButton label={t('compose.italic')} pressed={active.italic} disabled={locked} onClick={run((chain) => chain.toggleItalic())}>
-          <Italic aria-hidden="true" />
-        </ToolButton>
-        <ToolButton label={t('compose.underline')} pressed={active.underline} disabled={locked} onClick={run((chain) => chain.toggleUnderline())}>
-          <UnderlineIcon aria-hidden="true" />
-        </ToolButton>
-        <ToolButton
-          label={t('compose.link')}
-          pressed={active.link}
-          disabled={locked}
-          onClick={() => {
-            setLinking(true)
-          }}
-        >
-          <LinkIcon aria-hidden="true" />
-        </ToolButton>
-        <ToolButton label={t('compose.bulletList')} pressed={active.bulletList} disabled={locked} onClick={run((chain) => chain.toggleBulletList())}>
-          <List aria-hidden="true" />
-        </ToolButton>
-        <ToolButton label={t('compose.orderedList')} pressed={active.orderedList} disabled={locked} onClick={run((chain) => chain.toggleOrderedList())}>
-          <ListOrdered aria-hidden="true" />
-        </ToolButton>
-        <ToolButton label={t('compose.quote')} pressed={active.blockquote} disabled={locked} onClick={run((chain) => chain.toggleBlockquote())}>
-          <TextQuote aria-hidden="true" />
-        </ToolButton>
+      <RichToolbar
+        editor={editor}
+        bodyId={bodyId}
+        locked={locked}
+        onLink={() => {
+          setLinking(true)
+        }}
+        onPlainText={onPlainText}
+      >
         {embedImages && (
           <>
             <ToolButton label={t('compose.addImage')} disabled={locked} onClick={() => imageInput.current?.click()}>
@@ -542,13 +467,7 @@ export function RichEditor({
             />
           </>
         )}
-        {onPlainText !== undefined && (
-          <Button type="button" variant="ghost" size="xs" className="ml-auto" disabled={locked} onClick={onPlainText}>
-            <Type aria-hidden="true" />
-            {t('compose.plainText')}
-          </Button>
-        )}
-      </div>
+      </RichToolbar>
       <EditorContent editor={editor} className="flex flex-1 flex-col" />
       {linking && (
         <LinkDialog

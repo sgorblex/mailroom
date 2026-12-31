@@ -57,7 +57,7 @@ function shape(element: Element): string {
 
 /** What the rich editor holds as it is, with the attributes it keeps of each; it would drop the rest. */
 const EDITABLE = new Map<string, string[]>([
-  ...['P', 'BR', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'DEL', 'STRIKE', 'UL', 'LI', 'HR', 'SPAN'].map((tag): [string, string[]] => [tag, []]),
+  ...['P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BR', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'DEL', 'STRIKE', 'UL', 'LI', 'HR', 'SPAN'].map((tag): [string, string[]] => [tag, []]),
   ['OL', ['start', 'type']],
   ['BLOCKQUOTE', ['type']],
   ['A', ['href', 'target', 'rel']],
@@ -65,7 +65,7 @@ const EDITABLE = new Map<string, string[]>([
 
 /** The styles it keeps of each. */
 const EDITABLE_STYLE = new Map([
-  ...['P', 'UL', 'OL'].map((tag): [string, RegExp] => [tag, SPACING]),
+  ...['P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'UL', 'OL'].map((tag): [string, RegExp] => [tag, SPACING]),
   ['BLOCKQUOTE', QUOTE_STYLE],
 ])
 

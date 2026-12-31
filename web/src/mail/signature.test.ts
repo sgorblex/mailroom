@@ -23,7 +23,7 @@ describe('the rich editor', () => {
       '<p style="margin-top:-40px">Me</p>',
       '<p><span style="font-size:11px">Me</span></p>',
       '<div>Me</div><div>Acme</div>',
-      '<h3>Me</h3>',
+      '<pre>Me</pre>',
       '<p>Me <img src="cid:logo" alt=""></p>',
     ]) {
       expect(isEditable(html)).toBe(false)
