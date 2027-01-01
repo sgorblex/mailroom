@@ -292,12 +292,12 @@ the index and live updates; tier 3 items arrive one at a time.
 
 **Maturity: Done** — as specified in [`requirements/tags.md`](requirements/tags.md).
 
-- Coloured labels the user makes in *Settings › Tags* and puts on messages, the same tag across
-  folders and accounts: kept as an IMAP keyword (as Thunderbird names its own) or, on Gmail, a
-  label, which leaves Mailroom's folder list.
+- Coloured labels the user makes in *Settings › Tags*, or has an agent make, and puts on messages,
+  the same tag across folders and accounts: kept as an IMAP keyword (as Thunderbird names its own)
+  or, on Gmail, a label, which leaves Mailroom's folder list.
 - Chips on rows and in the message view; tagged from the bars, a row's menu, the palette and `l`.
-- `tag:` in search and views, filter criteria and actions, and the MCP tools `tags_list` and
-  `messages_tag`.
+- `tag:` in search and views, filter criteria and actions, and the MCP tools `tags_list`,
+  `tag_create` and `messages_tag`.
 
 ## Offline
 

@@ -91,6 +91,34 @@ def test_an_agent_tags_and_untags_messages_by_name(
     ]
 
 
+def test_an_agent_makes_a_tag_once(
+    mcp: Mcp,
+    token: str,
+    db_session: Session,
+    user: User,
+    work: Tag,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    made = mcp.call(token, "tag_create", name=" Next trip ", colour="teal")
+    assert made == {
+        "name": "Next trip",
+        "colour": "teal",
+        "keyword": "next_trip",
+        "created": True,
+    }
+    again = mcp.call(token, "tag_create", name="next TRIP")
+    assert again == {**made, "created": False}
+    assert mcp.call(token, "tag_create", name="Home")["colour"] == "gray"
+    assert [tag.name for tag in tags.tags_of(db_session, user.id)] == ["Work", "Next trip", "Home"]
+    for name in ("a/b", " ", "Starred"):
+        assert mcp.error(token, "tag_create", name=name)
+    assert "Invalid arguments" in mcp.error(token, "tag_create", name="x", colour="red")
+
+    monkeypatch.setattr(tags, "MAX_USER_TAGS", 3)
+    assert "3 tags already" in mcp.error(token, "tag_create", name="More")
+    assert mcp.call(token, "tag_create", name=work.name)["created"] is False
+
+
 @pytest.mark.usefixtures("work")
 def test_a_tag_no_one_made_is_refused(mcp: Mcp, token: str, mail: MailAccounts) -> None:
     login = mail.add()
