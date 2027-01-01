@@ -14,6 +14,8 @@ copied but not removed from its folder (`CopiedNotRemovedError`) is not counted 
 and must not be repeated: its messages are in both folders.
 """
 
+import base64
+import hashlib
 from dataclasses import dataclass, replace
 from functools import partial
 from typing import TYPE_CHECKING, Final
@@ -98,12 +100,14 @@ class MatchCountError(MailError):
 
     matching: int
 
-    def __init__(self, code: MailErrorCode, matching: int) -> None:
-        """Sets the count now, which the message names."""
+    def __init__(self, code: MailErrorCode, matching: int, *, others: bool = False) -> None:
+        """Sets the count now, which the message names; `others`: it is the count confirmed, of
+        other messages."""
         self.matching = matching
         noun = "message matches" if matching == 1 else "messages match"
         detail = (
-            f"{matching} {noun} now; nothing was changed."
+            f"{matching} {noun} now{', not all the same ones' if others else ''}; nothing was "
+            "changed."
             if code == "count_changed"
             else f"{matching} {noun}; at most {BULK_MAX} are acted on together. Narrow the search."
         )
@@ -116,6 +120,8 @@ class Matching:
 
     total: int
     failures: tuple[PageFailure, ...] = ()
+    selection: str = ""
+    """A digest of which messages they are, for `act_on_matching` to compare."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,6 +134,8 @@ class BulkResult:
     groups: tuple[GroupResult, ...]
     failures: tuple[PageFailure, ...] = ()
     """The sources that could not be searched, as `Matching.failures`."""
+    selection: str = ""
+    """A digest of which messages remain, as `Matching.selection`."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -166,7 +174,7 @@ def count_matching(
     failure then one of the count."""
     _check(action)
     found, failures, _ = _find(connections, accounts, folder, query, action, subfolders, folders)
-    return Matching(sum(len(f.uids) for f in found), tuple(failures))
+    return Matching(sum(len(f.uids) for f in found), tuple(failures), _selection(found))
 
 
 def act_on_matching(
@@ -177,13 +185,15 @@ def act_on_matching(
     action: BulkAction,
     *,
     expected: int,
+    selection: str | None = None,
     note: Note,
     subfolders: bool = False,
     folders: Mapping[int, Sequence[str]] | None = None,
 ) -> BulkResult:
     """`action` on up to `BULK_BATCH` of the messages `count_matching` with `action` counts,
     newest first in each folder, the folders in search order: refused (`MatchCountError`)
-    unless they are `expected`, the count the caller confirmed, and at most `BULK_MAX`. Each
+    unless they are `expected`, the count the caller confirmed, and at most `BULK_MAX`, and with
+    `selection` (the count's, or the last call's) unless they are the very same messages. Each
     folder is a group as an organize call's, a failing one leaving the others done; `remaining`
     is what the next call should find. Notes an audit item per message acted on, and per account
     for a refusal (`messages`: its count) or a source that failed."""
@@ -210,11 +220,14 @@ def act_on_matching(
     for failure in failures:
         note(AuditItem(account=failure.account, folder=failure.folder, result=failure.code))
     total = sum(len(f.uids) for f in found)
-    if total > BULK_MAX or total != expected:
+    others = selection is not None and total == expected and selection != _selection(found)
+    if total > BULK_MAX or total != expected or others:
         counts: dict[int, int] = {}
         for f in found:
             counts[f.account] = counts.get(f.account, 0) + len(f.uids)
-        refused = MatchCountError("too_many" if total > BULK_MAX else "count_changed", total)
+        refused = MatchCountError(
+            "too_many" if total > BULK_MAX else "count_changed", total, others=others
+        )
         refuse(list(plans), refused, counts)
         raise refused
 
@@ -254,12 +267,26 @@ def act_on_matching(
         note(item)
     done = sum(group.count for group in result.groups if group.ok)
     # Copied but not removed: in both folders, never to be moved again.
-    copied = sum(
-        len(group.refs)
-        for group, outcome in zip(groups, result.groups, strict=True)
-        if not outcome.ok and outcome.destination is not None
+    copied = 0
+    gone: dict[tuple[int, str], set[int]] = {}
+    for group, outcome in zip(groups, result.groups, strict=True):
+        if outcome.ok or outcome.destination is not None:
+            gone[group.account, group.folder] = {ref.uid for ref in group.refs}
+            copied += 0 if outcome.ok else len(group.refs)
+    left = [
+        replace(f, uids=tuple(u for u in f.uids if u not in gone.get((f.account, f.folder), ())))
+        for f in found
+    ]
+    return BulkResult(done, total - done - copied, result.groups, tuple(failures), _selection(left))
+
+
+def _selection(found: Sequence[_Found]) -> str:
+    """A digest of the messages found, whatever the order of the folders."""
+    named = sorted(
+        (f.account, f.folder, f.uid_validity, tuple(sorted(f.uids))) for f in found if f.uids
     )
-    return BulkResult(done, total - done - copied, result.groups, tuple(failures))
+    digest = hashlib.sha256(repr(named).encode("utf-8", "backslashreplace")).digest()
+    return base64.urlsafe_b64encode(digest[:24]).decode("ascii")
 
 
 def _check(action: BulkAction | None) -> None:

@@ -450,12 +450,14 @@ missing one whose subfolders are asked for that folder's alone), and
 with a `BulkAction` (`BulkFlag`, `BulkMove`, `BulkTrash`) only what it would change: a flag
 change adds the negation of the flags it sets (`UNSEEN` for `seen`…, ORed) to the search, a
 move or a trash `UNDELETED`.
-`act_on_matching(..., action, expected=, note=)` searches again per folder (`UID SEARCH`,
-read-only), raises `MatchCountError` (`count_changed`, or `too_many` past `BULK_MAX`, 5,000,
-with `matching`) unless the total is `expected`, then acts on at most `BULK_BATCH` (500) UIDs,
+The `Matching` it returns has the `total`, the `failures` and `selection`, a digest of which
+messages they are. `act_on_matching(..., action, expected=, selection=, note=)` searches again per
+folder (`UID SEARCH`, read-only), raises `MatchCountError` (`count_changed`, or `too_many` past
+`BULK_MAX`, 5,000, with `matching`) unless the total is `expected` and, when `selection` is given,
+the messages are those counted (as many others are `count_changed` too), then acts on at most `BULK_BATCH` (500) UIDs,
 newest first, each folder a group done as `move_messages` and `set_flags` do theirs
 (`move_uids`, `store_flags`, with their checks and Junk training), and returns a `BulkResult`
-(`done`, `remaining`, `groups`, `failures`). A move over several folders (`ALL_FOLDERS`, with
+(`done`, `remaining`, `groups`, `failures`, and the `selection` of what remains). A move over several folders (`ALL_FOLDERS`, with
 `subfolders`, or several `folders` of an account) leaves its destination and All Mail out of the folders it searches, counting
 included; over every folder of an account with All Mail, where a search reads All Mail alone, it
 reads instead the folders a message can leave (the inbox and the account's own folders, Gmail's

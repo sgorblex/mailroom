@@ -86,8 +86,20 @@ def test_flags_what_matches_a_batch_at_a_time_with_the_count_confirmed(
     ]
     items.clear()
 
-    first = act_on_matching(mail, [1], "Lists", news, read, expected=3, note=items.append)
+    counted = count_matching(mail, [1], "Lists", news, action=read).selection
+    with pytest.raises(MatchCountError, match="not all the same ones") as others:
+        act_on_matching(
+            mail, [1], "Lists", news, read, expected=3, selection="x", note=items.append
+        )
+    assert (others.value.code, others.value.matching) == ("count_changed", 3)
+    items.clear()
+
+    first = act_on_matching(
+        mail, [1], "Lists", news, read, expected=3, selection=counted, note=items.append
+    )
     assert (first.done, first.remaining, first.failures) == (2, 1, ())
+    assert first.selection == count_matching(mail, [1], "Lists", news, action=read).selection
+    assert first.selection != counted
     [group] = first.groups
     assert (group.ok, group.count, group.flags) == (True, 2, ())
     assert subjects(imap_server, user, "Lists") == [

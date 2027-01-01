@@ -7,6 +7,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from dataclasses import replace
 from typing import TYPE_CHECKING, Final, cast
 
 from mailroom.accounts.service import require_subkey
@@ -122,7 +123,8 @@ def count_matching(
         ),
         on=usable,
     )
-    return Matching(matching.total, password_checked(ctx, user_id, [*skipped, *matching.failures]))
+    failures = password_checked(ctx, user_id, [*skipped, *matching.failures])
+    return replace(matching, failures=failures)
 
 
 def act_on_matching(
@@ -134,9 +136,11 @@ def act_on_matching(
     action: BulkAction,
     *,
     expected: int,
+    selection: str | None = None,
     subfolders: bool = False,
     sources: Sequence[Source] | None = None,
     origin: Origin = WEB,
+    all_failed: bool = False,
 ) -> BulkResult:
     """``action`` on up to ``BULK_BATCH`` of what ``count_matching`` with it finds, refused with
     ``count_changed`` (carrying ``matching``, the count now) unless it is ``expected``, and with
@@ -145,7 +149,10 @@ def act_on_matching(
     ``bulk_tag``, ``bulk_move`` or ``bulk_trash``, refusals and failed accounts too; logged with
     counts and codes only. The thread that does the work brings the mail index in step with what
     it did (``mailroom.mail.index.writes``), and wakes the automatic rule sets it concerns
-    (``mailroom.filters.changes``). ``sources`` as ``count_matching``'s."""
+    (``mailroom.filters.changes``). ``sources`` as ``count_matching``'s. ``selection``: refused
+    also unless the messages are those the count, or the last call, named by it. A call none of
+    whose folders succeeds raises the first one's failure, or with ``all_failed`` answers them
+    all."""
     account, folder, folders = _picked(ctx, user_id, account, folder, sources, subfolders)
     check_search(folder if folders is None else "INBOX", query, subfolders=subfolders)
     event = "mail_bulk_acted"
@@ -178,6 +185,7 @@ def act_on_matching(
                 query,
                 action,
                 expected=expected,
+                selection=selection,
                 subfolders=subfolders,
                 note=items.append,
                 folders=folders,
@@ -201,13 +209,10 @@ def act_on_matching(
             raise Refusal("mail", refused.code, refused.message, extra={"matching": 0})
         else:
             result = BulkResult(0, 0, ())
-        result = BulkResult(
-            result.done,
-            result.remaining,
-            result.groups,
-            password_checked(ctx, user_id, [*skipped, *result.failures]),
+        result = replace(
+            result, failures=password_checked(ctx, user_id, [*skipped, *result.failures])
         )
-        if result.groups and not any(group.ok for group in result.groups):
+        if not all_failed and result.groups and not any(group.ok for group in result.groups):
             error = next(group.error for group in result.groups if group.error is not None)
             raise mail_refusal(error.code, error.message)
         return result
@@ -248,7 +253,7 @@ def _picked(
     source alone is read as its account and folder (its failure refused, as one folder's), but
     an account's every folder with ``subfolders``, which only sources take."""
     if sources is None:
-        return account, folder, None
+        return account, "INBOX" if folder.upper() == "INBOX" else folder, None
     own = own_sources(ctx, user_id, sources)
     if len(own) == 1 and not (subfolders and own[0].folder == core.ALL_FOLDERS):
         return own[0].account, own[0].folder, None

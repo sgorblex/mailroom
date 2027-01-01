@@ -327,6 +327,8 @@ service sees only what is in it:
 | | `thread_unmute(id)` | none |
 | | `tag_create(name, colour?)`: a new [tag](tags.md#mcp), or the one of that name | idempotent |
 | | `messages_tag(refs, add?, remove?)`: the user's [tags](tags.md#mcp), by name, 10 at most together; the answer names each message's tags | idempotent, openWorld |
+| | `matching_count(…, action)`, with `messages_search`'s criteria: how many messages the action (`flag`, `tag`, `move` or `trash`) would change, and a [confirmation](mail-client.md#bulk-mcp) | readOnly, idempotent, openWorld |
+| | `matching_act(…, action, messages, confirmation)`: the action on every one of them, 5,000 at most, once the user said yes to that number | destructive, openWorld |
 | | `messages_snooze(ref, until, source_folder?)`: the message waits in its account's Snoozed folder until `until` (ISO 8601 with its offset, to come, a year ahead at most), when the worker brings it back unread ([snooze](mail-client.md#snooze)); the answer says until when, in the call's [zone](#time-zone), and where it comes back | openWorld |
 | | `snoozed_list`, `snoozed_wake(snooze_id)`: the snoozed messages, soonest back first, sender, subject and folder in the envelope; one brought back now | readOnly, idempotent; idempotent, openWorld |
 | | `folder_mark_read(account_id, folder)`: every unread message of the folder as it is at the call, its subfolders left; the answer counts them | destructive, openWorld |
@@ -345,8 +347,8 @@ service sees only what is in it:
 | `audit_read` (stable, on) | `audit_list(cursor?, limit?, account_id?, action?, actor?, result?, client_id?, grant_id?, token_id?)`: the user's audit trail, newest first, the addresses and `Message-ID` in the envelope | readOnly, idempotent |
 
 A destructive hint makes clients such as claude.ai ask the user before each call. Of the
-organize tools `messages_trash` has it, and `folder_mark_read`, as nothing keeps which messages were
-unread. `messages_move` can move into Trash too (any folder
+organize tools `messages_trash` has it, and so do `matching_act`, whatever its action, and
+`folder_mark_read`, as nothing keeps which messages were unread. `messages_move` can move into Trash too (any folder
 but Drafts and Sent) and has no destructive hint, by choice: the hint marks the tool whose
 purpose is trashing, not every move that may end there. Every send tool is destructive, so the
 client asks before each one. `draft_update` and `draft_delete` are too: an edited draft is a new

@@ -116,6 +116,8 @@ the server refuses to search by keyword, as Microsoft's does.
 - `messages_tag`: refs (as `messages_flag` takes them) and tag names to `add` and `remove`,
   matched in any case, 10 at most together and each once; a name no tag has is refused
   (`unknown_tag`). The answer is `messages_flag`'s, each message's tags named.
+- `matching_act` tags or untags everything a search finds, once the user said yes to the count
+  ([in two steps](mail-client.md#bulk-mcp)).
 - The list lines and `message_read` name the tags a message holds; `messages_search` takes
   `tag:`; `filter_schema` gives the new criteria and actions.
 - `tag_create(name, colour?)` (gray by default) makes a tag, by the rules and the limit above, and
