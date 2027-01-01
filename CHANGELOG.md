@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.27.0](https://github.com/sgorblex/mailroom/compare/v0.26.0...v0.27.0) (2027-01-01)
+
+
+### Features
+
+* **mail:** add, size and describe images in the rich text editor ([#497](https://github.com/sgorblex/mailroom/issues/497)) ([f3c2808](https://github.com/sgorblex/mailroom/commit/f3c2808b078cd62871bcbc7564419605543c2b0f))
+* **mail:** ask before sending when an attachment is mentioned and missing ([#501](https://github.com/sgorblex/mailroom/issues/501)) ([85bc9f5](https://github.com/sgorblex/mailroom/commit/85bc9f5208298726ddb105a51098211e0f9d7a3a))
+* **mail:** headings in the rich text editor ([#494](https://github.com/sgorblex/mailroom/issues/494)) ([b31a23d](https://github.com/sgorblex/mailroom/commit/b31a23d5a6e9f1a001a08deff06043f821f141f6))
+* **mail:** insert, change and delete tables in the rich text editor ([#495](https://github.com/sgorblex/mailroom/issues/495)) ([be4d3a0](https://github.com/sgorblex/mailroom/commit/be4d3a0a2b23707cb05dadf62bd683f36e892b98))
+* **mail:** keep a message's colours, sizes and fonts through an edit ([#496](https://github.com/sgorblex/mailroom/issues/496)) ([dfef557](https://github.com/sgorblex/mailroom/commit/dfef557d5e1d2f02e95e169c3308857da42d92db))
+* **mail:** open drafts from other clients in rich text ([#500](https://github.com/sgorblex/mailroom/issues/500)) ([756ba11](https://github.com/sgorblex/mailroom/commit/756ba1129ddd92952f85957aec6b055099032216))
+* **mail:** text colours, highlights, sizes and alignment in the rich text editor ([#498](https://github.com/sgorblex/mailroom/issues/498)) ([1ef5cd5](https://github.com/sgorblex/mailroom/commit/1ef5cd573e15a659825984da0c8b3020a9c3581c))
+* **mail:** undo, list indent and a horizontal line in the rich text toolbar ([#499](https://github.com/sgorblex/mailroom/issues/499)) ([743cac1](https://github.com/sgorblex/mailroom/commit/743cac1aa787444a19a532af1f40abc0085a9f9c))
+* **mcp:** act on every message a search matches, in two confirmed steps ([#511](https://github.com/sgorblex/mailroom/issues/511)) ([984477c](https://github.com/sgorblex/mailroom/commit/984477c2bcd8cf44a2c140540790021cd09aca75))
+* **mcp:** change part of a draft without sending the whole body back ([#508](https://github.com/sgorblex/mailroom/issues/508)) ([31a7b30](https://github.com/sgorblex/mailroom/commit/31a7b308f829548e3923be11c1eae6ba0cb33354))
+* **mcp:** let an agent make a tag ([#510](https://github.com/sgorblex/mailroom/issues/510)) ([d2aea84](https://github.com/sgorblex/mailroom/commit/d2aea8404cfdef60b4251348ff7bc85bb782e7c2))
+* **mcp:** mark a folder read, list the snoozed and bring one back ([#509](https://github.com/sgorblex/mailroom/issues/509)) ([0360ecc](https://github.com/sgorblex/mailroom/commit/0360eccf7b56fc6f502abe696c4406ccd9402adc))
+* **mcp:** read a message as HTML, so a formatted draft can be changed in part ([#505](https://github.com/sgorblex/mailroom/issues/505)) ([21568ca](https://github.com/sgorblex/mailroom/commit/21568cae7626d9f90943ca7db81292225d9462fd))
+* **mcp:** show a draft's Bcc, what it answers, and the replies already begun ([#507](https://github.com/sgorblex/mailroom/issues/507)) ([61d2a62](https://github.com/sgorblex/mailroom/commit/61d2a62089044634e256c9b5156c99030fd97dc4))
+* **mcp:** show an agent where answers go, a message's state, its list and its images ([#506](https://github.com/sgorblex/mailroom/issues/506)) ([c7e0f71](https://github.com/sgorblex/mailroom/commit/c7e0f71a86fcb0c98c8fe67a05a8c05cbb85d72a))
+
+
+### Bug Fixes
+
+* **mail:** show the space between lines as the recipient gets it ([#493](https://github.com/sgorblex/mailroom/issues/493)) ([ecb6bda](https://github.com/sgorblex/mailroom/commit/ecb6bda919fae1b0e83acd41a9f921b17f35b540))
+* **tags:** open mail again once the user has a tag ([#513](https://github.com/sgorblex/mailroom/issues/513)) ([2d0e3f3](https://github.com/sgorblex/mailroom/commit/2d0e3f373c58bd92ee1754f48f8581385542022e))
+* **tags:** search by tag without an error where a server keeps none ([#514](https://github.com/sgorblex/mailroom/issues/514)) ([8519b75](https://github.com/sgorblex/mailroom/commit/8519b75f7687372ffdba42cbfcb1265d25eb47f0))
+
+
+### Performance Improvements
+
+* **tags:** send a refused tag search once per account ([#516](https://github.com/sgorblex/mailroom/issues/516)) ([dc1d1de](https://github.com/sgorblex/mailroom/commit/dc1d1de1b975f6fbd936f735f7e0129cf9cb21df))
+
 ## [0.26.0](https://github.com/sgorblex/mailroom/compare/v0.25.0...v0.26.0) (2026-12-30)
 
 
