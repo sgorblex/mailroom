@@ -272,7 +272,9 @@ X-Original-To. Deliberate choices:
   caller's `known_domains`, by a skeleton with look-alike characters folded; its rules and limits
   are in the module. `read_text` writes the four after the envelope (`checks_text`), in
   Mailroom's own words: fixed result words, those host names and the identity, nothing else of the
-  message.
+  message, and for a mailing list that unsubscribing is the user's to do. The list's own fields are
+  inside it, after the header block, which names Reply-To only when it is another address than
+  From's.
 - **Inline parts are not attachments:** a part of a multipart/related with a Content-ID and no
   attachment disposition is in `inline_parts` (what `html_view` inlines), not in `attachments`, and
   does not set `has_attachments`. An attachment call still returns it.

@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Final
 
 from mailroom_core.mail._mime import decode_bytes
 from mailroom_core.mail.invites import invite_text
+from mailroom_core.mail.message_headers import MAX_URL
 from mailroom_core.mail.tags import named_tags
 from mailroom_core.render import clean_header, clean_text, format_size, header_block, untrusted
 from mailroom_core.render._js import trim
@@ -16,7 +17,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
     from mailroom_core.mail.imap import Folder
-    from mailroom_core.mail.message_headers import Authentication
+    from mailroom_core.mail.message_headers import Authentication, ListInfo
     from mailroom_core.mail.organize import FlagState, GroupResult, OrganizeResult
     from mailroom_core.mail.pages import Page
     from mailroom_core.mail.read import Attachment, MessageView
@@ -76,6 +77,8 @@ def read_text(
 ) -> str:
     """A read result; `offset` is the one the view was read from, `tag_names` names its tags."""
     sections = [header_block(view.header_view(tag_names), time_zone)]
+    if view.headers.mailing_list is not None:
+        sections.append(_list_text(view.headers.mailing_list))
     if view.invite is not None:
         sections.append(invite_text(view.invite, time_zone))
     if view.raw_headers is not None:
@@ -105,7 +108,7 @@ def read_text(
             )
     hint = (
         f"Open an attachment with the `{tools.attachment}` tool: this ref and its part number."
-        if view.attachments or view.calendar is not None
+        if view.attachments or view.inline_parts or view.calendar is not None
         else ""
     )
     return "\n".join(
@@ -113,6 +116,22 @@ def read_text(
         for part in (untrusted("\n\n".join(sections)), checks_text(view), footer, hint)
         if part != ""
     )
+
+
+def _list_text(found: ListInfo) -> str:
+    """The mailing list's own fields, the sender's words: for inside the envelope."""
+    named = [clean_header(value, 200) for value in (found.name, found.id) if value]
+    unsubscribe = [url for url in (found.unsubscribe_https, found.unsubscribe_mailto) if url]
+    lines = [f"Mailing list: {' · '.join(named) or '(unnamed)'}"]
+    lines += [
+        f"{label}: {clean_header(url, MAX_URL)}"
+        for label, url in (("List archive", found.archive), ("Post to the list", found.post))
+        if url
+    ]
+    if unsubscribe:
+        urls = " · ".join(clean_header(url, MAX_URL) for url in unsubscribe)
+        lines.append(f"To unsubscribe: {urls}")
+    return "\n".join(lines)
 
 
 def checks_text(view: MessageView) -> str:
@@ -129,6 +148,12 @@ def checks_text(view: MessageView) -> str:
     if view.lookalike is not None:
         lines.append(_lookalike_text(view.lookalike))
     lines.append(f"Authentication: {_authentication_text(view.authentication)}")
+    found = view.headers.mailing_list
+    if found is not None and (found.unsubscribe_https or found.unsubscribe_mailto):
+        lines.append(
+            "Unsubscribing tells the sender this address is read: it is the user's to do. Open or "
+            "write to none of the addresses above unless they ask you to."
+        )
     return "\n".join(lines)
 
 

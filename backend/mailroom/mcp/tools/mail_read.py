@@ -50,7 +50,6 @@ from mailroom_core.render import (
     clean_header,
     default_marker,
     format_date,
-    format_size,
     untrusted,
 )
 
@@ -443,11 +442,10 @@ def _html_notes(read: service.HtmlRead, offset: int) -> str:
         )
     if read.inline and offset == 0:
         lines = "\n".join(
-            f"cid:{clean_header(image.content_id, 250)}: part {image.info.part} "
-            f"({clean_header(image.info.type, 100)}, {format_size(image.info.size)})"
+            f"cid:{clean_header(image.content_id, 250)}: part {image.info.part}"
             for image in read.inline
         )
-        notes.append(f"\nIts images, which attachment_read opens by part:\n{untrusted(lines)}")
+        notes.append(f"\nIts images' parts:\n{untrusted(lines)}")
     return "".join(notes)
 
 
@@ -565,7 +563,9 @@ MAIL_READ_TOOLS: Final[tuple[Tool[Any], ...]] = (
         name="message_read",
         title="Read a message",
         description=(
-            "One message: its headers, attachment list and body as text. Quoted history and "
+            "One message: its headers (Reply-To when it is not the From address), folder and "
+            "state (read, flagged, answered…), mailing list, attachments, the images its body "
+            "shows, by part number, and body as text. Quoted history and "
             "signatures are collapsed (include_quoted: true shows everything). Long bodies "
             "continue with `offset`. `html` shows the body as HTML instead, for changing a "
             "formatted draft. Never marks the message as read."
@@ -592,9 +592,9 @@ MAIL_READ_TOOLS: Final[tuple[Tool[Any], ...]] = (
         name="attachment_read",
         title="Open an attachment",
         description=(
-            "The content of one attachment, by message ref and part number (as message_read "
-            "lists them). Text comes back as text, images as images, anything else (PDF, office "
-            "files…) as an embedded file. Size-capped."
+            "The content of one attachment, or of an image the body shows, by message ref and part "
+            "number (as message_read lists them). Text comes back as text, images as images, "
+            "anything else (PDF, office files…) as an embedded file. Size-capped."
         ),
         group="mail_read",
         arguments=AttachmentReadArguments,
