@@ -35,7 +35,11 @@ message's folder and its state (read or unread, flagged, handled, answered, forw
 parts its HTML shows in place with the numbers `attachment_read` takes, and its mailing list (name,
 id, archive, posting address and how to unsubscribe). All of it is inside the envelope, and for
 information: a fixed line after it says that unsubscribing is the user's to do, as
-no tool is for it. `message_read` shows the event of a [calendar invitation](mail-client.md#calendar-invitations) as text
+no tool is for it. A draft is shown with its Bcc, and after the envelope the ref of the message it
+answers or forwards, and whether an update would lose some of it or is refused (as text, only on
+the first page and for a message flagged `\Draft`); any other message
+with the refs of the [drafts that answer it](mail-client.md#drafts-that-answer-a-message), so that
+an agent does not begin a second reply. `message_read` shows the event of a [calendar invitation](mail-client.md#calendar-invitations) as text
 after the headers, and writes the REST read's checks after
 the envelope, as Mailroom's own lines holding no text of the message: `Sent to:` the identity it
 arrived at; a `Sender warning:` that the From display name names another address or domain than

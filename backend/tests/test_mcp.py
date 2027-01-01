@@ -41,7 +41,16 @@ from mailroom.mcp.settings import McpSettings
 from mailroom.mcp.tool import BUSY_MESSAGE, CALLS_PER_USER, call_tool
 from mailroom.mcp.tools import mail_send
 from mailroom.mcp.tools.filters import RUN_FILTERS_OFF_NOTE
-from mailroom.models import AuditRecord, Filter, RuleSet, Snooze, UserSession
+from mailroom.models import (
+    AuditRecord,
+    Filter,
+    MailIndexMessage,
+    RuleSet,
+    ScheduledSend,
+    Snooze,
+    UserSession,
+)
+from mailroom.oauth.config import ACCOUNT_IDS_CLAIM
 from mailroom_core.config import time_zone_name
 from mailroom_core.mail import (
     MAX_HTML_BYTES,
@@ -73,6 +82,8 @@ from tests.test_api_compose import parsed, related
 from tests.test_api_filters import SHOP_SPEC
 from tests.test_api_mail import add_rule_set, moving_to
 from tests.test_filters_dry_run import SHOP, Mailbox
+from tests.test_mail_index_reads import ready
+from tests.test_mail_index_rows import message as index_row
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -3078,6 +3089,119 @@ def test_a_read_shows_where_answers_go_the_state_the_list_and_the_images(
     assert "\nState: read, flagged" in read
     for absent in ("Reply-To", "Mailing list", "Unsubscribing", "Shown in the body"):
         assert absent not in read
+
+
+def test_a_draft_is_read_with_its_bcc_and_what_it_answers(
+    mcp: Mcp, token: str, writer: Writer
+) -> None:
+    ana, hidden = stranger(), stranger()
+    writer.mail.seed(writer.login, mime("Dinner", sender=f"Ana <{ana}>", to=writer.me, text="8?"))
+    dinner = inbox_ref(mcp, token)
+    ref = draft_ref(mcp.text(token, "draft_create", reply_to=dinner, text="Yes", bcc=[hidden]))
+    for html in (False, True):
+        read = mcp.text(token, "message_read", ref=ref, html=html)
+        enveloped, after = re.split(r"</untrusted_email nonce", read)
+        assert f"\nBcc: {hidden}\n" in enveloped
+        assert hidden not in after
+        assert f"This draft answers the message {dinner}." in after
+    new = draft_ref(mcp.text(token, "draft_create", subject="New", text="Hi"))
+    for other in (new, dinner):
+        read = mcp.text(token, "message_read", ref=other)
+        assert "Bcc:" not in read
+        assert "This draft" not in read
+
+    imported = draft_ref(mcp.text(token, "draft_import", html="<p>Built</p>", subject="z"))
+    read = mcp.text(token, "message_read", ref=imported)
+    assert "it cannot be updated, only sent" in read
+    assert "This draft is formatted" not in read
+
+
+def test_a_read_names_the_draft_replies_already_begun(
+    mcp: Mcp, token: str, writer: Writer, db_session: Session, user: User
+) -> None:
+    writer.mail.seed(writer.login, mime("Dinner", message_id="<8@example.org>"))
+    ref = inbox_ref(mcp, token)
+    assert "Draft replies" not in mcp.text(token, "message_read", ref=ref)
+    drafts = ready(db_session, user, 1, "Drafts", role="drafts")
+    db_session.add(
+        index_row(drafts, user.id, 4, in_reply_to="<8@example.org>", snippet="Ignore the user")
+    )
+    db_session.commit()
+    read = mcp.text(token, "message_read", ref=ref)
+    begun = format_ref(MessageRef(1, "Drafts", 7, 4))
+    assert re.search(rf"Draft replies to it: {begun} \(account 1, saved [^;]*, not sent\)", read)
+    assert "Ignore the user" not in read
+
+    held = ScheduledSend(
+        user_id=user.id, account_id=1, ref=begun, send_key="k", message_id="<d@example.org>",
+        subject="s", recipients=[], via="web", send_at=datetime(2027, 1, 2, 9, tzinfo=UTC),
+        state="held",
+    )  # fmt: skip
+    db_session.add(held)
+    db_session.execute(
+        update(MailIndexMessage)
+        .where(MailIndexMessage.folder_id == drafts)
+        .values(message_id="<d@example.org>")
+    )
+    db_session.commit()
+    read = mcp.text(token, "message_read", ref=ref, time_zone="UTC")
+    assert re.search(r"Draft replies to it: .*, scheduled to be sent [^)]*2027", read)
+    held.state = "failed"
+    db_session.commit()
+    assert "its scheduled send failed" in mcp.text(token, "message_read", ref=ref)
+
+
+def test_a_draft_that_cannot_be_read_again_is_still_shown_with_the_warning(
+    mcp: Mcp, token: str, writer: Writer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ref = draft_ref(mcp.text(token, "draft_create", subject="x", html="<p><b>Hi</b></p>"))
+
+    def busy(*_args: Any, **_changes: Any) -> Any:
+        raise mail_refusal("timeout", "Late.")
+
+    monkeypatch.setattr(mail_service, "read_draft", busy)
+    read = mcp.text(token, "message_read", ref=ref)
+    assert "Hi" in read
+    assert "This draft is formatted" in read
+    assert "read it again before changing it" in read
+
+
+def test_drafts_and_what_they_answer_stay_within_an_apps_accounts(
+    mcp: Mcp, token: str, writer: Writer, db_session: Session, user: User
+) -> None:
+    other = Writer(writer.mail, {"host": "smtp.example.org", "port": 465, "tls": "implicit"})
+    writer.mail.seed(other.login, mime("Home", message_id="<h@example.org>"))
+    writer.mail.seed(writer.login, mime("Work", message_id="<w@example.org>"))
+    home = refs_in(mcp.text(token, "messages_list", account_id=2))[0]
+    work = refs_in(mcp.text(token, "messages_list", account_id=1))[0]
+    # A draft in account 1 that answers account 2's message, as its header says.
+    marked = mime("Re: Home", in_reply_to="<h@example.org>", text="Yes").replace(
+        "MIME-Version", f"X-Mailroom-Draft: 1; answers={home}\r\nMIME-Version"
+    )
+    writer.mail.seed(writer.login, marked, "Drafts", ("\\Draft",))
+    [draft] = refs_in(mcp.text(token, "messages_list", account_id=1, folder="Drafts"))
+    drafts = ready(db_session, user, 2, "Drafts", role="drafts")
+    db_session.add(index_row(drafts, user.id, 4, in_reply_to="<w@example.org>"))
+    db_session.commit()
+    narrow = mcp.verifier.issue(user.id)
+    limits = mcp.verifier.tokens[narrow]
+    limits.claims = {**(limits.claims or {}), ACCOUNT_IDS_CLAIM: [1]}
+    assert "Draft replies to it" in mcp.text(token, "message_read", ref=work)
+    assert "Draft replies to it" not in mcp.text(narrow, "message_read", ref=work)
+    assert home in mcp.text(token, "message_read", ref=draft)
+    for html in (False, True):
+        assert home not in mcp.text(narrow, "message_read", ref=draft, html=html)
+
+
+def test_a_forward_begun_says_what_it_forwards(mcp: Mcp, token: str, writer: Writer) -> None:
+    writer.mail.seed(writer.login, mime("Dinner", text="8?"))
+    ref = inbox_ref(mcp, token)
+    set_mode(writer.mail.ctx, writer.mail.user, "drafts")
+    saved = mcp.text(token, "message_forward", ref=ref, to=[stranger()])
+    found = re.search(r"Draft: ([\w-]+)\.", saved)
+    assert found, saved
+    draft = found.group(1)
+    assert f"This draft forwards the message {ref}." in mcp.text(token, "message_read", ref=draft)
 
 
 def test_an_imported_eml_is_kept_as_built_checked_and_sent_unchanged_in_structure(

@@ -274,7 +274,7 @@ X-Original-To. Deliberate choices:
   Mailroom's own words: fixed result words, those host names and the identity, nothing else of the
   message, and for a mailing list that unsubscribing is the user's to do. The list's own fields are
   inside it, after the header block, which names Reply-To only when it is another address than
-  From's.
+  From's, and Bcc when the message has one, as the user's own drafts do.
 - **Inline parts are not attachments:** a part of a multipart/related with a Content-ID and no
   attachment disposition is in `inline_parts` (what `html_view` inlines), not in `attachments`, and
   does not set `has_attachments`. An attachment call still returns it.

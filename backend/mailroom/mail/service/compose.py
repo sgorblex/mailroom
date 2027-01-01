@@ -939,7 +939,7 @@ def read_html(
                 raise
         else:
             body = None if draft.html is None else window(draft.html)
-            return HtmlRead(body=body, inline=draft.inline, draft=draft)
+            return HtmlRead(body=body, inline=draft.inline, draft=within_reach(accounts, draft))
         found = core.read_html(connections, message)
         if found is None:
             return HtmlRead(body=None)
