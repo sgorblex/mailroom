@@ -2,6 +2,7 @@
 groups, fetches that leave `\\Seen` alone, the flags they may set, and the one permanent delete
 sparing whatever else is marked `\\Deleted`."""
 
+import imaplib
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -15,6 +16,7 @@ from mailroom_core.mail import (
     MailError,
     Moved,
     SearchQuery,
+    TagKey,
     append_raw,
     delete_uids,
     fetch_envelopes,
@@ -24,6 +26,7 @@ from mailroom_core.mail import (
     message_id_uids,
     move_uids,
     search_uids,
+    selected,
     store_flags,
 )
 from mailroom_core.testing import (
@@ -80,6 +83,51 @@ def test_searches_non_ascii_text_inside_or_and_not_groups(imap_server, mail) -> 
     assert search(["NOT", ["SUBJECT", "perché"]]) == [citta, plain]
     assert search(["NOT", ["OR", ["SUBJECT", "città"], ["SUBJECT", "perché"]]]) == [plain]
     assert search([]) == [perche, citta, plain]
+
+
+def test_a_server_that_refuses_searches_by_keyword_refuses_one_per_account(
+    imap_server, mail, monkeypatch
+) -> None:
+    user = imap_server.unique_user("refused")
+    folders = ["INBOX", "One", "Two", "Three"]
+    create_folders(imap_server, user, *folders[1:])
+    for folder in folders:
+        seed(imap_server, user, folder, mime("plain"))
+        seed(imap_server, user, folder, mime("starred"), ["\\Flagged"])
+    sent = selected._search  # noqa: SLF001
+    refused: list[str] = []
+
+    def refusing(context: MailboxContext, arguments: list[bytes], utf8: bool) -> list[int]:
+        if b"KEYWORD" in b" ".join(arguments):
+            refused.append(context.path)
+            message = "SEARCH command error: BAD [b'Command Argument Error. 11']"
+            raise imaplib.IMAP4.error(message)
+        return sent(context, arguments, utf8)
+
+    monkeypatch.setattr(selected, "_search", refusing)
+    connections = mail(user)
+    tag, no_tag = TagKey("work"), TagKey("work", held=False)
+
+    def found(criteria: list[object]) -> list[list[int]]:
+        return [
+            connections.with_mailbox(1, folder, True, lambda on: sorted(search_uids(on, criteria)))
+            for folder in folders
+        ]
+
+    assert found([tag]) == [[]] * 4
+    assert refused == ["INBOX"]
+    assert found([no_tag]) == [[1, 2]] * 4
+    assert found(["OR", [tag], ["FLAGGED"]]) == [[2]] * 4
+    assert found(["NOT", ["OR", [tag], ["FLAGGED"]]]) == [[1]] * 4
+    assert found(["OR", ["NOT", [tag]], ["FLAGGED"]]) == [[1, 2]] * 4
+    assert refused == ["INBOX"]
+
+    # A folder where a message holds the tag is asked, and its refusal is an error.
+    seed(imap_server, user, "Two", mime("tagged"), ["work"])
+    connections.close(1)
+    with pytest.raises(MailError):
+        connections.with_mailbox(1, "Two", True, lambda on: search_uids(on, [tag]))
+    assert set(refused[1:]) == {"Two"}
 
 
 def test_fetches_leave_seen_alone(imap_server, mail) -> None:

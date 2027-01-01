@@ -1,6 +1,8 @@
 """Tags: how they are named and kept, and how they are found, read and set."""
 
 import imaplib
+import threading
+from dataclasses import replace
 from typing import TYPE_CHECKING, cast
 from unittest.mock import MagicMock
 
@@ -204,12 +206,25 @@ def test_a_server_that_refuses_a_search_by_keyword_holds_no_tag() -> None:
     sender = refusing_keywords(on, BAD)
     search_uids(on, ["UNSEEN", TagKey("work")])
     search_uids(on, ["UNSEEN", TagKey("work", held=False)])
+    search_uids(on, ["OR", ["NOT", [TagKey("work")]], ["SEEN"]])
     assert [b" ".join(call.args[1]) for call in sender.call_args_list] == [
         b"UNSEEN (KEYWORD work)",
         b"UNSEEN (NOT ALL)",
-        b"UNSEEN (UNKEYWORD work)",
-        b"UNSEEN (ALL)",
+        b"UNSEEN (ALL)",  # refused once, a search by a keyword is not sent again
+        b"OR (NOT ((NOT ALL))) (SEEN)",
     ]
+
+
+def test_a_folder_that_may_hold_the_tag_is_asked_even_after_a_refusal() -> None:
+    refused = threading.Event()
+    refused.set()
+    for on in (
+        context(keywords=True),
+        context(keywords=False, known=frozenset({"work"})),
+        context(keywords=False, known=None),
+    ):
+        asked = replace(on, keyword_search_refused=refused)
+        assert searched(asked, [TagKey("work")]) == b"(KEYWORD work)"
 
 
 @pytest.mark.parametrize(
@@ -251,6 +266,7 @@ def test_a_refusal_that_is_not_the_keywords_is_raised() -> None:
     with pytest.raises(imaplib.IMAP4.error, match="BAD"):
         search_uids(on, [TagKey("work"), "OLDER", 5])
     assert sender.call_count == 2
+    assert not on.keyword_search_refused.is_set()
     with pytest.raises(imaplib.IMAP4.error, match="BAD"):
         search_uids(on, ["UNSEEN"])
     assert sender.call_count == 3

@@ -183,6 +183,11 @@ class MailboxContext:
         default=_no_tags, repr=False, compare=False
     )
     """Gives `tags`, asked once per session as `handled_lookup` is."""
+    keyword_search_refused: threading.Event = field(
+        default_factory=threading.Event, repr=False, compare=False
+    )
+    """Set once the account's server refused a search for being by a keyword (`search_uids`);
+    shared by the account's sessions until its connections are closed."""
 
     @property
     def gmail(self) -> bool:
@@ -306,6 +311,7 @@ class _Account:
     delimiter: tuple[str | None] | None = None
     """Once asked: a one-tuple, since a server without a hierarchy has None."""
     keywords: bool | None = None
+    keyword_search_refused: threading.Event = field(default_factory=threading.Event)
     health: tuple[float, Reachability] | None = None
 
 
@@ -906,6 +912,7 @@ class MailConnections:
                     context,
                     handled_lookup=lookup,
                     tags_lookup=lru_cache(maxsize=1)(self.tags),
+                    keyword_search_refused=state.keyword_search_refused,
                 )
             except Exception as error:
                 raise self._failure(account_id, state, slot, error, "lock", read_only) from None
@@ -1085,6 +1092,7 @@ class MailConnections:
             state.capabilities = None
             state.delimiter = None
             state.keywords = None
+            state.keyword_search_refused = threading.Event()
             state.health = None
             for slot in state.slots:
                 if not slot.busy and slot.client is not None:
