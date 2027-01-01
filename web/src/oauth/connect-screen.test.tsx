@@ -138,7 +138,7 @@ describe('ConnectScreen', () => {
     expect(read).toBeChecked()
     expect(organize).toBeChecked()
     expect(send).not.toBeChecked()
-    expect(organize).toHaveAccessibleDescription('Move, trash and flag messages.')
+    expect(organize).toHaveAccessibleDescription('Move, trash, flag, snooze and tag messages, and mark folders read.')
     expect(screen.getByRole('group', { name: 'To tick one by one' })).toContainElement(send)
   })
 
@@ -151,7 +151,7 @@ describe('ConnectScreen', () => {
     const organize = screen.getByRole('checkbox', { name: 'Organize mail' })
     expect(organize).not.toBeChecked()
     expect(organize).toBeDisabled()
-    expect(organize).toHaveAccessibleDescription('Move, trash and flag messages. Needs Read mail.')
+    expect(organize).toHaveAccessibleDescription('Move, trash, flag, snooze and tag messages, and mark folders read. Needs Read mail.')
     expect(screen.getByRole('checkbox', { name: 'Send mail' })).not.toBeChecked()
     expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled()
 

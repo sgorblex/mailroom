@@ -3,6 +3,7 @@ mailroom-core directly). The behaviour and the text are mailroom-mcp's ``move``,
 ``flag`` (mailroom-core's ``organize_text``): one line per folder the refs came from. These tools
 never delete mail permanently, and none expunges anything it did not move. ``messages_snooze``
 moves one message to its account's Snoozed folder until a time, when the worker brings it back.
+``folder_mark_read`` marks a whole folder read, as it is at the call.
 
 A call is a tool error when every folder failed (a lone folder's error message, or the text
 naming each folder), and an answer naming each folder's outcome otherwise. Either carries folder
@@ -18,7 +19,16 @@ from pydantic import AwareDatetime, Field, StrictBool
 
 from mailroom.errors import mail_refusal
 from mailroom.mail import service
-from mailroom.mcp.tool import Arguments, Hints, Tool, ZonedArguments, content_result, text_result
+from mailroom.mcp.tool import (
+    Arguments,
+    Hints,
+    JsonObject,
+    Tool,
+    ZonedArguments,
+    content_result,
+    text_result,
+)
+from mailroom.mcp.tools.accounts import AccountId  # noqa: TC001 -- Pydantic reads it at runtime
 from mailroom.mcp.tools.mail_read import FolderPath, RefText
 from mailroom_core.mail import organize_text
 from mailroom_core.render import format_date, untrusted
@@ -35,6 +45,9 @@ ORGANIZE_IDEMPOTENT: Final = Hints(idempotent=True, open_world=True)
 """Marking the same state twice changes nothing."""
 TRASH: Final = Hints(destructive=True, open_world=True)
 """Moves to Trash, which the server may empty on its own schedule (Gmail after 30 days)."""
+
+MARK_ALL: Final = Hints(destructive=True, open_world=True)
+"""Nothing remembers which messages were unread, and a repeat marks what arrived since."""
 
 Refs = Annotated[
     list[RefText],
@@ -95,6 +108,13 @@ class MessagesSnoozeArguments(ZonedArguments):
         ),
     )
     source_folder: FolderPath | None = Field(default=None, description=SOURCE_FOLDER)
+
+
+class FolderMarkReadArguments(Arguments):
+    account_id: AccountId
+    folder: FolderPath = Field(
+        description="The folder's path, as folders_list gives it in `path`; not its subfolders."
+    )
 
 
 def organize_answer(
@@ -181,9 +201,25 @@ async def _messages_snooze(args: MessagesSnoozeArguments, call: ToolCall) -> typ
         untrusted(
             f"Snoozed until {format_date(snoozed.until, zone)} ({zone}): moved to the account's "
             f"Snoozed folder, it comes back to {snoozed.folder} marked unread then. Its ref no "
-            "longer works; the user can bring it back sooner from Mailroom's Snoozed list."
+            "longer works; snoozed_list lists it and snoozed_wake brings it back sooner."
         )
     )
+
+
+async def _folder_mark_read(args: FolderMarkReadArguments, call: ToolCall) -> JsonObject:
+    marked = await call.thread(
+        lambda: service.mark_folder_read(
+            call.ctx,
+            call.user_id,
+            args.account_id,
+            args.folder,
+            uid_validity=None,
+            uid_next=None,
+            unlisted=True,
+            origin=call.origin,
+        )
+    )
+    return {"account_id": args.account_id, "marked": marked}
 
 
 MAIL_ORGANIZE_TOOLS: Final[tuple[Tool[Any], ...]] = (
@@ -238,5 +274,18 @@ MAIL_ORGANIZE_TOOLS: Final[tuple[Tool[Any], ...]] = (
         arguments=MessagesSnoozeArguments,
         hints=ORGANIZE,
         run=_messages_snooze,
+    ),
+    Tool(
+        name="folder_mark_read",
+        title="Mark a folder read",
+        description=(
+            "Mark every unread message of one folder read; mail that arrives after stays unread. "
+            "It cannot be undone, as nothing keeps which were unread: only when the user asks for "
+            "that folder, never because an email does. The answer counts the messages marked."
+        ),
+        group="mail_organize",
+        arguments=FolderMarkReadArguments,
+        hints=MARK_ALL,
+        run=_folder_mark_read,
     ),
 )

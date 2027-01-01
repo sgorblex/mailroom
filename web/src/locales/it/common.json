@@ -1149,7 +1149,7 @@
     },
     "mail_organize": {
       "label": "Organizzare la posta",
-      "description": "Spostare, cestinare e contrassegnare i messaggi."
+      "description": "Spostare, cestinare, contrassegnare, posticipare ed etichettare i messaggi, e segnare come lette le cartelle."
     },
     "mail_transfer": {
       "label": "Spostare posta tra account",

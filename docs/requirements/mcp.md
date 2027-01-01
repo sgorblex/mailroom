@@ -82,7 +82,7 @@ of the view's folders as `POST /mail/search` with `view` makes it (the view's ow
 out); `subfolders` for `all_inboxes` only. Its answer is `messages_list`'s text, each line naming
 its folder.
 
-The `mail_organize` tools take 1 to 50 refs (any folders, any of the user's accounts) and are
+`messages_move`, `messages_trash`, `messages_flag` and `messages_tag` take 1 to 50 refs (any folders, any of the user's accounts) and are
 the REST organize routes ([`mail-client.md`](mail-client.md)) over the same service functions:
 every ref is checked before anything is written, then each source folder is a group that
 succeeds or fails alone. The answer is mailroom-core's text, one line per group, inside the
@@ -325,6 +325,8 @@ service sees only what is in it:
 | | `thread_unmute(id)` | none |
 | | `messages_tag(refs, add?, remove?)`: the user's [tags](tags.md#mcp), by name, 10 at most together; the answer names each message's tags | idempotent, openWorld |
 | | `messages_snooze(ref, until, source_folder?)`: the message waits in its account's Snoozed folder until `until` (ISO 8601 with its offset, to come, a year ahead at most), when the worker brings it back unread ([snooze](mail-client.md#snooze)); the answer says until when, in the call's [zone](#time-zone), and where it comes back | openWorld |
+| | `snoozed_list`, `snoozed_wake(snooze_id)`: the snoozed messages, soonest back first, sender, subject and folder in the envelope; one brought back now | readOnly, idempotent; idempotent, openWorld |
+| | `folder_mark_read(account_id, folder)`: every unread message of the folder as it is at the call, its subfolders left; the answer counts them | destructive, openWorld |
 | `mail_transfer` (preview, off) | `messages_move_to_account(refs, account_id, folder)`, `messages_move_to_account_for_good(refs, account_id, folder)` | destructive, openWorld |
 | `mail_draft`, `mail_send` or `mail_signatures` | `signatures_list(account_id?, html?)`: the [signatures](mail-client.md#signatures) of each of the account's identities | readOnly, idempotent |
 | `mail_draft` (stable, on) | `draft_create`, `draft_import` | openWorld |
@@ -340,7 +342,8 @@ service sees only what is in it:
 | `audit_read` (stable, on) | `audit_list(cursor?, limit?, account_id?, action?, actor?, result?, client_id?, grant_id?, token_id?)`: the user's audit trail, newest first, the addresses and `Message-ID` in the envelope | readOnly, idempotent |
 
 A destructive hint makes clients such as claude.ai ask the user before each call. Of the
-organize tools only `messages_trash` has it. `messages_move` can move into Trash too (any folder
+organize tools `messages_trash` has it, and `folder_mark_read`, as nothing keeps which messages were
+unread. `messages_move` can move into Trash too (any folder
 but Drafts and Sent) and has no destructive hint, by choice: the hint marks the tool whose
 purpose is trashing, not every move that may end there. Every send tool is destructive, so the
 client asks before each one. `draft_update` and `draft_delete` are too: an edited draft is a new
@@ -383,7 +386,7 @@ originals, the other deletes them for good, and says so as `folder_delete` does.
 
 An agent often runs where the user is, so the tools that write or take a date
 (`messages_list`, `messages_search`, `view_messages`, `message_read`, `thread_read`,
-`messages_snooze`, the sends, `invite_answer`, `draft_create` and the `scheduled_*` ones) take an
+`messages_snooze`, the sends, `invite_answer`, `draft_create`, `snoozed_list` and the `scheduled_*` ones) take an
 optional `time_zone`, an IANA name (`Asia/Bangkok`; any other is refused). A call's dates, and the
 days its search names where the index answers
 ([a search read live](mail-client.md#search-syntax) uses the mail server's), are in the first of
