@@ -29,13 +29,13 @@ if TYPE_CHECKING:
 def _tags_in_the_test(
     application: FastAPI, sessions: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The app's own sessions, and the user's tags as the connections look them up, read inside
-    the test's transaction, where its tags are."""
+    """The app's own sessions, and the user's tags as the connections look them up, on a
+    connection, but the test's own: the tags are in its transaction."""
     monkeypatch.setattr(application.state, "session_maker", sessions)
 
     def core_tags(_connection: Connection, user_id: int) -> list[Tag]:
         with sessions() as db:
-            return tags.core_tags(db, user_id)
+            return tags.core_tags(db.connection(), user_id)
 
     monkeypatch.setattr(connections, "core_tags", core_tags)
 

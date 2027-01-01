@@ -34,11 +34,12 @@ pytestmark = pytest.mark.usefixtures("numbered_accounts")
 
 @pytest.fixture(autouse=True)
 def _tags_in_the_test(sessions: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch) -> None:
-    """The user's tags as the connections look them up, read inside the test's transaction."""
+    """The user's tags as the connections look them up, on a connection, but the
+    test's own: the tags are in its transaction."""
 
     def core_tags(_connection: Connection, user_id: int) -> list[CoreTag]:
         with sessions() as db:
-            return tags.core_tags(db, user_id)
+            return tags.core_tags(db.connection(), user_id)
 
     monkeypatch.setattr(connections, "core_tags", core_tags)
 
