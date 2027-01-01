@@ -47,10 +47,12 @@ from mailroom_core.mail import MAX_HTML_BYTES, MAX_UPLOADS, format_ref
 from mailroom_core.render import untrusted
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from mcp import types
 
     from mailroom.mcp.tool import ToolCall
-    from mailroom_core.mail import Draft, Finding, SavedDraft
+    from mailroom_core.mail import Draft, Finding, InlinePart, SavedDraft
 
 DRAFT: Final = Hints(open_world=True)
 """Adds a message to Drafts and nothing else."""
@@ -281,7 +283,8 @@ async def _draft_update(args: DraftUpdateArguments, call: ToolCall) -> types.Cal
     else:
         keep = keep_of(args.attachments)
     check_count(uploads, len(keep))
-    # New text replaces the HTML; else the HTML stays, or is replaced, with the draft's images.
+    # New text replaces the HTML; else the HTML stays, or is replaced, with the draft's images it
+    # still shows.
     html = draft.html if args.html is None and args.text is None else args.html
     shown = draft.inline if html else ()
     keep_inline = [KeptPart(format_ref(draft.ref), part.info.part) for part in shown]
@@ -324,7 +327,22 @@ async def _draft_update(args: DraftUpdateArguments, call: ToolCall) -> types.Cal
             " The previous version had an invite with no name, formatting or images a save does "
             "not keep, or more than is read; this one leaves those out."
         )
-    return text_result(f"{await _saved(call, saved)}{previous}{lossy}")
+    return text_result(f"{await _saved(call, saved)}{previous}{lossy}{_images_gone(shown, saved)}")
+
+
+def _images_gone(shown: Sequence[InlinePart], saved: SavedDraft) -> str:
+    """The sentence for the images of the previous version that new HTML no longer shows: an agent
+    that changed a ``cid:`` source would not notice."""
+    if saved.ref is None:
+        return ""
+    kept = {part.content_id for part in saved.inline}
+    gone = sum(part.content_id not in kept for part in shown)
+    if gone == 0:
+        return ""
+    return (
+        f" {gone} image(s) of the previous version are gone: the new HTML does not name them by "
+        "their cid: source."
+    )
 
 
 def _findings_text(findings: tuple[Finding, ...]) -> str:
@@ -393,9 +411,11 @@ MAIL_DRAFT_TOOLS: Final[tuple[Tool[Any], ...]] = (
         description=(
             "Change a draft in Drafts: any field given replaces the old one, the rest is kept "
             "(attachments too, unless `attachments` is given; `files` adds new ones to them). "
-            "The draft gets a new ref; the old one stops working. New `text` replaces an HTML "
-            "body; `html` replaces either. A draft written elsewhere may lose some formatting or "
-            "images; the answer says so. "
+            "The draft gets a new ref; the old one stops working. New `text` or `html` replaces "
+            "the whole body: `text` drops its formatting and images. To change part of a formatted "
+            "draft, read it as HTML first and give all of that back as `html`, "
+            "changed, its signature and quoted message left in: they are not added again. A draft "
+            "written elsewhere may lose some formatting or images; the answer says so. "
             "Refused once the draft was sent or may have been."
         ),
         group="mail_draft",

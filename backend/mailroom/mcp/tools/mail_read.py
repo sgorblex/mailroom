@@ -10,6 +10,7 @@ A mail refusal's message is mailroom-core's fixed one, never the server's words.
 from __future__ import annotations
 
 import base64
+from dataclasses import replace
 from datetime import date
 from typing import TYPE_CHECKING, Annotated, Any, Final
 
@@ -45,7 +46,13 @@ from mailroom_core.mail import (
     read_text,
     thread_text,
 )
-from mailroom_core.render import default_marker, format_date, untrusted
+from mailroom_core.render import (
+    clean_header,
+    default_marker,
+    format_date,
+    format_size,
+    untrusted,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -190,6 +197,15 @@ class MessageReadArguments(ZonedArguments):
     )
     raw_headers: StrictBool = Field(
         default=False, description="Also show every header as received."
+    )
+    html: StrictBool = Field(
+        default=False,
+        description=(
+            "Show the body as HTML instead of text, whole (quotes and signature included) and "
+            "sanitised: no scripts, style sheets, forms or images from the web, the message's own "
+            "images as cid: references. For changing part of a formatted draft: its `html`. Much "
+            "longer than the text."
+        ),
     )
 
 
@@ -388,6 +404,53 @@ def _returned_note(back: Sequence[Returned] | None, zone: str) -> str:
     )
 
 
+_FORMATTED_DRAFT: Final = (
+    "\nThis draft is formatted, which its text does not show. To change its body and keep the "
+    "formatting, read it with html true first."
+)
+_GIVEN_BACK: Final = (
+    "\nThis is the draft's HTML. To change part of it, give all of it back as the draft's new "
+    "`html`, with only that part changed: what you leave out is lost, the signature and any quoted "
+    "message included, and neither is added again. An image stays only while its cid: source does."
+)
+
+
+def _html_notes(read: service.HtmlRead, offset: int) -> str:
+    """What a read as HTML says after the envelope: how a draft's HTML goes back, what is missing,
+    and which parts its images are."""
+    draft = read.draft
+    if read.body is None:
+        if draft is not None and draft.lossy:
+            return "\nIts HTML is not one an update could keep, so this is its text."
+        return "\nIt has no HTML: this is its text."
+    notes = []
+    if draft is None:
+        if not read.complete:
+            notes.append("\nIts HTML is too long to give whole: the end is missing.")
+    elif draft.designed:
+        notes.append("\nThis draft was imported as it was built, so it cannot be updated.")
+    else:
+        notes.append(_GIVEN_BACK)
+        if draft.lossy:
+            notes.append(
+                "\nAnother app wrote it, with formatting, images or files an update does not keep: "
+                "they are not in this HTML."
+            )
+    if offset > 0 or read.body.next_offset is not None:
+        notes.append(
+            "\nThis is one piece of the HTML: read each with html true, and join them exactly as "
+            "they are before using the whole."
+        )
+    if read.inline and offset == 0:
+        lines = "\n".join(
+            f"cid:{clean_header(image.content_id, 250)}: part {image.info.part} "
+            f"({clean_header(image.info.type, 100)}, {format_size(image.info.size)})"
+            for image in read.inline
+        )
+        notes.append(f"\nIts images, which attachment_read opens by part:\n{untrusted(lines)}")
+    return "".join(notes)
+
+
 async def _message_read(args: MessageReadArguments, call: ToolCall) -> types.CallToolResult:
     view, zone = await call.thread(
         lambda: (
@@ -409,6 +472,17 @@ async def _message_read(args: MessageReadArguments, call: ToolCall) -> types.Cal
             call.ctx, call.user_id, [(view.ref, view.account, view.message_id)]
         )
     )
+    html_notes = ""
+    if args.html:
+        as_html = await call.thread(
+            lambda: service.read_html(
+                call.ctx, call.user_id, args.ref, offset=args.offset, via="mcp"
+            )
+        )
+        view = replace(view, body=as_html.body or view.body)
+        html_notes = _html_notes(as_html, args.offset)
+    elif view.has_html and "\\draft" in {flag.lower() for flag in view.flags}:
+        html_notes = _FORMATTED_DRAFT
     names = await call.thread(lambda: _tag_names(call, bool(view.tags)))
     text = read_text(view, offset=args.offset, time_zone=zone, tools=TOOL_NAMES, tag_names=names)
     answer, back = await call.db(
@@ -419,7 +493,7 @@ async def _message_read(args: MessageReadArguments, call: ToolCall) -> types.Cal
     )
     state = await call.thread(lambda: service.receipt_send_state(call.ctx, call.user_id, view))
     receipts = f"{_receipt_note(view, answer, state, zone)}{_returned_note(back, zone)}"
-    return _dated(f"{text}{receipts}", zone, notes_text(notes, zone))
+    return _dated(f"{text}{html_notes}{receipts}", zone, notes_text(notes, zone))
 
 
 async def _thread_read(args: ThreadReadArguments, call: ToolCall) -> types.CallToolResult:
@@ -493,7 +567,8 @@ MAIL_READ_TOOLS: Final[tuple[Tool[Any], ...]] = (
         description=(
             "One message: its headers, attachment list and body as text. Quoted history and "
             "signatures are collapsed (include_quoted: true shows everything). Long bodies "
-            "continue with `offset`. Never marks the message as read."
+            "continue with `offset`. `html` shows the body as HTML instead, for changing a "
+            "formatted draft. Never marks the message as read."
         ),
         group="mail_read",
         arguments=MessageReadArguments,

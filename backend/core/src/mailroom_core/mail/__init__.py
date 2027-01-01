@@ -243,10 +243,12 @@ from mailroom_core.mail.parsed import ParsedMessage, parsed_message
 from mailroom_core.mail.read import (
     MAX_BODY_BYTES,
     Attachment,
+    MessageHtml,
     MessageView,
     RawMessage,
     html_view,
     read_attachment,
+    read_html,
     read_message,
     read_source,
 )
@@ -490,6 +492,7 @@ __all__ = [
     "MatchCountError",
     "Matching",
     "MessageHeaders",
+    "MessageHtml",
     "MessageInput",
     "MessageRef",
     "MessageSource",
@@ -662,6 +665,7 @@ __all__ = [
     "read_attachment",
     "read_draft",
     "read_folders",
+    "read_html",
     "read_invite",
     "read_message",
     "read_page",

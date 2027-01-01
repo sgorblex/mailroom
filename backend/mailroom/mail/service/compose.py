@@ -29,7 +29,7 @@ from mailroom.mail.service._shared import (
 )
 from mailroom_core import mail as core
 from mailroom_core.mail import MailError
-from mailroom_core.render import clean_header
+from mailroom_core.render import clean_header, html_window
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
@@ -50,7 +50,7 @@ if TYPE_CHECKING:
         OutgoingAttachment,
         SavedDraft,
     )
-    from mailroom_core.render import PartInfo
+    from mailroom_core.render import PartInfo, RenderedBody
     from mailroom_core.store import AccountStore, SendRecord, SendState
 
 UNDELIVERABLE: Final = (
@@ -904,6 +904,48 @@ def read_draft(ctx: AppContext, user_id: int, ref: str, *, via: Via = "web") -> 
     draft = within_reach(accounts, draft)
     send = ctx.store(user_id).send_state_by_key(_send_key(draft))
     return DraftView(draft, None if send is None else _send_view(send))
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class HtmlRead:
+    """A message's body as HTML, for a client that writes it anew."""
+
+    body: RenderedBody | None
+    """One window of it; None without HTML."""
+    inline: tuple[InlinePart, ...] = ()
+    complete: bool = True
+    """False when a received message's HTML was cut."""
+    draft: Draft | None = None
+    """The draft, when it is one: its HTML is what a save takes back."""
+
+
+def read_html(
+    ctx: AppContext, user_id: int, ref: str, *, offset: int = 0, via: Via = "web"
+) -> HtmlRead:
+    """The HTML body of the message ``ref`` names, windowed by the user's ``body_chars`` from
+    ``offset``: a draft's as ``read_draft`` gives it, any other's as ``core.read_html`` does."""
+    accounts = _accounts(ctx, user_id)
+    message = _message_ref(ctx, user_id, accounts, ref)
+
+    def read(connections: MailConnections) -> HtmlRead:
+        def window(html: str) -> RenderedBody:
+            return html_window(html, offset=offset, max_chars=accounts.limits.body_chars)
+
+        try:
+            draft = core.read_draft(connections, message)
+        except MailError as error:
+            # Not in Drafts, or the account has no such folder.
+            if error.code not in ("invalid_argument", "unsupported"):
+                raise
+        else:
+            body = None if draft.html is None else window(draft.html)
+            return HtmlRead(body=body, inline=draft.inline, draft=draft)
+        found = core.read_html(connections, message)
+        if found is None:
+            return HtmlRead(body=None)
+        return HtmlRead(body=window(found.html), inline=found.inline, complete=found.complete)
+
+    return _call(ctx, user_id, accounts, "mail_html_read", via, message.account, read)
 
 
 def find_draft(

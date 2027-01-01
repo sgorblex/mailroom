@@ -31,7 +31,7 @@ from mailroom_core.mail.selected import (
     fetched_tags,
     label_items,
 )
-from mailroom_core.mail.structure import MimePart, Structure, analyse_structure
+from mailroom_core.mail.structure import InlinePart, MimePart, Structure, analyse_structure
 from mailroom_core.mail.tags import named_tags
 from mailroom_core.render import (
     Address,
@@ -44,6 +44,7 @@ from mailroom_core.render import (
     default_marker,
     format_size,
     lookalike,
+    outgoing_html,
     render_body,
     safe_html,
     sender_mismatch,
@@ -377,6 +378,40 @@ def read_message(
         )
 
     return connections.with_mailbox(message.account, message.folder, True, run)
+
+
+@dataclass(frozen=True, slots=True)
+class MessageHtml:
+    """A message's HTML body as `outgoing_html` leaves it. Still the sender's words."""
+
+    html: str
+    inline: tuple[InlinePart, ...]
+    """The parts it shows in place, by the Content-ID its images name."""
+    complete: bool
+    """False when it was cut at `MAX_BODY_BYTES`."""
+
+
+def read_html(connections: MailConnections, ref: MessageRef) -> MessageHtml | None:
+    """The message's HTML body sanitised as HTML to send, its images only `cid:` references: what
+    a model may read or write anew, unlike `html_view`, which is for showing. None without one."""
+
+    def run(context: MailboxContext) -> MessageHtml | None:
+        check_fresh(ref, context.uid_validity)
+        _data, structure = fetch_structure(context, ref.uid, [])
+        if structure.html is None:
+            return None
+        data = part_content(context.client, ref.uid, structure.html, MAX_BODY_BYTES)
+        complete = len(data) < MAX_BODY_BYTES
+        kept = outgoing_html(
+            body_text(data, structure.html, complete=complete),
+            content_ids=[part.content_id for part in structure.inline],
+            data_images=False,
+            signature_mark=False,
+        )
+        shown = tuple(part for part in structure.inline if part.content_id in kept.content_ids)
+        return MessageHtml(kept.html, shown, complete)
+
+    return connections.with_mailbox(ref.account, ref.folder, True, run)
 
 
 @dataclass(frozen=True, slots=True)

@@ -39,7 +39,20 @@ alphabets, giving both domains in IDNA form; and `Authentication:` the account's
 `dkim` and `dmarc` results as RFC 8601's words (`other` for any else), SPF and DKIM with the
 domain each is for when it is a valid host name (`spf fail (evil.example), dkim pass
 (evil.example), dmarc none`), or `not verified`. An attachment comes back as text,
-as an image, or as an embedded file, each type checked against the content. Their contract is
+as an image, or as an embedded file, each type checked against the content.
+
+`message_read` with `html` gives the body as HTML in place of the text, whole (quotes and
+signature included), inside the envelope and in windows of `body_chars` that join exactly. A
+draft's is what a save keeps (`Draft.html`), so it comes back unchanged through `draft_update`; the
+notes after the envelope say how to give it back, and when it cannot be (an imported draft, one
+written elsewhere that a save would keep as text). Any other message's is sanitised as HTML to send
+is: no scripts, style sheets, forms or anything remote but links, images as `cid:` with their part
+numbers listed for `attachment_read`. Invisible characters are written as character references
+(`&#8203;`) rather than removed: the agent sees them, and an emoji made of several survives an
+update. Text stays the default, being shorter; the read of a formatted draft as text says that it is
+formatted.
+
+The mail tools' contract is
 the REST one in [`mail-client.md`](mail-client.md): the same service layer, so the same
 ownership, the same reads of the index (a Gmail label view's lines carry All Mail refs), the user's limits (`body_chars`, `attachment_max_mb` in their mailroom-core settings,
 set in their *Settings* and never by a tool) and 30 s deadline. Reading never sets `\Seen`. `folders_list` gives each folder's `path` (the
@@ -120,7 +133,10 @@ both): HTML is sanitised as the web composer's is ([`mail-client.md`](mail-clien
 and its text part is made from it; a reply then quotes the original in HTML, and a forward carries
 the original's HTML and inline images, below an empty paragraph as in a web prefill, the two
 together within the HTML cap (3 MiB of UTF-8). `draft_update` keeps an HTML draft's HTML and images until
-new `text` or `html` replaces them. `draft_import` saves a message built elsewhere as a draft as
+new `text` or `html` replaces them. To change part of a formatted draft an agent reads it with
+`message_read`'s `html`, below, and gives all of it back as `html`: the signature and the quoted
+message are in it and are not added again, and an image stays while its `cid:` source does (the
+answer counts those the new HTML no longer shows). `draft_import` saves a message built elsewhere as a draft as
 it was built ([designed mail](mail-client.md#drafts)): an .eml as `eml` (its text, at most 3 MiB), or `html` with `attachments` by `ref` and `part`, a `content_id` making one an
 inline image; To, Cc and subject default to the .eml's, From to the default identity. Its answer
 is the draft's ref and the checks to show the user before it is sent, each Content-ID or file

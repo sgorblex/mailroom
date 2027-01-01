@@ -184,6 +184,11 @@ def instructions(groups: Sequence[ToolGroup]) -> str:
             "draft_create and draft_update keep drafts in the account's Drafts folder and never "
             "send; an updated draft gets a new ref."
         )
+        if reads:
+            parts.append(
+                "To change part of a formatted draft, read it with message_read's html true, then "
+                "give draft_update all of that HTML with only that part changed."
+            )
     if sends:
         parts.append(
             "message_send, message_reply, message_forward, invite_answer and draft_send send only "
@@ -196,8 +201,9 @@ def instructions(groups: Sequence[ToolGroup]) -> str:
         )
     if drafts or sends:
         parts.append(
-            "A message gets the default signature of the identity it goes from by itself: do not "
-            "write one into it. signatures_list gives them, and signature picks another by name."
+            "A new message gets the default signature of the identity it goes from by itself: do "
+            "not write one into it. signatures_list gives them, and signature picks another by "
+            "name."
         )
     if "mail_receipts" in names:
         parts.append(
