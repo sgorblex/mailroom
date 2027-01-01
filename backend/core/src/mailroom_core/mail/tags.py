@@ -156,10 +156,14 @@ def tag_criteria(key: TagKey, tags: Mapping[str, Tag], *, gmail: bool, folder: s
 def check_tags(context: MailboxContext) -> None:
     """`unsupported` where the session's server can keep no tag: no keywords, and not Gmail."""
     if not context.gmail and not context.keywords:
-        raise MailError(
-            "unsupported",
-            "This mail server keeps no keywords in this folder, so it cannot keep tags.",
-        )
+        raise no_tags()
+
+
+def no_tags() -> MailError:
+    """The refusal to tag where the server can keep no tag."""
+    return MailError(
+        "unsupported", "This mail server keeps no keywords in this folder, so it cannot keep tags."
+    )
 
 
 def resolve_tag(context: MailboxContext, keyword: str) -> Tag:

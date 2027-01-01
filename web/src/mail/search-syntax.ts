@@ -601,7 +601,8 @@ export function termFor(field: Exclude<TermField, 'where'>, value: string | bool
 /** Where a tree is written: beside the line's other terms (`top`), in an AND, an OR or after `-`. */
 type Context = 'top' | 'and' | 'or' | 'not'
 
-const isGroup = (node: SearchNode): boolean => 'or' in node || 'not' in node
+/** Whether a line keeps the tree among its groups without parentheses: an OR, a negation, a tag. */
+const isGroup = (node: SearchNode): boolean => 'or' in node || 'not' in node || 'tag' in node
 
 function written(node: SearchNode, context: Context): string {
   if ('not' in node) {
@@ -618,7 +619,7 @@ function written(node: SearchNode, context: Context): string {
   const [field, value] = Object.entries(node)[0] ?? ['text', '']
   const term = termFor(field as CriterionField, value) ?? ''
   // Words beside one another (one text term) are one operand only in parentheses.
-  return context === 'top' || (context !== 'and' && field === 'text' && term.includes(' ')) ? `(${term})` : term
+  return (context === 'top' && !isGroup(node)) || (context !== 'and' && field === 'text' && term.includes(' ')) ? `(${term})` : term
 }
 
 /** A line that asks for `node` as groups, ANDed with any other terms and read back as the same tree. */
