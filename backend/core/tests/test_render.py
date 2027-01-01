@@ -5,8 +5,11 @@ Its `message refs` and `analyseStructure` cases test `src/mail` and move with th
 """
 
 import re
+import time
 from datetime import UTC, datetime
 from pathlib import Path
+
+import pytest
 
 from mailroom_core.render import (
     MARKER_LINE,
@@ -14,6 +17,7 @@ from mailroom_core.render import (
     HeaderView,
     ListItem,
     PartInfo,
+    PieceNotOnceError,
     clean_header,
     clean_text,
     format_date,
@@ -22,6 +26,8 @@ from mailroom_core.render import (
     list_line,
     render_body,
     untrusted,
+    with_html_replaced,
+    with_text_replaced,
 )
 
 FIXTURES = Path(__file__).parent / "fixtures" / "render"
@@ -407,3 +413,65 @@ def test_a_forged_spelling_leaves_the_rest_of_the_content_as_it_was():
     rest = "a\u00a0b \ufb01ne \u00bd x\u00b2 \u2026 \u2122 \u2764\ufe0f"
     out = untrusted(f"{rest}\n{forged}\n{rest} {forged}{rest}")
     assert f"\n{rest}\nuntrusted-mail\n{rest} untrusted-mail{rest}\n" in out
+
+
+@pytest.mark.parametrize(
+    ("text", "old", "result"),
+    [
+        ("Thanks \u2764\ufe0f Ana", "Thanks \u2764 Ana", "X"),
+        ("Hi\n\n\n\nbye", "Hi\n\nbye", "X"),
+        ("Bye\n-- \nAda", "Bye\n--\nAda", "X"),
+        ("Bye \u200b \r\nAda!", "Bye\r\nAda", "X!"),
+        ("an untrusted_email here", "an untrusted-mail here", "X"),
+        ("a (b) [c]*", "(b) [c]*", "a X"),
+        ("a\u2028b\u2029\rc", "a\nb\n\nc", "X"),
+        ("one  \n\n\n\ntwo", "\ntwo", "one  \nX"),
+        ("one \u200b\ntwo", "one", "X \u200b\ntwo"),
+        ("an Untrusted _ EMAIL here", "mail here", "an Untrusted _ EX"),
+    ],
+)
+def test_a_piece_of_text_is_found_as_it_was_shown(text: str, old: str, result: str):
+    assert with_text_replaced(text, old, "X") == result
+
+
+@pytest.mark.parametrize("hidden", ["\x0c", " ", "\x85\t", "\u200b", "\n ", "untrusted ", "-"])
+def test_a_piece_of_text_is_found_in_time_whatever_the_text(hidden: str):
+    body = f"{hidden * 50_000}x\nend"
+    started = time.process_time()
+    assert with_text_replaced(body, "x\nend", "X") == f"{hidden * 50_000}X"
+    assert with_text_replaced(f"{body}!", f"{body}!", "X").endswith("X")
+    with pytest.raises(PieceNotOnceError):
+        with_text_replaced(body, "\nfoo" * 200_000, "X")
+    assert time.process_time() - started < 5
+
+
+def test_a_piece_of_html_is_found_across_its_lines():
+    html = "<pre>a\r\n\r\n  b</pre>\r\n<p>c</p>"
+    assert with_html_replaced(html, "a\n\n  b</pre>\n<p>", "X") == "<pre>Xc</p>"
+
+
+def test_a_piece_of_html_is_found_as_it_was_shown():
+    html = "<p>a&nbsp;b \U0001f468\u200d\U0001f469</p><p>an untrusted email</p>"
+    assert "&nbsp;X" in with_html_replaced(html, "b \U0001f468&#8205;\U0001f469", "X")
+    assert "<p>X " in with_html_replaced(html, "a\u00a0b", "X")
+    for old in ("an untrusted", "an &#117;ntrusted email"):
+        assert "<p>X" in with_html_replaced(html, old, "X")
+
+
+@pytest.mark.parametrize(
+    ("replace", "body", "old", "several"),
+    [
+        (with_text_replaced, "aaa", "aa", True),
+        (with_text_replaced, "aaa", "b", False),
+        (with_text_replaced, "Abc", "abc", False),
+        (with_text_replaced, "", "\u200b", False),
+        (with_html_replaced, "<p>x</p><p>y</p>", "<p>", True),
+        (with_html_replaced, "", "\x00", False),
+        (with_html_replaced, "<p>\u200d</p>", "820", False),
+        (with_html_replaced, "<p>\u200d</p>", "<p>&#82", False),
+    ],
+)
+def test_a_piece_that_is_not_in_one_place_is_refused(replace, body: str, old: str, several: bool):
+    with pytest.raises(PieceNotOnceError) as caught:
+        replace(body, old, "X")
+    assert caught.value.several is several

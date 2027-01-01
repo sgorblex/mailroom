@@ -416,9 +416,10 @@ _DRAFT_UNREAD: Final = (
     "again before changing it."
 )
 _GIVEN_BACK: Final = (
-    "\nThis is the draft's HTML. To change part of it, give all of it back as the draft's new "
-    "`html`, with only that part changed: what you leave out is lost, the signature and any quoted "
-    "message included, and neither is added again. An image stays only while its cid: source does."
+    "\nThis is the draft's HTML. To change part of it, update the draft with `edits`: the piece "
+    "exactly as it is here, and what replaces it. To change most of it, give all of it back as "
+    "`html`: what you leave out is lost, the signature and any quoted message included. An image "
+    "stays only while its cid: source does."
 )
 
 

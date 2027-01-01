@@ -150,7 +150,9 @@ past libxml2's 2048 levels) the text can differ. Deliberate differences, all str
   from sparing a fullwidth one.
 - **HTML for a model** (`html_window`) is windowed so that the windows join exactly, with invisible
   characters and the envelope's tag name spelt with character references: seen, harmless, and the
-  same document when a model gives it back. `read_html` gives a message's, through `outgoing_html`
+  same document when a model gives it back. `with_html_replaced` and `with_text_replaced` replace
+  one piece of a body copied from what a model was shown, refused (`PieceNotOnceError`) unless it is
+  in exactly one place. `read_html` gives a message's, through `outgoing_html`
   rather than `safe_html`: no `data:` images to fill a context.
 - **The quote marker is a parameter** (`marker=` of `render_body` and `collapse_quotes`, `None`
   for none); `RenderedBody.quoted_lines` and `signature_lines` say what was collapsed, so a host

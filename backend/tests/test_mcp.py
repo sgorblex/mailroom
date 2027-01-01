@@ -3013,7 +3013,7 @@ def test_a_read_as_html_says_how_the_draft_goes_back(mcp: Mcp, token: str, write
     assert "This draft is formatted" in plain
     assert "<b>" not in plain
     read = mcp.text(token, "message_read", ref=ref, html=True)
-    assert "give all of it back" in read
+    assert "update the draft with `edits`" in read
     assert "one piece" not in read
     [part] = re.findall(r"cid:\S+: part ([\d.]+)", read)
     assert mcp.answer(token, "attachment_read", ref=ref, part=part)
@@ -3032,7 +3032,95 @@ def test_a_read_as_html_says_how_the_draft_goes_back(mcp: Mcp, token: str, write
     read = mcp.text(token, "message_read", ref=imported, html=True)
     assert "<p>Built</p>" in read
     assert "cannot be updated" in read
-    assert "give all of it back" not in read
+    assert "`edits`" not in read
+
+
+def test_an_edit_changes_one_place_of_a_formatted_draft(
+    mcp: Mcp, token: str, writer: Writer
+) -> None:
+    picture = f'<p><img src="data:image/png;base64,{base64.b64encode(FAKE_PNG).decode()}"></p>'
+    created = mcp.text(token, "draft_create", subject="x", html=FORMATTED + picture)
+    ref = draft_ref(created)
+    first = html_read(mcp, token, ref)
+    edits = [
+        {
+            "old": "<h2>Plan</h2>",
+            "new": '<h2>Idea</h2><p onclick="x()">New<script>x()</script></p>',
+        },
+        {"old": "New", "new": "Newer"},
+        # The emoji's joiners as they are, where the read writes them as references.
+        {"old": "Family \U0001f468\u200d\U0001f469\u200d\U0001f467 ", "new": ""},
+    ]
+    updated = mcp.text(token, "draft_update", ref=ref, edits=edits)
+    assert "gone" not in updated
+    family = "Family \U0001f468&#8205;\U0001f469&#8205;\U0001f467 "
+    assert family in first
+    expected = first.replace("<h2>Plan</h2>", "<h2>Idea</h2><p>Newer</p>").replace(family, "")
+    ref = draft_ref(updated)
+    assert html_read(mcp, token, ref) == expected
+
+    before = writer.contents("Drafts")
+    good = {"old": "Idea", "new": "Lost"}
+    for wrong, says in (
+        ({"old": "<h2>Plan", "new": "x"}, "edit 2 is not in the draft's HTML"),
+        ({"old": "<p", "new": "x"}, "edit 2 is in more than one place"),
+    ):
+        answer = mcp.error(token, "draft_update", ref=ref, edits=[good, wrong])
+        assert "Nothing was changed" in answer
+        assert says in answer
+    for whole in ({"html": "<p>x</p>"}, {"text": "x"}):
+        assert "not both" in mcp.error(token, "draft_update", ref=ref, edits=[good], **whole)
+    for shape in ([], [good] * 51, [{"old": "", "new": "x"}], [{"old": "x"}]):
+        assert "Invalid arguments" in mcp.error(token, "draft_update", ref=ref, edits=shape)
+    assert writer.contents("Drafts") == before
+
+
+def test_an_edit_of_a_reply_keeps_its_signature_quote_and_thread(
+    mcp: Mcp, token: str, writer: Writer, db_session: Session, user: User
+) -> None:
+    signatures.add_signature(
+        db_session, user.id, 1, writer.me, name="Rich", html="<p><b>Ada</b></p>", default=True
+    )
+    writer.mail.seed(
+        writer.login, mime("Dinner", message_id="<8@example.org>", html="<p>At <i>8</i>?</p>")
+    )
+    picture = f'<img src="data:image/png;base64,{base64.b64encode(FAKE_PNG).decode()}">'
+    created = mcp.text(
+        token, "draft_create", reply_to=inbox_ref(mcp, token), html=f"<p>Yes</p><p>{picture}</p>"
+    )
+    edits = [{"old": "<p>Yes</p>", "new": "<p>No</p>"}]
+    updated = mcp.text(token, "draft_update", ref=draft_ref(created), edits=edits)
+    [stored] = writer.contents("Drafts")
+    html = html_part(stored.source)
+    assert html.startswith("<p>No</p>")
+    assert html.count("data-mailroom-signature") == 1
+    assert '<blockquote type="cite"><p>At <i>8</i>?</p></blockquote>' in html
+    assert parsed(stored.source)["In-Reply-To"] == "<8@example.org>"
+
+    read = html_read(mcp, token, draft_ref(updated))
+    found = re.search(r'src="(cid:[^"]+)"', read)
+    assert found
+    broken = [{"old": found.group(1), "new": "cid:other"}]
+    gone = mcp.text(token, "draft_update", ref=draft_ref(updated), edits=broken)
+    assert "1 image(s) of the previous version are gone" in gone
+
+
+def test_an_edit_changes_a_plain_draft_and_never_an_imported_one(
+    mcp: Mcp, token: str, writer: Writer
+) -> None:
+    created = mcp.text(token, "draft_create", subject="x", text="At 8 <sharp>.\n\naaa\nBye")
+    ref = draft_ref(created)
+    # Two places that overlap are two places.
+    assert "more than one place" in mcp.error(
+        token, "draft_update", ref=ref, edits=[{"old": "aa", "new": "b"}]
+    )
+    edits = [{"old": "8 <sharp>.\r\n\r\naaa", "new": "9 <b>"}]
+    ref = draft_ref(mcp.text(token, "draft_update", ref=ref, edits=edits))
+    assert "At 9 <b>\nBye" in mcp.text(token, "message_read", ref=ref)
+
+    imported = draft_ref(mcp.text(token, "draft_import", html="<p>Built</p>", subject="z"))
+    refused = mcp.error(token, "draft_update", ref=imported, edits=[{"old": "Built", "new": "x"}])
+    assert refused.endswith("import it again to change it.")
 
 
 def test_a_received_message_is_read_as_sanitised_html(mcp: Mcp, token: str, writer: Writer) -> None:

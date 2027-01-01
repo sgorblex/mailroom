@@ -3,6 +3,11 @@ untrusted-content envelope, sanitised HTML for the Mailroom app's message view, 
 sanitised to send, and what designed mail's checks read in HTML."""
 
 from mailroom_core.render.body import RenderedBody, html_window, render_body
+from mailroom_core.render.edits import (
+    PieceNotOnceError,
+    with_html_replaced,
+    with_text_replaced,
+)
 from mailroom_core.render.envelope import untrusted
 from mailroom_core.render.hosts import ascii_host
 from mailroom_core.render.html import MAX_DEPTH, MAX_HTML_CHARS, HtmlText, html_to_text
@@ -71,6 +76,7 @@ __all__ = [
     "Omitted",
     "OutgoingHtml",
     "PartInfo",
+    "PieceNotOnceError",
     "RemoteImage",
     "RenderedBody",
     "SafeHtml",
@@ -97,6 +103,8 @@ __all__ = [
     "sender_mismatch",
     "unsafe_parts",
     "untrusted",
+    "with_html_replaced",
     "with_image_sources",
     "with_signature_line",
+    "with_text_replaced",
 ]
