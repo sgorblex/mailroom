@@ -34,6 +34,7 @@ from imapclient.exceptions import IMAPClientAbortError, IMAPClientError
 from imapclient.response_parser import parse_response
 
 from mailroom_core.config import ConfigError, CoreSettings, core_settings_or_issues, issues_text
+from mailroom_core.mail._mime import text_value
 from mailroom_core.mail.changes import (
     FolderFlags,
     FolderUids,
@@ -166,6 +167,9 @@ class MailboxContext:
     keywords: bool = False
     """Whether keywords can be stored here: PERMANENTFLAGS holds `\\*` (never on EXAMINE, whose
     answer allows no change) and the server is not Gmail, which turns keywords into labels."""
+    known_flags: frozenset[str] | None = None
+    """The flags and keywords in use in the folder, in lower case: FLAGS of the SELECT or EXAMINE
+    answer, which names every keyword a message there holds; None when the server left it out."""
     highest_modseq: int | None = None
     """HIGHESTMODSEQ from the SELECT or EXAMINE answer; None without CONDSTORE, or in a folder
     the server keeps no mod-sequences for (NOMODSEQ). In a reused selection it may lag a flag
@@ -935,6 +939,7 @@ class MailConnections:
             uid_next=int(selected[b"UIDNEXT"]) if b"UIDNEXT" in selected else None,
             account=account_id,
             keywords=_keywords(client, selected),
+            known_flags=_known_flags(selected),
             highest_modseq=_highest_modseq(selected),
             structures=self._structures,
         )
@@ -1203,6 +1208,11 @@ def _log_out(client: IMAPClient) -> None:
 def _keywords(client: IMAPClient, selected: Mapping[bytes, object]) -> bool:
     permanent = selected.get(b"PERMANENTFLAGS")
     return isinstance(permanent, tuple) and b"\\*" in permanent and not client.has_capability(GMAIL)
+
+
+def _known_flags(selected: Mapping[bytes, object]) -> frozenset[str] | None:
+    flags = selected.get(b"FLAGS")
+    return frozenset(text_value(f).lower() for f in flags) if isinstance(flags, tuple) else None
 
 
 def _enable_condstore(client: IMAPClient) -> None:

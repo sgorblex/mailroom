@@ -307,6 +307,7 @@
     "flagged": "Starred",
     "has_attachment": "With attachments",
     "handled": "Handled",
+    "tag": "Tag",
     "gmail_query": "Gmail search",
     "gmailHint": "Gmail's own search syntax, for Gmail accounts only.",
     "withSubfolders": "{{folder}} and its subfolders",

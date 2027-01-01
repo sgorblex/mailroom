@@ -15,6 +15,7 @@ from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, Final
 
 from imapclient.datetime_util import format_criteria_date
+from imapclient.exceptions import IMAPClientAbortError, IMAPClientError
 from imapclient.fixed_offset import FixedOffset
 from imapclient.imapclient import _literal
 from imapclient.response_parser import parse_message_list
@@ -53,6 +54,8 @@ SETTABLE_FLAGS: Final = ("\\Seen", "\\Flagged", "\\Answered", TO_SORT)
 """The flags `store_flags` sets and clears; `\\Deleted` is only ever set by a removal."""
 _DELETED: Final = b"\\Deleted"
 _MAX_UID: Final = 0xFFFFFFFF
+_NO_KEYWORD: Final[Mapping[object, Criteria]] = {"KEYWORD": ["NOT", "ALL"], "UNKEYWORD": ["ALL"]}
+"""What a search by a keyword asks where no message can hold one."""
 _APPENDUID: Final = re.compile(rb"\[APPENDUID ([0-9]{1,10}) ([0-9]{1,10})\]", re.IGNORECASE)
 _NOT_REMOVED: Final = (
     "They were copied to the destination but may not have been removed from this folder: do not "
@@ -127,14 +130,48 @@ def search_arguments(
 
 
 def search_uids(context: MailboxContext, criteria: Criteria) -> list[int]:
-    """UID SEARCH in the selected folder: the matching UIDs, as the server ordered them."""
+    """UID SEARCH in the selected folder: the matching UIDs, as the server ordered them. A server
+    that keeps no keywords may refuse to search by one (Exchange answers BAD): where no message
+    of the folder can hold it, the search is sent again saying so. Any other refusal, or a second
+    one, is raised."""
+    keywords: set[str] = set()
 
     def resolve(key: Resolved) -> Criteria:
+        keys: Criteria
         if isinstance(key, TagKey):
-            return tag_criteria(key, context.tags, gmail=context.gmail, folder=context.path)
-        return handled_criteria(key, context.handled, gmail=context.gmail, folder=context.path)
+            keys = tag_criteria(key, context.tags, gmail=context.gmail, folder=context.path)
+        else:
+            keys = handled_criteria(key, context.handled, gmail=context.gmail, folder=context.path)
+        if keys[0] in _NO_KEYWORD:
+            keywords.add(str(keys[1]).lower())
+        return keys
 
-    arguments, utf8 = search_arguments(criteria, resolve)
+    def resolve_without(key: Resolved) -> Criteria:
+        keys = resolve(key)
+        return _NO_KEYWORD.get(keys[0], keys)
+
+    try:
+        return _search(context, *search_arguments(criteria, resolve))
+    except IMAPClientError as error:
+        if not keywords or not _is_bad(error) or not _held_by_none(context, keywords):
+            raise
+    return _search(context, *search_arguments(criteria, resolve_without))
+
+
+def _held_by_none(context: MailboxContext, keywords: set[str]) -> bool:
+    """Whether the folder's own answer says that it keeps no keyword, and has none of `keywords`:
+    without it, a BAD for another reason would make "not tagged" match a tagged message."""
+    known = context.known_flags
+    return not context.keywords and known is not None and known.isdisjoint(keywords)
+
+
+def _is_bad(error: IMAPClientError) -> bool:
+    """Whether the server answered BAD, which imaplib raises by this text alone: a NO, or a lost
+    connection (its `abort`), is another."""
+    return not isinstance(error, IMAPClientAbortError) and " command error: BAD " in str(error)
+
+
+def _search(context: MailboxContext, arguments: list[bytes], utf8: bool) -> list[int]:
     charset = [b"CHARSET", b"UTF-8"] if utf8 else []
     # imapclient's own sender, which writes a `_literal` as an IMAP literal (LITERAL+ when the
     # server has it) and the other arguments as they are.

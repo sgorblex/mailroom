@@ -411,7 +411,10 @@ and the label on Gmail, neither changing once made (`tag_keyword` makes the keyw
 case), and a tag is named by its keyword throughout. Criteria hold one as a `TagKey`, written when
 sent as `KEYWORD`, `X-GM-LABELS` or their negation (a keyword that is none of the user's tags
 matches nothing on Gmail), or by the host's `name` for a search's `tag` term (`by_name`; a
-name that is none of them matches nothing); `SearchQuery.tags` and a `tag` term search them. Summaries, reads and
+name that is none of them matches nothing). A server that answers `BAD` to a search by a keyword
+(Exchange, which keeps none) is asked again with nothing holding it (`search_uids`), only where the
+folder keeps no keywords and its FLAGS (`MailboxContext.known_flags`) do not name that one; any
+other refusal is an error. `SearchQuery.tags` and a `tag` term search them. Summaries, reads and
 fetched sources carry `tags`, the keywords held (Gmail's labels are fetched whenever the user has
 a tag). `set_tags` puts on and takes off 1 to `MAX_TAGS` tags (`store_tags`, creating a label not
 there yet, or taking over one Gmail has in another case), `unsupported` where a folder keeps no
@@ -447,7 +450,7 @@ newest first, each folder a group done as `move_messages` and `set_flags` do the
 included; over every folder of an account with All Mail, where a search reads All Mail alone, it
 reads instead the folders a message can leave (the inbox and the account's own folders, Gmail's
 labels: not Starred, Important, Sent, Drafts, Junk or Trash), a message under several labels
-counted and moved once per label. A move into a folder still searched, out of All Mail, or a
+counted and moved once per label. Adding a tag is `unsupported` on an account that keeps none. A move into a folder still searched, out of All Mail, or a
 trash with Trash searched is `invalid_argument`, so what was done never matches again and a
 repeated call never acts twice. A group copied but not removed (`CopiedNotRemovedError`, its
 `GroupResult` failed with a `destination`) is left out of `remaining` and must not be repeated:

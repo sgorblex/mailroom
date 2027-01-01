@@ -36,7 +36,13 @@ WORK = Tag("work", "Work", "Work")
 TRIP = Tag("$MailroomTag-ab12cd34", "Viaggi è", "Trip")
 
 
-def context(*, gmail: bool = False, keywords: bool = True, path: str = "INBOX") -> MailboxContext:
+def context(
+    *,
+    gmail: bool = False,
+    keywords: bool = True,
+    path: str = "INBOX",
+    known: frozenset[str] | None = frozenset({"\\seen"}),
+) -> MailboxContext:
     client = MagicMock()
     client.has_capability.side_effect = lambda name: gmail and name == "X-GM-EXT-1"
     client._raw_command_untagged.return_value = [b""]  # noqa: SLF001
@@ -51,6 +57,7 @@ def context(*, gmail: bool = False, keywords: bool = True, path: str = "INBOX") 
         uid_next=None,
         account=1,
         keywords=keywords and not gmail,
+        known_flags=known,
         handled_lookup=lambda: STAR,
         tags_lookup=lambda: tags,
     )
@@ -174,6 +181,79 @@ def test_a_search_names_a_tag_by_its_name(gmail: bool, yes: bytes) -> None:
     )
     unknown = SearchQuery(tags=(TagKey("Nowhere", by_name=True),))
     assert searched(on, unknown.criteria()) == b"(NOT ALL)"
+
+
+def refusing_keywords(on: MailboxContext, error: Exception) -> MagicMock:
+    """`on`'s sender, refusing with `error` a search by a keyword and finding 3 and 4 by another."""
+
+    def send(_command: bytes, arguments: list[bytes]) -> list[bytes]:
+        if b"KEYWORD" in b" ".join(arguments):
+            raise error
+        return [b"3 4"]
+
+    sender = cast("MagicMock", on.client)._raw_command_untagged  # noqa: SLF001
+    sender.side_effect = send
+    return cast("MagicMock", sender)
+
+
+BAD = imaplib.IMAP4.error("SEARCH command error: BAD [b'Command Argument Error. 11']")
+
+
+def test_a_server_that_refuses_a_search_by_keyword_holds_no_tag() -> None:
+    on = context(keywords=False)
+    sender = refusing_keywords(on, BAD)
+    search_uids(on, ["UNSEEN", TagKey("work")])
+    search_uids(on, ["UNSEEN", TagKey("work", held=False)])
+    assert [b" ".join(call.args[1]) for call in sender.call_args_list] == [
+        b"UNSEEN (KEYWORD work)",
+        b"UNSEEN (NOT ALL)",
+        b"UNSEEN (UNKEYWORD work)",
+        b"UNSEEN (ALL)",
+    ]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        imaplib.IMAP4.error("search failed: Server busy"),
+        imaplib.IMAP4.abort("socket error: EOF"),
+        TimeoutError("timed out"),
+    ],
+)
+def test_any_other_failure_of_a_search_by_tag_is_raised(error: Exception) -> None:
+    on = context(keywords=False)
+    sender = refusing_keywords(on, error)
+    with pytest.raises(type(error)):
+        search_uids(on, [TagKey("work")])
+    assert sender.call_count == 1
+
+
+@pytest.mark.parametrize(
+    "on",
+    [
+        context(keywords=True),
+        # Read only, where no folder says that it keeps keywords: one in use shows that it does.
+        context(keywords=False, known=frozenset({"\\seen", "work"})),
+        context(keywords=False, known=None),
+    ],
+)
+def test_a_refusal_where_a_message_may_hold_the_tag_is_raised(on: MailboxContext) -> None:
+    sender = refusing_keywords(on, BAD)
+    with pytest.raises(imaplib.IMAP4.error, match="BAD"):
+        search_uids(on, [TagKey("WORK", held=False)])
+    assert sender.call_count == 1
+
+
+def test_a_refusal_that_is_not_the_keywords_is_raised() -> None:
+    on = context(keywords=False)
+    sender = cast("MagicMock", on.client)._raw_command_untagged  # noqa: SLF001
+    sender.side_effect = BAD
+    with pytest.raises(imaplib.IMAP4.error, match="BAD"):
+        search_uids(on, [TagKey("work"), "OLDER", 5])
+    assert sender.call_count == 2
+    with pytest.raises(imaplib.IMAP4.error, match="BAD"):
+        search_uids(on, ["UNSEEN"])
+    assert sender.call_count == 3
 
 
 def test_tag_criteria_are_checked_before_the_tags_are_known() -> None:

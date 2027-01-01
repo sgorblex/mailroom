@@ -1049,7 +1049,8 @@ negated attachment term off Gmail is `unsupported` there); a list is a search wi
   on a message twice: a move into the one folder searched, a move out of All Mail searched alone,
   a trash with Trash among the folders searched.
 - **Over every account** (`account` `*`) an account or folder that cannot be searched, or an
-  account the action cannot apply to (no Trash, no such destination), is in `failures` as in a
+  account the action cannot apply to (no Trash, no such destination, a tag to add where the server
+  keeps none), is in `failures` as in a
   search (`folder` `null` when the account failed before a folder was chosen; an account without
   a usable password `password_missing`) and the others are counted and acted on. Over one
   account, its failure, or that of its one folder, is the answer.

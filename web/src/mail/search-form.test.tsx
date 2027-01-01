@@ -94,6 +94,19 @@ describe('the search box', () => {
     })
   })
 
+  it('names a tag in a chip, before and after the search', async () => {
+    stubMailApi(state())
+    renderMailApp('/mail')
+    await screen.findByText('From work')
+
+    await userEvent.type(box(), 'from:ada tag:"Next trip" -tag:work')
+    expect(chips()).toEqual(['From: ada', 'Tag: Next trip', 'not Tag: work'])
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }))
+    await screen.findByText('Found')
+    expect(box()).toHaveValue('from:ada tag:"Next trip" -tag:work')
+    expect(chips()).toEqual(['From: ada', 'Tag: Next trip', 'not Tag: work'])
+  })
+
   it('writes the groups of a search in the URL back into its line', async () => {
     stubMailApi(state())
     const q = { account: String(WORK), folder: 'INBOX', from: 'ada', query: '(subject:x OR to:y)' }

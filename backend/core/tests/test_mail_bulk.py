@@ -13,6 +13,7 @@ from mailroom_core.mail import (
     AuditItem,
     BulkFlag,
     BulkMove,
+    BulkTag,
     BulkTrash,
     MailConnections,
     MailError,
@@ -302,6 +303,28 @@ def test_reports_a_failing_account_and_acts_on_the_others(imap_server, harness) 
         (2, None, "auth_failed"),
         (1, True, "ok"),
     ]
+
+
+def test_adds_no_tag_where_the_server_keeps_none(imap_server, harness, monkeypatch) -> None:
+    users = [imap_server.unique_user(name) for name in ("bulknone", "bulkkept")]
+    for user in users:
+        seed(imap_server, user, "INBOX", mime("match me"))
+    mail = harness((1, users[0]), (2, users[1]))
+    kept = mail.keywords
+    monkeypatch.setattr(mail, "keywords", lambda account: account != 1 and kept(account))
+    query, action = SearchQuery(subject="match"), BulkTag(add=("work",))
+
+    with pytest.raises(MailError) as refused:
+        count_matching(mail, [1], "INBOX", query, action=action)
+    assert refused.value.code == "unsupported"
+    counted = count_matching(mail, [1, 2], "INBOX", query, action=action)
+    assert counted.total == 1
+    assert [(f.account, f.code) for f in counted.failures] == [(1, "unsupported")]
+    tagged = act_on_matching(
+        mail, [1, 2], "INBOX", query, action, expected=1, note=lambda _item: None
+    )
+    assert (tagged.done, tagged.remaining) == (1, 0)
+    assert count_matching(mail, [1], "INBOX", query, action=BulkTag(remove=("work",))).total == 0
 
 
 def test_never_moves_again_what_was_copied_but_not_removed(

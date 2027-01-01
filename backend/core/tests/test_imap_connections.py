@@ -232,6 +232,16 @@ def test_keywords_need_a_star_in_permanentflags_and_no_gmail(
 
 
 @pytest.mark.integration
+def test_a_folder_names_the_keywords_in_use_also_read_only(imap_server, connections) -> None:
+    mail = connections(test_account(1, imap_server.unique_user("known"), imap_server))
+    mail.with_mailbox(
+        1, "INBOX", False, lambda on: on.client.append("INBOX", b"Subject: a\r\n\r\nb", ("Work",))
+    )
+    known = mail.with_mailbox(1, "INBOX", True, lambda context: context.known_flags)
+    assert {"\\seen", "work"} <= known
+
+
+@pytest.mark.integration
 def test_reads_keyword_support_once_from_a_read_write_inbox(imap_server, connections) -> None:
     mail = connections(test_account(1, imap_server.unique_user("keywords"), imap_server))
     assert mail.with_mailbox(1, "INBOX", False, lambda context: context.keywords) is True

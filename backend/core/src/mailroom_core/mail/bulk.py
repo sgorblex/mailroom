@@ -34,7 +34,7 @@ from mailroom_core.mail.pages import PageFailure
 from mailroom_core.mail.ref import MessageRef
 from mailroom_core.mail.search import ALL_FOLDERS, _any_of, check_subfolders, search_sources
 from mailroom_core.mail.selected import move_target, search_uids, special_folder_in
-from mailroom_core.mail.tags import TagKey
+from mailroom_core.mail.tags import TagKey, no_tags
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -379,8 +379,14 @@ def _plan(
     refuse it, and the folders it takes them from: `paths`, the folders a search of `folder`
     reads, except that a move over several (`ALL_FOLDERS`, or with `subfolders`) reads
     `_moved_from`'s. Refused (`invalid_argument`) when the destination is still one of them, or
-    a move leaves from All Mail: what was done would still match."""
+    a move leaves from All Mail: what was done would still match. Adding a tag is refused
+    (`unsupported`) on an account that can keep none, where no message would ever hold it."""
     if action is None or isinstance(action, BulkFlag | BulkTag):
+        adding = isinstance(action, BulkTag) and action.add
+        if adding and not (
+            connections.capabilities(account).gmail or connections.keywords(account)
+        ):
+            raise no_tags()
         return _Plan(), list(paths)
     folders = tuple(connections.folders(account))
     if isinstance(action, BulkMove):

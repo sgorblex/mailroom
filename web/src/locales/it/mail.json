@@ -307,6 +307,7 @@
     "flagged": "Speciali",
     "has_attachment": "Con allegati",
     "handled": "Gestito",
+    "tag": "Etichetta",
     "gmail_query": "Ricerca Gmail",
     "gmailHint": "La sintassi di ricerca di Gmail, solo per gli account Gmail.",
     "withSubfolders": "{{folder}} e le sue sottocartelle",

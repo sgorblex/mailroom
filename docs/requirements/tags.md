@@ -96,7 +96,8 @@ Servers compare keywords ignoring case.
 none of the user's tags is refused (`unknown_tag`); a saved or quick view whose tag was deleted
 since matches nothing by it. On the
 index it is the keyword or the label; live it is `KEYWORD <keyword>` or, on Gmail,
-`X-GM-LABELS <label>`; where a server keeps neither it matches nothing.
+`X-GM-LABELS <label>`; where a server keeps neither it matches nothing, also when
+the server refuses to search by keyword, as Microsoft's does.
 
 ## Filters
 
