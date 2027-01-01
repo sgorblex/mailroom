@@ -423,8 +423,10 @@ sent as `KEYWORD`, `X-GM-LABELS` or their negation (a keyword that is none of th
 matches nothing on Gmail), or by the host's `name` for a search's `tag` term (`by_name`; a
 name that is none of them matches nothing). A server that answers `BAD` to a search by a keyword
 (Exchange, which keeps none) is asked again with nothing holding it (`search_uids`), only where the
-folder keeps no keywords and its FLAGS (`MailboxContext.known_flags`) do not name that one; any
-other refusal is an error. `SearchQuery.tags` and a `tag` term search them. Summaries, reads and
+folder keeps no keywords and its FLAGS (`MailboxContext.known_flags`) do not name that one; the
+account's later searches by such a keyword are then sent that way at once, until its connections
+are closed (`MailboxContext.keyword_search_refused`). Any other refusal is an error.
+`SearchQuery.tags` and a `tag` term search them. Summaries, reads and
 fetched sources carry `tags`, the keywords held (Gmail's labels are fetched whenever the user has
 a tag). `set_tags` puts on and takes off 1 to `MAX_TAGS` tags (`store_tags`, creating a label not
 there yet, or taking over one Gmail has in another case), `unsupported` where a folder keeps no

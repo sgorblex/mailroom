@@ -132,8 +132,9 @@ def search_arguments(
 def search_uids(context: MailboxContext, criteria: Criteria) -> list[int]:
     """UID SEARCH in the selected folder: the matching UIDs, as the server ordered them. A server
     that keeps no keywords may refuse to search by one (Exchange answers BAD): where no message
-    of the folder can hold it, the search is sent again saying so. Any other refusal, or a second
-    one, is raised."""
+    of the folder can hold it, the search is sent again saying so, and sent that way at once in
+    the account's later ones (Exchange closes a connection after a few refusals). Any other
+    refusal, or a second one, is raised."""
     keywords: set[str] = set()
 
     def resolve(key: Resolved) -> Criteria:
@@ -150,12 +151,17 @@ def search_uids(context: MailboxContext, criteria: Criteria) -> list[int]:
         keys = resolve(key)
         return _NO_KEYWORD.get(keys[0], keys)
 
-    try:
-        return _search(context, *search_arguments(criteria, resolve))
-    except IMAPClientError as error:
-        if not keywords or not _is_bad(error) or not _held_by_none(context, keywords):
-            raise
-    return _search(context, *search_arguments(criteria, resolve_without))
+    arguments = search_arguments(criteria, resolve)
+    held_by_none = bool(keywords) and _held_by_none(context, keywords)
+    if not (held_by_none and context.keyword_search_refused.is_set()):
+        try:
+            return _search(context, *arguments)
+        except IMAPClientError as error:
+            if not held_by_none or not _is_bad(error):
+                raise
+    found = _search(context, *search_arguments(criteria, resolve_without))
+    context.keyword_search_refused.set()
+    return found
 
 
 def _held_by_none(context: MailboxContext, keywords: set[str]) -> bool:
